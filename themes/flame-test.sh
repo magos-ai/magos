@@ -110,7 +110,7 @@ case_no_account() {
 # every shape, outside the glow and the eyes; the eye point is the left eye.
 body=42,94
 eye=62,86
-still=(--data=reduceMotion=true --advance=1)
+still=(--data=reduceMotion=true --advance=0.5s)
 details=(one crown twin curl ember blaze)
 
 case_body_colour() {
@@ -154,6 +154,62 @@ case_detail_change() {
 	shot detail-twin --data=detail=twin "${still[@]}"
 	n=$(differ "$tmp/detail-twin.png" --data=reduceMotion=true --data=detail=crown --advance=1 --data=detail=twin --advance=1)
 	[ "$n" = 0 ] || fail "crown then twin differs from twin in $n pixels"
+}
+
+# The states. Each case runs every state and names it when it fails.
+states=(idle working waiting prOpen merged failed stuck off)
+
+case_still() {
+	local s n
+	for s in "${states[@]}"; do
+		shot "still-$s" --data=state="$s" --data=reduceMotion=true --advance=1s
+		n=$(differ "$tmp/still-$s.png" --data=state="$s" --data=reduceMotion=true --advance=2s)
+		[ "$n" = 0 ] || fail "$s with reduce motion moves: $n pixels in one second"
+	done
+}
+
+case_moves() {
+	local s n
+	for s in "${states[@]}"; do
+		shot "moves-$s" --data=state="$s" --advance=1
+		n=$(differ "$tmp/moves-$s.png" --data=state="$s" --advance=1 --advance=0.3s)
+		[ "$n" -gt 0 ] || fail "$s does not move"
+	done
+}
+
+case_pose() {
+	local s n
+	shot pose-idle --data=state=idle "${still[@]}"
+	for s in "${states[@]:1}"; do
+		n=$(differ "$tmp/pose-idle.png" --data=state="$s" "${still[@]}")
+		[ "$n" -gt 62 ] || fail "$s looks like idle: $n pixels differ, not more than 62"
+	done
+}
+
+case_body() {
+	local s
+	for s in "${states[@]}"; do
+		if [ "$s" = off ]; then
+			probe FFA3A8B4 "$body" --data=color=FF3D7BF0 --data=state="$s" "${still[@]}"
+		else
+			probe FF3D7BF0 "$body" --data=color=FF3D7BF0 --data=state="$s" "${still[@]}"
+		fi
+	done
+}
+
+case_state_chain() {
+	local n
+	shot chain-idle --data=state=idle "${still[@]}"
+	n=$(differ "$tmp/chain-idle.png" --data=reduceMotion=true --data=state=working --advance=0.2s \
+		--data=state=waiting --advance=0.2s --data=state=idle --advance=1s)
+	[ "$n" = 0 ] || fail "working, waiting, idle ends $n pixels away from idle"
+}
+
+case_reduce_mid_run() {
+	local n
+	shot reduce-mid --data=state=working --advance=1s --data=reduceMotion=true --advance=0.2s
+	n=$(differ "$tmp/reduce-mid.png" --data=state=working --advance=1s --data=reduceMotion=true --advance=0.5s)
+	[ "$n" = 0 ] || fail "reduce motion in the middle of working leaves $n pixels moving"
 }
 
 for test in $(grep -o '^case_[a-z0-9_]*' "$0"); do
