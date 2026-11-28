@@ -5,7 +5,6 @@
 
 ## Updates
 
-- 2026-11-28 #9: Decision. Was: "Magos never holds the login of a harness (PDR 0004)".
 - 2026-11-28 #9: Confirmation. Was: "I-3 is review only until the test of #9 runs the core and the Servo as two processes and proves that they share nothing but the protocol".
 
 ## Context
@@ -53,9 +52,7 @@ We will build Magos as one Go program and native apps.
   `claude -p` with stream-json, and Codex through `codex app-server`,
   both in M1. Each Servo starts the unmodified CLI of a harness under
   the login of the person who owns that computer. Magos never holds the
-  login of a harness (PDR 0004), with one exception: the core keeps the
-  text of a thread as it is, on the Mac of its session, also a login
-  that a session printed in it (ADR 0006).
+  login of a harness (PDR 0004).
 - **One control protocol.** The core, the Servo and the app talk
   through a small versioned control protocol: a local socket first,
   then pairing and HTTPS for a remote core in M3. Events are numbered

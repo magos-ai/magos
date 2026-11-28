@@ -243,6 +243,11 @@ func forwardOf(e protocol.LogEntry) protocol.Message {
 // an answer or a cancel joins pending, and a taken in the session of its
 // command takes that command out. A start never joins it. The caller holds
 // c.mu.
+//
+// ponytail: the Servo sends no taken for a session that it does not hold,
+// so a forward whose session ends or is lost first stays in pending, and
+// load builds it again at each start; drop the forwards of a session at its
+// end when pending grows.
 func (c *core) track(e protocol.LogEntry) {
 	c.trackFiles(e)
 	switch b := e.Body.(type) {

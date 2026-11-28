@@ -7,8 +7,9 @@ decision, load `craft:architecture`.
 ## Commands
 
 - `make check`: the check of the whole repository, the same as CI.
-  - `apps/magos`: `gofmt -l`, `go vet` and `go test -count=1`. A test
-    fails when a generated file differs from the schema.
+  - `apps/magos`: `gofmt -l`, `go vet`, `go test -count=1`, and a
+    build with no cgo for linux/arm64 (ADR 0005). A test fails when a
+    generated file differs from the schema.
   - `apps/mac` and `packages/protocol`: `swift format lint --strict`,
     `plutil -lint` of `Info.plist`, `swift build` of the app, and
     `swift test` of `packages/protocol` on the toolchain of Xcode. On

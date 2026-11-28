@@ -28,7 +28,10 @@ one window, and does not connect to the core yet (#15).
     and `internal/servo` is the Servo. `internal/protocol` holds the
     types of the control protocol: the program in
     `internal/protocol/gen` generates `protocol.go` from the schema
-    (ADR 0004).
+    (ADR 0004). Two files of it are written by hand: `line.go` reads
+    and writes one message a line, and gives `MaxBodyBytes`; `fold.go`
+    folds one entry of the log into the overview, and the core keeps
+    the state of its sessions with it.
   - `apps/mac`: the Mac app, a Swift package of its own, with the
     `Info.plist` of `Magos.app`.
 - `packages/`: code that two directories of `apps/` or more use.
@@ -36,7 +39,8 @@ one window, and does not connect to the core yet (#15).
     `schema.json`; sample messages, one a line, in `samples.jsonl`; the
     recorded cases, entries in and state out, in `cases/`; and the
     Swift package `MagosProtocol`, with the Swift types generated from
-    the schema (ADR 0004).
+    the schema (ADR 0004) and, by hand in `Fold.swift`, the same fold
+    as `fold.go`.
 - `docs/`: this file, the ADRs in `docs/adr/`, and `PRODUCT.md`, with
   the decisions of the product in `docs/pdr/`. `docs/superpowers/`
   holds the designs of features in `specs/`, and their plans in
