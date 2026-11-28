@@ -6,7 +6,18 @@ package servo
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
+	"io/fs"
+	"log"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"uuid"
+
+	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
 // Config is what main gives to Run.
@@ -21,9 +32,73 @@ type Config struct {
 	Script bool
 }
 
-// Run runs the Servo until ctx is done. It waits for ctx and returns nil for
-// now.
+// servo is the state of a running Servo. mu guards the fields below it.
+type servo struct {
+	cfg Config
+	log *log.Logger
+	id  uuid.UUID
+	// wake gets a signal when the queue can hold an event to send.
+	wake chan struct{}
+
+	mu sync.Mutex
+	// next is the number of the next event: 0 until the first welcome, which
+	// sets it. last is the highest number given, and 0 while none is.
+	next, last int64
+	// queue holds each event that the core has not acked, in the order of
+	// their numbers.
+	queue []protocol.Event
+	// conn is the connection after its welcome, and nil while there is none.
+	conn *conn
+	// sessions holds the sessions of this process by their ids.
+	sessions map[uuid.UUID]*session
+}
+
+// session is one session of the Servo.
+type session struct {
+	// ended is true when the session has ended: a hello lists only the
+	// sessions that have not.
+	ended bool
+}
+
+// Run runs the Servo until ctx is done: it keeps its link to the core. It
+// returns nil when ctx ends, and an error when the file of its id holds no
+// id, or when the core speaks another version.
 func Run(ctx context.Context, cfg Config) error {
-	<-ctx.Done()
-	return nil
+	s, err := newServo(cfg)
+	if err != nil {
+		return err
+	}
+	return s.run(ctx)
+}
+
+// newServo reads the id of the Servo in <Dir>/id. The first start makes the
+// file, with a new id.
+func newServo(cfg Config) (*servo, error) {
+	id, err := readID(filepath.Join(cfg.Dir, "id"))
+	if err != nil {
+		return nil, err
+	}
+	return &servo{
+		cfg: cfg, log: log.New(cfg.Log, "", 0), id: id, wake: make(chan struct{}, 1),
+		sessions: map[uuid.UUID]*session{},
+	}, nil
+}
+
+// readID reads the id in path, and makes the file with a new id when there
+// is none. A file that holds no id is an error, and stays as it is: the core
+// knows the old id, and a new one would make each session of it lost.
+func readID(path string) (uuid.UUID, error) {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		id := uuid.NewV7()
+		return id, os.WriteFile(path, []byte(id.String()+"\n"), 0o600)
+	}
+	if err != nil {
+		return uuid.UUID{}, err
+	}
+	id, err := uuid.Parse(strings.TrimSpace(string(b)))
+	if err != nil {
+		return uuid.UUID{}, fmt.Errorf("the file %s holds no id: put the id of this Servo back in it, or delete it for a new id", path)
+	}
+	return id, nil
 }

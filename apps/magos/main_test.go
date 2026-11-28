@@ -138,11 +138,17 @@ func TestSecondRoleOnTheSameFolderStops(t *testing.T) {
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			dir := shortDir(t)
-			first, out := startRole(t, nil, tc.command, "--data", dir)
+			args := []string{tc.command, "--data", dir}
+			if tc.command == "servo" {
+				// No core listens here, so the Servo does not reach the core
+				// at the default path of this computer.
+				args = append(args, "--core", filepath.Join(dir, "none.sock"))
+			}
+			first, out := startRole(t, nil, args...)
 			if line, err := bufio.NewReader(out).ReadString('\n'); err != nil {
 				t.Fatalf("first role: %q (%v)", line, err)
 			}
-			second, out2 := startRole(t, nil, tc.command, "--data", dir)
+			second, out2 := startRole(t, nil, args...)
 			got, _ := io.ReadAll(out2)
 			err := second.Wait()
 			var exit *exec.ExitError
