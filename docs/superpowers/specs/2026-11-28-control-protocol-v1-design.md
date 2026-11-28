@@ -523,7 +523,9 @@ entries that the core makes itself:
 - `dispatched` (with the session's id, which the core makes, and the
   prompt), `sent` (with the person's text), `answered` and
   `cancelRequested`, one for each command, with the command's id;
-- `servoConnected`, with the Servo's live sessions, and `servoLost`;
+- `servoConnected`, with the Servo's live sessions, and `servoLost`.
+  The fold does not read the list of live sessions: it is the record
+  of what the Servo held at its hello;
 - `sessionLost`, for a session of that Servo that it does not list as
   live and that has no `ended`, when the core has stored each event up
   to the Servo's `last`. So the `ended` of a session that ended while

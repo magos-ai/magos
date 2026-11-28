@@ -13,19 +13,13 @@ public func fold(_ overview: Overview, _ entry: LogEntry) -> Overview {
           connected: true, questions: [], lastStep: nil))
     }
 
-  case .servoLost:
-    if let servo = entry.servo {
-      for i in overview.sessions.indices where overview.sessions[i].servo == servo {
-        overview.sessions[i].connected = false
-      }
-    }
-
-  case .servoConnected:
+  case .servoLost, .servoConnected:
     // Connected tells whether the Servo of the session is connected now, for
     // each session of that Servo, also one that has ended.
+    let connected: Bool = if case .servoConnected = entry.body { true } else { false }
     if let servo = entry.servo {
       for i in overview.sessions.indices where overview.sessions[i].servo == servo {
-        overview.sessions[i].connected = true
+        overview.sessions[i].connected = connected
       }
     }
 

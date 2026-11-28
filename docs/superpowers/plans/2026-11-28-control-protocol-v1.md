@@ -510,8 +510,9 @@ The rules, the same in both languages:
 - `sent`: with no open question, `working`.
 - `ended`: `done`, `failed` or `cancelled`, from its `outcome`.
 - `servoLost`: each session of the entry's `servo`: `connected: false`.
-- `servoConnected`: each session of the entry's `servo` whose id is in
-  `live`: `connected: true`.
+- `servoConnected`: each session of the entry's `servo`, also one that
+  has ended: `connected: true`. (Changed in the review of #9: at first
+  only the sessions in `live`.)
 - `sessionLost`: `lost`; its open questions stay.
 - Any other kind, an unknown kind, and an entry for a session that the
   overview does not hold: no change.
@@ -526,9 +527,12 @@ The rules, the same in both languages:
     (`working`), `ended` failed.
   - message while asked: `question`, `sent` (still `waiting`),
     `answered` (`working`).
-  - Servo lost and back: two sessions of one Servo; `servoLost` (both
-    not connected); `servoConnected` with one of them (it is connected
-    again); `sessionLost` of the other, which keeps its open question.
+  - Servo lost and back: three sessions of Servo 1, one of them ended,
+    and one of Servo 2; `servoLost` of both Servos (none connected);
+    `servoConnected` of Servo 1 with one of its sessions (each session
+    of Servo 1 is connected again, and the session of Servo 2 is not);
+    `sessionLost` of the session that asks, which keeps its open
+    question.
   - unknown kind: an entry with `{"kind":"later"}` and a
     `cancelRequested` change nothing; `ended` cancelled.
 - [ ] **Step 2: Write the failing tests**
