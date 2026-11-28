@@ -421,17 +421,24 @@ The kinds that a Servo sends:
 - `file`: a file that the session made, or that the output of a tool
   holds, as a screenshot: its id, its name, its media type, its size,
   its SHA-256, and the id of the tool call when there is one;
+- `link`: a link that the session gives as a result, as the page of a
+  site that it runs or a file in a service: its id, its URL, its
+  title, and the id of the tool call when there is one;
 - `question`: its id, its text, its options, each with its label and
   the Recommended mark, and whether a free-text answer is allowed;
 - `taken`: the id of a command that the Servo took;
 - `ended`: done, failed or cancelled, with a text.
 
 `text`, `toolCall` and `toolResult` are the full text of the thread
-that the core keeps (PDR 0018). #9 defines them and `file`, so that
-#10 and #11 share them; each adapter can add kinds of its own. Which
-files become a `file` is for the adapters; which kinds of artefacts
-come is Q-7 (#50). The core refuses an
-event of a kind that only the core makes.
+that the core keeps (PDR 0018). #9 defines them, `file` and `link`,
+so that #10 and #11 share them; each adapter can add kinds of its own.
+Which files and links become an event is for the adapters; which kinds
+of artefacts come is Q-7 (#50).
+
+The core refuses an event of a kind that only the core makes, and a
+`link` whose URL is not `http` or `https`. It does not store a refused
+event: it logs the reason and acks the event, so that the Servo drops
+it. A client opens no link of another scheme either.
 
 ### The core's log and the clients' cursors
 
@@ -538,6 +545,13 @@ which decides where artefacts are kept, and for a core on a VPS
 event: no new message is needed. A file that a client on another
 computer fetches leaves the Mac, as the text of #61 does.
 
+A `link` carries no bytes: the client opens its URL itself, and the
+core and the Servo hold nothing for it. A link to `localhost` opens
+only on the Mac of its session. Magos runs no service of its own for
+files in #9: on one Mac the bytes go through the protocol, and a
+second server would be a second way in, with a login of its own.
+Whether Magos runs one is for #50; a core on a VPS brings HTTPS (#21).
+
 The core does not store a `fetch`: a read is safe to run again, so a
 repeated id runs again, as after a stop of the core. The core copies
 no harness log in M1 (Q-1).
@@ -629,8 +643,9 @@ the test does not reach is made by hand, and its file name says so.
 #9 has no real harness: #10 and #11 add them. The Servo has one
 harness, `script`, that only exists when `MAGOS_SCRIPT_HARNESS=1` is
 set. Its prompt names the steps of the session: some text, a tool
-call with its result, a file of a given size, a question that waits
-for its reply, and the end. Its harness log is the text of its steps.
+call with its result, a file of a given size, a link, a question that
+waits for its reply, and the end. Its harness log is the text of its
+steps.
 
 ### The test of two processes
 
@@ -721,8 +736,9 @@ named point when `MAGOS_TEST_STOP` names it: a hook for tests only.
 - PDR 0018 and PDR 0016 each get a line under *Checked*; Q-1 in
   `docs/PRODUCT.md` also asks about a copy of the harness log.
 - On GitHub, when this design is approved: #9 gets the fourth stop,
-  the restart of the Servo and the file of the test, and #61 gets the
-  files that a client on another computer fetches.
+  the restart of the Servo, and the `file` and `link` events with the
+  file of the test; #50 gets the `file` and `link` events; and #61
+  gets the files that a client on another computer fetches.
 
 ## The owner's decisions
 
@@ -760,6 +776,9 @@ named point when `MAGOS_TEST_STOP` names it: a hook for tests only.
   log, and a `part` is a message of its own, outside the log. The
   Servo keeps a copy of each file from its event on; the core keeps
   none in #9, until #50 and #21 decide.
+- A link is a kind of its own, `link`, with an `http` or `https` URL,
+  and Magos runs no service for files in #9.
+- The core acks a refused event and does not store it.
 - The `script` harness, and the stop hook of the test, exist only with
   their environment variables.
 - The default data folders under `os.UserConfigDir()`, until #21.
