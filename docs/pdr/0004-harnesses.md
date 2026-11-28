@@ -36,3 +36,10 @@ working on a subscription (#46).
 ## Links
 
 PDR 0005, PDR 0006, #32, #46, #47
+
+## Got in the way
+
+- 2026-11-28 #9 the core keeps the text of a thread as it is, also a
+  login that a session printed in it (ADR 0006). So the log of the core
+  can hold a harness login, on the Mac of its session. The filter of
+  #61 takes the logins out before that text leaves the Mac.

@@ -3,6 +3,11 @@
 - Status: accepted
 - Date: 2026-11-28
 
+## Updates
+
+- 2026-11-28 #9: Decision. Was: "Magos never holds the login of a harness (PDR 0004)".
+- 2026-11-28 #9: Confirmation. Was: "I-3 is review only until the test of #9 runs the core and the Servo as two processes and proves that they share nothing but the protocol".
+
 ## Context
 
 Magos runs the harness sessions of one person, as Claude Code and
@@ -48,7 +53,9 @@ We will build Magos as one Go program and native apps.
   `claude -p` with stream-json, and Codex through `codex app-server`,
   both in M1. Each Servo starts the unmodified CLI of a harness under
   the login of the person who owns that computer. Magos never holds the
-  login of a harness (PDR 0004).
+  login of a harness (PDR 0004), with one exception: the core keeps the
+  text of a thread as it is, on the Mac of its session, also a login
+  that a session printed in it (ADR 0006).
 - **One control protocol.** The core, the Servo and the app talk
   through a small versioned control protocol: a local socket first,
   then pairing and HTTPS for a remote core in M3. Events are numbered
@@ -133,7 +140,7 @@ I-1, I-2, I-3, I-4 and I-5, added.
 
 ## Confirmation
 
-I-1 and I-2 have `Check:` lines in `docs/ARCHITECTURE.md`. I-3 is
-review only until the test of #9 runs the core and the Servo as two
-processes and proves that they share nothing but the protocol. I-4 and
-I-5: review only.
+I-1 and I-2 have `Check:` lines in `docs/ARCHITECTURE.md`. I-3 has a
+test: `TestTwoProcesses` in `apps/magos/main_test.go` runs the core and
+the Servo as two processes, and checks that they share no file but the
+socket of the core (ADR 0003). I-4 and I-5: review only.
