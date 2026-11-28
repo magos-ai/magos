@@ -1,0 +1,706 @@
+package core
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log"
+	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+	"uuid"
+
+	"github.com/magos-ai/magos/apps/magos/internal/protocol"
+)
+
+// shortDir makes a folder with a short path, as a socket in it needs: a
+// socket in t.TempDir() on macOS can pass 103 bytes. It is a copy of the
+// helper of main_test.go.
+func shortDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "mg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	return dir
+}
+
+// startCore runs the core on cfg.Dir, a shortDir, until the test ends, and
+// returns the path of its socket.
+func startCore(t *testing.T, cfg Config) string {
+	t.Helper()
+	sock, _ := runCore(t, cfg)
+	return sock
+}
+
+// runCore is startCore that also gives stop. stop stops the core and waits
+// for each of its goroutines, so the log is final after it.
+func runCore(t *testing.T, cfg Config) (sock string, stop func()) {
+	t.Helper()
+	if cfg.Log == nil {
+		cfg.Log = t.Output()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	var runErr error
+	go func() {
+		runErr = Run(ctx, cfg)
+		close(stopped)
+	}()
+	stop = sync.OnceFunc(func() {
+		cancel()
+		<-stopped
+		if runErr != nil {
+			t.Errorf("Run: %v", runErr)
+		}
+	})
+	t.Cleanup(stop)
+	sock = filepath.Join(cfg.Dir, "magos.sock")
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if c, err := net.Dial("unix", sock); err == nil {
+			c.Close()
+			return sock, stop
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the core does not listen after 5 s")
+		}
+		select {
+		case <-stopped:
+			t.Fatal("the core stopped at its start")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+}
+
+// peer is one connection to the core.
+type peer struct {
+	t    *testing.T
+	conn net.Conn
+	r    *protocol.Reader
+	w    *protocol.Writer
+}
+
+func dial(t *testing.T, sock string) *peer {
+	t.Helper()
+	conn, err := net.Dial("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	return &peer{t: t, conn: conn, r: protocol.NewReader(conn), w: protocol.NewWriter(conn)}
+}
+
+func (p *peer) send(m protocol.Message) {
+	p.t.Helper()
+	if err := p.w.Write(m); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+// sendLine writes line and its \n as they are.
+func (p *peer) sendLine(line string) {
+	p.t.Helper()
+	if _, err := io.WriteString(p.conn, line+"\n"); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+// next reads the next message, and fails the test after 5 s.
+func (p *peer) next() protocol.Message {
+	p.t.Helper()
+	p.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	m, err := p.r.Read()
+	if err != nil {
+		p.t.Fatalf("no message: %v", err)
+	}
+	return m
+}
+
+// closed reports whether the core closes the connection within 5 s. It drops
+// the messages that come before the close.
+func (p *peer) closed() bool {
+	p.t.Helper()
+	p.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	for {
+		if _, err := p.r.Read(); err != nil {
+			return !errors.Is(err, os.ErrDeadlineExceeded)
+		}
+	}
+}
+
+func (p *peer) welcome() protocol.Welcome {
+	p.t.Helper()
+	m := p.next()
+	w, ok := m.(protocol.Welcome)
+	if !ok {
+		p.t.Fatalf("got %#v, want a welcome", m)
+	}
+	return w
+}
+
+// read reads n entries.
+func (p *peer) read(n int) []protocol.LogEntry {
+	p.t.Helper()
+	es := make([]protocol.LogEntry, n)
+	for i := range es {
+		m := p.next()
+		e, ok := m.(protocol.LogEntry)
+		if !ok {
+			p.t.Fatalf("got %#v, want an entry", m)
+		}
+		es[i] = e
+	}
+	return es
+}
+
+// event sends event seq of session s, and waits for its ack.
+func (p *peer) event(seq int64, s uuid.UUID, body protocol.EventBody) {
+	p.t.Helper()
+	p.send(protocol.Event{Seq: seq, Session: s, At: 7, Body: body})
+	p.ack(seq)
+}
+
+func (p *peer) ack(seq int64) {
+	p.t.Helper()
+	if m := p.next(); m != (protocol.Ack{Seq: seq}) {
+		p.t.Fatalf("got %#v, want ack %d", m, seq)
+	}
+}
+
+// client connects a client with cursor, nil for none, and reads its welcome.
+func client(t *testing.T, sock string, cursor *protocol.Cursor) (*peer, protocol.Welcome) {
+	t.Helper()
+	p := dial(t, sock)
+	p.send(protocol.Hello{Role: protocol.RoleApp, Version: protocol.Version, Cursor: cursor})
+	return p, p.welcome()
+}
+
+// servo connects as Servo v with its live sessions, and with last when it is
+// above 0, and reads its welcome.
+func servo(t *testing.T, sock string, v uuid.UUID, live []uuid.UUID, last int64) (*peer, protocol.Welcome) {
+	t.Helper()
+	h := protocol.Hello{Role: protocol.RoleServo, Version: protocol.Version, Servo: &v, Live: live}
+	if last > 0 {
+		h.Last = &last
+	}
+	p := dial(t, sock)
+	p.send(h)
+	return p, p.welcome()
+}
+
+// dispatched is the entry of the core that starts session s on Servo v.
+func dispatched(v, s uuid.UUID) protocol.LogEntry {
+	return protocol.LogEntry{At: 1, Servo: &v, Session: &s, Body: protocol.Dispatched{
+		Command: uuid.NewV7(), Servo: v, Harness: "script", Prompt: "[]",
+	}}
+}
+
+// seed stores entries of the core in the log of dir before the core starts.
+func seed(t *testing.T, dir string, entries ...protocol.LogEntry) {
+	t.Helper()
+	s, err := openStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	for _, e := range entries {
+		if _, ok, err := s.add(e, 0); err != nil || !ok {
+			t.Fatalf("seed %#v: %v %v", e, ok, err)
+		}
+	}
+}
+
+// kinds names the bodies of the entries, as "Dispatched ServoLost".
+func kinds(es []protocol.LogEntry) string {
+	names := make([]string, len(es))
+	for i, e := range es {
+		names[i] = strings.TrimPrefix(fmt.Sprintf("%T", e.Body), "protocol.")
+	}
+	return strings.Join(names, " ")
+}
+
+// seqs gives the numbers of the entries, as "1 2 3".
+func seqs(es []protocol.LogEntry) string {
+	names := make([]string, len(es))
+	for i, e := range es {
+		names[i] = strconv.FormatInt(e.Seq, 10)
+	}
+	return strings.Join(names, " ")
+}
+
+// ids gives the Servo and the session of an entry, with Nil for none.
+func ids(e protocol.LogEntry) (servo, session uuid.UUID) {
+	if e.Servo != nil {
+		servo = *e.Servo
+	}
+	if e.Session != nil {
+		session = *e.Session
+	}
+	return servo, session
+}
+
+// logBuf takes the log of a core. The core writes it while the test reads
+// it, so a mutex guards it.
+type logBuf struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *logBuf) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+// count gives the number of lines that start with prefix.
+func (l *logBuf) count(prefix string) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	n := 0
+	for line := range strings.Lines(l.b.String()) {
+		if strings.HasPrefix(line, prefix) {
+			n++
+		}
+	}
+	return n
+}
+
+// The entry stream holds at most half of the queue of its connection, so a
+// message of send finds room. send closes the connection only when the whole
+// queue is taken.
+func TestFullQueueClosesTheConnection(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		nc, other := net.Pipe()
+		defer other.Close()
+		logs := &logBuf{}
+		// No writer runs, so no message leaves the queue.
+		k := newConn(nc, log.New(logs, "", 0))
+		defer k.close()
+		stopped := make(chan struct{})
+		go func() {
+			for k.put(protocol.LogEntry{}) {
+			}
+			close(stopped)
+		}()
+		synctest.Wait()
+		if n := len(k.queue); n != queueSize/2 {
+			t.Fatalf("the stream holds %d places, want %d", n, queueSize/2)
+		}
+		for range queueSize / 2 {
+			if !k.send(protocol.Ack{}) {
+				t.Fatal("send closed the connection with room in the queue")
+			}
+		}
+		if k.send(protocol.Ack{}) {
+			t.Fatal("send put a message in a full queue")
+		}
+		<-stopped
+		if n := logs.count("closed: a connection: it reads too slowly"); n != 1 {
+			t.Fatalf("%d lines of the close, want 1", n)
+		}
+	})
+}
+
+func TestHelloOfAnotherVersion(t *testing.T) {
+	sock := startCore(t, Config{Dir: shortDir(t)})
+	p := dial(t, sock)
+	p.send(protocol.Hello{Role: protocol.RoleApp, Version: 2})
+	if m := p.next(); m != (protocol.VersionMismatch{Version: 1, Theirs: 2}) {
+		t.Fatalf("got %#v, want versionMismatch{1, 2}", m)
+	}
+	if !p.closed() {
+		t.Fatal("the connection stays open")
+	}
+}
+
+func TestSocketMode(t *testing.T) {
+	sock := startCore(t, Config{Dir: shortDir(t)})
+	// The core accepts only after it sets the mode, so a welcome comes after.
+	client(t, sock, nil)
+	fi, err := os.Stat(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode().Type() != fs.ModeSocket || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("mode %v, want a socket with 0600", fi.Mode())
+	}
+}
+
+func TestSocketPathTooLong(t *testing.T) {
+	dir := shortDir(t)
+	dir = filepath.Join(dir, strings.Repeat("d", 104-len("/magos.sock")-len(dir)-1))
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	sock := filepath.Join(dir, "magos.sock")
+	if len(sock) != 104 {
+		t.Fatalf("the path of the test is %d bytes, want 104", len(sock))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	err := Run(ctx, Config{Dir: dir, Log: io.Discard})
+	want := "the socket path " + sock + " is 104 bytes, and macOS allows 103: give a shorter data folder"
+	if err == nil || err.Error() != want {
+		t.Fatalf("Run: %v, want %q", err, want)
+	}
+}
+
+func TestStaleSocketIsReplaced(t *testing.T) {
+	dir := shortDir(t)
+	if err := os.WriteFile(filepath.Join(dir, "magos.sock"), []byte("stale"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sock := startCore(t, Config{Dir: dir})
+	client(t, sock, nil)
+}
+
+func TestEventIsStoredOnceAndAcked(t *testing.T) {
+	dir := shortDir(t)
+	v, s := uuid.NewV7(), uuid.NewV7()
+	seed(t, dir, dispatched(v, s))
+	logs := &logBuf{}
+	sock := startCore(t, Config{Dir: dir, Log: logs})
+	c, _ := client(t, sock, nil)
+	sv, _ := servo(t, sock, v, []uuid.UUID{s}, 0)
+
+	sv.event(1, s, protocol.AgentText{Text: "one"})
+	got := c.read(4)
+	if k := kinds(got); k != "Dispatched ServoLost ServoConnected AgentText" {
+		t.Fatalf("entries %s", k)
+	}
+	e := got[3]
+	if gv, gs := ids(e); e.Body != (protocol.AgentText{Text: "one"}) || gv != v || gs != s || e.At != 7 {
+		t.Fatalf("entry of event 1: %+v", e)
+	}
+
+	sv.event(1, s, protocol.AgentText{Text: "one"})
+	sv.event(2, s, protocol.AgentText{Text: "two"})
+	if e := c.read(1)[0]; e.Body != (protocol.AgentText{Text: "two"}) {
+		t.Fatalf("after the copy: %+v, want event 2", e)
+	}
+	copyLine := "copy: event 1 of Servo " + v.String() + " is stored already\n"
+	if n := logs.count(copyLine); n != 1 {
+		t.Fatalf("%d lines %q, want 1", n, copyLine)
+	}
+}
+
+func TestRefusedEventsAreAckedNotStored(t *testing.T) {
+	dir := shortDir(t)
+	v, w, s, ofW := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	seed(t, dir, dispatched(v, s), dispatched(w, ofW))
+	logs := &logBuf{}
+	sock := startCore(t, Config{Dir: dir, Log: logs})
+	c, _ := client(t, sock, nil)
+	sv, _ := servo(t, sock, v, []uuid.UUID{s}, 0)
+
+	empty, err := protocol.Marshal(protocol.AgentText{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	long := protocol.AgentText{Text: strings.Repeat("a", protocol.MaxBodyBytes+1-len(empty))}
+	if b, _ := protocol.Marshal(long); len(b) != protocol.MaxBodyBytes+1 {
+		t.Fatalf("the long body is %d bytes, want %d", len(b), protocol.MaxBodyBytes+1)
+	}
+	link := protocol.LinkRef{ID: uuid.NewV7(), URL: "file:///etc/passwd", Title: "passwd"}
+	for i, ev := range []protocol.Event{
+		{Session: s, Body: protocol.Dispatched{Command: uuid.NewV7(), Servo: v, Harness: "script", Prompt: "[]"}},
+		{Session: s, Body: link},
+		{Session: s, Body: protocol.Question{
+			ID: uuid.NewV7(), Header: "h", Text: "q", Form: protocol.FreeText{},
+			Attachments: []protocol.Attachment{link},
+		}},
+		{Session: ofW, Body: protocol.AgentText{Text: "a session of another Servo"}},
+		{Session: s, Body: long},
+	} {
+		sv.event(int64(i+1), ev.Session, ev.Body)
+	}
+	sv.sendLine(`{"t":"event","seq":6,"session":"` + s.String() + `","at":7,"body":{"kind":"later"}}`)
+	sv.ack(6)
+	sv.event(7, s, protocol.AgentText{Text: "taken"})
+
+	got := c.read(6)
+	if k := kinds(got); k != "Dispatched Dispatched ServoLost ServoLost ServoConnected AgentText" {
+		t.Fatalf("entries %s, want only event 7 after the servoConnected", k)
+	}
+	if got[5].Body != (protocol.AgentText{Text: "taken"}) {
+		t.Fatalf("last entry %+v, want event 7", got[5])
+	}
+	if n := logs.count("refused: event "); n != 5 {
+		t.Errorf("%d refused lines, want 5", n)
+	}
+	if n := logs.count("skipped: event 6 "); n != 1 {
+		t.Errorf("%d skipped lines of event 6, want 1", n)
+	}
+}
+
+func TestWelcomeGivesStored(t *testing.T) {
+	dir := shortDir(t)
+	v, s := uuid.NewV7(), uuid.NewV7()
+	seed(t, dir, dispatched(v, s))
+	sock, stop := runCore(t, Config{Dir: dir})
+	c, _ := client(t, sock, nil)
+	first, _ := servo(t, sock, v, []uuid.UUID{s}, 0)
+	for i := range int64(3) {
+		first.event(i+1, s, protocol.AgentText{Text: "a"})
+	}
+
+	second, w := servo(t, sock, v, []uuid.UUID{s}, 3)
+	if w.Stored != 3 {
+		t.Fatalf("welcome %+v, want stored 3", w)
+	}
+	if !first.closed() {
+		t.Fatal("the first connection stays open")
+	}
+	second.event(4, s, protocol.AgentText{Text: "b"})
+	want := "Dispatched ServoLost ServoConnected AgentText AgentText AgentText ServoConnected AgentText"
+	if k := kinds(c.read(8)); k != want {
+		t.Fatalf("entries %s, want %s", k, want)
+	}
+
+	// The cleanup of the first connection can come later than event 4, so
+	// the test reads the log after the stop. A core that stops adds no
+	// servoLost, so a servoLost in the log is one of the first connection.
+	stop()
+	st, err := openStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.close()
+	got, err := st.after(0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k := kinds(got); k != want {
+		t.Fatalf("the log after the stop: %s, want %s", k, want)
+	}
+}
+
+func TestServoConnectedAndLost(t *testing.T) {
+	sock := startCore(t, Config{Dir: shortDir(t)})
+	c, _ := client(t, sock, nil)
+	v, s := uuid.NewV7(), uuid.NewV7()
+	sv, _ := servo(t, sock, v, []uuid.UUID{s}, 0)
+	e := c.read(1)[0]
+	b, ok := e.Body.(protocol.ServoConnected)
+	if gv, _ := ids(e); !ok || gv != v || !slices.Equal(b.Live, []uuid.UUID{s}) {
+		t.Fatalf("entry %+v, want servoConnected of the Servo with live [S]", e)
+	}
+	sv.conn.Close()
+	e = c.read(1)[0]
+	if gv, _ := ids(e); e.Body != (protocol.ServoLost{}) || gv != v {
+		t.Fatalf("entry %+v, want servoLost of the Servo", e)
+	}
+}
+
+func TestServoShownConnectedAtStartIsLost(t *testing.T) {
+	dir := shortDir(t)
+	v, s := uuid.NewV7(), uuid.NewV7()
+	seed(t, dir, dispatched(v, s))
+	sock := startCore(t, Config{Dir: dir})
+	c, _ := client(t, sock, nil)
+	got := c.read(2)
+	if gv, _ := ids(got[1]); got[1].Body != (protocol.ServoLost{}) || gv != v {
+		t.Fatalf("entry %+v, want servoLost of the Servo", got[1])
+	}
+	var o protocol.Overview
+	for _, e := range got {
+		o = protocol.Fold(o, e)
+	}
+	if len(o.Sessions) != 1 || o.Sessions[0].Connected {
+		t.Fatalf("overview %+v, want the session not connected", o)
+	}
+	// The core writes its entries of the start before it listens.
+	st, err := openStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.close()
+	if n, err := st.last(); n != 2 || err != nil {
+		t.Fatalf("last %d (%v), want 2: the servoLost ends the log", n, err)
+	}
+}
+
+func TestSessionLostAfterReplay(t *testing.T) {
+	dir := shortDir(t)
+	v, s1, s2, s3 := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	seed(t, dir, dispatched(v, s1), dispatched(v, s2), dispatched(v, s3))
+	st, err := openStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range int64(3) {
+		e := protocol.LogEntry{At: 1, Servo: &v, Session: &s1, Body: protocol.AgentText{Text: "a"}}
+		if _, _, err := st.add(e, i+1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st.close()
+	sock := startCore(t, Config{Dir: dir})
+	c, _ := client(t, sock, nil)
+
+	sv, w := servo(t, sock, v, []uuid.UUID{s1}, 5)
+	if w.Stored != 3 {
+		t.Fatalf("welcome %+v, want stored 3", w)
+	}
+	sv.event(4, s1, protocol.AgentText{Text: "b"})
+	// No sessionLost while the replay runs: event 4 comes right after the
+	// servoConnected.
+	want := "Dispatched Dispatched Dispatched AgentText AgentText AgentText ServoLost ServoConnected AgentText"
+	if k := kinds(c.read(9)); k != want {
+		t.Fatalf("entries %s, want %s", k, want)
+	}
+	sv.event(5, s2, protocol.Ended{Outcome: protocol.EndingDone, Text: "it ended while the core was away"})
+	got := c.read(2)
+	if _, gs := ids(got[1]); kinds(got) != "Ended SessionLost" || gs != s3 {
+		t.Fatalf("entries %s, %+v, want the ended and the sessionLost of S3", kinds(got), got[1])
+	}
+	// S1 and S2 get none: the next entry is the servoLost of the close.
+	sv.conn.Close()
+	if k := kinds(c.read(1)); k != "ServoLost" {
+		t.Fatalf("entry %s, want ServoLost", k)
+	}
+}
+
+func TestReplayEndsAfterARefusedEvent(t *testing.T) {
+	dir := shortDir(t)
+	v, s1, s2 := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	seed(t, dir, dispatched(v, s1), dispatched(v, s2))
+	sock := startCore(t, Config{Dir: dir})
+	c, _ := client(t, sock, nil)
+
+	first, _ := servo(t, sock, v, []uuid.UUID{s1, s2}, 0)
+	first.event(1, s1, protocol.LinkRef{ID: uuid.NewV7(), URL: "file:///x", Title: "x"})
+	first.conn.Close()
+	// The servoLost of the close comes before the next hello.
+	if k := kinds(c.read(5)); k != "Dispatched Dispatched ServoLost ServoConnected ServoLost" {
+		t.Fatalf("entries %s", k)
+	}
+
+	_, w := servo(t, sock, v, []uuid.UUID{s1}, 1)
+	if w.Stored != 1 {
+		t.Fatalf("welcome %+v, want stored 1", w)
+	}
+	got := c.read(2)
+	if _, gs := ids(got[1]); kinds(got) != "ServoConnected SessionLost" || gs != s2 {
+		t.Fatalf("entries %s, %+v, want the servoConnected and the sessionLost of S2", kinds(got), got[1])
+	}
+}
+
+func TestClientCursor(t *testing.T) {
+	dir := shortDir(t)
+	seed(t, dir, entry(nil, protocol.AgentText{Text: "1"}), entry(nil, protocol.AgentText{Text: "2"}),
+		entry(nil, protocol.AgentText{Text: "3"}))
+	sock := startCore(t, Config{Dir: dir})
+
+	first, w := client(t, sock, nil)
+	if w.Reset || w.Stored != 0 || w.Version != protocol.Version {
+		t.Fatalf("welcome %+v, want no reset", w)
+	}
+	if s := seqs(first.read(3)); s != "1 2 3" {
+		t.Fatalf("entries %s, want 1 2 3", s)
+	}
+	core := w.Core
+
+	again, w := client(t, sock, &protocol.Cursor{Core: core, Seq: 2})
+	if w.Reset {
+		t.Fatalf("welcome %+v, want no reset", w)
+	}
+	if s := seqs(again.read(1)); s != "3" {
+		t.Fatalf("entries %s, want 3", s)
+	}
+	// New entries come once each, after those of the cursor.
+	v := uuid.NewV7()
+	sv, _ := servo(t, sock, v, nil, 0)
+	sv.conn.Close()
+	if s := seqs(again.read(2)); s != "4 5" {
+		t.Fatalf("entries %s, want 4 5", s)
+	}
+
+	for _, cur := range []protocol.Cursor{{Core: uuid.NewV7(), Seq: 2}, {Core: core, Seq: 6}} {
+		p, w := client(t, sock, &cur)
+		if !w.Reset {
+			t.Fatalf("cursor %+v: welcome %+v, want reset", cur, w)
+		}
+		if s := seqs(p.read(5)); s != "1 2 3 4 5" {
+			t.Fatalf("cursor %+v: entries %s, want 1 to 5", cur, s)
+		}
+	}
+
+	// A cursor at the end is no reset: the next entry comes.
+	end, w := client(t, sock, &protocol.Cursor{Core: core, Seq: 5})
+	if w.Reset {
+		t.Fatalf("welcome %+v, want no reset", w)
+	}
+	servo(t, sock, v, nil, 0)
+	if s := seqs(end.read(1)); s != "6" {
+		t.Fatalf("entries %s, want 6", s)
+	}
+}
+
+func TestSlowClientDoesNotStopTheCore(t *testing.T) {
+	dir := shortDir(t)
+	v, s := uuid.NewV7(), uuid.NewV7()
+	seed(t, dir, dispatched(v, s))
+	sock := startCore(t, Config{Dir: dir})
+	// This client sends its hello and never reads.
+	slow := dial(t, sock)
+	slow.send(protocol.Hello{Role: protocol.RoleApp, Version: protocol.Version})
+	c, _ := client(t, sock, nil)
+	sv, _ := servo(t, sock, v, []uuid.UUID{s}, 0)
+
+	// Each ack comes within the 5 s of next.
+	text := protocol.AgentText{Text: strings.Repeat("x", 1024)}
+	for i := range int64(2000) {
+		sv.event(i+1, s, text)
+	}
+	got := c.read(2003)
+	if k := kinds(got[:3]); k != "Dispatched ServoLost ServoConnected" {
+		t.Fatalf("first entries %s", k)
+	}
+	for i, e := range got[3:] {
+		if e.Seq != int64(i+4) || e.Body != protocol.EventBody(text) {
+			t.Fatalf("entry %d: seq %d, %T, want event %d", i+4, e.Seq, e.Body, i+1)
+		}
+	}
+}
+
+func TestBadLineClosesOnlyThatConnection(t *testing.T) {
+	dir := shortDir(t)
+	v, s := uuid.NewV7(), uuid.NewV7()
+	seed(t, dir, dispatched(v, s))
+	logs := &logBuf{}
+	sock := startCore(t, Config{Dir: dir, Log: logs})
+	c, _ := client(t, sock, nil)
+
+	bad, _ := servo(t, sock, v, []uuid.UUID{s}, 0)
+	bad.sendLine(`{"t":`)
+	long, _ := client(t, sock, nil)
+	long.sendLine(strings.Repeat("a", protocol.MaxMessageBytes+1))
+	if !bad.closed() || !long.closed() {
+		t.Fatal("a connection with a bad line stays open")
+	}
+
+	sv, _ := servo(t, sock, v, []uuid.UUID{s}, 0)
+	sv.event(1, s, protocol.AgentText{Text: "after"})
+	want := "Dispatched ServoLost ServoConnected ServoLost ServoConnected AgentText"
+	if k := kinds(c.read(6)); k != want {
+		t.Fatalf("entries %s, want %s", k, want)
+	}
+	if n := logs.count("closed: Servo " + v.String() + ": "); n != 1 {
+		t.Errorf("%d closed lines of the Servo, want 1", n)
+	}
+	if n := logs.count("closed: a client: "); n != 1 {
+		t.Errorf("%d closed lines of a client, want 1", n)
+	}
+}

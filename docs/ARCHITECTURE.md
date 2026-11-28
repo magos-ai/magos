@@ -77,7 +77,10 @@ The data layer comes with SQLite (#9).
   own data folder. Review only, until the test of #9.
   ADR: 0001.
 - **I-4.** Magos never reads, stores or passes the login of a harness.
-  ADR: 0001.
+  One exception: the core keeps the text of a thread as it is, on the
+  Mac of its session, also a login that a session printed in it. Before
+  that text leaves the Mac, the filter of #61 takes the logins out.
+  ADR: 0001, 0006.
 - **I-5.** Each Servo starts the unmodified CLI of a harness, under the
   login of the person who owns that computer.
   ADR: 0001.
@@ -99,3 +102,4 @@ None yet: the code is too small to set them from its own sizes.
 - [0002 One repository for the core and the apps](adr/0002-one-repository-for-the-core-and-the-apps.md)
 - [0004 The protocol types come from one schema of our own, through a generator in Go](adr/0004-protocol-types-from-one-schema.md)
 - [0005 The core keeps its data in SQLite through modernc.org/sqlite](adr/0005-sqlite-through-modernc.md)
+- [0006 The core keeps the text of a thread as it is, on the Mac of its session](adr/0006-the-core-keeps-the-thread-as-it-is.md)

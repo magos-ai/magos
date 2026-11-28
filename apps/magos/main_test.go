@@ -105,6 +105,29 @@ func startRole(t *testing.T, env []string, args ...string) (*exec.Cmd, *os.File)
 	return cmd, r
 }
 
+// An error of the core stops magos with exit 1, and its last line says why.
+func TestCoreErrorStopsMagos(t *testing.T) {
+	dir := shortDir(t)
+	data := filepath.Join(dir, strings.Repeat("d", 104-len("/magos.sock")-len(dir)-1))
+	if n := len(filepath.Join(data, "magos.sock")); n != 104 {
+		t.Fatalf("the socket path of the test is %d bytes, want 104", n)
+	}
+	cmd, r := startRole(t, nil, "serve", "--data", data)
+	out, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatalf("output %q: %v", out, err)
+	}
+	err = cmd.Wait()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+		t.Errorf("magos serve: %v, want exit 1", err)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+	if last := lines[len(lines)-1]; !strings.HasPrefix(last, "The core stopped: the socket path") {
+		t.Errorf("last line %q, want \"The core stopped: the socket path…\"", last)
+	}
+}
+
 // A second role on a folder that another one holds stops with exit 1.
 func TestSecondRoleOnTheSameFolderStops(t *testing.T) {
 	for _, tc := range []struct {
