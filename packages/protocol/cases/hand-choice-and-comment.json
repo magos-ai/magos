@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {"seq": 1, "at": 1795873000000, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "dispatched", "command": "019ac6a0-0000-7000-8000-0000000000c1", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "prompt": "Greet me"}},
+    {"seq": 2, "at": 1795873000100, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "started", "harness": "claude", "model": "sonnet"}},
+    {"seq": 3, "at": 1795873000200, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "question", "id": "019ac6a0-0000-7000-8000-000000000020", "header": "Greeting", "text": "Which greeting?", "form": {"kind": "choice", "options": [{"label": "hello", "description": "Standard.", "recommended": true}, {"label": "hi", "description": "Short.", "recommended": false}], "multiple": false, "freeText": true}, "secret": false, "attachments": [], "callId": "toolu_01"}},
+    {"seq": 4, "at": 1795873000201, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "question", "id": "019ac6a0-0000-7000-8000-000000000021", "header": "Tone", "text": "Which tone?", "form": {"kind": "choice", "options": [{"label": "warm", "description": "Friendly.", "recommended": false}], "multiple": false, "freeText": false}, "secret": false, "attachments": [], "callId": "toolu_01"}},
+    {"seq": 5, "at": 1795873000300, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "answered", "command": "019ac6a0-0000-7000-8000-0000000000c2", "question": "019ac6a0-0000-7000-8000-000000000020", "options": [0], "text": "and add a smile"}},
+    {"seq": 6, "at": 1795873000400, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "answered", "command": "019ac6a0-0000-7000-8000-0000000000c3", "question": "019ac6a0-0000-7000-8000-000000000021", "options": [0]}},
+    {"seq": 7, "at": 1795873000500, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "ended", "outcome": "done", "text": "Done."}}
+  ],
+  "overview": {
+    "sessions": [
+      {"id": "019ac6a0-0000-7000-8000-000000000010", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "done", "connected": true, "questions": []}
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "entries": [
+    {"seq": 1, "at": 1795873000000, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "dispatched", "command": "019ac6a0-0000-7000-8000-0000000000c1", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "prompt": "Ask me"}},
+    {"seq": 2, "at": 1795873000100, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "question", "id": "019ac6a0-0000-7000-8000-000000000020", "header": "Name", "text": "What is your name?", "form": {"kind": "text"}, "secret": false, "attachments": []}},
+    {"seq": 3, "at": 1795873000200, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "sent", "command": "019ac6a0-0000-7000-8000-0000000000c2", "text": "wait"}},
+    {"seq": 4, "at": 1795873000300, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "answered", "command": "019ac6a0-0000-7000-8000-0000000000c3", "question": "019ac6a0-0000-7000-8000-000000000020", "options": [], "text": "Ada"}}
+  ],
+  "overview": {
+    "sessions": [
+      {"id": "019ac6a0-0000-7000-8000-000000000010", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "working", "connected": true, "questions": []}
+    ]
+  }
+}
