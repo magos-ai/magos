@@ -3,11 +3,18 @@
     {"seq": 1, "at": 1795873000000, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "dispatched", "command": "019ac6a0-0000-7000-8000-0000000000c1", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "prompt": "Wait"}},
     {"seq": 2, "at": 1795873000100, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "later"}},
     {"seq": 3, "at": 1795873000200, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "cancelRequested", "command": "019ac6a0-0000-7000-8000-0000000000c2"}},
-    {"seq": 4, "at": 1795873000300, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "ended", "outcome": "cancelled", "text": "Cancelled."}}
+    {"seq": 4, "at": 1795873000300, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "ended", "outcome": "cancelled", "text": "Cancelled."}},
+    {"seq": 5, "at": 1795873001000, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000012", "body": {"kind": "dispatched", "command": "019ac6a0-0000-7000-8000-0000000000c3", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "prompt": "Work"}},
+    {"seq": 6, "at": 1795873001100, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000012", "body": {"kind": "started", "harness": "claude", "model": "sonnet"}},
+    {"seq": 7, "at": 1795873001200, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000012", "body": {"kind": "text", "text": "x"}},
+    {"seq": 8, "at": 1795873001300, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000012", "body": {"kind": "later"}},
+    {"seq": 9, "at": 1795873001400, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000012", "body": {"kind": "cancelRequested", "command": "019ac6a0-0000-7000-8000-0000000000c4"}},
+    {"seq": 10, "at": 1795873002000, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-0000000000ff", "body": {"kind": "text", "text": "ghost"}}
   ],
   "overview": {
     "sessions": [
-      {"id": "019ac6a0-0000-7000-8000-000000000010", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "cancelled", "connected": true, "questions": []}
+      {"id": "019ac6a0-0000-7000-8000-000000000010", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "cancelled", "connected": true, "questions": []},
+      {"id": "019ac6a0-0000-7000-8000-000000000012", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "working", "connected": true, "questions": [], "lastStep": "x"}
     ]
   }
 }
