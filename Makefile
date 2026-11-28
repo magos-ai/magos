@@ -12,6 +12,7 @@ check-magos:
 	! gofmt -l apps/magos | grep .
 	go -C apps/magos vet ./...
 	go -C apps/magos test -count=1 ./...
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go -C apps/magos build -o /dev/null .
 
 # swift test runs on the toolchain of Xcode: the Command Line Tools have no
 # XCTest, and Swift Testing on them failed in 5 of 10 clean runs.

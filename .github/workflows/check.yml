@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: apps/magos/go.mod
-          cache-dependency-path: apps/magos/go.mod
+          cache-dependency-path: apps/magos/go.sum
       # The runner images change each week: the log shows which Swift ran.
       - name: Show the Swift toolchain
         if: runner.os == 'macOS'

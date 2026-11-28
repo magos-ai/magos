@@ -1,0 +1,75 @@
+# 0005 The core keeps its data in SQLite through modernc.org/sqlite
+
+- Status: accepted
+- Date: 2026-11-28
+
+## Context
+
+The core keeps an event log that the clients read from their own
+cursor (#9). Later issues add the workspaces, the threads and the
+search of PDR 0008. ADR 0001 says that `magos` builds with no cgo for
+darwin/arm64, linux/arm64 and linux/amd64, and its numbers come from a
+build with `modernc.org/sqlite`. The owner chose the driver on
+2026-11-28, from options with their costs.
+
+## Options considered
+
+- modernc.org/sqlite: chosen. It is SQLite translated to Go, so it needs
+  no cgo. The numbers of ADR 0001 were measured with it.
+- ncruces/go-sqlite3: no cgo either, but the spike did not measure it.
+- mattn/go-sqlite3: it needs cgo, and the numbers of ADR 0001 come from
+  a build with no cgo. It was not offered.
+
+## Decision
+
+We will keep the core's data in `<core data folder>/core.db`, in WAL
+mode, through modernc.org/sqlite v1.63.0.
+
+- The tables change through numbered SQL files, embedded in the binary,
+  and `PRAGMA user_version`. A test checks that the numbers run from 1
+  with no gap and no copy. A database with a higher `user_version` than
+  the binary knows stops the core with an error.
+- The driver asks for the exact version of `modernc.org/libc` that it
+  was built with: v1.80.1. `go.mod` keeps that version, and the two
+  update together.
+- `database/sql` opens connections with no limit, and the driver does
+  not handle that (its `doc.go`). So the core sets one open
+  connection. A query made while rows or a transaction are open waits
+  for good, so the store closes its rows before the next query, and
+  inside a transaction it uses only the transaction.
+- The pragmas `busy_timeout` and `journal_mode` are in the DSN, so each
+  new connection gets them.
+- The build for darwin/arm64 has FTS5, which the search of PDR 0008
+  needs.
+- The licence of the driver is BSD 3-clause. I-7 allows it as a
+  dependency.
+
+## Consequences
+
+Good:
+
+- One binary with no cgo for the three platforms.
+- No server and no second process for the data.
+
+Bad:
+
+- One connection means one query at a time. The core's log is one
+  writer, so this costs nothing now. A reader that needs more must
+  weigh a second, read-only connection.
+- `go.mod` is tied to the `libc` version of the driver. A newer `libc`
+  that `go get` selects must be pinned back.
+- The driver is a big dependency: SQLite translated to Go adds to the
+  build time and to the size of `magos` (ADR 0001).
+- The Servo needs SQLite too (#14). Then the code that opens the
+  database moves from `internal/core` to a package of its own, as I-2
+  keeps the Servo from importing the core.
+
+## Invariants
+
+None added.
+
+## Confirmation
+
+`make check-magos` runs the tests of the store, including the check of
+the migration numbers, and builds `magos` with `CGO_ENABLED=0` for
+linux/arm64.

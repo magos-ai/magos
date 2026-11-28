@@ -56,7 +56,7 @@ neither of them (I-8).
 
 In `apps/magos`, `main.go` is the edge: it reads the command and gives
 the output. The logic of each role is in its package under `internal/`.
-The data layer comes with SQLite (#8).
+The data layer comes with SQLite (#9).
 
 ## Cross-cutting concerns
 
@@ -98,3 +98,4 @@ None yet: the code is too small to set them from its own sizes.
 - [0001 One Go program for the core and the Servo, and native apps](adr/0001-one-go-program-and-native-apps.md)
 - [0002 One repository for the core and the apps](adr/0002-one-repository-for-the-core-and-the-apps.md)
 - [0004 The protocol types come from one schema of our own, through a generator in Go](adr/0004-protocol-types-from-one-schema.md)
+- [0005 The core keeps its data in SQLite through modernc.org/sqlite](adr/0005-sqlite-through-modernc.md)

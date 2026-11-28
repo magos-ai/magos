@@ -1,0 +1,332 @@
+package core
+
+import (
+	"database/sql"
+	"embed"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"uuid"
+
+	"github.com/magos-ai/magos/apps/magos/internal/protocol"
+	_ "modernc.org/sqlite"
+)
+
+//go:embed migrations/*.sql
+var migrationFiles embed.FS
+
+// store is the log of the core in SQLite, and the only place that touches
+// the database. The caller holds one mutex around its calls that must not
+// interleave; the store needs none of its own, as it has one connection.
+type store struct {
+	db *sql.DB
+	id uuid.UUID
+}
+
+// openStore opens <dir>/core.db, runs the migrations, and reads the core's
+// id, or makes it at the first open.
+func openStore(dir string) (*store, error) {
+	// The pragmas are in the DSN, so each new connection gets them.
+	dsn := "file:" + filepath.Join(dir, "core.db") +
+		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	// One connection: a query made while rows or a transaction are open
+	// waits for good, so each method closes its rows before the next query.
+	db.SetMaxOpenConns(1)
+	s := &store{db: db}
+	if err := s.init(); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *store) init() error {
+	if err := s.migrate(); err != nil {
+		return err
+	}
+	var id string
+	err := s.db.QueryRow(`SELECT id FROM core`).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		s.id = uuid.NewV7()
+		_, err = s.db.Exec(`INSERT INTO core (id) VALUES (?)`, s.id.String())
+		return err
+	}
+	if err != nil {
+		return err
+	}
+	s.id, err = uuid.Parse(id)
+	return err
+}
+
+func (s *store) close() error { return s.db.Close() }
+
+func (s *store) coreID() uuid.UUID { return s.id }
+
+func migrationNames() ([]string, error) {
+	files, err := migrationFiles.ReadDir("migrations")
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(files))
+	for i, f := range files {
+		names[i] = f.Name()
+	}
+	return names, nil
+}
+
+// checkNumbers checks that the names are NNNN_name.sql, and that their
+// numbers run from 0001 with no gap and no copy. ReadDir sorts the names.
+func checkNumbers(names []string) error {
+	names = slices.Sorted(slices.Values(names))
+	for i, name := range names {
+		num, _, _ := strings.Cut(name, "_")
+		n, err := strconv.Atoi(num)
+		if err != nil || len(num) != 4 {
+			return fmt.Errorf("migration %q: the name must start with a number of four digits", name)
+		}
+		if want := i + 1; n != want {
+			return fmt.Errorf("migration %q: want number %04d: the numbers run from 0001 with no gap and no copy", name, want)
+		}
+	}
+	return nil
+}
+
+func (s *store) migrate() error {
+	names, err := migrationNames()
+	if err != nil {
+		return err
+	}
+	if err := checkNumbers(names); err != nil {
+		return err
+	}
+	var have int
+	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&have); err != nil {
+		return err
+	}
+	if have > len(names) {
+		return fmt.Errorf("core.db is version %d, and this magos knows %d: run a newer magos", have, len(names))
+	}
+	for i := have; i < len(names); i++ {
+		text, err := migrationFiles.ReadFile("migrations/" + names[i])
+		if err != nil {
+			return err
+		}
+		if err := s.runMigration(string(text), i+1); err != nil {
+			return fmt.Errorf("migration %s: %w", names[i], err)
+		}
+	}
+	return nil
+}
+
+func (s *store) runMigration(text string, n int) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(text); err != nil {
+		return err
+	}
+	// A PRAGMA takes no parameter; n is a number of our own.
+	if _, err := tx.Exec("PRAGMA user_version = " + strconv.Itoa(n)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func nullable(id *uuid.UUID) any {
+	if id == nil {
+		return nil
+	}
+	return id.String()
+}
+
+// add stores e with a new seq, and returns it. servoSeq is the Servo's number
+// of an event, and 0 for an entry of the core. It returns false, with no
+// error, when a unique index drops the entry. For an event of a Servo, it
+// raises acked of that Servo, also when the entry is a copy.
+func (s *store) add(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry, bool, error) {
+	body, err := protocol.Marshal(e.Body)
+	if err != nil {
+		return e, false, err
+	}
+	var tag struct {
+		Kind string `json:"kind"`
+	}
+	if err := protocol.Unmarshal(body, &tag); err != nil {
+		return e, false, err
+	}
+	var command, question any
+	switch b := e.Body.(type) {
+	case protocol.Dispatched:
+		command = b.Command.String()
+	case protocol.Sent:
+		command = b.Command.String()
+	case protocol.CancelRequested:
+		command = b.Command.String()
+	case protocol.Answered:
+		command, question = b.Command.String(), b.Question.String()
+	}
+	var seqArg any
+	if servoSeq > 0 {
+		seqArg = servoSeq
+	}
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return e, false, err
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec(`INSERT OR IGNORE INTO log
+		(at, servo, session, kind, body, servo_seq, command, question)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		e.At, nullable(e.Servo), nullable(e.Session), tag.Kind, string(body),
+		seqArg, command, question)
+	if err != nil {
+		return e, false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return e, false, err
+	}
+	if servoSeq > 0 && e.Servo != nil {
+		if err := raiseAcked(tx, *e.Servo, servoSeq); err != nil {
+			return e, false, err
+		}
+	}
+	if n == 0 {
+		return e, false, tx.Commit()
+	}
+	seq, err := res.LastInsertId()
+	if err != nil {
+		return e, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return e, false, err
+	}
+	e.Seq = seq
+	return e, true, nil
+}
+
+func raiseAcked(tx *sql.Tx, servo uuid.UUID, seq int64) error {
+	_, err := tx.Exec(`INSERT INTO servos (id, acked) VALUES (?, ?)
+		ON CONFLICT (id) DO UPDATE SET acked = MAX(acked, excluded.acked)`,
+		servo.String(), seq)
+	return err
+}
+
+// after returns up to limit entries with a seq above seq, in order.
+func (s *store) after(seq int64, limit int) ([]protocol.LogEntry, error) {
+	rows, err := s.db.Query(`SELECT seq, at, servo, session, body FROM log
+		WHERE seq > ? ORDER BY seq LIMIT ?`, seq, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []protocol.LogEntry
+	for rows.Next() {
+		var (
+			e           protocol.LogEntry
+			servo, sess sql.NullString
+			body        string
+		)
+		if err := rows.Scan(&e.Seq, &e.At, &servo, &sess, &body); err != nil {
+			return nil, err
+		}
+		if e, err = decodeEntry(e, servo, sess, body); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+func decodeEntry(e protocol.LogEntry, servo, session sql.NullString, body string) (protocol.LogEntry, error) {
+	var err error
+	if e.Servo, err = parseNullable(servo); err != nil {
+		return e, err
+	}
+	if e.Session, err = parseNullable(session); err != nil {
+		return e, err
+	}
+	var b protocol.EventBody
+	if err := protocol.Unmarshal([]byte(body), &b); err != nil {
+		return e, err
+	}
+	e.Body = b
+	return e, nil
+}
+
+func parseNullable(s sql.NullString) (*uuid.UUID, error) {
+	if !s.Valid {
+		return nil, nil
+	}
+	id, err := uuid.Parse(s.String)
+	if err != nil {
+		return nil, err
+	}
+	return &id, nil
+}
+
+// last returns the highest seq, and 0 for an empty log.
+func (s *store) last() (int64, error) {
+	var n int64
+	err := s.db.QueryRow(`SELECT COALESCE(MAX(seq), 0) FROM log`).Scan(&n)
+	return n, err
+}
+
+// markAcked records an event that the core refuses or skips, and so does not
+// store.
+func (s *store) markAcked(servo uuid.UUID, seq int64) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := raiseAcked(tx, servo, seq); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// servoAcked is the highest number of that Servo that the core stored,
+// refused or skipped, and 0 for none.
+func (s *store) servoAcked(servo uuid.UUID) (int64, error) {
+	var n int64
+	err := s.db.QueryRow(`SELECT acked FROM servos WHERE id = ?`, servo.String()).Scan(&n)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return n, err
+}
+
+func (s *store) byCommand(id uuid.UUID) (protocol.LogEntry, bool, error) {
+	var (
+		e           protocol.LogEntry
+		servo, sess sql.NullString
+		body        string
+	)
+	err := s.db.QueryRow(`SELECT seq, at, servo, session, body FROM log WHERE command = ?`,
+		id.String()).Scan(&e.Seq, &e.At, &servo, &sess, &body)
+	if errors.Is(err, sql.ErrNoRows) {
+		return e, false, nil
+	}
+	if err != nil {
+		return e, false, err
+	}
+	e, err = decodeEntry(e, servo, sess, body)
+	return e, err == nil, err
+}
+
+func (s *store) answered(question uuid.UUID) (bool, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM log WHERE question = ?`, question.String()).Scan(&n)
+	return n > 0, err
+}
