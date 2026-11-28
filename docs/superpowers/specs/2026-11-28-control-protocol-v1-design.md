@@ -462,8 +462,9 @@ its comment on #9. So:
   case of the schema. v1 has two:
   - `choice`: its options, each with its label, its description and
     the Recommended mark; whether the person may choose more than one
-    (`multiSelect` of Claude Code); and whether a free text may take
-    the place of the options (Claude Code: always; Codex: `isOther`);
+    (`multiSelect` of Claude Code); and whether a free text is allowed,
+    in the place of the options or with them (Claude Code: always;
+    Codex: `isOther`);
   - `text`: a free text only, for a question with no options.
 - Each question has its header, a short label that both harnesses
   give, and its text, outside its form. So a client that does not know
@@ -476,10 +477,13 @@ its comment on #9. So:
   first option ends with ` (Recommended)`. The adapter takes the suffix
   off the label and marks the option. So each client reads one field,
   and a harness of M3 can mark it in another way (#22).
-- The answer is the chosen options or the free text, not both, as both
-  harnesses take it. It names its options by their places in the list,
-  from 0, and the adapter gives the harness the full label, with its
-  suffix.
+- The answer is the chosen options, the free text, or both, as the
+  form allows: the person can add a comment to a choice (2026-11-28).
+  It names its options by their places in the list, from 0. The
+  adapter gives the harness the full label, with its suffix, and the
+  comment as text. Claude Code has a field for a note to a choice,
+  `annotations.notes` of AskUserQuestion, which the research of #4 did
+  not record: #10 checks it.
 - The Servo makes the id of each question, and keeps the harness's key
   for it: the id of Codex, or the text of the question, by which
   Claude Code keys its answers.
@@ -502,9 +506,14 @@ its comment on #9. So:
   session is lost; in #9 an answer to it is refused, and when #14
   resumes the session, the adapter gives the answer as the next
   message (#10, #11).
-- Fields past the text, as what happened, what the agent proposes and
-  what is at stake, and an answer with an image, come later as
-  optional fields, which an older side skips (#63).
+- Fields past the text come later as optional fields, which an older
+  side skips:
+  - what happened, what the agent proposes and what is at stake (#63);
+  - a picture of an option, so that the person chooses a mockup by a
+    tap on it, and a note pinned to a place in an attachment (#50);
+  - the `preview` of an option in Claude Code, a mockup or code in
+    text (#10);
+  - an answer with an image.
 
 ### The core's log and the clients' cursors
 
@@ -536,8 +545,8 @@ dispatch.
 - `dispatch`: the harness, the prompt, and the Servo. In M1 the Servo
   may be left out: then the only connected Servo takes it.
 - `send`: a message from the person to a running session.
-- `answer`: the question, and its answer: the chosen options or the
-  free text, as its form allows.
+- `answer`: the question, and its answer: the chosen options, the free
+  text, or both, as its form allows.
 - `cancel`: the session.
 - `fetch`: a file, or the harness log of a session (below).
 
@@ -550,10 +559,9 @@ the same id can succeed later:
 - a `send`, an `answer` or a `cancel` for a session that does not
   exist or has ended (done, failed, cancelled or lost);
 - an answer to a question that the session never asked;
-- an answer that its form does not allow: no option and no text,
-  options and a text together, an option that the question does not
-  have, more than one option where one is allowed, or a text where
-  none is allowed;
+- an answer that its form does not allow: no option and no text, an
+  option that the question does not have, more than one option where
+  one is allowed, or a text where none is allowed;
 - a `fetch` of a file or a session that the log does not hold.
 
 The core stores the entry of a command that it takes, with the
@@ -730,9 +738,9 @@ data folders, and two clients in the test itself. The core stops at a
 named point when `MAGOS_TEST_STOP` names it: a hook for tests only.
 
 - Three sessions run to their end, two of them with a question: a
-  `choice` with an attachment, and a `text`. Both clients answer the
-  same question. Two more sessions are lost on
-  purpose, below.
+  `choice` with an attachment, answered with an option and a comment,
+  and a `text`. Both clients answer the same question. Two more
+  sessions are lost on purpose, below.
 - A session makes a file of 20 MiB, past the limit of a message. A
   client fetches it and gets each byte, with the SHA-256 of its event.
   While the Servo is stopped, a fetch gets `unavailable`.
@@ -815,10 +823,12 @@ named point when `MAGOS_TEST_STOP` names it: a hook for tests only.
   `docs/PRODUCT.md` also asks about a copy of the harness log.
 - On GitHub, when this design is approved: #9 gets the fourth stop,
   the restart of the Servo, the `file` and `link` events with the file
-  of the test, the forms of a question and `turnEnded`; #15 gets the
-  Recommended mark that the adapter sets; #50 gets the `file` and
-  `link` events; and #61 gets the files that a client on another
-  computer fetches and the secret answers.
+  of the test, the forms of a question, the comment with a choice and
+  `turnEnded`; #11 gets the comment with a choice; #15 gets the
+  Recommended mark that the adapter sets and the comment with a
+  choice; #50 gets the `file` and `link` events; and #61 gets the
+  files that a client on another computer fetches and the secret
+  answers.
 
 ## The owner's decisions
 
@@ -835,6 +845,10 @@ named point when `MAGOS_TEST_STOP` names it: a hook for tests only.
 - A session asks in more than one form, as a free text or a choice
   from a list, with more forms later, and a question carries the
   artefacts that it is about.
+- An answer can carry a comment with the chosen options. A picture of
+  an option, to choose a mockup by a tap, and a note pinned to a place
+  in an attachment come with #50, as optional fields of an option and
+  of an answer.
 
 ## My calls, for the owner to check
 
