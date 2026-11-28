@@ -53,6 +53,10 @@ type core struct {
 	servos   map[uuid.UUID]*servoConn
 	// clients holds the wake channel of the entry stream of each client.
 	clients map[*conn]chan struct{}
+	// pending holds the entry of each send, answer and cancel whose forward
+	// has no taken yet, by its command id. The entry gives the Servo, the
+	// session and the place in the log (track).
+	pending map[uuid.UUID]protocol.LogEntry
 }
 
 // Run runs the core until ctx is done: it listens on <Dir>/magos.sock and
@@ -72,6 +76,7 @@ func Run(ctx context.Context, cfg Config) error {
 	c := &core{
 		cfg: cfg, log: log.New(cfg.Log, "", 0), store: st,
 		servos: map[uuid.UUID]*servoConn{}, clients: map[*conn]chan struct{}{},
+		pending: map[uuid.UUID]protocol.LogEntry{},
 	}
 	if err := c.load(); err != nil {
 		return err
@@ -111,9 +116,9 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 }
 
-// load folds the whole log into the overview. A Servo that the log shows
-// connected lost its connection when the last core stopped, so load adds its
-// servoLost.
+// load folds the whole log into the overview and into pending. A Servo that
+// the log shows connected lost its connection when the last core stopped, so
+// load adds its servoLost.
 func (c *core) load() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -125,6 +130,7 @@ func (c *core) load() error {
 		}
 		for _, e := range page {
 			c.overview = protocol.Fold(c.overview, e)
+			c.track(e)
 			seq = e.Seq
 		}
 		if len(page) < pageSize {
@@ -145,19 +151,20 @@ func (c *core) load() error {
 	return nil
 }
 
-// addEntry stores e, folds it into the overview and wakes the entry streams
-// of the clients. servoSeq is the Servo's number of an event, and 0 for an
-// entry of the core. It returns false, with no error, when a unique index of
-// the log drops the entry: a copy of an event, or a second entry of a
-// command or of an answer. It returns errTooLong or errUnreadable, and
-// stores nothing, for a body that the log could not give back (store.add).
-// The caller holds c.mu.
+// addEntry stores e, folds it into the overview and into pending, and wakes
+// the entry streams of the clients. servoSeq is the Servo's number of an
+// event, and 0 for an entry of the core. It returns false, with no error,
+// when a unique index of the log drops the entry: a copy of an event, or a
+// second entry of a command or of an answer. It returns errTooLong or
+// errUnreadable, and stores nothing, for a body that the log could not give
+// back (store.add). The caller holds c.mu.
 func (c *core) addEntry(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry, bool, error) {
 	e, added, err := c.store.add(e, servoSeq)
 	if err != nil || !added {
 		return e, added, err
 	}
 	c.overview = protocol.Fold(c.overview, e)
+	c.track(e)
 	for _, wake := range c.clients {
 		select {
 		case wake <- struct{}{}:

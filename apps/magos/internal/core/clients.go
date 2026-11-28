@@ -7,8 +7,7 @@ import (
 )
 
 // serveClient runs the connection of a client after its hello: it streams
-// the log from the cursor of the hello, and reads the messages of the
-// client.
+// the log from the cursor of the hello, and runs the commands of the client.
 func (c *core) serveClient(k *conn, r *protocol.Reader, h protocol.Hello) {
 	k.who = "a client"
 	c.wg.Go(k.write)
@@ -25,7 +24,9 @@ func (c *core) serveClient(k *conn, r *protocol.Reader, h protocol.Hello) {
 			k.readFailed(err)
 			return
 		}
-		c.log.Printf("skipped: %s sent the message %s", k.who, name(m))
+		if !c.command(k, m) {
+			c.log.Printf("skipped: %s sent the message %s", k.who, name(m))
+		}
 	}
 }
 

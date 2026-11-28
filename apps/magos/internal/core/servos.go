@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -180,7 +181,9 @@ func web(raw string) bool {
 // stored, refused or skipped each event of it up to the last of the hello.
 // Each session that the core noted at the hello, that the Servo does not
 // list as live, and that has not ended, is lost. A session dispatched after
-// the hello is not noted, so it is not lost. The caller holds c.mu.
+// the hello is not noted, so it is not lost. Then the Servo gets each forward
+// in pending for a session that it holds, in the order of the log. The
+// caller holds c.mu.
 func (c *core) finishReplay(servo uuid.UUID) {
 	sc := c.servos[servo]
 	sc.replayed = true
@@ -195,6 +198,27 @@ func (c *core) finishReplay(servo uuid.UUID) {
 			return
 		}
 	}
+	var waiting []protocol.LogEntry
+	for _, e := range c.pending {
+		if *e.Servo == servo && sc.holds(*e.Session) {
+			waiting = append(waiting, e)
+		}
+	}
+	slices.SortFunc(waiting, func(a, b protocol.LogEntry) int { return cmp.Compare(a.Seq, b.Seq) })
+	// ponytail: send puts all the forwards in the queue of 64 at once, so
+	// about 60 forwards that wait for one Servo close its connection at each
+	// connect; send them in turns, outside c.mu, when that many can wait.
+	for _, e := range waiting {
+		sc.send(forwardOf(e))
+	}
+}
+
+// holds reports whether the Servo holds s, a session of it: its hello lists
+// s as live, or this connection started s. A session that the core did not
+// note at the hello was dispatched after it, so its start went to this
+// connection.
+func (sc *servoConn) holds(s uuid.UUID) bool {
+	return slices.Contains(sc.live, s) || !slices.Contains(sc.noted, s)
 }
 
 // servoGone runs when the connection of a Servo ends. Only the current
