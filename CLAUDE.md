@@ -16,8 +16,9 @@ decision, load `craft:architecture`.
 - `make check-magos` or `make check-mac`: one part of the check.
 - `make app`: builds `apps/mac/.build/Magos.app`. Open it with
   `open apps/mac/.build/Magos.app`.
-- `go -C apps/magos run . serve` runs the core, and
-  `go -C apps/magos run . servo` runs the Servo. Ctrl-C stops each one.
+- `go -C apps/magos run . serve --data /tmp/magos/core` runs the core, and
+  `go -C apps/magos run . servo --data /tmp/magos/servo --core /tmp/magos/core/magos.sock`
+  runs the Servo. Ctrl-C stops each one.
 - `go -C apps/magos generate ./...` writes the Go types and the Swift
   types of the protocol from `packages/protocol/schema.json`. Run it
   after each change of the schema, and commit the files that it writes.

@@ -2,9 +2,11 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -32,23 +34,15 @@ func TestRoleRunsUntilSignal(t *testing.T) {
 		{"servo", "The Servo", syscall.SIGTERM},
 	} {
 		t.Run(tc.command+" "+tc.sig.String(), func(t *testing.T) {
-			r, w, err := os.Pipe()
-			if err != nil {
-				t.Fatal(err)
+			dir := shortDir(t)
+			args := []string{tc.command, "--data", filepath.Join(dir, "data")}
+			if tc.command == "servo" {
+				// No core listens here, so the Servo waits for it.
+				args = append(args, "--core", filepath.Join(dir, "none.sock"))
 			}
-			defer r.Close()
-			cmd := exec.Command(os.Args[0], tc.command)
-			cmd.Env = append(os.Environ(), "MAGOS_RUN_MAIN=1")
-			cmd.Stderr = w
-			if err := cmd.Start(); err != nil {
-				t.Fatal(err)
-			}
-			w.Close()
+			cmd, r := startRole(t, nil, args...)
 			done := make(chan error, 1)
 			go func() { done <- cmd.Wait() }()
-			defer cmd.Process.Kill()
-
-			r.SetReadDeadline(time.Now().Add(5 * time.Second))
 			out := bufio.NewReader(r)
 			if line, err := out.ReadString('\n'); line != tc.role+" runs.\n" {
 				t.Fatalf("first line %q (%v), want %q", line, err, tc.role+" runs.\n")
@@ -80,11 +74,102 @@ func TestRoleRunsUntilSignal(t *testing.T) {
 	}
 }
 
+// shortDir makes a folder with a short path, as a socket in it needs.
+func shortDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "mg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	return dir
+}
+
+// startRole starts this binary as `magos args...` with env added.
+func startRole(t *testing.T, env []string, args ...string) (*exec.Cmd, *os.File) {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { r.Close() })
+	cmd := exec.Command(os.Args[0], args...)
+	cmd.Env = append(append(os.Environ(), "MAGOS_RUN_MAIN=1"), env...)
+	cmd.Stderr = w
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	w.Close()
+	t.Cleanup(func() { cmd.Process.Kill() })
+	r.SetReadDeadline(time.Now().Add(5 * time.Second))
+	return cmd, r
+}
+
+// A second role on a folder that another one holds stops with exit 1.
+func TestSecondRoleOnTheSameFolderStops(t *testing.T) {
+	for _, tc := range []struct {
+		command, name string
+	}{
+		{"serve", "core"},
+		{"servo", "Servo"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			dir := shortDir(t)
+			first, out := startRole(t, nil, tc.command, "--data", dir)
+			if line, err := bufio.NewReader(out).ReadString('\n'); err != nil {
+				t.Fatalf("first role: %q (%v)", line, err)
+			}
+			second, out2 := startRole(t, nil, tc.command, "--data", dir)
+			got, _ := io.ReadAll(out2)
+			err := second.Wait()
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+				t.Errorf("second role: %v, want exit 1", err)
+			}
+			want := "Another " + tc.name + " runs on " + dir + ".\nStop it, or give another --data.\n"
+			if string(got) != want {
+				t.Errorf("second role printed %q, want %q", got, want)
+			}
+			if first.ProcessState != nil {
+				t.Errorf("the first role stopped")
+			}
+		})
+	}
+}
+
+// With no --data, each role keeps its folder under the config folder.
+func TestDefaultDataFolder(t *testing.T) {
+	home := shortDir(t)
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	cfg, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, role := range []struct{ command, folder string }{
+		{"serve", "core"},
+		{"servo", "servo"},
+	} {
+		t.Run(role.command, func(t *testing.T) {
+			_, out := startRole(t, nil, role.command)
+			if line, err := bufio.NewReader(out).ReadString('\n'); err != nil {
+				t.Fatalf("first line %q (%v)", line, err)
+			}
+			if _, err := os.Stat(filepath.Join(cfg, "Magos", role.folder, "lock")); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+}
+
 // A call that runs no role exits at once. With no command, magos prints the
 // usage. Any other wrong call says what is wrong, and then the next step.
 func TestCallsWithoutARole(t *testing.T) {
-	const wantUsage = "Usage: magos <command>\n\nCommands:\n" +
-		"  serve  Run the core.\n  servo  Run the Servo.\n  help   Show this help.\n"
+	const wantUsage = "Usage: magos <command> [flags]\n\nCommands:\n" +
+		"  serve  Run the core.\n  servo  Run the Servo.\n  help   Show this help.\n\n" +
+		"Flags:\n  serve --data <folder>\n  servo --data <folder> --core <socket>\n"
+	const serveText = "\"magos serve\" takes only --data <folder>.\nRun \"magos help\" for the flags.\n"
+	const servoText = "\"magos servo\" takes only --data <folder> and --core <socket>.\nRun \"magos help\" for the flags.\n"
 	for _, tc := range []struct {
 		args           []string
 		want           int
@@ -93,7 +178,13 @@ func TestCallsWithoutARole(t *testing.T) {
 		{nil, 2, "", wantUsage},
 		{[]string{"nope"}, 2, "", "Unknown command \"nope\".\nRun \"magos help\" for the commands.\n"},
 		{[]string{"nope", "extra"}, 2, "", "Unknown command \"nope\".\nRun \"magos help\" for the commands.\n"},
-		{[]string{"serve", "extra"}, 2, "", "\"magos serve\" takes no arguments.\nRun \"magos serve\".\n"},
+		{[]string{"serve", "extra"}, 2, "", serveText},
+		{[]string{"serve", "--core", "x"}, 2, "", serveText},
+		{[]string{"serve", "--data", "x", "extra"}, 2, "", serveText},
+		{[]string{"serve", "-h"}, 2, "", serveText},
+		{[]string{"servo", "extra"}, 2, "", servoText},
+		{[]string{"servo", "--nope"}, 2, "", servoText},
+		{[]string{"servo", "--help"}, 2, "", servoText},
 		{[]string{"help"}, 0, wantUsage, ""},
 		{[]string{"-h"}, 0, wantUsage, ""},
 		{[]string{"--help"}, 0, wantUsage, ""},
