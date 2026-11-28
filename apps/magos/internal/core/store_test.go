@@ -2,6 +2,7 @@ package core
 
 import (
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -103,6 +104,19 @@ func TestKindIsTheTagOfTheBody(t *testing.T) {
 	var kind string
 	if err := s.db.QueryRow(`SELECT kind FROM log`).Scan(&kind); err != nil || kind != "text" {
 		t.Fatalf("kind %q, %v, want text", kind, err)
+	}
+}
+
+// The kind is the value of the first member, when its name is kind. A body in
+// another form is unreadable, and gives no kind.
+func TestKindIsTheFirstMember(t *testing.T) {
+	if kind, err := kindOf([]byte(`{"kind":"text","text":"a"}`)); err != nil || kind != "text" {
+		t.Fatalf("kind %q (%v), want text", kind, err)
+	}
+	for _, body := range []string{`{"text":"a","kind":"text"}`, `["kind","text"]`, `{"kind":7}`, `{}`} {
+		if kind, err := kindOf([]byte(body)); !errors.Is(err, errUnreadable) {
+			t.Errorf("%s: kind %q (%v), want errUnreadable", body, kind, err)
+		}
 	}
 }
 

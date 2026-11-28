@@ -35,7 +35,7 @@ type client struct {
 	overview protocol.Overview
 	waiting  []command // the commands with no result, in the order of their sends
 	results  map[uuid.UUID]protocol.CommandResult
-	parts    map[uuid.UUID][]byte // the data of the parts of each fetch
+	parts    map[uuid.UUID][]byte // the data of the parts of the last send of each fetch
 }
 
 type command struct {
@@ -119,6 +119,8 @@ func (c *client) take(w *protocol.Writer, m protocol.Message) error {
 		c.core, c.w = m.Core, w
 		c.welcomes++
 		for _, cmd := range c.waiting {
+			// A fetch sent again gets all its parts again.
+			delete(c.parts, cmd.id)
 			if err := w.Write(cmd.m); err != nil {
 				return err
 			}

@@ -122,7 +122,7 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 }
 
-// load folds the whole log into the overview and into pending. A Servo that
+// load folds the whole log into the overview, pending and files. A Servo that
 // the log shows connected lost its connection when the last core stopped, so
 // load adds its servoLost.
 func (c *core) load() error {
@@ -157,7 +157,7 @@ func (c *core) load() error {
 	return nil
 }
 
-// addEntry stores e, folds it into the overview and into pending, and wakes
+// addEntry stores e, folds it into the overview, pending and files, and wakes
 // the entry streams of the clients. servoSeq is the Servo's number of an
 // event, and 0 for an entry of the core. It returns false, with no error,
 // when a unique index of the log drops the entry: a copy of an event, or a

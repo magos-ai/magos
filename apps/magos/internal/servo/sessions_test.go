@@ -140,12 +140,14 @@ func sum(data []byte) string {
 
 var scriptStarted = protocol.Started{Harness: "script", Model: "script"}
 
+// Each step gives its events in order. An end with no outcome is done.
 func TestScriptRunsItsSteps(t *testing.T) {
 	s, _, p := connected(t, Config{Script: true})
 	steps := []Step{
 		{Step: "text", Text: "Hello."},
 		{Step: "tool", Name: "Bash", Arg: "ls", Output: "a.txt"},
-		{Step: "end", Outcome: protocol.EndingDone, Text: "Done."},
+		{Step: "link", URL: "https://example.com/notes", Title: "Notes"},
+		{Step: "end", Text: "Done."},
 	}
 	m := p.start(steps...)
 	p.bodies(1, m.Session,
@@ -154,8 +156,13 @@ func TestScriptRunsItsSteps(t *testing.T) {
 		protocol.AgentText{Text: "Hello."},
 		protocol.ToolCall{CallID: "call-2", Name: "Bash", Arg: "ls", Input: "{}"},
 		protocol.ToolResult{CallID: "call-2", Output: "a.txt"},
-		protocol.Ended{Outcome: protocol.EndingDone, Text: "Done."},
 	)
+	link := body[protocol.LinkRef](p, 6, m.Session)
+	if link.ID == uuid.Nil() {
+		t.Fatal("the link has no id")
+	}
+	same(t, link, protocol.LinkRef{ID: link.ID, URL: "https://example.com/notes", Title: "Notes"})
+	p.bodies(7, m.Session, protocol.Ended{Outcome: protocol.EndingDone, Text: "Done."})
 	b, err := os.ReadFile(filepath.Join(s.cfg.Dir, "logs", m.Session.String()+".txt"))
 	if want := logOf(t, steps...); err != nil || string(b) != want {
 		t.Fatalf("the harness log is %q (%v), want %q", b, err, want)
@@ -185,6 +192,23 @@ func TestForwardIsTakenOnce(t *testing.T) {
 	s.mu.Unlock()
 	if n != 1 {
 		t.Errorf("%d sessions, want 1", n)
+	}
+}
+
+// A forward for a session that this Servo does not hold is skipped, with a
+// line in the log and no taken.
+func TestForwardOfASessionNotHeld(t *testing.T) {
+	logs := &logBuf{}
+	_, _, p := connected(t, Config{Script: true, Log: logs})
+	send := protocol.Send{ID: uuid.NewV7(), Session: uuid.NewV7(), Text: "Hello."}
+	p.send(send)
+	// The Servo reads in order: the taken of this start is event 1, so the
+	// send gave no taken.
+	m := p.start(Step{Step: "end"})
+	p.bodies(1, m.Session, protocol.Taken{Command: m.ID})
+	line := fmt.Sprintf("skipped: send %v: this Servo holds no session %v\n", send.ID, send.Session)
+	if n := logs.count(line); n != 1 {
+		t.Errorf("%d lines %q in the log, want 1", n, line)
 	}
 }
 
@@ -276,6 +300,20 @@ func TestStopCancels(t *testing.T) {
 		}
 	}
 	same(t, end, protocol.Ended{Outcome: protocol.EndingCancelled, Text: "stopped"})
+}
+
+// A stop during the write of a file ends the write: the session ends as
+// cancelled, and the file does not stay, as no event names it.
+func TestStopDuringAFile(t *testing.T) {
+	s, _, p := connected(t, Config{Script: true})
+	m := p.start(Step{Step: "file", Size: 67108864})
+	p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, scriptStarted)
+	stop := protocol.Stop{ID: uuid.NewV7(), Session: m.Session}
+	p.send(stop)
+	p.bodies(3, m.Session, protocol.Taken{Command: stop.ID}, protocol.Ended{Outcome: protocol.EndingCancelled, Text: "stopped"})
+	if files, err := os.ReadDir(filepath.Join(s.cfg.Dir, "files")); err != nil || len(files) != 0 {
+		t.Fatalf("the folder files holds %v (%v), want no file", files, err)
+	}
 }
 
 func TestNoScriptHarness(t *testing.T) {
@@ -417,7 +455,8 @@ func cutFrom(t *testing.T, text, from string) {
 
 func TestFitCutsTheLongestText(t *testing.T) {
 	long := strings.Repeat("a", 17<<20)
-	b, ok := fit(protocol.ToolResult{CallID: "call-1", Output: long})
+	// fit gives true only with no error.
+	b, ok, _ := fit(protocol.ToolResult{CallID: "call-1", Output: long})
 	if r, isResult := b.(protocol.ToolResult); !ok || !isResult || r.CallID != "call-1" {
 		t.Fatalf("fit gave %T with call %q and %v, want the result of call-1 and true", b, r.CallID, ok)
 	}
@@ -431,7 +470,7 @@ func TestFitCutsTheLongestText(t *testing.T) {
 		Form:   protocol.Choice{Options: []protocol.Option{{Label: "a"}, {Label: "b"}}},
 		CallID: new("call-2"),
 	}
-	b, ok = fit(q)
+	b, ok, _ = fit(q)
 	got, isQuestion := b.(protocol.Question)
 	if !ok || !isQuestion {
 		t.Fatalf("fit gave %T and %v, want a question and true", b, ok)
@@ -447,7 +486,7 @@ func TestFitCutsTheLongestText(t *testing.T) {
 		CallID: "call-3", Name: strings.Repeat("n", 31<<19),
 		Arg: strings.Repeat("a", 600_000), Input: strings.Repeat("i", 700_000),
 	}
-	b, ok = fit(call)
+	b, ok, _ = fit(call)
 	gotCall, isCall := b.(protocol.ToolCall)
 	if !ok || !isCall || gotCall.CallID != call.CallID || gotCall.Name != call.Name {
 		t.Fatalf("fit gave %T and %v, want the call with its id and its name, and true", b, ok)
@@ -460,8 +499,8 @@ func TestFitCutsTheLongestText(t *testing.T) {
 
 	// Options are not cut, so a question whose options are 17 MiB does not
 	// fit.
-	if _, ok := fit(protocol.Question{ID: uuid.NewV7(), Form: protocol.Choice{Options: []protocol.Option{{Label: long}}}}); ok {
-		t.Fatal("fit gave true for a question whose options are 17 MiB")
+	if _, ok, err := fit(protocol.Question{ID: uuid.NewV7(), Form: protocol.Choice{Options: []protocol.Option{{Label: long}}}}); ok || err != nil {
+		t.Fatalf("fit gave %v and %v for a question whose options are 17 MiB, want false and no error", ok, err)
 	}
 }
 
@@ -481,6 +520,29 @@ func TestEventThatDoesNotFitEndsItsSession(t *testing.T) {
 	}
 	p.bodies(1, sid, protocol.Ended{Outcome: protocol.EndingFailed, Text: fmt.Sprintf("an event of %d bytes does not fit in a message", len(raw))})
 	line := fmt.Sprintf("dropped: session %v: the Question of %d bytes does not fit in a message\n", sid, len(raw))
+	if n := logs.count(line); n != 1 {
+		t.Errorf("%d lines %q in the log, want 1", n, line)
+	}
+}
+
+// An event that does not encode, as a text that is not UTF-8, ends its
+// session: an Ended{failed} with the error takes its place, and the log line
+// gives the same text.
+func TestEventThatDoesNotEncodeEndsItsSession(t *testing.T) {
+	logs := &logBuf{}
+	s, _, p := connected(t, Config{Log: logs})
+	sid := uuid.NewV7()
+	text := protocol.AgentText{Text: "\xff"}
+	_, err := protocol.Marshal(text)
+	if err == nil {
+		t.Fatal("the text \\xff encodes, want an error")
+	}
+	why := "an event cannot be encoded: " + err.Error()
+	if s.emit(sid, text) {
+		t.Fatal("emit gave true for an event that does not encode")
+	}
+	p.bodies(1, sid, protocol.Ended{Outcome: protocol.EndingFailed, Text: why})
+	line := fmt.Sprintf("dropped: session %v: %s\n", sid, why)
 	if n := logs.count(line); n != 1 {
 		t.Errorf("%d lines %q in the log, want 1", n, line)
 	}

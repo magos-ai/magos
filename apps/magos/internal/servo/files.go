@@ -1,7 +1,7 @@
 package servo
 
 import (
-	"bufio"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -14,9 +14,14 @@ import (
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
-// partBytes is the most data in one part. In base64 in a line, it stays far
-// under the limit of a message.
-const partBytes = 1 << 20
+const (
+	// partBytes is the most data in one part. In base64 in a line, it stays
+	// far under the limit of a message.
+	partBytes = 1 << 20
+	// chunkBytes is the size of one write of writeFile. It is a multiple of
+	// 251, so each chunk of a file holds the same bytes.
+	chunkBytes = 251 << 12
+)
 
 // filePath is the copy of the file id in the folder of the Servo. The Servo
 // keeps each copy.
@@ -30,22 +35,28 @@ func (s *servo) logPath(id uuid.UUID) string {
 }
 
 // writeFile writes a new file of size bytes, byte i being i % 251, and gives
-// its FileRef, with name. The script emits the FileRef only after writeFile,
-// so a fetch of it finds each byte. A file that fails is removed.
-func (s *servo) writeFile(name string, size int64) (protocol.FileRef, error) {
+// its FileRef, with name. It writes in chunks, and stops at the first error
+// of a write, and when ctx ends before a chunk: then it gives that error. A
+// file that it does not finish is removed, as no event names it. The script
+// emits the FileRef only after writeFile, so a fetch of it finds each byte.
+func (s *servo) writeFile(ctx context.Context, name string, size int64) (protocol.FileRef, error) {
 	ref := protocol.FileRef{ID: uuid.NewV7(), Name: name, MediaType: "application/octet-stream", Size: size}
 	path := s.filePath(ref.ID)
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return ref, err
 	}
-	h := sha256.New()
-	w := bufio.NewWriter(io.MultiWriter(f, h))
-	for i := range size {
-		// bufio keeps the first error of a write, and Flush returns it.
-		w.WriteByte(byte(i % 251))
+	chunk := make([]byte, min(size, chunkBytes))
+	for i := range chunk {
+		chunk[i] = byte(i % 251)
 	}
-	err = w.Flush()
+	h := sha256.New()
+	w := io.MultiWriter(f, h)
+	for left := size; left > 0 && err == nil; left -= chunkBytes {
+		if err = ctx.Err(); err == nil {
+			_, err = w.Write(chunk[:min(left, chunkBytes)])
+		}
+	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}

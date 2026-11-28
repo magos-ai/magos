@@ -11,8 +11,8 @@ workspaces, the projects, the grants, the threads and the runs in
 SQLite. `magos servo` is a Servo: it will run the harness sessions, as
 Claude Code and Codex, and work with files. The Mac app shows the work
 to the person, and gives the macOS capabilities to the core as MCP
-tools. The core, the Servo and the app talk through a small versioned
-control protocol (ADR 0003).
+tools. The core and the Servo talk through a small versioned control
+protocol (ADR 0003), and the app will too (#15).
 
 So far the core and the Servo talk through protocol v1, over a socket
 in the data folder of the core. The core keeps the log of the sessions
@@ -60,7 +60,8 @@ neither of them (I-8).
 
 In `apps/magos`, `main.go` is the edge: it reads the command and gives
 the output. The logic of each role is in its package under `internal/`.
-The data layer comes with SQLite (#9).
+The data layer of the core is `internal/core/store.go`, the only code
+that touches `core.db`, in SQLite (ADR 0005).
 
 ## Cross-cutting concerns
 
@@ -72,10 +73,13 @@ The data layer comes with SQLite (#9).
   line, at most 16 MiB. A side never sends a longer line, and closes
   the connection on one. The two sides of a connection must have the
   same version. A side skips a field, a message kind or a body kind
-  that it does not know. The core and the Servo log each kind that they
-  skip. Ids are UUIDs, as strings, and
-  the core makes UUIDv7. A time is milliseconds since the Unix epoch,
-  by the clock of the process that made the event.
+  that it does not know. The core and the Servo log each message kind
+  and body kind that they skip, and skip a field with no log line, as
+  in v1 equal versions send no unknown field. The iPhone app (#26) and
+  a remote core (#21) look at this again, with the rule of equal
+  versions. Ids are UUIDs, as strings, and the core makes UUIDv7. A
+  time is milliseconds since the Unix epoch, by the clock of the
+  process that made the event.
 
 ## Invariants
 

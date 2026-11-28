@@ -210,11 +210,17 @@ func bySeq(e protocol.Event, seq int64) int { return cmp.Compare(e.Seq, seq) }
 // writer. It never waits for the core, so any goroutine can call it. A
 // session exists only after the first welcome, so the next number is known.
 // First fit cuts the texts of a body that does not fit in a message. When no
-// cut makes it fit, emit logs it, puts Ended{failed} in its place, and
-// reports false: the session ends. Else it reports true.
+// cut makes it fit, or the body does not encode, emit logs it, puts
+// Ended{failed} in its place, and reports false: the session ends. Else it
+// reports true.
 func (s *servo) emit(session uuid.UUID, body protocol.EventBody) bool {
-	b, ok := fit(body)
-	if !ok {
+	b, ok, err := fit(body)
+	switch {
+	case err != nil:
+		why := "an event cannot be encoded: " + err.Error()
+		s.log.Printf("dropped: session %v: %s", session, why)
+		b = failed(why)
+	case !ok:
 		raw, _ := protocol.Marshal(body)
 		s.log.Printf("dropped: session %v: the %s of %d bytes does not fit in a message", session, name(body), len(raw))
 		b = failed(fmt.Sprintf("an event of %d bytes does not fit in a message", len(raw)))
@@ -259,7 +265,7 @@ func (s *servo) wakeWriter() {
 	}
 }
 
-// gone ends c: the Servo has no connection after its welcome, and c closes.
+// gone ends c: conn is nil until the next welcome, and c closes.
 func (s *servo) gone(c *conn) {
 	s.mu.Lock()
 	s.conn = nil

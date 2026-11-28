@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -140,7 +141,8 @@ func TestCoreErrorStopsMagos(t *testing.T) {
 	}
 }
 
-// A second role on a folder that another one holds stops with exit 1.
+// A second role on a folder that another one holds stops with exit 1, and the
+// first one runs on.
 func TestSecondRoleOnTheSameFolderStops(t *testing.T) {
 	for _, tc := range []struct {
 		command, name string
@@ -171,8 +173,19 @@ func TestSecondRoleOnTheSameFolderStops(t *testing.T) {
 			if string(got) != want {
 				t.Errorf("second role printed %q, want %q", got, want)
 			}
-			if first.ProcessState != nil {
-				t.Errorf("the first role stopped")
+			// The first role still runs: a SIGTERM stops it with exit 0.
+			if err := first.Process.Signal(syscall.SIGTERM); err != nil {
+				t.Fatalf("SIGTERM to the first role: %v, want it to run", err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- first.Wait() }()
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Errorf("the first role after SIGTERM: %v, want exit 0", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Errorf("the first role still runs 5 s after SIGTERM")
 			}
 		})
 	}
@@ -244,7 +257,8 @@ func TestCallsWithoutARole(t *testing.T) {
 // MAGOS_TEST_STOP and twice by SIGKILL, and the Servo once by SIGKILL. Then
 // the log holds each event of the Servo once, no start goes twice, each
 // question has one answer, and the clients and core.db give one overview.
-// With -record-cases, the entries of C become cases/two-processes.json.
+// With -record-cases, a run that passes writes the entries of C to
+// cases/two-processes.json.
 func TestTwoProcesses(t *testing.T) {
 	dir := shortDir(t)
 	s := &scene{t: t, coreDir: filepath.Join(dir, "core"), servoDir: filepath.Join(dir, "servo")}
@@ -386,17 +400,20 @@ func TestTwoProcesses(t *testing.T) {
 			t.Fatalf("the numbers of the Servo in core.db are %v, want 1 to %d, each once", numbers, len(numbers))
 		}
 	}
-	seen := map[string]bool{}
+	// The start of S4 never went, so the Servos got four starts, each once.
+	starts := map[string]int{}
 	for _, p := range slices.Concat(s.cores, s.servos) {
 		for line := range strings.Lines(string(p.out)) {
-			switch {
-			case strings.HasPrefix(line, "copy:"):
+			if strings.HasPrefix(line, "copy:") {
 				t.Errorf("%s printed %q", p.name, line)
-			case strings.HasPrefix(line, "got start ") && seen[line]:
-				t.Errorf("the Servos printed %q more than once", line)
 			}
-			seen[line] = true
+			if id, ok := strings.CutPrefix(line, "got start "); ok {
+				starts[strings.TrimSuffix(id, "\n")]++
+			}
 		}
+	}
+	if want := map[string]int{d1.String(): 1, d2.String(): 1, d5.String(): 1, d3.String(): 1}; !maps.Equal(starts, want) {
+		t.Errorf("the Servos got the starts %v, want those of S1, S2, S5 and S3, each once: %v", starts, want)
 	}
 
 	var folded protocol.Overview
@@ -439,7 +456,7 @@ func TestTwoProcesses(t *testing.T) {
 	if len(c.entries) != len(log) {
 		t.Errorf("client C read %d entries, and core.db holds %d", len(c.entries), len(log))
 	}
-	if *recordCases {
+	if *recordCases && !t.Failed() {
 		writeCase(t, c.entries, c.overview)
 	}
 }
@@ -456,18 +473,24 @@ type scene struct {
 }
 
 // startCore starts the core with MAGOS_TEST_STOP=stop. With "", the core runs
-// until a signal.
+// until a signal. Its name gives its number from 1, and its stop point.
 func (s *scene) startCore(stop string) *proc {
 	s.since = time.Now().UnixMilli()
-	p := start(s.t, "the core", []string{"MAGOS_TEST_STOP=" + stop}, "serve", "--data", s.coreDir)
+	name := fmt.Sprintf("core %d", len(s.cores)+1)
+	if stop != "" {
+		name += " (stop: " + stop + ")"
+	}
+	p := start(s.t, name, []string{"MAGOS_TEST_STOP=" + stop}, "serve", "--data", s.coreDir)
 	s.cores = append(s.cores, p)
 	return p
 }
 
-// startServo starts the Servo with the harness script.
+// startServo starts the Servo with the harness script. Its name gives its
+// number from 1.
 func (s *scene) startServo() *proc {
 	s.since = time.Now().UnixMilli()
-	p := start(s.t, "the Servo", []string{"MAGOS_SCRIPT_HARNESS=1"}, "servo", "--data", s.servoDir, "--core", s.sock)
+	name := fmt.Sprintf("Servo %d", len(s.servos)+1)
+	p := start(s.t, name, []string{"MAGOS_SCRIPT_HARNESS=1"}, "servo", "--data", s.servoDir, "--core", s.sock)
 	s.servos = append(s.servos, p)
 	return p
 }

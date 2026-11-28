@@ -223,7 +223,8 @@ func (sc *servoConn) holds(s uuid.UUID) bool {
 	return slices.Contains(sc.live, s) || !slices.Contains(sc.noted, s)
 }
 
-// servoGone runs when the connection of a Servo ends. Only the current
+// servoGone runs when the connection of a Servo ends. It ends the fetches that
+// went on that connection, and tells their clients. Only the current
 // connection of the Servo adds servoLost: an older one that a new connection
 // closed adds none. When the core stops, no connection adds one, and the
 // next start adds it.

@@ -22,8 +22,9 @@ func mark(n int) string { return fmt.Sprintf("\n[magos: cut %d bytes]", n) }
 // cuts the longest of its texts, then the next one, until it fits: the text
 // of AgentText, the arg and the input of ToolCall, the output of ToolResult,
 // and the text of Question and of Ended. The ids, the options and the other
-// fields stay. fit reports false when no cut makes the body fit.
-func fit(body protocol.EventBody) (protocol.EventBody, bool) {
+// fields stay. fit reports false when no cut makes the body fit, and gives the
+// error of a body that does not encode, as a text that is not UTF-8.
+func fit(body protocol.EventBody) (protocol.EventBody, bool, error) {
 	switch b := body.(type) {
 	case protocol.AgentText:
 		return fitTexts(&b, &b.Text)
@@ -41,19 +42,19 @@ func fit(body protocol.EventBody) (protocol.EventBody, bool) {
 
 // fitTexts cuts texts, which are fields of *body, the longest first, until
 // *body fits.
-func fitTexts[T protocol.EventBody](body *T, texts ...*string) (protocol.EventBody, bool) {
+func fitTexts[T protocol.EventBody](body *T, texts ...*string) (protocol.EventBody, bool, error) {
 	slices.SortStableFunc(texts, func(a, b *string) int { return cmp.Compare(len(*b), len(*a)) })
 	for i := 0; ; i++ {
 		raw, err := protocol.Marshal(*body)
 		if err != nil {
-			return *body, false
+			return *body, false, err
 		}
 		over := len(raw) - protocol.MaxBodyBytes
 		if over <= 0 {
-			return *body, true
+			return *body, true, nil
 		}
 		if i == len(texts) {
-			return *body, false
+			return *body, false, nil
 		}
 		*texts[i] = cut(*texts[i], over)
 	}

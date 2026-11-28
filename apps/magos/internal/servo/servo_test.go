@@ -362,8 +362,8 @@ func TestAckDropsUpToIt(t *testing.T) {
 	second.event(4)
 }
 
-// The Servo dials until the core listens: after a failed dial it waits 100
-// ms, and the wait doubles up to 2 s.
+// The Servo dials until the core listens: its hello comes at most 2.5 s after
+// the core listens.
 func TestConnectsWhenTheCoreComes(t *testing.T) {
 	sock := filepath.Join(shortDir(t), "magos.sock")
 	startServo(t, Config{Core: sock})
@@ -421,8 +421,9 @@ func TestKeepsReadingWhileItSendsAgain(t *testing.T) {
 
 	second, _ := f.accept()
 	// With a small send buffer, acks that the Servo does not read stop this
-	// side after about 200 of them. The buffers of macOS can be 64 KiB, and
-	// then they hold about 2900 acks: more than this test sends.
+	// side: on macOS after about 200 of them, and on Linux sooner. The
+	// buffers of macOS can be 64 KiB, and then they hold about 2900 acks:
+	// more than this test sends.
 	if err := second.conn.(*net.UnixConn).SetWriteBuffer(4096); err != nil {
 		t.Fatal(err)
 	}

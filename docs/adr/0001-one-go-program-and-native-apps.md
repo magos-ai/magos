@@ -142,5 +142,5 @@ I-1, I-2, I-3, I-4 and I-5, added.
 
 I-1 and I-2 have `Check:` lines in `docs/ARCHITECTURE.md`. I-3 has a
 test: `TestTwoProcesses` in `apps/magos/main_test.go` runs the core and
-the Servo as two processes, and checks that they share no file but the
-socket of the core (ADR 0003). I-4 and I-5: review only.
+the Servo as two processes, and checks the list of the files in the
+folder of each role (ADR 0003). I-4 and I-5: review only.

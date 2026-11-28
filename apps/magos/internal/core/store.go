@@ -177,16 +177,10 @@ func (s *store) add(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry, boo
 	if err := protocol.Unmarshal(body, &back); err != nil {
 		return e, false, fmt.Errorf("%w: %v", errUnreadable, err)
 	}
-	// Marshal writes the tag of a union first, so the kind is the third token
-	// of the body: {, "kind" and the tag.
-	dec := jsontext.NewDecoder(bytes.NewReader(body))
-	var tok jsontext.Token
-	for range 3 {
-		if tok, err = dec.ReadToken(); err != nil {
-			return e, false, err
-		}
+	kind, err := kindOf(body)
+	if err != nil {
+		return e, false, err
 	}
-	kind := tok.String()
 	var command, question any
 	switch b := e.Body.(type) {
 	case protocol.Dispatched:
@@ -237,6 +231,26 @@ func (s *store) add(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry, boo
 	}
 	e.Seq = seq
 	return e, true, nil
+}
+
+// kindOf gives the kind of a body. Marshal writes the tag of a union first, so
+// the kind is the third token of the body: {, the name kind and the tag. A
+// body that does not start with these three tokens gives errUnreadable.
+func kindOf(body []byte) (string, error) {
+	dec := jsontext.NewDecoder(bytes.NewReader(body))
+	var toks [3]jsontext.Token
+	for i := range toks {
+		tok, err := dec.ReadToken()
+		if err != nil {
+			return "", fmt.Errorf("%w: %v", errUnreadable, err)
+		}
+		// The next read voids tok, and its clone stays.
+		toks[i] = tok.Clone()
+	}
+	if toks[0].Kind() != '{' || toks[1].String() != "kind" || toks[2].Kind() != '"' {
+		return "", fmt.Errorf("%w: its first member is not its kind", errUnreadable)
+	}
+	return toks[2].String(), nil
 }
 
 func raiseAcked(tx *sql.Tx, servo uuid.UUID, seq int64) error {

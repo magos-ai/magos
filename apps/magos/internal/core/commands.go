@@ -63,13 +63,18 @@ func (c *core) run(k *conn, id uuid.UUID, m protocol.Message) error {
 	}
 	e, why := c.check(m)
 	if why == "" {
-		// The checks above ran under c.mu, so no unique index drops e.
-		e, _, err = c.addEntry(e, 0)
+		// The checks above ran under c.mu, so a unique index drops e only when
+		// another writer stored a conflicting entry in the log first. Then the
+		// client gets no result, and its resend gets the outcome of that entry.
+		var added bool
+		e, added, err = c.addEntry(e, 0)
 		switch {
 		case errors.Is(err, errTooLong):
 			why = "the message is too long"
 		case err != nil:
 			return err
+		case !added:
+			return errors.New("a unique index of the log dropped its entry")
 		}
 	}
 	if why != "" {
@@ -213,7 +218,7 @@ func unfit(form protocol.QuestionForm, options []int64, text *string) string {
 // finishReplay sends it. The caller holds c.mu.
 func (c *core) forward(e protocol.LogEntry) {
 	sc := c.servos[*e.Servo]
-	if _, start := e.Body.(protocol.Dispatched); start || (sc != nil && sc.replayed) {
+	if _, start := e.Body.(protocol.Dispatched); sc != nil && (start || sc.replayed) {
 		sc.send(forwardOf(e))
 	}
 }
@@ -234,9 +239,10 @@ func forwardOf(e protocol.LogEntry) protocol.Message {
 	return nil
 }
 
-// track keeps pending in step with the log: the entry of a send, an answer
-// or a cancel joins it, and a taken takes its command out. A start never
-// joins it. The caller holds c.mu.
+// track keeps pending and files in step with the log: the entry of a send,
+// an answer or a cancel joins pending, and a taken in the session of its
+// command takes that command out. A start never joins it. The caller holds
+// c.mu.
 func (c *core) track(e protocol.LogEntry) {
 	c.trackFiles(e)
 	switch b := e.Body.(type) {
@@ -247,6 +253,8 @@ func (c *core) track(e protocol.LogEntry) {
 	case protocol.CancelRequested:
 		c.pending[b.Command] = e
 	case protocol.Taken:
-		delete(c.pending, b.Command)
+		if p, ok := c.pending[b.Command]; ok && *p.Session == *e.Session {
+			delete(c.pending, b.Command)
+		}
 	}
 }

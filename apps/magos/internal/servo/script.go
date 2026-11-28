@@ -80,10 +80,13 @@ func (s *servo) script(ctx context.Context, sid uuid.UUID, ses *session, steps [
 		}
 		var events []protocol.EventBody
 		if err == nil {
-			events, err = s.events(st, i+1, last)
+			events, err = s.events(ctx, st, i+1, last)
 		}
 		if err != nil {
-			s.emit(sid, failed(err.Error()))
+			// A stop during a file step ends the step with the error of ctx.
+			if !s.stopped(ctx, sid) {
+				s.emit(sid, failed(err.Error()))
+			}
 			return
 		}
 		for _, b := range events {
@@ -106,13 +109,16 @@ func (s *servo) script(ctx context.Context, sid uuid.UUID, ses *session, steps [
 			}
 		}
 	}
-	s.emit(sid, protocol.Ended{Outcome: protocol.EndingDone})
+	// A stop during the last step comes after the check at the top of the loop.
+	if !s.stopped(ctx, sid) {
+		s.emit(sid, protocol.Ended{Outcome: protocol.EndingDone})
+	}
 }
 
 // events makes the events of st, the step n of its script, from 1. A file
-// step writes its file first. last is the last file of the session, as an
-// attachment.
-func (s *servo) events(st Step, n int, last []protocol.Attachment) ([]protocol.EventBody, error) {
+// step writes its file first, and stops when ctx ends. last is the last file
+// of the session, as an attachment.
+func (s *servo) events(ctx context.Context, st Step, n int, last []protocol.Attachment) ([]protocol.EventBody, error) {
 	call := fmt.Sprintf("call-%d", n)
 	switch st.Step {
 	case "text":
@@ -123,7 +129,7 @@ func (s *servo) events(st Step, n int, last []protocol.Attachment) ([]protocol.E
 			protocol.ToolResult{CallID: call, Output: st.Output},
 		}, nil
 	case "file":
-		ref, err := s.writeFile(fmt.Sprintf("file-%d.bin", n), st.Size)
+		ref, err := s.writeFile(ctx, fmt.Sprintf("file-%d.bin", n), st.Size)
 		return []protocol.EventBody{ref}, err
 	case "link":
 		return []protocol.EventBody{protocol.LinkRef{ID: uuid.NewV7(), URL: st.URL, Title: st.Title}}, nil

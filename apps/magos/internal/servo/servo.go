@@ -50,6 +50,7 @@ type servo struct {
 	// their numbers.
 	queue []protocol.Event
 	// conn is the connection after its welcome, and nil while there is none.
+	// Only the tests read it, to wait until the Servo takes a welcome.
 	conn *conn
 	// sessions holds the sessions of this process by their ids.
 	sessions map[uuid.UUID]*session

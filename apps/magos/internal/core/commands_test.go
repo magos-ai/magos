@@ -1,10 +1,13 @@
 package core
 
 import (
+	"errors"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
@@ -353,7 +356,8 @@ func TestSecondAnswer(t *testing.T) {
 	sv.event(3, s, protocol.AgentText{Text: "after"})
 }
 
-// Review focus 3: two clients answer one question at the same moment.
+// Two clients answer one question at the same moment: one answer is done, each
+// other one is alreadyAnswered, and the Servo gets one reply.
 func TestConcurrentAnswers(t *testing.T) {
 	dir := shortDir(t)
 	sock, stop := runCore(t, Config{Dir: dir})
@@ -465,6 +469,22 @@ func TestForwardsWaitForTheServo(t *testing.T) {
 	second.event(int64(5+len(taken)), s, protocol.AgentText{Text: "after"})
 }
 
+// A taken takes a forward out of pending only when it is of the session of
+// that forward: after a taken with the same id in another session, the next
+// connection of the Servo gets the forward again.
+func TestTakenOfAnotherSessionKeepsTheForward(t *testing.T) {
+	dir := shortDir(t)
+	v, s, other, c0 := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	seed(t, dir, dispatched(v, s), dispatched(v, other), entryOf(v, s, protocol.Sent{Command: c0, Text: "zero"}))
+	sock := startCore(t, Config{Dir: dir})
+	forward := protocol.Send{ID: c0, Session: s, Text: "zero"}
+	first, _ := servo(t, sock, v, []uuid.UUID{s, other}, 0)
+	same(t, first.next(), forward)
+	first.event(1, other, protocol.Taken{Command: c0})
+	second, _ := servo(t, sock, v, []uuid.UUID{s, other}, 0)
+	same(t, second.next(), forward)
+}
+
 func TestStartIsNeverSentAgain(t *testing.T) {
 	dir := shortDir(t)
 	v, gone, kept, toKept := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
@@ -512,8 +532,10 @@ func TestAnswerToALostSession(t *testing.T) {
 	}
 }
 
-// Review focus 5: a client dispatches while a Servo that just connected sends
-// its replay.
+// A client dispatches while a Servo that just connected sends its replay. The
+// start goes at once, a send to the new session goes after the replay, and
+// the new session is not lost: only the session that the hello does not list
+// is lost.
 func TestDispatchDuringReplayIsNotLost(t *testing.T) {
 	dir := shortDir(t)
 	v, s0, s9 := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
@@ -552,6 +574,47 @@ func TestDispatchDuringReplayIsNotLost(t *testing.T) {
 	}
 	if _, gs := ids(es[len(es)-1]); gs != s9 {
 		t.Fatalf("the sessionLost is of %v, want S9 %v", gs, s9)
+	}
+}
+
+// A command whose entry a unique index of the log drops gets no result: its
+// connection closes, and the resend gets the outcome of the entry that the
+// log holds. A trigger stores a copy of each sent first, with the same
+// command id, as a second writer of core.db could.
+func TestDroppedEntryClosesTheConnection(t *testing.T) {
+	dir := shortDir(t)
+	st, err := openStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = st.db.Exec(`CREATE TRIGGER copy BEFORE INSERT ON log WHEN NEW.kind = 'sent' BEGIN
+		INSERT INTO log (at, servo, session, kind, body, command)
+		VALUES (NEW.at, NEW.servo, NEW.session, NEW.kind, NEW.body, NEW.command);
+	END`)
+	st.close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sock := startCore(t, Config{Dir: dir})
+	c, _, _, s := dispatchOne(t, sock)
+	send := protocol.Send{ID: uuid.NewV7(), Session: s, Text: "go on"}
+	c.send(send)
+	c.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	for {
+		m, err := c.r.Read()
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Fatal("the connection stays open")
+		}
+		if err != nil {
+			break
+		}
+		if r, ok := m.(protocol.CommandResult); ok {
+			t.Fatalf("the send got the result %s, want none", show(r))
+		}
+	}
+	again, _ := client(t, sock, nil)
+	if got := show(again.do(send)); got != "alreadyDone" {
+		t.Fatalf("the send again: %s, want alreadyDone", got)
 	}
 }
 
