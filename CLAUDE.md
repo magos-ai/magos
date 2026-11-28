@@ -6,12 +6,17 @@ decision, load `craft:architecture`.
 
 ## Commands
 
-- `make check`: the check of the whole repository, the same as CI.
+- `make check`: the check of the whole repository, the same as CI, and
+  the built-in theme where the Rive CLI is installed.
   - `apps/magos`: `gofmt -l`, `go vet` and `go test`.
   - `apps/mac`: `swift format lint --strict`, `plutil -lint` of
     `Info.plist`, and `swift build`. On Linux, `make check` skips this
     part and says so.
-- `make check-magos` or `make check-mac`: one part of the check.
+  - `themes/flame`: `themes/flame-test.sh` drives the Rive CLI headless.
+    Without the CLI, `make check` skips this part and says so; CI does
+    not install it.
+- `make check-magos`, `make check-mac` or `make check-themes`: one part
+  of the check.
 - `make app`: builds `apps/mac/.build/Magos.app`. Open it with
   `open apps/mac/.build/Magos.app`.
 - `go -C apps/magos run . serve` runs the core, and
@@ -24,7 +29,9 @@ The tools are Go, at the version in `apps/magos/go.mod`, and on macOS
 the Swift toolchain of the Xcode Command Line Tools, Swift 6.4 or
 later. The format and the lint come with the toolchains and with
 macOS: `gofmt`, `go vet`, `swift format` and `plutil`. Install no
-other tool for them.
+other tool for them. The built-in theme needs the Rive CLI:
+`brew install --cask rive-app/tap/rive-cli`. A `.riv` is built only with
+`rive login` on the owner's personal paid workspace (ADR 0003).
 
 ## CI
 

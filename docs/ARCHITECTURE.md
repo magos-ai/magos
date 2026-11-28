@@ -27,10 +27,14 @@ wait and stop, and the Mac app opens one window.
     `Info.plist` of `Magos.app`.
 - `packages/`: code that two directories of `apps/` or more use, as the
   schema of the control protocol (#9). It comes with its first package.
+- `themes/`: the themes that this repository ships, as data (ADR 0003).
+  `themes/flame/` is the built-in theme: its Rive source `scene.rml`,
+  `manifest.json`, and the published `characters.riv` and
+  `characters.rev`. `themes/flame-test.sh` is its test.
 - `docs/`: this file, the ADRs in `docs/adr/`, and `PRODUCT.md`, with
   the decisions of the product in `docs/pdr/`.
-- `Makefile`: `make check`, the check of each directory in `apps/`, and
-  `make app`.
+- `Makefile`: `make check`, the check of each directory in `apps/` and of
+  the built-in theme, and `make app`.
 
 ## Modules
 
@@ -75,6 +79,9 @@ The data layer comes with SQLite (#8).
   ADR: 0002.
 - **I-7.** Everything in this repository is under Apache-2.0.
   ADR: 0002.
+- **I-8.** A theme in this repository holds no script and no shader.
+  Check: grep `<(Script|ShaderAsset)` in `themes/`.
+  ADR: 0003.
 
 ## Limits of decomposition
 
@@ -84,3 +91,4 @@ None yet: the code is too small to set them from its own sizes.
 
 - [0001 One Go program for the core and the Servo, and native apps](adr/0001-one-go-program-and-native-apps.md)
 - [0002 One repository for the core and the apps](adr/0002-one-repository-for-the-core-and-the-apps.md)
+- [0003 Themes: a data-only folder on a view model contract](adr/0003-themes.md)
