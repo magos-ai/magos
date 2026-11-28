@@ -3,6 +3,10 @@
 - Status: accepted
 - Date: 2026-11-28
 
+## Updates
+
+- 2026-11-28 #9: Decision. Was: "One `Makefile` at the root runs the check of each directory in `apps/`".
+
 ## Context
 
 Magos has a Go program, `magos`, with the core and the Servo, and an
@@ -38,9 +42,9 @@ We will keep the open core in one repository.
   `github.com/magos-ai/magos/apps/magos`, and `apps/mac` has its own
   `Package.swift`.
 - One `Makefile` at the root runs the check of each directory in
-  `apps/`. Go and SwiftPM keep their own build caches. A tool for a
-  monorepo is looked at again when a part in JavaScript or TypeScript
-  comes.
+  `apps/` and `packages/`. Go and SwiftPM keep their own build caches.
+  A tool for a monorepo is looked at again when a part in JavaScript
+  or TypeScript comes.
 - A part stays out of this repository only when it is closed or
   private, when it has its own users and releases without Magos, or
   when a tool requires a repository of its own. So the team and cloud

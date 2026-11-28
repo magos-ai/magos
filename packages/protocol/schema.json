@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "constants": {"maxMessageBytes": 16777216},
+  "enums": {
+    "Role": ["servo", "app"]
+  },
+  "types": {
+    "Hello": {"role": "Role", "version": "int", "servo": "uuid?", "live": "[uuid]", "last": "int?", "cursor": "Cursor?"},
+    "Cursor": {"core": "uuid", "seq": "int"},
+    "LogEntry": {"seq": "int", "at": "int", "servo": "uuid?", "session": "uuid?", "body": "EventBody"},
+    "ToolCall": {"callId": "string", "name": "string", "arg": "string", "input": "string"},
+    "Question": {"id": "uuid", "header": "string", "text": "string", "form": "QuestionForm", "secret": "bool", "attachments": "[Attachment]", "callId": "string?"},
+    "Option": {"label": "string", "description": "string", "recommended": "bool"},
+    "Choice": {"options": "[Option]", "multiple": "bool", "freeText": "bool"},
+    "FreeText": {},
+    "FileRef": {"id": "uuid", "name": "string", "mediaType": "string", "size": "int", "sha256": "string", "callId": "string?"},
+    "LinkRef": {"id": "uuid", "url": "string", "title": "string", "callId": "string?"}
+  },
+  "unions": {
+    "Message": {"tag": "t", "cases": {"hello": "Hello", "entry": "LogEntry"}},
+    "EventBody": {"tag": "kind", "cases": {"toolCall": "ToolCall", "question": "Question"}},
+    "QuestionForm": {"tag": "kind", "cases": {"choice": "Choice", "text": "FreeText"}},
+    "Attachment": {"tag": "kind", "cases": {"file": "FileRef", "link": "LinkRef"}}
+  }
+}
