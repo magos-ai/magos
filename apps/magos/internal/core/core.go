@@ -57,6 +57,11 @@ type core struct {
 	// has no taken yet, by its command id. The entry gives the Servo, the
 	// session and the place in the log (track).
 	pending map[uuid.UUID]protocol.LogEntry
+	// files holds the Servo of each file that the log names (trackFiles).
+	files map[uuid.UUID]uuid.UUID
+	// fetches holds the fetches that wait for parts, by the id that the core
+	// sent the Servo.
+	fetches map[uuid.UUID]*fetch
 }
 
 // Run runs the core until ctx is done: it listens on <Dir>/magos.sock and
@@ -77,6 +82,7 @@ func Run(ctx context.Context, cfg Config) error {
 		cfg: cfg, log: log.New(cfg.Log, "", 0), store: st,
 		servos: map[uuid.UUID]*servoConn{}, clients: map[*conn]chan struct{}{},
 		pending: map[uuid.UUID]protocol.LogEntry{},
+		files:   map[uuid.UUID]uuid.UUID{}, fetches: map[uuid.UUID]*fetch{},
 	}
 	if err := c.load(); err != nil {
 		return err

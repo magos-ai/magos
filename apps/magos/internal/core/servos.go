@@ -53,6 +53,8 @@ func (c *core) serveServo(ctx context.Context, k *conn, r *protocol.Reader, h pr
 				k.logClose(err)
 				return
 			}
+		case protocol.Part:
+			c.part(sc, m)
 		default:
 			c.log.Printf("skipped: %s sent the message %s", k.who, name(m))
 		}
@@ -228,6 +230,7 @@ func (sc *servoConn) holds(s uuid.UUID) bool {
 func (c *core) servoGone(ctx context.Context, sc *servoConn) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.servoFetchesGone(sc)
 	if c.servos[sc.id] != sc {
 		return
 	}

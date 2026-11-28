@@ -238,6 +238,7 @@ func forwardOf(e protocol.LogEntry) protocol.Message {
 // or a cancel joins it, and a taken takes its command out. A start never
 // joins it. The caller holds c.mu.
 func (c *core) track(e protocol.LogEntry) {
+	c.trackFiles(e)
 	switch b := e.Body.(type) {
 	case protocol.Sent:
 		c.pending[b.Command] = e

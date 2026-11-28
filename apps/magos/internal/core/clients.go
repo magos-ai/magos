@@ -24,7 +24,9 @@ func (c *core) serveClient(k *conn, r *protocol.Reader, h protocol.Hello) {
 			k.readFailed(err)
 			return
 		}
-		if !c.command(k, m) {
+		if f, ok := m.(protocol.Fetch); ok {
+			c.startFetch(k, f)
+		} else if !c.command(k, m) {
 			c.log.Printf("skipped: %s sent the message %s", k.who, name(m))
 		}
 	}
@@ -58,6 +60,7 @@ func (c *core) clientGone(k *conn) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.clients, k)
+	c.clientFetchesGone(k)
 }
 
 // stream sends a client each entry after from, in pages of the log, and then
