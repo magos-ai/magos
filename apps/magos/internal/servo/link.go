@@ -41,8 +41,14 @@ type conn struct {
 // run keeps the link to the core until ctx ends, and then returns nil. After
 // a connection closes, for any cause, it waits firstWait and dials again.
 // While dials fail, the wait doubles up to maxWait, and a welcome sets it
-// back. run returns the error of a versionMismatch.
+// back. run returns the error of a versionMismatch. The sessions end with
+// run, and it waits for them.
 func (s *servo) run(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer func() {
+		cancel()
+		s.running.Wait()
+	}()
 	var d net.Dialer
 	wait := firstWait
 	for {
@@ -70,8 +76,10 @@ func (s *servo) run(ctx context.Context) error {
 // serve runs one connection until it closes. This goroutine only reads: send
 // writes in a goroutine of its own, and no write holds s.mu. So the Servo
 // reads the acks while it sends its queue, and the queue of the core to it
-// does not fill. serve reports whether the welcome came, and returns an error
-// only for a versionMismatch.
+// does not fill. For the same reason it hands each forward to its session
+// with no wait, and each fetch runs in a goroutine of its own, which ends
+// with the connection. serve reports whether the welcome came, and returns an
+// error only for a versionMismatch.
 func (s *servo) serve(ctx context.Context, nc net.Conn) (bool, error) {
 	c := &conn{nc: nc, w: protocol.NewWriter(nc), log: s.log, done: make(chan struct{})}
 	var wg sync.WaitGroup
@@ -105,6 +113,10 @@ func (s *servo) serve(ctx context.Context, nc net.Conn) (bool, error) {
 			s.mu.Unlock()
 		case protocol.VersionMismatch:
 			return welcomed, fmt.Errorf("the core speaks version %d, and this Servo %d", m.Version, protocol.Version)
+		case protocol.Start, protocol.Send, protocol.Reply, protocol.Stop:
+			s.forward(ctx, m)
+		case protocol.Fetch:
+			wg.Go(func() { s.fetch(c, m) })
 		default:
 			s.log.Printf("skipped: the core sent the message %s", name(m))
 		}
@@ -129,8 +141,7 @@ func (s *servo) welcome(c *conn, stored int64) {
 // send is the writer of c. It writes the hello, and after the welcome each
 // queued event that c has not sent, in the order of their numbers.
 func (s *servo) send(c *conn) {
-	if err := c.w.Write(s.hello()); err != nil {
-		c.close(err)
+	if !c.write(s.hello()) {
 		return
 	}
 	for {
@@ -143,8 +154,7 @@ func (s *servo) send(c *conn) {
 				return
 			}
 		}
-		if err := c.w.Write(ev); err != nil {
-			c.close(err)
+		if !c.write(ev) {
 			return
 		}
 	}
@@ -199,28 +209,46 @@ func bySeq(e protocol.Event, seq int64) int { return cmp.Compare(e.Seq, seq) }
 // emit gives the event the next number, puts it in the queue, and wakes the
 // writer. It never waits for the core, so any goroutine can call it. A
 // session exists only after the first welcome, so the next number is known.
-// emit reports true.
+// First fit cuts the texts of a body that does not fit in a message. When no
+// cut makes it fit, emit logs it, puts Ended{failed} in its place, and
+// reports false: the session ends. Else it reports true.
 func (s *servo) emit(session uuid.UUID, body protocol.EventBody) bool {
+	b, ok := fit(body)
+	if !ok {
+		raw, _ := protocol.Marshal(body)
+		s.log.Printf("dropped: session %v: the %s of %d bytes does not fit in a message", session, name(body), len(raw))
+		b = failed(fmt.Sprintf("an event of %d bytes does not fit in a message", len(raw)))
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.number(session, b)
+	return ok
+}
+
+// number gives body the next number, puts it in the queue, and wakes the
+// writer. Its session follows it under the same hold of s.mu, so a hello and
+// the goroutine that reads find the session as its numbers leave it: after an
+// Ended it has ended, and after a TurnEnded or a Question it waits for a
+// forward. The caller holds s.mu.
+func (s *servo) number(session uuid.UUID, body protocol.EventBody) {
 	s.last = s.next
 	s.next++
 	s.queue = append(s.queue, protocol.Event{Seq: s.last, Session: session, At: time.Now().UnixMilli(), Body: body})
+	if ses := s.sessions[session]; ses != nil {
+		ses.follow(body)
+	}
 	s.wakeWriter()
-	return true
 }
 
-// write writes m on the connection after its welcome, and fails when there
-// is none. It can wait for the socket, so the goroutine that reads never
-// calls it.
-func (s *servo) write(m protocol.Message) error {
-	s.mu.Lock()
-	c := s.conn
-	s.mu.Unlock()
-	if c == nil {
-		return errors.New("no connection to the core")
+// write writes m on c, and closes c when the write fails: a write that fails
+// can leave half a line. It reports whether m went. It can wait for the
+// socket, so the goroutine that reads never calls it.
+func (c *conn) write(m protocol.Message) bool {
+	if err := c.w.Write(m); err != nil {
+		c.close(err)
+		return false
 	}
-	return c.w.Write(m)
+	return true
 }
 
 // wakeWriter wakes the writer of the connection. It never waits.
@@ -231,7 +259,7 @@ func (s *servo) wakeWriter() {
 	}
 }
 
-// gone ends c: write finds no connection, and c closes.
+// gone ends c: the Servo has no connection after its welcome, and c closes.
 func (s *servo) gone(c *conn) {
 	s.mu.Lock()
 	s.conn = nil
@@ -251,11 +279,11 @@ func (c *conn) close(why error) {
 	})
 }
 
-// name gives the tag of an unknown message, and else the Go type of m, for
-// the log.
-func name(m protocol.Message) string {
-	if u, ok := m.(protocol.UnknownMessage); ok {
+// name gives the tag of an unknown message, and else the Go type of v, a
+// message or a body, for the log.
+func name(v any) string {
+	if u, ok := v.(protocol.UnknownMessage); ok {
 		return strconv.Quote(u.Tag)
 	}
-	return strings.TrimPrefix(fmt.Sprintf("%T", m), "protocol.")
+	return strings.TrimPrefix(fmt.Sprintf("%T", v), "protocol.")
 }

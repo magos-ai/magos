@@ -453,23 +453,3 @@ func TestUnknownMessageIsSkipped(t *testing.T) {
 	s.emit(uuid.NewV7(), protocol.AgentText{Text: "on the same connection"})
 	p.event(1)
 }
-
-// write writes on the connection after its welcome, and fails while there
-// is none.
-func TestWriteAfterTheWelcome(t *testing.T) {
-	f := listen(t)
-	s, _ := startServo(t, Config{Core: f.sock})
-	part := protocol.Part{ID: uuid.NewV7(), Data: []byte("bytes"), Last: true}
-	p, _ := f.accept()
-	if err := s.write(part); err == nil {
-		t.Fatal("write gave no error before the welcome")
-	}
-	p.welcome(s, 0)
-	if err := s.write(part); err != nil {
-		t.Fatal(err)
-	}
-	m := p.next()
-	if got, ok := m.(protocol.Part); !ok || got.ID != part.ID || string(got.Data) != "bytes" || !got.Last {
-		t.Fatalf("got %#v, want the part", m)
-	}
-}

@@ -1,7 +1,7 @@
-// Package servo is the Servo of Magos, the role of `magos servo`. It will run
-// the harness sessions and work with files (docs/adr/0001). It talks to the
-// core only through the control protocol, so it imports no package of the
-// core.
+// Package servo is the Servo of Magos, the role of `magos servo`. It runs the
+// harness sessions and works with files (docs/adr/0001). So far its only
+// harness is the script of the tests. It talks to the core only through the
+// control protocol, so it imports no package of the core.
 package servo
 
 import (
@@ -39,6 +39,8 @@ type servo struct {
 	id  uuid.UUID
 	// wake gets a signal when the queue can hold an event to send.
 	wake chan struct{}
+	// running counts the goroutines of the sessions: run waits for them.
+	running sync.WaitGroup
 
 	mu sync.Mutex
 	// next is the number of the next event: 0 until the first welcome, which
@@ -51,18 +53,17 @@ type servo struct {
 	conn *conn
 	// sessions holds the sessions of this process by their ids.
 	sessions map[uuid.UUID]*session
+	// seen holds the id of each forward that this process has read.
+	// ponytail: it grows by one id for each forward while the process runs;
+	// drop an id once the core acks its taken, as the core sends a forward
+	// again only while it holds no taken of it.
+	seen map[uuid.UUID]bool
 }
 
-// session is one session of the Servo.
-type session struct {
-	// ended is true when the session has ended: a hello lists only the
-	// sessions that have not.
-	ended bool
-}
-
-// Run runs the Servo until ctx is done: it keeps its link to the core. It
-// returns nil when ctx ends, and an error when the file of its id holds no
-// id, or when the core speaks another version.
+// Run runs the Servo until ctx is done: it keeps its link to the core and
+// runs its sessions. It returns nil when ctx ends, and an error when it
+// cannot read its id or make its folders, or when the core speaks another
+// version.
 func Run(ctx context.Context, cfg Config) error {
 	s, err := newServo(cfg)
 	if err != nil {
@@ -72,15 +73,21 @@ func Run(ctx context.Context, cfg Config) error {
 }
 
 // newServo reads the id of the Servo in <Dir>/id. The first start makes the
-// file, with a new id.
+// file, with a new id, and the folders files and logs: the copies of the
+// files of the sessions, and their harness logs.
 func newServo(cfg Config) (*servo, error) {
 	id, err := readID(filepath.Join(cfg.Dir, "id"))
 	if err != nil {
 		return nil, err
 	}
+	for _, dir := range []string{"files", "logs"} {
+		if err := os.MkdirAll(filepath.Join(cfg.Dir, dir), 0o700); err != nil {
+			return nil, err
+		}
+	}
 	return &servo{
 		cfg: cfg, log: log.New(cfg.Log, "", 0), id: id, wake: make(chan struct{}, 1),
-		sessions: map[uuid.UUID]*session{},
+		sessions: map[uuid.UUID]*session{}, seen: map[uuid.UUID]bool{},
 	}, nil
 }
 

@@ -1,0 +1,111 @@
+package servo
+
+import (
+	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"uuid"
+
+	"github.com/magos-ai/magos/apps/magos/internal/protocol"
+)
+
+// partBytes is the most data in one part. In base64 in a line, it stays far
+// under the limit of a message.
+const partBytes = 1 << 20
+
+// filePath is the copy of the file id in the folder of the Servo. The Servo
+// keeps each copy.
+func (s *servo) filePath(id uuid.UUID) string {
+	return filepath.Join(s.cfg.Dir, "files", id.String())
+}
+
+// logPath is the harness log of the session id.
+func (s *servo) logPath(id uuid.UUID) string {
+	return filepath.Join(s.cfg.Dir, "logs", id.String()+".txt")
+}
+
+// writeFile writes a new file of size bytes, byte i being i % 251, and gives
+// its FileRef, with name. The script emits the FileRef only after writeFile,
+// so a fetch of it finds each byte. A file that fails is removed.
+func (s *servo) writeFile(name string, size int64) (protocol.FileRef, error) {
+	ref := protocol.FileRef{ID: uuid.NewV7(), Name: name, MediaType: "application/octet-stream", Size: size}
+	path := s.filePath(ref.ID)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return ref, err
+	}
+	h := sha256.New()
+	w := bufio.NewWriter(io.MultiWriter(f, h))
+	for i := range size {
+		// bufio keeps the first error of a write, and Flush returns it.
+		w.WriteByte(byte(i % 251))
+	}
+	err = w.Flush()
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(path)
+	}
+	ref.SHA256 = hex.EncodeToString(h.Sum(nil))
+	return ref, err
+}
+
+// fetch sends the bytes of the file or of the harness log that m names, in
+// parts of at most partBytes, on c: the connection that brought m, as the
+// core counts a part only from it. The last part has last, also for an empty
+// file and at an error, which it holds: the core waits for that part. When c
+// closes, fetch stops.
+func (s *servo) fetch(c *conn, m protocol.Fetch) {
+	// A fetch that names neither, which the core never sends, finds no file.
+	path := ""
+	switch {
+	case m.File != nil:
+		path = s.filePath(*m.File)
+	case m.Session != nil:
+		path = s.logPath(*m.Session)
+	}
+	err := sendParts(c, m.ID, path)
+	if err == nil {
+		return
+	}
+	why := err.Error()
+	if errors.Is(err, fs.ErrNotExist) {
+		why = "no such file"
+	}
+	c.write(protocol.Part{ID: m.ID, Last: true, Error: &why})
+}
+
+// sendParts sends the bytes of path in parts of the fetch id on c. It gives
+// the error of an open or a read, and nil after the last part or when a write
+// fails, which closes c.
+func sendParts(c *conn, id uuid.UUID, path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	// The harness log of a running session grows: the parts hold the bytes
+	// that it has now.
+	left := info.Size()
+	buf := make([]byte, min(left, partBytes))
+	for {
+		n := min(left, partBytes)
+		if _, err := io.ReadFull(f, buf[:n]); err != nil {
+			return err
+		}
+		left -= n
+		if !c.write(protocol.Part{ID: id, Data: buf[:n], Last: left == 0}) || left == 0 {
+			return nil
+		}
+	}
+}
