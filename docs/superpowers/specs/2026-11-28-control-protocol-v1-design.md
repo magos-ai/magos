@@ -656,7 +656,9 @@ the next state:
 - `sent`: with no open question, `working`.
 - `ended`: `done`, `failed` or `cancelled`.
 - `servoLost`: the sessions of that Servo are not connected.
-- `servoConnected`: its live sessions are connected again.
+- `servoConnected`: the sessions of that Servo are connected again,
+  also the ones that have ended: `connected` tells whether the Servo of
+  the session is connected now.
 - `sessionLost`: `lost`.
 
 A kind that changes no status, as one that an adapter adds later,

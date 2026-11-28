@@ -49,27 +49,35 @@ func TestCases(t *testing.T) {
 	}
 }
 
-// TestFoldKeepsItsArgument checks that Fold does not change the overview
-// that it gets.
+// TestFoldKeepsItsArgument checks, on the entries of each case file, that
+// Fold does not change the overview that it gets.
 func TestFoldKeepsItsArgument(t *testing.T) {
-	data, err := os.ReadFile("../../../../packages/protocol/cases/hand-servo-lost-and-back.json")
+	files, err := filepath.Glob("../../../../packages/protocol/cases/*.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var c struct {
-		Entries []LogEntry `json:"entries"`
-	}
-	if err := Unmarshal(data, &c); err != nil {
-		t.Fatal(err)
-	}
-	var o Overview
-	for _, e := range c.Entries {
-		before, _ := Marshal(o)
-		Fold(o, e)
-		after, _ := Marshal(o)
-		if !bytes.Equal(before, after) {
-			t.Fatalf("Fold changed its argument on seq %d:\n%s\n%s", e.Seq, before, after)
-		}
-		o = Fold(o, e)
+	for _, file := range files {
+		t.Run(filepath.Base(file), func(t *testing.T) {
+			data, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var c struct {
+				Entries []LogEntry `json:"entries"`
+			}
+			if err := Unmarshal(data, &c); err != nil {
+				t.Fatal(err)
+			}
+			var o Overview
+			for _, e := range c.Entries {
+				before, _ := Marshal(o)
+				Fold(o, e)
+				after, _ := Marshal(o)
+				if !bytes.Equal(before, after) {
+					t.Fatalf("Fold changed its argument on seq %d:\n%s\n%s", e.Seq, before, after)
+				}
+				o = Fold(o, e)
+			}
+		})
 	}
 }

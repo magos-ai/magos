@@ -18,20 +18,15 @@ func Fold(o Overview, e LogEntry) Overview {
 	}
 
 	o.Sessions = slices.Clone(o.Sessions)
-	switch b := e.Body.(type) {
-	case ServoLost:
+	switch e.Body.(type) {
+	case ServoLost, ServoConnected:
+		// Connected tells whether the Servo of the session is connected now,
+		// for each session of that Servo, also one that has ended.
+		_, connected := e.Body.(ServoConnected)
 		if e.Servo != nil {
 			for i := range o.Sessions {
 				if o.Sessions[i].Servo == *e.Servo {
-					o.Sessions[i].Connected = false
-				}
-			}
-		}
-	case ServoConnected:
-		if e.Servo != nil {
-			for i := range o.Sessions {
-				if o.Sessions[i].Servo == *e.Servo && slices.Contains(b.Live, o.Sessions[i].ID) {
-					o.Sessions[i].Connected = true
+					o.Sessions[i].Connected = connected
 				}
 			}
 		}

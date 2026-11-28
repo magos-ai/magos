@@ -20,10 +20,11 @@ public func fold(_ overview: Overview, _ entry: LogEntry) -> Overview {
       }
     }
 
-  case .servoConnected(let body):
+  case .servoConnected:
+    // Connected tells whether the Servo of the session is connected now, for
+    // each session of that Servo, also one that has ended.
     if let servo = entry.servo {
-      for i in overview.sessions.indices
-      where overview.sessions[i].servo == servo && body.live.contains(overview.sessions[i].id) {
+      for i in overview.sessions.indices where overview.sessions[i].servo == servo {
         overview.sessions[i].connected = true
       }
     }
