@@ -21,7 +21,7 @@ with its mockup `docs/superpowers/specs/2026-11-28-agent-characters-mockup.html`
 
 ## Global Constraints
 
-- Artboard `Agent`, 144 × 144; the body in the central 120 × 120 box (offset 12, 12); the artboard has no background fill.
+- Artboard `Agent`, 144 × 144, `clip="true"`; the body in the central 120 × 120 box (offset 12, 12); the artboard has no background fill.
 - View model `Agent`: `color` (Color), `onColor` (Color), `detail` (enum `AgentDetail`), `state` (enum `AgentState`), `reduceMotion` (Boolean), `nudge` (Trigger). Default state machine `Agent`.
 - `AgentState` keys in this order: `idle`, `working`, `waiting`, `prOpen`, `merged`, `failed`, `stuck`, `off`.
 - `AgentDetail` keys in this order: `one`, `crown`, `twin`, `curl`, `ember`, `blaze`.
@@ -29,8 +29,9 @@ with its mockup `docs/superpowers/specs/2026-11-28-agent-characters-mockup.html`
 - The off grey is `#A3A8B4`; the nudge spark is `#F5BE3C`; the waiting dot `#F2A93B`, ringed in `onColor`; merged sparks and the PR mark `#2FB45A`; the sweat drop `#7CC7FF`.
 - Hop 8 px up (1.5 s), jump 10 px up (1.3 s), nudge 8 px up (0.6 s); every shape, motion and mark stays inside the artboard.
 - No script, no shader, no text, no font, no `rive illustrate`, no sample or library art, no traced icon.
-- `rive.yaml` holds no `push:`, `pages:` or `illustrate` key; `rive push` is never run; the files that `rive create` writes are not committed.
-- Every theme file is in `themes/flame/`; the CLI's `build/` is ignored.
+- `rive.yaml` holds no `push:`, `pages:` or `illustrate` key at any indent; `rive push` is never run; the files that `rive create` writes are not committed.
+- No file, commit, issue or pull request of this repository says a word about a private theme.
+- The theme's files are in `themes/flame/`; its test is `themes/flame-test.sh`, outside the folder; the CLI's `build/` is ignored.
 - No two layers of the state machine key the same property: `Detail` keys the bodies' opacity, `State` keys a body node and the marks, `Nudge` keys a wrapper node around both and its spark. A layer that ended keeps its last values, so a shared property would freeze the other layer's motion.
 
 ## Review Focus
@@ -46,11 +47,11 @@ with its mockup `docs/superpowers/specs/2026-11-28-agent-characters-mockup.html`
 ### Task 1: The theme folder, the contract and its test
 
 **Files:**
-- Create: `themes/flame/rive.yaml`, `themes/flame/scene.rml`, `themes/flame/manifest.json`, `themes/flame/test.sh`
+- Create: `themes/flame/rive.yaml`, `themes/flame/scene.rml`, `themes/flame/manifest.json`, `themes/flame-test.sh`
 - Modify: `.gitignore`, `Makefile`
 
 **Interfaces:**
-- Produces: the test helpers in `themes/flame/test.sh`, used by every later task:
+- Produces: the test helpers in `themes/flame-test.sh` (`dir` is `themes/flame`), used by every later task:
   - `fail <message>`: prints `FAIL: <message>` to stderr, exits 1.
   - `shot <name> <rive flags…>`: writes `$tmp/<name>.png` at `--viewport=144x144 --fit=contain` (a flag `--viewport=WxH` given later wins).
   - `probe <AARRGGBB> <x,y> <rive flags…>`: captures at 144 × 144 and fails unless the `probe x,y` line prints that colour.
@@ -58,23 +59,24 @@ with its mockup `docs/superpowers/specs/2026-11-28-agent-characters-mockup.html`
   - Each case is one function `case_<name>`; the script runs them in file order and prints `ok <name>` for each.
 - Produces: the names of the contract (Global Constraints) and `themes/flame/rive.yaml` with `name: characters`, so a publish writes `build/characters.riv`.
 
-- [ ] **Step 1: Write the failing test.** `themes/flame/test.sh`, `#!/usr/bin/env bash`, `set -euo pipefail`, the helpers above, and these cases:
+- [ ] **Step 1: Write the failing test.** `themes/flame-test.sh`, `#!/usr/bin/env bash`, `set -euo pipefail`, the helpers above, and these cases:
   - `case_verify`: `rive "$dir" --verify` exits 0.
   - `case_inspect`: `rive inspect "$dir" --summary` prints `"problems": []`.
-  - `case_contract`: `rive "$dir" --data-dump=- --advance=1` prints the view model `Agent` with, each on its line, `"name": "color"` of type `color`, `onColor` of type `color`, `reduceMotion` of type `boolean`, `nudge` of type `trigger`, and the enum values `"values": ["idle", "working", "waiting", "prOpen", "merged", "failed", "stuck", "off"]` and `"values": ["one", "crown", "twin", "curl", "ember", "blaze"]`.
+  - `case_contract`: `rive "$dir" --data-dump=- --advance=1` prints the view model `Agent` with, each on its line, `"name": "color"` of type `color`, `onColor` of type `color`, `reduceMotion` of type `boolean`, `nudge` of type `trigger`, and the enum values `"values": ["idle", "working", "waiting", "prOpen", "merged", "failed", "stuck", "off"]` and `"values": ["one", "crown", "twin", "curl", "ember", "blaze"]`, with `detail` and `state` of type `enum` and `"enumType": "AgentDetail"` and `"enumType": "AgentState"`.
+  - `case_values`: `--data=color=FFEF4560 --data=onColor=FF1E2030 --data=detail=crown --data=state=waiting --data=reduceMotion=true --advance=1 --data-dump=-` shows each of those values back.
   - `case_manifest_matches`: the `"key"` values of `details` in `manifest.json`, in order, equal the `AgentDetail` values of the dump; `palette` has 9 entries.
-  - `case_artboard`: the `<Artboard` line of `scene.rml` carries `name="Agent"`, `width="144"`, `height="144"` and a `defaultStateMachineId`.
-  - `case_no_account`: `rive.yaml` has no line that starts with `push:`, `pages:` or `illustrate`.
-- [ ] **Step 2: Run it.** `bash themes/flame/test.sh` — Expected: FAIL at `case_verify` (no project yet).
-- [ ] **Step 3: Write the project.** `rive.yaml` (`name: characters`, logs under `build/`), `manifest.json` exactly as the spec, and `scene.rml` with the artboard, the view model `Agent` and its default instance (`color` `FF3D7BF0`, `onColor` `FFFFFFFF`, `detail` `one`, `state` `idle`, `reduceMotion` false), the enums `AgentState` and `AgentDetail`, and the state machine `Agent` with one layer `State` that enters an empty `idle` animation. Write the files by hand: no `rive create`, no generator script.
-- [ ] **Step 4: Run it.** `bash themes/flame/test.sh` — Expected: `ok` for every case.
-- [ ] **Step 5: Wire the check.** `.gitignore` gets `themes/*/build/`. `Makefile`: `check: check-magos check-mac check-themes`, and `check-themes` runs `bash themes/flame/test.sh` when `command -v rive` finds the CLI, else prints `Skipped themes/: the Rive CLI is not installed.` Run `make check-themes` — Expected: the cases pass. Run it with `PATH` without the CLI — Expected: the skip line, exit 0.
+  - `case_artboard`: the `<Artboard` line of `scene.rml` carries `name="Agent"`, `width="144"`, `height="144"`, `clip="true"` and a `defaultStateMachineId`.
+  - `case_no_account`: `rive.yaml` has no line that matches `^[[:space:]]*(push|pages|illustrate)`.
+- [ ] **Step 2: Run it.** `bash themes/flame-test.sh` — Expected: FAIL at `case_verify` (no project yet).
+- [ ] **Step 3: Write the project.** `rive.yaml` (`name: characters`, logs under `build/`), `manifest.json` exactly as the spec, and `scene.rml` with the artboard (`clip="true"`), the view model `Agent` and its default instance (`color` `FF3D7BF0`, `onColor` `FFFFFFFF`, `detail` `one`, `state` `idle`, `reduceMotion` false), the enums `AgentState` and `AgentDetail`, and the state machine `Agent` with one layer `State` that enters an empty `idle` animation. Write the files by hand: no `rive create`, no generator script.
+- [ ] **Step 4: Run it.** `bash themes/flame-test.sh` — Expected: `ok` for every case.
+- [ ] **Step 5: Wire the check.** `.gitignore` gets `themes/*/build/`. `Makefile`: `check: check-magos check-mac check-themes`, and `check-themes` runs `bash themes/flame-test.sh` when `command -v rive` finds the CLI, else prints `Skipped themes/: the Rive CLI is not installed.` Run `make check-themes` — Expected: the cases pass. Run it with `PATH` without the CLI — Expected: the skip line, exit 0.
 - [ ] **Step 6: Commit.** `feat(themes): add the flame theme's contract and its test`.
 
 ### Task 2: The six bodies, the eyes and the glow
 
 **Files:**
-- Modify: `themes/flame/scene.rml`, `themes/flame/test.sh`
+- Modify: `themes/flame/scene.rml`, `themes/flame-test.sh`
 
 **Interfaces:**
 - Consumes: Task 1's helpers and contract.
@@ -94,14 +96,14 @@ with its mockup `docs/superpowers/specs/2026-11-28-agent-characters-mockup.html`
 ### Task 3: The states and reduce motion
 
 **Files:**
-- Modify: `themes/flame/scene.rml`, `themes/flame/test.sh`
+- Modify: `themes/flame/scene.rml`, `themes/flame-test.sh`
 
 **Interfaces:**
 - Consumes: Task 2's points `42,94`, `62,86` and the layer `Detail`.
 - Produces: the layer `State` with one motion per `AgentState` key and its still pose under `reduceMotion`.
 
 - [ ] **Step 1: Write the failing tests.** For each of the eight states:
-  - `case_still_<state>`: with `--data=reduceMotion=true`, shots at `--advance=1` and at `--advance=2s` differ in 0 pixels.
+  - `case_still_<state>`: with `--data=reduceMotion=true`, shots at `--advance=1s` and at `--advance=2s` (one second apart) differ in 0 pixels.
   - `case_moves_<state>`: with motion on, shots at `--advance=1` and at `--advance=1 --advance=0.3s` differ in more than 0 pixels.
   - `case_pose_<state>` (every state but `idle`): its still pose differs from idle's still pose in more than 62 pixels (0.3 %).
   - `case_body_<state>`: `probe FFA3A8B4 42,94` for `off`, and `probe FF3D7BF0 42,94` for the other seven, with `--data=color=FF3D7BF0 --data=reduceMotion=true`.
@@ -116,7 +118,7 @@ with its mockup `docs/superpowers/specs/2026-11-28-agent-characters-mockup.html`
 ### Task 4: The nudge
 
 **Files:**
-- Modify: `themes/flame/scene.rml`, `themes/flame/test.sh`
+- Modify: `themes/flame/scene.rml`, `themes/flame-test.sh`
 
 **Interfaces:**
 - Consumes: Task 3's layer `State`.
@@ -127,8 +129,9 @@ with its mockup `docs/superpowers/specs/2026-11-28-agent-characters-mockup.html`
   - `case_nudge_returns`: the same, 1.5 s after the nudge: 0 differing pixels.
   - `case_nudge_off`: in `off`, 0.15 s after: 0 differing pixels.
   - `case_nudge_reduced`: with `reduceMotion=true`, 0.15 s after: 0 differing pixels.
+  - `case_nudge_merged`: in `merged` with motion on, 0.15 s after: more than 0 differing pixels, and `probe` finds the gold `FFF5BE3C` at the spark's centre.
 - [ ] **Step 2: Run them.** Expected: FAIL at `case_nudge_plays`.
-- [ ] **Step 3: Animate.** The bounce 8 px up in 0.6 s and the gold spark at the top right, on their own layer, so that the state's loop keeps its time.
+- [ ] **Step 3: Animate.** The bounce 8 px up in 0.6 s and a gold four-point spark that turns and fades at the top right, on the layer `Nudge` and the wrapper node, so that the state's loop keeps its time.
 - [ ] **Step 4: Run them.** Expected: every case `ok`.
 - [ ] **Step 5: Commit.** `feat(themes): add the nudge`.
 
@@ -152,10 +155,10 @@ with its mockup `docs/superpowers/specs/2026-11-28-agent-characters-mockup.html`
 **Files:**
 - Create: `themes/flame/characters.riv`, `themes/flame/characters.rev`
 
-- [ ] **Step 1: Screenshots for the owner.** For each state × the shape `one` and each shape × `idle`, at 144, 44 and 18 px, into `themes/flame/build/review/`, and one contact sheet. The owner compares it with the mockup (light and dark) and says yes, or what to change. Changes go back to Tasks 2 to 4.
+- [ ] **Step 1: Screenshots for the owner.** For each state × each shape (48), at 144, 44 and 18 px, into `themes/flame/build/review/`, and one contact sheet. The owner compares it with the mockup (light and dark) and says yes, or what to change. Changes go back to Tasks 2 to 4.
 - [ ] **Step 2: Login gate.** The owner runs `! rive login` and sets the personal paid workspace with `rive workspace`. `rive whoami` must name that workspace; else stop.
-- [ ] **Step 3: First publish.** `rive themes/flame --publish` — Expected: `build/characters.riv`, and no `watermarked:` line.
+- [ ] **Step 3: First publish.** `rive whoami` names the personal paid workspace, else stop. `rive themes/flame --publish` — Expected: `build/characters.riv`, and no `watermarked:` line.
 - [ ] **Step 4: Runtime check, thrown away.** In the scratchpad, a SwiftPM macOS app with `RiveRuntime` (the latest release of `rive-app/rive-ios`) loads that file, creates the default instance of `Agent`, sets each property and each key of both enums, reads each back, and shows the eight states in one window for the owner to glance at. Any mismatch goes back to Tasks 1 to 4. Nothing of it is committed.
-- [ ] **Step 5: Final publish and backup.** `rive themes/flame --publish --rev=themes/flame/characters.rev`, then copy `build/characters.riv` to `themes/flame/characters.riv`. `strings` on both files shows no account id and no email. `characters.rev` opens in the editor.
+- [ ] **Step 5: Final publish and backup.** `rive whoami` names the personal paid workspace, else stop. `rive themes/flame --publish --rev=themes/flame/characters.rev` — Expected: no `watermarked:` line; then copy `build/characters.riv` to `themes/flame/characters.riv`. `strings` on both files shows no account id and no email. `characters.rev` opens in the editor.
 - [ ] **Step 6: Verify.** `make check` — Expected: passes.
-- [ ] **Step 7: Commit.** `feat(themes): publish the flame theme`, with `scene.rml` unchanged since its last commit or in the same commit.
+- [ ] **Step 7: Commit.** `feat(themes): publish the flame theme`. From here on, a commit that changes `scene.rml` changes both binaries too.

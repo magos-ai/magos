@@ -81,7 +81,8 @@ its own, on the same contract.
 
 One artboard `Agent`, 144 × 144, with its default state machine `Agent`.
 The body sits in the central 120 × 120 box; the 12 px margin holds the marks
-and the motion, and the artboard clips at its edge. Its view model `Agent`:
+and the motion, and the artboard clips at its edge (`clip="true"`; Rive's
+default is `false`). Its view model `Agent`:
 
 | Property | Type | Set by the app | Meaning |
 | --- | --- | --- | --- |
@@ -194,7 +195,7 @@ shows reduce motion and a dark window.
 | --- | --- | --- | --- |
 | idle | breathes (scale 1 → 1.035/0.975, 3.4 s); slow flicker (skew ±4°, 1.6 s) | drift left and right, blink every ~4 s | — |
 | working | quick nod (0.7 s); fast flicker (0.5 s) | narrowed to 72 %, read left to right | — |
-| waiting | hops 8 px up (1.5 s) | 21 high instead of 17 | a pulsing ring in `color`; an amber dot top right, ringed in `onColor` |
+| waiting | hops 8 px up (1.5 s) | 21 high instead of 17 | a pulsing ring in `color`; an amber dot (#F2A93B) top right, ringed in `onColor` |
 | prOpen | sways ±5° | look up and to the side | a pull-request badge: a white disc, green mark |
 | merged | jumps 10 px up once a cycle (1.3 s) | happy arcs | green sparks |
 | failed | sags | `>` `<` | a light-blue sweat drop slides down |
@@ -215,7 +216,7 @@ artboard: the hop and the jump are as low as above for that reason, the
 `nudge`: one bounce 8 px up (0.6 s) and a gold four-point spark
 (#F5BE3C) that turns and fades at the top right, then back to the state. It
 plays over every state but `off`; over `merged` the gold spark and the green
-rays both show. With
+sparks both show. With
 `reduceMotion`, each state is its pose, still: no loop, no flicker, the marks
 shown without motion, and `nudge` does nothing.
 
@@ -229,12 +230,17 @@ shown without motion, and `nudge` does nothing.
   ships the same theme and the theme's check needs no macOS.
 - The `.riv` needs a login to a paid workspace to build: anyone with one can
   rebuild it. The `.rev` needs a login too; it is kept as a hedge, so the
-  drawing opens in the editor even if the young CLI changes. One commit
-  changes `scene.rml` and both binaries together; whether the binaries match
-  the source is review only.
+  drawing opens in the editor even if the young CLI changes. Once the
+  binaries exist, a commit that changes `scene.rml` changes both binaries
+  too; whether they match the source is review only.
+- `themes/flame-test.sh`: the theme's test, beside the folder and not in
+  it, so that no app that ships the folder ships the script.
 - `.gitignore`: `themes/*/build/`.
 - `docs/ARCHITECTURE.md`: `themes/` in the codemap; `make check` covers it;
-  a new invariant: no `.luau`, `.as` or `.wgsl` file under `themes/`.
+  a new invariant: no script or shader in a theme, checked by a grep for
+  the RML elements `<Script…>` and `<ShaderAsset>` under `themes/` (the
+  invariant's check reads text, not file names; a script file that no
+  element names is not built).
 - `make check`: `rive themes/flame --verify` and
   `rive inspect themes/flame --summary` with no problems, when the Rive CLI
   is installed; without it the check says that it skipped the theme. CI does
