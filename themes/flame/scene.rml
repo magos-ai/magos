@@ -5,6 +5,149 @@
     <Artboard defaultStateMachineId="1:1" viewModelId="2:1" viewModelInstanceId="2:2" styleId="1:2" width="144" height="144" clip="true" name="Agent" id="1:100">
         <LayoutComponentStyle name="Artboard Style" id="1:2"/>
 
+        <!-- Character: the nudge moves it. Body: the state moves it, from its
+             base at (60, 104) of the 120 box, so a squash keeps the feet down.
+             The first child draws on top: the eyes, the glow, the shapes. -->
+        <Node x="12" y="12" name="Character" id="5:1">
+            <Node x="60" y="104" name="Body" id="5:2">
+                <Node name="Eyes" id="5:3">
+                    <Shape x="10" y="-30" name="EyeRight" id="5:5">
+                        <Rectangle originX="0.5" originY="0.5" width="8.8" height="17" cornerRadiusTL="4.4" name="Path"/>
+                        <Fill name="Fill">
+                            <SolidColor colorValue="FFFFFFFF" name="Color">
+                                <DataBindContext sourcePathIds="2:1-2:11" propertyKey="37"/>
+                            </SolidColor>
+                        </Fill>
+                    </Shape>
+                    <Shape x="-10" y="-30" name="EyeLeft" id="5:4">
+                        <Rectangle originX="0.5" originY="0.5" width="8.8" height="17" cornerRadiusTL="4.4" name="Path"/>
+                        <Fill name="Fill">
+                            <SolidColor colorValue="FFFFFFFF" name="Color">
+                                <DataBindContext sourcePathIds="2:1-2:11" propertyKey="37"/>
+                            </SolidColor>
+                        </Fill>
+                    </Shape>
+                </Node>
+                <Shape x="0" y="-26.5" name="Glow" id="5:6">
+                    <PointsPath isClosed="true" name="Path">
+                        <CubicDetachedVertex x="0" y="-23.5" inRotation="2.26553" inDistance="15.6205" outRotation="0.876058" outDistance="15.6205"/>
+                        <CubicAsymmetricVertex x="20" y="8.5" rotation="1.5708" inDistance="12" outDistance="10"/>
+                        <CubicMirroredVertex x="0" y="23.5" rotation="3.14159" distance="11"/>
+                        <CubicAsymmetricVertex x="-20" y="8.5" rotation="-1.5708" inDistance="10" outDistance="12"/>
+                    </PointsPath>
+                    <Fill name="Fill">
+                        <SolidColor colorValue="33FFFFFF" name="Color"/>
+                    </Fill>
+                </Shape>
+                <!-- The six shapes: the layer Detail shows the one that detail names. -->
+                <Node name="Shapes" id="5:7">
+                    <Shape x="0" y="-48" opacity="0" name="blaze" id="5:25">
+                        <PointsPath isClosed="true" name="Path">
+                            <CubicDetachedVertex x="0" y="-48" inRotation="1.89255" inDistance="18.9737" outRotation="1.24905" outDistance="18.9737"/>
+                            <CubicDetachedVertex x="24" y="-16" inRotation="-2.35619" inDistance="8.48528" outRotation="-1.24905" outDistance="6.32456"/>
+                            <CubicDetachedVertex x="32" y="-30" inRotation="2.35619" inDistance="5.65685" outRotation="1.1659" outDistance="15.2315"/>
+                            <CubicDetachedVertex x="36" y="14" inRotation="-1.4289" inDistance="14.1421" outRotation="1.5708" outDistance="22"/>
+                            <CubicMirroredVertex x="0" y="48" rotation="3.14159" distance="20"/>
+                            <CubicDetachedVertex x="-36" y="14" inRotation="1.5708" inDistance="22" outRotation="-1.71269" outDistance="14.1421"/>
+                            <CubicDetachedVertex x="-32" y="-30" inRotation="1.97569" inDistance="15.2315" outRotation="0.785398" outDistance="5.65685"/>
+                            <CubicDetachedVertex x="-24" y="-16" inRotation="-1.89255" inDistance="6.32456" outRotation="-0.785398" outDistance="8.48528"/>
+                        </PointsPath>
+                        <Fill name="Fill">
+                            <SolidColor colorValue="FF3D7BF0" name="Color">
+                                <DataBindContext sourcePathIds="2:1-2:10" propertyKey="37"/>
+                            </SolidColor>
+                        </Fill>
+                    </Shape>
+                    <Node opacity="0" name="ember" id="5:24">
+                        <Shape x="0" y="-91" name="emberDrop" id="5:26">
+                            <PointsPath isClosed="true" name="Path">
+                                <CubicDetachedVertex x="0" y="-9" inRotation="2.03444" inDistance="6.7082" outRotation="1.10715" outDistance="6.7082"/>
+                                <CubicAsymmetricVertex x="6" y="3" rotation="1.5708" inDistance="4" outDistance="3.31371"/>
+                                <CubicMirroredVertex x="0" y="9" rotation="3.14159" distance="3.31371"/>
+                                <CubicAsymmetricVertex x="-6" y="3" rotation="-1.5708" inDistance="3.31371" outDistance="4"/>
+                            </PointsPath>
+                            <Fill name="Fill">
+                                <SolidColor colorValue="FF3D7BF0" name="Color">
+                                    <DataBindContext sourcePathIds="2:1-2:10" propertyKey="37"/>
+                                </SolidColor>
+                            </Fill>
+                        </Shape>
+                        <Shape x="0" y="-39" name="emberBody" id="5:27">
+                            <PointsPath isClosed="true" name="Path">
+                                <CubicDetachedVertex x="0" y="-39" inRotation="2.03444" inDistance="17.8885" outRotation="1.10715" outDistance="17.8885"/>
+                                <CubicAsymmetricVertex x="34" y="10" rotation="1.5708" inDistance="23" outDistance="19"/>
+                                <CubicMirroredVertex x="0" y="39" rotation="3.14159" distance="20"/>
+                                <CubicAsymmetricVertex x="-34" y="10" rotation="-1.5708" inDistance="19" outDistance="23"/>
+                            </PointsPath>
+                            <Fill name="Fill">
+                                <SolidColor colorValue="FF3D7BF0" name="Color">
+                                    <DataBindContext sourcePathIds="2:1-2:10" propertyKey="37"/>
+                                </SolidColor>
+                            </Fill>
+                        </Shape>
+                    </Node>
+                    <Shape x="0" y="-48" opacity="0" name="curl" id="5:23">
+                        <PointsPath isClosed="true" name="Path">
+                            <CubicDetachedVertex x="20" y="-48" inRotation="2.96174" inDistance="11.1803" outRotation="2.77442" outDistance="13.9284"/>
+                            <CubicDetachedVertex x="17" y="-19" inRotation="-2.35619" inDistance="11.3137" outRotation="0.694738" outDistance="15.6205"/>
+                            <CubicAsymmetricVertex x="36" y="16" rotation="1.5708" inDistance="15" outDistance="21"/>
+                            <CubicMirroredVertex x="0" y="48" rotation="3.14159" distance="20"/>
+                            <CubicAsymmetricVertex x="-36" y="16" rotation="-1.5708" inDistance="21" outDistance="23"/>
+                            <CubicDetachedVertex x="-6" y="-29" inRotation="2.40378" inDistance="14.8661" outRotation="-0.785398" outDistance="11.3137"/>
+                        </PointsPath>
+                        <Fill name="Fill">
+                            <SolidColor colorValue="FF3D7BF0" name="Color">
+                                <DataBindContext sourcePathIds="2:1-2:10" propertyKey="37"/>
+                            </SolidColor>
+                        </Fill>
+                    </Shape>
+                    <Shape x="0" y="-46" opacity="0" name="twin" id="5:22">
+                        <PointsPath isClosed="true" name="Path">
+                            <CubicDetachedVertex x="-13" y="-46" inRotation="1.91957" inDistance="23.4094" outRotation="1.24905" outDistance="12.6491"/>
+                            <CubicDetachedVertex x="0" y="-27" inRotation="-2.35619" inDistance="4.24264" outRotation="-0.785398" outDistance="4.24264"/>
+                            <CubicDetachedVertex x="13" y="-46" inRotation="1.89255" inDistance="12.6491" outRotation="1.22203" outDistance="23.4094"/>
+                            <CubicAsymmetricVertex x="36" y="12" rotation="1.5708" inDistance="24" outDistance="22"/>
+                            <CubicMirroredVertex x="0" y="46" rotation="3.14159" distance="20"/>
+                            <CubicAsymmetricVertex x="-36" y="12" rotation="-1.5708" inDistance="22" outDistance="24"/>
+                        </PointsPath>
+                        <Fill name="Fill">
+                            <SolidColor colorValue="FF3D7BF0" name="Color">
+                                <DataBindContext sourcePathIds="2:1-2:10" propertyKey="37"/>
+                            </SolidColor>
+                        </Fill>
+                    </Shape>
+                    <Shape x="0" y="-47" opacity="0" name="crown" id="5:21">
+                        <PointsPath isClosed="true" name="Path">
+                            <CubicDetachedVertex x="0" y="-47" inRotation="1.89255" inDistance="12.6491" outRotation="1.24905" outDistance="12.6491"/>
+                            <CubicDetachedVertex x="15" y="-39" inRotation="2.07789" inDistance="10.2956" outRotation="1.31019" outDistance="15.5242"/>
+                            <CubicAsymmetricVertex x="36" y="13" rotation="1.5708" inDistance="25" outDistance="22"/>
+                            <CubicMirroredVertex x="0" y="47" rotation="3.14159" distance="20"/>
+                            <CubicAsymmetricVertex x="-36" y="13" rotation="-1.5708" inDistance="22" outDistance="25"/>
+                            <CubicDetachedVertex x="-15" y="-39" inRotation="1.8314" inDistance="15.5242" outRotation="1.0637" outDistance="10.2956"/>
+                        </PointsPath>
+                        <Fill name="Fill">
+                            <SolidColor colorValue="FF3D7BF0" name="Color">
+                                <DataBindContext sourcePathIds="2:1-2:10" propertyKey="37"/>
+                            </SolidColor>
+                        </Fill>
+                    </Shape>
+                    <Shape x="0" y="-48" name="one" id="5:20">
+                        <PointsPath isClosed="true" name="Path">
+                            <CubicDetachedVertex x="0" y="-48" inRotation="1.91957" inDistance="23.4094" outRotation="1.22203" outDistance="23.4094"/>
+                            <CubicAsymmetricVertex x="36" y="14" rotation="1.5708" inDistance="26" outDistance="22"/>
+                            <CubicMirroredVertex x="0" y="48" rotation="3.14159" distance="20"/>
+                            <CubicAsymmetricVertex x="-36" y="14" rotation="-1.5708" inDistance="22" outDistance="26"/>
+                        </PointsPath>
+                        <Fill name="Fill">
+                            <SolidColor colorValue="FF3D7BF0" name="Color">
+                                <DataBindContext sourcePathIds="2:1-2:10" propertyKey="37"/>
+                            </SolidColor>
+                        </Fill>
+                    </Shape>
+                </Node>
+            </Node>
+        </Node>
+
         <StateMachine name="Agent" id="1:1">
             <StateMachineLayer name="State" id="1:10">
                 <AnyState x="200" y="-120"/>
@@ -14,9 +157,80 @@
                 </EntryState>
                 <AnimationState x="200" y="0" animationId="1:20" id="1:11"/>
             </StateMachineLayer>
+            <!-- Detail: one state per shape; each shows its shape and hides the rest. -->
+            <StateMachineLayer name="Detail" id="6:10">
+                <AnyState x="0" y="-160">
+                    <StateTransition stateToId="6:11"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyEnum><DataBindContext sourcePathIds="2:1-2:12" propertyKey="637"/></BindablePropertyEnum></TransitionPropertyViewModelComparator><TransitionValueEnumComparator value="4:1"/></TransitionViewModelCondition></StateTransition>
+                    <StateTransition stateToId="6:12"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyEnum><DataBindContext sourcePathIds="2:1-2:12" propertyKey="637"/></BindablePropertyEnum></TransitionPropertyViewModelComparator><TransitionValueEnumComparator value="4:2"/></TransitionViewModelCondition></StateTransition>
+                    <StateTransition stateToId="6:13"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyEnum><DataBindContext sourcePathIds="2:1-2:12" propertyKey="637"/></BindablePropertyEnum></TransitionPropertyViewModelComparator><TransitionValueEnumComparator value="4:3"/></TransitionViewModelCondition></StateTransition>
+                    <StateTransition stateToId="6:14"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyEnum><DataBindContext sourcePathIds="2:1-2:12" propertyKey="637"/></BindablePropertyEnum></TransitionPropertyViewModelComparator><TransitionValueEnumComparator value="4:4"/></TransitionViewModelCondition></StateTransition>
+                    <StateTransition stateToId="6:15"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyEnum><DataBindContext sourcePathIds="2:1-2:12" propertyKey="637"/></BindablePropertyEnum></TransitionPropertyViewModelComparator><TransitionValueEnumComparator value="4:5"/></TransitionViewModelCondition></StateTransition>
+                    <StateTransition stateToId="6:16"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyEnum><DataBindContext sourcePathIds="2:1-2:12" propertyKey="637"/></BindablePropertyEnum></TransitionPropertyViewModelComparator><TransitionValueEnumComparator value="4:6"/></TransitionViewModelCondition></StateTransition>
+                </AnyState>
+                <ExitState x="400" y="-160"/>
+                <EntryState x="0" y="0">
+                    <StateTransition stateToId="6:11"/>
+                </EntryState>
+                <AnimationState x="-300" y="160" animationId="6:1" id="6:11"/>
+                <AnimationState x="-180" y="160" animationId="6:2" id="6:12"/>
+                <AnimationState x="-60" y="160" animationId="6:3" id="6:13"/>
+                <AnimationState x="60" y="160" animationId="6:4" id="6:14"/>
+                <AnimationState x="180" y="160" animationId="6:5" id="6:15"/>
+                <AnimationState x="300" y="160" animationId="6:6" id="6:16"/>
+            </StateMachineLayer>
         </StateMachine>
 
         <LinearAnimation loopValue="loop" duration="60" name="idle" id="1:20"/>
+
+        <!-- detail-<key>: the opacity of the six shapes, 1 for its own. -->
+        <LinearAnimation duration="1" name="detail-one" id="6:1">
+            <KeyedObject objectId="5:20"><KeyedProperty property="opacity"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:21"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:22"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:23"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:24"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:25"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="1" name="detail-crown" id="6:2">
+            <KeyedObject objectId="5:20"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:21"><KeyedProperty property="opacity"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:22"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:23"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:24"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:25"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="1" name="detail-twin" id="6:3">
+            <KeyedObject objectId="5:20"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:21"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:22"><KeyedProperty property="opacity"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:23"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:24"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:25"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="1" name="detail-curl" id="6:4">
+            <KeyedObject objectId="5:20"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:21"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:22"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:23"><KeyedProperty property="opacity"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:24"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:25"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="1" name="detail-ember" id="6:5">
+            <KeyedObject objectId="5:20"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:21"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:22"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:23"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:24"><KeyedProperty property="opacity"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:25"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="1" name="detail-blaze" id="6:6">
+            <KeyedObject objectId="5:20"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:21"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:22"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:23"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:24"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:25"><KeyedProperty property="opacity"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
     </Artboard>
 
     <DataEnumCustom name="AgentState" id="3:100">

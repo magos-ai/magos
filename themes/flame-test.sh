@@ -54,7 +54,7 @@ case_inspect() {
 }
 
 case_contract() {
-	local d
+	local d want
 	d=$(dump --advance=1)
 	for want in \
 		'"viewModel":"Agent"' \
@@ -71,7 +71,7 @@ case_contract() {
 }
 
 case_values() {
-	local d
+	local d want
 	d=$(dump --data=color=FFEF4560 --data=onColor=FF1E2030 --data=detail=crown \
 		--data=state=waiting --data=reduceMotion=true --advance=1)
 	for want in \
@@ -95,7 +95,7 @@ case_manifest_matches() {
 }
 
 case_artboard() {
-	local line
+	local line want
 	line=$(grep -m1 '<Artboard ' "$dir/scene.rml") || fail "no <Artboard"
 	for want in 'name="Agent"' 'width="144"' 'height="144"' 'clip="true"' 'defaultStateMachineId="'; do
 		grep -qF "$want" <<<"$line" || fail "artboard: no $want"
@@ -106,7 +106,57 @@ case_no_account() {
 	! grep -Eq '^[[:space:]]*(push|pages|illustrate)' "$dir/rive.yaml" || fail "rive.yaml holds an account key"
 }
 
-for c in $(grep -o '^case_[a-z0-9_]*' "$0"); do
-	"$c"
-	echo "ok ${c#case_}"
+# The drawing. Points are artboard pixels at 144 px: the body point lies in
+# every shape, outside the glow and the eyes; the eye point is the left eye.
+body=42,94
+eye=62,86
+still=(--data=reduceMotion=true --advance=1)
+details=(one crown twin curl ember blaze)
+
+case_body_colour() {
+	local c
+	for c in FFEF4560 FFF5A623 FF3D7BF0; do
+		probe "$c" "$body" --data=color="$c" "${still[@]}"
+	done
+}
+
+case_eye_colour() {
+	probe FFFFFFFF "$eye" --data=color=FF3D7BF0 --data=onColor=FFFFFFFF "${still[@]}"
+	probe FF1E2030 "$eye" --data=color=FFF5A623 --data=onColor=FF1E2030 "${still[@]}"
+}
+
+case_transparent() {
+	probe FF1D1D1D 4,4 "${still[@]}"
+}
+
+case_details_differ() {
+	local a b i j n size
+	for size in 144 18; do
+		for a in "${details[@]}"; do
+			shot "detail-$a-$size" --data=detail="$a" "${still[@]}" --viewport="${size}x$size"
+		done
+		for ((i = 0; i < ${#details[@]}; i++)); do
+			for ((j = i + 1; j < ${#details[@]}; j++)); do
+				a=${details[i]} b=${details[j]}
+				n=$(differ "$tmp/detail-$a-$size.png" --data=detail="$b" "${still[@]}" --viewport="${size}x$size")
+				if [ "$size" = 144 ]; then
+					[ "$n" -gt 207 ] || fail "details $a and $b differ in $n pixels at 144 px, not more than 207"
+				else
+					[ "$n" -gt 0 ] || fail "details $a and $b look the same at 18 px"
+				fi
+			done
+		done
+	done
+}
+
+case_detail_change() {
+	local n
+	shot detail-twin --data=detail=twin "${still[@]}"
+	n=$(differ "$tmp/detail-twin.png" --data=reduceMotion=true --data=detail=crown --advance=1 --data=detail=twin --advance=1)
+	[ "$n" = 0 ] || fail "crown then twin differs from twin in $n pixels"
+}
+
+for test in $(grep -o '^case_[a-z0-9_]*' "$0"); do
+	"$test"
+	echo "ok ${test#case_}"
 done
