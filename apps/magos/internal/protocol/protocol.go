@@ -23,6 +23,36 @@ const (
 	RoleApp   Role = "app"
 )
 
+type Outcome string
+
+const (
+	OutcomeDone            Outcome = "done"
+	OutcomeAlreadyDone     Outcome = "alreadyDone"
+	OutcomeAlreadyAnswered Outcome = "alreadyAnswered"
+	OutcomeRefused         Outcome = "refused"
+	OutcomeUnavailable     Outcome = "unavailable"
+)
+
+type Status string
+
+const (
+	StatusStarting  Status = "starting"
+	StatusWorking   Status = "working"
+	StatusWaiting   Status = "waiting"
+	StatusDone      Status = "done"
+	StatusFailed    Status = "failed"
+	StatusCancelled Status = "cancelled"
+	StatusLost      Status = "lost"
+)
+
+type Ending string
+
+const (
+	EndingDone      Ending = "done"
+	EndingFailed    Ending = "failed"
+	EndingCancelled Ending = "cancelled"
+)
+
 type Hello struct {
 	Role    Role        `json:"role"`
 	Version int64       `json:"version"`
@@ -43,9 +73,71 @@ func (v Hello) MarshalJSONTo(enc *jsontext.Encoder) error {
 	}{"hello", plain(v)})
 }
 
-type Cursor struct {
-	Core uuid.UUID `json:"core"`
-	Seq  int64     `json:"seq"`
+type Welcome struct {
+	Version int64     `json:"version"`
+	Core    uuid.UUID `json:"core"`
+	Stored  int64     `json:"stored"`
+	Reset   bool      `json:"reset"`
+}
+
+func (Welcome) isMessage() {}
+
+// MarshalJSONTo writes the tag of Welcome first, and then its fields.
+func (v Welcome) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Welcome
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"welcome", plain(v)})
+}
+
+type VersionMismatch struct {
+	Version int64 `json:"version"`
+	Theirs  int64 `json:"theirs"`
+}
+
+func (VersionMismatch) isMessage() {}
+
+// MarshalJSONTo writes the tag of VersionMismatch first, and then its fields.
+func (v VersionMismatch) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain VersionMismatch
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"versionMismatch", plain(v)})
+}
+
+type Event struct {
+	Seq     int64     `json:"seq"`
+	Session uuid.UUID `json:"session"`
+	At      int64     `json:"at"`
+	Body    EventBody `json:"body"`
+}
+
+func (Event) isMessage() {}
+
+// MarshalJSONTo writes the tag of Event first, and then its fields.
+func (v Event) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Event
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"event", plain(v)})
+}
+
+type Ack struct {
+	Seq int64 `json:"seq"`
+}
+
+func (Ack) isMessage() {}
+
+// MarshalJSONTo writes the tag of Ack first, and then its fields.
+func (v Ack) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Ack
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"ack", plain(v)})
 }
 
 type LogEntry struct {
@@ -67,6 +159,212 @@ func (v LogEntry) MarshalJSONTo(enc *jsontext.Encoder) error {
 	}{"entry", plain(v)})
 }
 
+type Dispatch struct {
+	ID      uuid.UUID  `json:"id"`
+	Harness string     `json:"harness"`
+	Prompt  string     `json:"prompt"`
+	Servo   *uuid.UUID `json:"servo,omitzero"`
+}
+
+func (Dispatch) isMessage() {}
+
+// MarshalJSONTo writes the tag of Dispatch first, and then its fields.
+func (v Dispatch) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Dispatch
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"dispatch", plain(v)})
+}
+
+type Send struct {
+	ID      uuid.UUID `json:"id"`
+	Session uuid.UUID `json:"session"`
+	Text    string    `json:"text"`
+}
+
+func (Send) isMessage() {}
+
+// MarshalJSONTo writes the tag of Send first, and then its fields.
+func (v Send) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Send
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"send", plain(v)})
+}
+
+type Answer struct {
+	ID       uuid.UUID `json:"id"`
+	Question uuid.UUID `json:"question"`
+	Options  []int64   `json:"options"`
+	Text     *string   `json:"text,omitzero"`
+}
+
+func (Answer) isMessage() {}
+
+// MarshalJSONTo writes the tag of Answer first, and then its fields.
+func (v Answer) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Answer
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"answer", plain(v)})
+}
+
+type Cancel struct {
+	ID      uuid.UUID `json:"id"`
+	Session uuid.UUID `json:"session"`
+}
+
+func (Cancel) isMessage() {}
+
+// MarshalJSONTo writes the tag of Cancel first, and then its fields.
+func (v Cancel) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Cancel
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"cancel", plain(v)})
+}
+
+type Fetch struct {
+	ID      uuid.UUID  `json:"id"`
+	File    *uuid.UUID `json:"file,omitzero"`
+	Session *uuid.UUID `json:"session,omitzero"`
+}
+
+func (Fetch) isMessage() {}
+
+// MarshalJSONTo writes the tag of Fetch first, and then its fields.
+func (v Fetch) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Fetch
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"fetch", plain(v)})
+}
+
+type CommandResult struct {
+	ID      uuid.UUID  `json:"id"`
+	Outcome Outcome    `json:"outcome"`
+	Reason  *string    `json:"reason,omitzero"`
+	Session *uuid.UUID `json:"session,omitzero"`
+}
+
+func (CommandResult) isMessage() {}
+
+// MarshalJSONTo writes the tag of CommandResult first, and then its fields.
+func (v CommandResult) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain CommandResult
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"result", plain(v)})
+}
+
+type Start struct {
+	ID      uuid.UUID `json:"id"`
+	Session uuid.UUID `json:"session"`
+	Harness string    `json:"harness"`
+	Prompt  string    `json:"prompt"`
+}
+
+func (Start) isMessage() {}
+
+// MarshalJSONTo writes the tag of Start first, and then its fields.
+func (v Start) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Start
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"start", plain(v)})
+}
+
+type Reply struct {
+	ID       uuid.UUID `json:"id"`
+	Session  uuid.UUID `json:"session"`
+	Question uuid.UUID `json:"question"`
+	Options  []int64   `json:"options"`
+	Text     *string   `json:"text,omitzero"`
+}
+
+func (Reply) isMessage() {}
+
+// MarshalJSONTo writes the tag of Reply first, and then its fields.
+func (v Reply) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Reply
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"reply", plain(v)})
+}
+
+type Stop struct {
+	ID      uuid.UUID `json:"id"`
+	Session uuid.UUID `json:"session"`
+}
+
+func (Stop) isMessage() {}
+
+// MarshalJSONTo writes the tag of Stop first, and then its fields.
+func (v Stop) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Stop
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"stop", plain(v)})
+}
+
+type Part struct {
+	ID    uuid.UUID `json:"id"`
+	Data  []byte    `json:"data"`
+	Last  bool      `json:"last"`
+	Error *string   `json:"error,omitzero"`
+}
+
+func (Part) isMessage() {}
+
+// MarshalJSONTo writes the tag of Part first, and then its fields.
+func (v Part) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Part
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"part", plain(v)})
+}
+
+type Started struct {
+	Harness string `json:"harness"`
+	Model   string `json:"model"`
+}
+
+func (Started) isEventBody() {}
+
+// MarshalJSONTo writes the tag of Started first, and then its fields.
+func (v Started) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Started
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"kind"`
+		V   plain  `json:",embed"`
+	}{"started", plain(v)})
+}
+
+type AgentText struct {
+	Text string `json:"text"`
+}
+
+func (AgentText) isEventBody() {}
+
+// MarshalJSONTo writes the tag of AgentText first, and then its fields.
+func (v AgentText) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain AgentText
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"kind"`
+		V   plain  `json:",embed"`
+	}{"text", plain(v)})
+}
+
 type ToolCall struct {
 	CallID string `json:"callId"`
 	Name   string `json:"name"`
@@ -83,6 +381,65 @@ func (v ToolCall) MarshalJSONTo(enc *jsontext.Encoder) error {
 		Tag string `json:"kind"`
 		V   plain  `json:",embed"`
 	}{"toolCall", plain(v)})
+}
+
+type ToolResult struct {
+	CallID  string `json:"callId"`
+	Output  string `json:"output"`
+	IsError bool   `json:"isError"`
+}
+
+func (ToolResult) isEventBody() {}
+
+// MarshalJSONTo writes the tag of ToolResult first, and then its fields.
+func (v ToolResult) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain ToolResult
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"kind"`
+		V   plain  `json:",embed"`
+	}{"toolResult", plain(v)})
+}
+
+type FileRef struct {
+	ID        uuid.UUID `json:"id"`
+	Name      string    `json:"name"`
+	MediaType string    `json:"mediaType"`
+	Size      int64     `json:"size"`
+	SHA256    string    `json:"sha256"`
+	CallID    *string   `json:"callId,omitzero"`
+}
+
+func (FileRef) isEventBody() {}
+
+func (FileRef) isAttachment() {}
+
+// MarshalJSONTo writes the tag of FileRef first, and then its fields.
+func (v FileRef) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain FileRef
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"kind"`
+		V   plain  `json:",embed"`
+	}{"file", plain(v)})
+}
+
+type LinkRef struct {
+	ID     uuid.UUID `json:"id"`
+	URL    string    `json:"url"`
+	Title  string    `json:"title"`
+	CallID *string   `json:"callId,omitzero"`
+}
+
+func (LinkRef) isEventBody() {}
+
+func (LinkRef) isAttachment() {}
+
+// MarshalJSONTo writes the tag of LinkRef first, and then its fields.
+func (v LinkRef) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain LinkRef
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"kind"`
+		V   plain  `json:",embed"`
+	}{"link", plain(v)})
 }
 
 type Question struct {
@@ -106,10 +463,156 @@ func (v Question) MarshalJSONTo(enc *jsontext.Encoder) error {
 	}{"question", plain(v)})
 }
 
-type Option struct {
-	Label       string `json:"label"`
-	Description string `json:"description"`
-	Recommended bool   `json:"recommended"`
+type Taken struct {
+	Command uuid.UUID `json:"command"`
+}
+
+func (Taken) isEventBody() {}
+
+// MarshalJSONTo writes the tag of Taken first, and then its fields.
+func (v Taken) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Taken
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"kind"`
+		V   plain  `json:",embed"`
+	}{"taken", plain(v)})
+}
+
+type TurnEnded struct{}
+
+func (TurnEnded) isEventBody() {}
+
+// MarshalJSONTo writes the tag of TurnEnded first, and then its fields.
+func (v TurnEnded) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain TurnEnded
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"kind"`
+		V   plain  `json:",embed"`
+	}{"turnEnded", plain(v)})
+}
+
+type Ended struct {
+	Outcome Ending `json:"outcome"`
+	Text    string `json:"text"`
+}
+
+func (Ended) isEventBody() {}
+
+// MarshalJSONTo writes the tag of Ended first, and then its fields.
+func (v Ended) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Ended
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"kind"`
+		V   plain  `json:",embed"`
+	}{"ended", plain(v)})
+}
+
+type Dispatched struct {
+	Command uuid.UUID `json:"command"`
+	Servo   uuid.UUID `json:"servo"`
+	Harness string    `json:"harness"`
+	Prompt  string    `json:"prompt"`
+}
+
+func (Dispatched) isEventBody() {}
+
+// MarshalJSONTo writes the tag of Dispatched first, and then its fields.
+func (v Dispatched) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Dispatched
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"kind"`
+		V   plain  `json:",embed"`
+	}{"dispatched", plain(v)})
+}
+
+type Sent struct {
+	Command uuid.UUID `json:"command"`
+	Text    string    `json:"text"`
+}
+
+func (Sent) isEventBody() {}
+
+// MarshalJSONTo writes the tag of Sent first, and then its fields.
+func (v Sent) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Sent
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"kind"`
+		V   plain  `json:",embed"`
+	}{"sent", plain(v)})
+}
+
+type Answered struct {
+	Command  uuid.UUID `json:"command"`
+	Question uuid.UUID `json:"question"`
+	Options  []int64   `json:"options"`
+	Text     *string   `json:"text,omitzero"`
+}
+
+func (Answered) isEventBody() {}
+
+// MarshalJSONTo writes the tag of Answered first, and then its fields.
+func (v Answered) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Answered
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"kind"`
+		V   plain  `json:",embed"`
+	}{"answered", plain(v)})
+}
+
+type CancelRequested struct {
+	Command uuid.UUID `json:"command"`
+}
+
+func (CancelRequested) isEventBody() {}
+
+// MarshalJSONTo writes the tag of CancelRequested first, and then its fields.
+func (v CancelRequested) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain CancelRequested
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"kind"`
+		V   plain  `json:",embed"`
+	}{"cancelRequested", plain(v)})
+}
+
+type ServoConnected struct {
+	Live []uuid.UUID `json:"live"`
+}
+
+func (ServoConnected) isEventBody() {}
+
+// MarshalJSONTo writes the tag of ServoConnected first, and then its fields.
+func (v ServoConnected) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain ServoConnected
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"kind"`
+		V   plain  `json:",embed"`
+	}{"servoConnected", plain(v)})
+}
+
+type ServoLost struct{}
+
+func (ServoLost) isEventBody() {}
+
+// MarshalJSONTo writes the tag of ServoLost first, and then its fields.
+func (v ServoLost) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain ServoLost
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"kind"`
+		V   plain  `json:",embed"`
+	}{"servoLost", plain(v)})
+}
+
+type SessionLost struct{}
+
+func (SessionLost) isEventBody() {}
+
+// MarshalJSONTo writes the tag of SessionLost first, and then its fields.
+func (v SessionLost) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain SessionLost
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"kind"`
+		V   plain  `json:",embed"`
+	}{"sessionLost", plain(v)})
 }
 
 type Choice struct {
@@ -142,42 +645,29 @@ func (v FreeText) MarshalJSONTo(enc *jsontext.Encoder) error {
 	}{"text", plain(v)})
 }
 
-type FileRef struct {
-	ID        uuid.UUID `json:"id"`
-	Name      string    `json:"name"`
-	MediaType string    `json:"mediaType"`
-	Size      int64     `json:"size"`
-	SHA256    string    `json:"sha256"`
-	CallID    *string   `json:"callId,omitzero"`
+type Cursor struct {
+	Core uuid.UUID `json:"core"`
+	Seq  int64     `json:"seq"`
 }
 
-func (FileRef) isAttachment() {}
-
-// MarshalJSONTo writes the tag of FileRef first, and then its fields.
-func (v FileRef) MarshalJSONTo(enc *jsontext.Encoder) error {
-	type plain FileRef
-	return json.MarshalEncode(enc, struct {
-		Tag string `json:"kind"`
-		V   plain  `json:",embed"`
-	}{"file", plain(v)})
+type Option struct {
+	Label       string `json:"label"`
+	Description string `json:"description"`
+	Recommended bool   `json:"recommended"`
 }
 
-type LinkRef struct {
-	ID     uuid.UUID `json:"id"`
-	URL    string    `json:"url"`
-	Title  string    `json:"title"`
-	CallID *string   `json:"callId,omitzero"`
+type Session struct {
+	ID        uuid.UUID  `json:"id"`
+	Servo     uuid.UUID  `json:"servo"`
+	Harness   string     `json:"harness"`
+	Status    Status     `json:"status"`
+	Connected bool       `json:"connected"`
+	Questions []Question `json:"questions"`
+	LastStep  *string    `json:"lastStep,omitzero"`
 }
 
-func (LinkRef) isAttachment() {}
-
-// MarshalJSONTo writes the tag of LinkRef first, and then its fields.
-func (v LinkRef) MarshalJSONTo(enc *jsontext.Encoder) error {
-	type plain LinkRef
-	return json.MarshalEncode(enc, struct {
-		Tag string `json:"kind"`
-		V   plain  `json:",embed"`
-	}{"link", plain(v)})
+type Overview struct {
+	Sessions []Session `json:"sessions"`
 }
 
 // Message is a union by its tag.
@@ -214,8 +704,64 @@ func unmarshalMessage(dec *jsontext.Decoder, v *Message) error {
 		var c Hello
 		err = json.Unmarshal(val, &c, options)
 		*v = c
+	case "welcome":
+		var c Welcome
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "versionMismatch":
+		var c VersionMismatch
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "event":
+		var c Event
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "ack":
+		var c Ack
+		err = json.Unmarshal(val, &c, options)
+		*v = c
 	case "entry":
 		var c LogEntry
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "dispatch":
+		var c Dispatch
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "send":
+		var c Send
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "answer":
+		var c Answer
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "cancel":
+		var c Cancel
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "fetch":
+		var c Fetch
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "result":
+		var c CommandResult
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "start":
+		var c Start
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "reply":
+		var c Reply
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "stop":
+		var c Stop
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "part":
+		var c Part
 		err = json.Unmarshal(val, &c, options)
 		*v = c
 	default:
@@ -254,12 +800,72 @@ func unmarshalEventBody(dec *jsontext.Decoder, v *EventBody) error {
 		return errors.New("protocol: the EventBody has no \"kind\"")
 	}
 	switch *head.Tag {
+	case "started":
+		var c Started
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "text":
+		var c AgentText
+		err = json.Unmarshal(val, &c, options)
+		*v = c
 	case "toolCall":
 		var c ToolCall
 		err = json.Unmarshal(val, &c, options)
 		*v = c
+	case "toolResult":
+		var c ToolResult
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "file":
+		var c FileRef
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "link":
+		var c LinkRef
+		err = json.Unmarshal(val, &c, options)
+		*v = c
 	case "question":
 		var c Question
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "taken":
+		var c Taken
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "turnEnded":
+		var c TurnEnded
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "ended":
+		var c Ended
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "dispatched":
+		var c Dispatched
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "sent":
+		var c Sent
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "answered":
+		var c Answered
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "cancelRequested":
+		var c CancelRequested
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "servoConnected":
+		var c ServoConnected
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "servoLost":
+		var c ServoLost
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "sessionLost":
+		var c SessionLost
 		err = json.Unmarshal(val, &c, options)
 		*v = c
 	default:

@@ -13,6 +13,30 @@ public enum Role: String, Codable, Sendable {
   case app
 }
 
+public enum Outcome: String, Codable, Sendable {
+  case done
+  case alreadyDone
+  case alreadyAnswered
+  case refused
+  case unavailable
+}
+
+public enum Status: String, Codable, Sendable {
+  case starting
+  case working
+  case waiting
+  case done
+  case failed
+  case cancelled
+  case lost
+}
+
+public enum Ending: String, Codable, Sendable {
+  case done
+  case failed
+  case cancelled
+}
+
 public struct Hello: Codable, Sendable, Equatable {
   public var role: Role
   public var version: Int
@@ -31,12 +55,48 @@ public struct Hello: Codable, Sendable, Equatable {
   }
 }
 
-public struct Cursor: Codable, Sendable, Equatable {
+public struct Welcome: Codable, Sendable, Equatable {
+  public var version: Int
   public var core: UUID
+  public var stored: Int
+  public var reset: Bool
+
+  public init(version: Int, core: UUID, stored: Int, reset: Bool) {
+    self.version = version
+    self.core = core
+    self.stored = stored
+    self.reset = reset
+  }
+}
+
+public struct VersionMismatch: Codable, Sendable, Equatable {
+  public var version: Int
+  public var theirs: Int
+
+  public init(version: Int, theirs: Int) {
+    self.version = version
+    self.theirs = theirs
+  }
+}
+
+public struct Event: Codable, Sendable, Equatable {
+  public var seq: Int
+  public var session: UUID
+  public var at: Int
+  public var body: EventBody
+
+  public init(seq: Int, session: UUID, at: Int, body: EventBody) {
+    self.seq = seq
+    self.session = session
+    self.at = at
+    self.body = body
+  }
+}
+
+public struct Ack: Codable, Sendable, Equatable {
   public var seq: Int
 
-  public init(core: UUID, seq: Int) {
-    self.core = core
+  public init(seq: Int) {
     self.seq = seq
   }
 }
@@ -57,6 +117,154 @@ public struct LogEntry: Codable, Sendable, Equatable {
   }
 }
 
+public struct Dispatch: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var harness: String
+  public var prompt: String
+  public var servo: UUID?
+
+  public init(id: UUID, harness: String, prompt: String, servo: UUID?) {
+    self.id = id
+    self.harness = harness
+    self.prompt = prompt
+    self.servo = servo
+  }
+}
+
+public struct Send: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var session: UUID
+  public var text: String
+
+  public init(id: UUID, session: UUID, text: String) {
+    self.id = id
+    self.session = session
+    self.text = text
+  }
+}
+
+public struct Answer: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var question: UUID
+  public var options: [Int]
+  public var text: String?
+
+  public init(id: UUID, question: UUID, options: [Int], text: String?) {
+    self.id = id
+    self.question = question
+    self.options = options
+    self.text = text
+  }
+}
+
+public struct Cancel: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var session: UUID
+
+  public init(id: UUID, session: UUID) {
+    self.id = id
+    self.session = session
+  }
+}
+
+public struct Fetch: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var file: UUID?
+  public var session: UUID?
+
+  public init(id: UUID, file: UUID?, session: UUID?) {
+    self.id = id
+    self.file = file
+    self.session = session
+  }
+}
+
+public struct CommandResult: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var outcome: Outcome
+  public var reason: String?
+  public var session: UUID?
+
+  public init(id: UUID, outcome: Outcome, reason: String?, session: UUID?) {
+    self.id = id
+    self.outcome = outcome
+    self.reason = reason
+    self.session = session
+  }
+}
+
+public struct Start: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var session: UUID
+  public var harness: String
+  public var prompt: String
+
+  public init(id: UUID, session: UUID, harness: String, prompt: String) {
+    self.id = id
+    self.session = session
+    self.harness = harness
+    self.prompt = prompt
+  }
+}
+
+public struct Reply: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var session: UUID
+  public var question: UUID
+  public var options: [Int]
+  public var text: String?
+
+  public init(id: UUID, session: UUID, question: UUID, options: [Int], text: String?) {
+    self.id = id
+    self.session = session
+    self.question = question
+    self.options = options
+    self.text = text
+  }
+}
+
+public struct Stop: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var session: UUID
+
+  public init(id: UUID, session: UUID) {
+    self.id = id
+    self.session = session
+  }
+}
+
+public struct Part: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var data: Data
+  public var last: Bool
+  public var error: String?
+
+  public init(id: UUID, data: Data, last: Bool, error: String?) {
+    self.id = id
+    self.data = data
+    self.last = last
+    self.error = error
+  }
+}
+
+public struct Started: Codable, Sendable, Equatable {
+  public var harness: String
+  public var model: String
+
+  public init(harness: String, model: String) {
+    self.harness = harness
+    self.model = model
+  }
+}
+
+public struct AgentText: Codable, Sendable, Equatable {
+  public var text: String
+
+  public init(text: String) {
+    self.text = text
+  }
+}
+
 public struct ToolCall: Codable, Sendable, Equatable {
   public var callId: String
   public var name: String
@@ -71,52 +279,16 @@ public struct ToolCall: Codable, Sendable, Equatable {
   }
 }
 
-public struct Question: Codable, Sendable, Equatable {
-  public var id: UUID
-  public var header: String
-  public var text: String
-  public var form: QuestionForm
-  public var secret: Bool
-  public var attachments: [Attachment]
-  public var callId: String?
+public struct ToolResult: Codable, Sendable, Equatable {
+  public var callId: String
+  public var output: String
+  public var isError: Bool
 
-  public init(id: UUID, header: String, text: String, form: QuestionForm, secret: Bool, attachments: [Attachment], callId: String?) {
-    self.id = id
-    self.header = header
-    self.text = text
-    self.form = form
-    self.secret = secret
-    self.attachments = attachments
+  public init(callId: String, output: String, isError: Bool) {
     self.callId = callId
+    self.output = output
+    self.isError = isError
   }
-}
-
-public struct Option: Codable, Sendable, Equatable {
-  public var label: String
-  public var description: String
-  public var recommended: Bool
-
-  public init(label: String, description: String, recommended: Bool) {
-    self.label = label
-    self.description = description
-    self.recommended = recommended
-  }
-}
-
-public struct Choice: Codable, Sendable, Equatable {
-  public var options: [Option]
-  public var multiple: Bool
-  public var freeText: Bool
-
-  public init(options: [Option], multiple: Bool, freeText: Bool) {
-    self.options = options
-    self.multiple = multiple
-    self.freeText = freeText
-  }
-}
-
-public struct FreeText: Codable, Sendable, Equatable {
-  public init() {}
 }
 
 public struct FileRef: Codable, Sendable, Equatable {
@@ -151,9 +323,193 @@ public struct LinkRef: Codable, Sendable, Equatable {
   }
 }
 
+public struct Question: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var header: String
+  public var text: String
+  public var form: QuestionForm
+  public var secret: Bool
+  public var attachments: [Attachment]
+  public var callId: String?
+
+  public init(id: UUID, header: String, text: String, form: QuestionForm, secret: Bool, attachments: [Attachment], callId: String?) {
+    self.id = id
+    self.header = header
+    self.text = text
+    self.form = form
+    self.secret = secret
+    self.attachments = attachments
+    self.callId = callId
+  }
+}
+
+public struct Taken: Codable, Sendable, Equatable {
+  public var command: UUID
+
+  public init(command: UUID) {
+    self.command = command
+  }
+}
+
+public struct TurnEnded: Codable, Sendable, Equatable {
+  public init() {}
+}
+
+public struct Ended: Codable, Sendable, Equatable {
+  public var outcome: Ending
+  public var text: String
+
+  public init(outcome: Ending, text: String) {
+    self.outcome = outcome
+    self.text = text
+  }
+}
+
+public struct Dispatched: Codable, Sendable, Equatable {
+  public var command: UUID
+  public var servo: UUID
+  public var harness: String
+  public var prompt: String
+
+  public init(command: UUID, servo: UUID, harness: String, prompt: String) {
+    self.command = command
+    self.servo = servo
+    self.harness = harness
+    self.prompt = prompt
+  }
+}
+
+public struct Sent: Codable, Sendable, Equatable {
+  public var command: UUID
+  public var text: String
+
+  public init(command: UUID, text: String) {
+    self.command = command
+    self.text = text
+  }
+}
+
+public struct Answered: Codable, Sendable, Equatable {
+  public var command: UUID
+  public var question: UUID
+  public var options: [Int]
+  public var text: String?
+
+  public init(command: UUID, question: UUID, options: [Int], text: String?) {
+    self.command = command
+    self.question = question
+    self.options = options
+    self.text = text
+  }
+}
+
+public struct CancelRequested: Codable, Sendable, Equatable {
+  public var command: UUID
+
+  public init(command: UUID) {
+    self.command = command
+  }
+}
+
+public struct ServoConnected: Codable, Sendable, Equatable {
+  public var live: [UUID]
+
+  public init(live: [UUID]) {
+    self.live = live
+  }
+}
+
+public struct ServoLost: Codable, Sendable, Equatable {
+  public init() {}
+}
+
+public struct SessionLost: Codable, Sendable, Equatable {
+  public init() {}
+}
+
+public struct Choice: Codable, Sendable, Equatable {
+  public var options: [Option]
+  public var multiple: Bool
+  public var freeText: Bool
+
+  public init(options: [Option], multiple: Bool, freeText: Bool) {
+    self.options = options
+    self.multiple = multiple
+    self.freeText = freeText
+  }
+}
+
+public struct FreeText: Codable, Sendable, Equatable {
+  public init() {}
+}
+
+public struct Cursor: Codable, Sendable, Equatable {
+  public var core: UUID
+  public var seq: Int
+
+  public init(core: UUID, seq: Int) {
+    self.core = core
+    self.seq = seq
+  }
+}
+
+public struct Option: Codable, Sendable, Equatable {
+  public var label: String
+  public var description: String
+  public var recommended: Bool
+
+  public init(label: String, description: String, recommended: Bool) {
+    self.label = label
+    self.description = description
+    self.recommended = recommended
+  }
+}
+
+public struct Session: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var servo: UUID
+  public var harness: String
+  public var status: Status
+  public var connected: Bool
+  public var questions: [Question]
+  public var lastStep: String?
+
+  public init(id: UUID, servo: UUID, harness: String, status: Status, connected: Bool, questions: [Question], lastStep: String?) {
+    self.id = id
+    self.servo = servo
+    self.harness = harness
+    self.status = status
+    self.connected = connected
+    self.questions = questions
+    self.lastStep = lastStep
+  }
+}
+
+public struct Overview: Codable, Sendable, Equatable {
+  public var sessions: [Session]
+
+  public init(sessions: [Session]) {
+    self.sessions = sessions
+  }
+}
+
 public enum Message: Codable, Sendable, Equatable {
   case hello(Hello)
+  case welcome(Welcome)
+  case versionMismatch(VersionMismatch)
+  case event(Event)
+  case ack(Ack)
   case entry(LogEntry)
+  case dispatch(Dispatch)
+  case send(Send)
+  case answer(Answer)
+  case cancel(Cancel)
+  case fetch(Fetch)
+  case result(CommandResult)
+  case start(Start)
+  case reply(Reply)
+  case stop(Stop)
+  case part(Part)
   /// A tag that this side does not know.
   case unknown(String)
 
@@ -167,7 +523,21 @@ public enum Message: Codable, Sendable, Equatable {
     let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: .tag)
     switch tag {
     case "hello": self = try .hello(Hello(from: decoder))
+    case "welcome": self = try .welcome(Welcome(from: decoder))
+    case "versionMismatch": self = try .versionMismatch(VersionMismatch(from: decoder))
+    case "event": self = try .event(Event(from: decoder))
+    case "ack": self = try .ack(Ack(from: decoder))
     case "entry": self = try .entry(LogEntry(from: decoder))
+    case "dispatch": self = try .dispatch(Dispatch(from: decoder))
+    case "send": self = try .send(Send(from: decoder))
+    case "answer": self = try .answer(Answer(from: decoder))
+    case "cancel": self = try .cancel(Cancel(from: decoder))
+    case "fetch": self = try .fetch(Fetch(from: decoder))
+    case "result": self = try .result(CommandResult(from: decoder))
+    case "start": self = try .start(Start(from: decoder))
+    case "reply": self = try .reply(Reply(from: decoder))
+    case "stop": self = try .stop(Stop(from: decoder))
+    case "part": self = try .part(Part(from: decoder))
     default: self = .unknown(tag)
     }
   }
@@ -179,8 +549,50 @@ public enum Message: Codable, Sendable, Equatable {
     case .hello(let value):
       try container.encode("hello", forKey: .tag)
       try value.encode(to: encoder)
+    case .welcome(let value):
+      try container.encode("welcome", forKey: .tag)
+      try value.encode(to: encoder)
+    case .versionMismatch(let value):
+      try container.encode("versionMismatch", forKey: .tag)
+      try value.encode(to: encoder)
+    case .event(let value):
+      try container.encode("event", forKey: .tag)
+      try value.encode(to: encoder)
+    case .ack(let value):
+      try container.encode("ack", forKey: .tag)
+      try value.encode(to: encoder)
     case .entry(let value):
       try container.encode("entry", forKey: .tag)
+      try value.encode(to: encoder)
+    case .dispatch(let value):
+      try container.encode("dispatch", forKey: .tag)
+      try value.encode(to: encoder)
+    case .send(let value):
+      try container.encode("send", forKey: .tag)
+      try value.encode(to: encoder)
+    case .answer(let value):
+      try container.encode("answer", forKey: .tag)
+      try value.encode(to: encoder)
+    case .cancel(let value):
+      try container.encode("cancel", forKey: .tag)
+      try value.encode(to: encoder)
+    case .fetch(let value):
+      try container.encode("fetch", forKey: .tag)
+      try value.encode(to: encoder)
+    case .result(let value):
+      try container.encode("result", forKey: .tag)
+      try value.encode(to: encoder)
+    case .start(let value):
+      try container.encode("start", forKey: .tag)
+      try value.encode(to: encoder)
+    case .reply(let value):
+      try container.encode("reply", forKey: .tag)
+      try value.encode(to: encoder)
+    case .stop(let value):
+      try container.encode("stop", forKey: .tag)
+      try value.encode(to: encoder)
+    case .part(let value):
+      try container.encode("part", forKey: .tag)
       try value.encode(to: encoder)
     case .unknown(let tag):
       throw EncodingError.invalidValue(
@@ -193,8 +605,23 @@ public enum Message: Codable, Sendable, Equatable {
 }
 
 public enum EventBody: Codable, Sendable, Equatable {
+  case started(Started)
+  case text(AgentText)
   case toolCall(ToolCall)
+  case toolResult(ToolResult)
+  case file(FileRef)
+  case link(LinkRef)
   case question(Question)
+  case taken(Taken)
+  case turnEnded(TurnEnded)
+  case ended(Ended)
+  case dispatched(Dispatched)
+  case sent(Sent)
+  case answered(Answered)
+  case cancelRequested(CancelRequested)
+  case servoConnected(ServoConnected)
+  case servoLost(ServoLost)
+  case sessionLost(SessionLost)
   /// A tag that this side does not know.
   case unknown(String)
 
@@ -207,8 +634,23 @@ public enum EventBody: Codable, Sendable, Equatable {
   public init(from decoder: any Decoder) throws {
     let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: .tag)
     switch tag {
+    case "started": self = try .started(Started(from: decoder))
+    case "text": self = try .text(AgentText(from: decoder))
     case "toolCall": self = try .toolCall(ToolCall(from: decoder))
+    case "toolResult": self = try .toolResult(ToolResult(from: decoder))
+    case "file": self = try .file(FileRef(from: decoder))
+    case "link": self = try .link(LinkRef(from: decoder))
     case "question": self = try .question(Question(from: decoder))
+    case "taken": self = try .taken(Taken(from: decoder))
+    case "turnEnded": self = try .turnEnded(TurnEnded(from: decoder))
+    case "ended": self = try .ended(Ended(from: decoder))
+    case "dispatched": self = try .dispatched(Dispatched(from: decoder))
+    case "sent": self = try .sent(Sent(from: decoder))
+    case "answered": self = try .answered(Answered(from: decoder))
+    case "cancelRequested": self = try .cancelRequested(CancelRequested(from: decoder))
+    case "servoConnected": self = try .servoConnected(ServoConnected(from: decoder))
+    case "servoLost": self = try .servoLost(ServoLost(from: decoder))
+    case "sessionLost": self = try .sessionLost(SessionLost(from: decoder))
     default: self = .unknown(tag)
     }
   }
@@ -217,11 +659,56 @@ public enum EventBody: Codable, Sendable, Equatable {
   public func encode(to encoder: any Encoder) throws {
     var container = encoder.container(keyedBy: TagKey.self)
     switch self {
+    case .started(let value):
+      try container.encode("started", forKey: .tag)
+      try value.encode(to: encoder)
+    case .text(let value):
+      try container.encode("text", forKey: .tag)
+      try value.encode(to: encoder)
     case .toolCall(let value):
       try container.encode("toolCall", forKey: .tag)
       try value.encode(to: encoder)
+    case .toolResult(let value):
+      try container.encode("toolResult", forKey: .tag)
+      try value.encode(to: encoder)
+    case .file(let value):
+      try container.encode("file", forKey: .tag)
+      try value.encode(to: encoder)
+    case .link(let value):
+      try container.encode("link", forKey: .tag)
+      try value.encode(to: encoder)
     case .question(let value):
       try container.encode("question", forKey: .tag)
+      try value.encode(to: encoder)
+    case .taken(let value):
+      try container.encode("taken", forKey: .tag)
+      try value.encode(to: encoder)
+    case .turnEnded(let value):
+      try container.encode("turnEnded", forKey: .tag)
+      try value.encode(to: encoder)
+    case .ended(let value):
+      try container.encode("ended", forKey: .tag)
+      try value.encode(to: encoder)
+    case .dispatched(let value):
+      try container.encode("dispatched", forKey: .tag)
+      try value.encode(to: encoder)
+    case .sent(let value):
+      try container.encode("sent", forKey: .tag)
+      try value.encode(to: encoder)
+    case .answered(let value):
+      try container.encode("answered", forKey: .tag)
+      try value.encode(to: encoder)
+    case .cancelRequested(let value):
+      try container.encode("cancelRequested", forKey: .tag)
+      try value.encode(to: encoder)
+    case .servoConnected(let value):
+      try container.encode("servoConnected", forKey: .tag)
+      try value.encode(to: encoder)
+    case .servoLost(let value):
+      try container.encode("servoLost", forKey: .tag)
+      try value.encode(to: encoder)
+    case .sessionLost(let value):
+      try container.encode("sessionLost", forKey: .tag)
       try value.encode(to: encoder)
     case .unknown(let tag):
       throw EncodingError.invalidValue(

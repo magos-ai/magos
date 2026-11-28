@@ -1,3 +1,37 @@
 {"t":"hello","role":"servo","version":1,"servo":"019ac6a0-0000-7000-8000-000000000001","live":["019ac6a0-0000-7000-8000-000000000010","019ac6a0-0000-7000-8000-000000000011"],"last":7}
 {"t":"entry","seq":12,"at":1795873033738,"servo":"019ac6a0-0000-7000-8000-000000000001","session":"019ac6a0-0000-7000-8000-000000000010","body":{"kind":"toolCall","callId":"toolu_01","name":"Bash","arg":"ls -la","input":"{\"command\":\"ls -la\"}"}}
 {"t":"entry","seq":13,"at":1795873033740,"servo":"019ac6a0-0000-7000-8000-000000000001","session":"019ac6a0-0000-7000-8000-000000000010","body":{"kind":"question","id":"019ac6a0-0000-7000-8000-000000000020","header":"Greeting","text":"Which greeting should I write?","form":{"kind":"choice","options":[{"label":"hello","description":"The standard greeting.","recommended":true},{"label":"hi","description":"A shorter one.","recommended":false}],"multiple":false,"freeText":true},"secret":false,"attachments":[{"kind":"file","id":"019ac6a0-0000-7000-8000-000000000030","name":"mockup.png","mediaType":"image/png","size":48213,"sha256":"b5bb9d8014a0f9b1d61e21e796d78dccdf1352f23cd32812f4850b878ae4944c"},{"kind":"link","id":"019ac6a0-0000-7000-8000-000000000031","url":"https://example.com/pull/1","title":"The pull request"}],"callId":"toolu_02"}}
+{"t":"hello","role":"app","version":1,"live":[],"cursor":{"core":"019ac6a0-0000-7000-8000-000000000002","seq":40}}
+{"t":"welcome","version":1,"core":"019ac6a0-0000-7000-8000-000000000002","stored":0,"reset":false}
+{"t":"versionMismatch","version":1,"theirs":2}
+{"t":"event","seq":1,"session":"019ac6a0-0000-7000-8000-000000000010","at":1795873033700,"body":{"kind":"started","harness":"claude","model":"claude-opus-4"}}
+{"t":"event","seq":2,"session":"019ac6a0-0000-7000-8000-000000000010","at":1795873033710,"body":{"kind":"text","text":"I will list the files."}}
+{"t":"event","seq":3,"session":"019ac6a0-0000-7000-8000-000000000010","at":1795873033745,"body":{"kind":"toolResult","callId":"toolu_01","output":"total 0","isError":false}}
+{"t":"event","seq":4,"session":"019ac6a0-0000-7000-8000-000000000010","at":1795873033750,"body":{"kind":"file","id":"019ac6a0-0000-7000-8000-000000000032","name":"report.pdf","mediaType":"application/pdf","size":1024,"sha256":"b5bb9d8014a0f9b1d61e21e796d78dccdf1352f23cd32812f4850b878ae4944c","callId":"toolu_03"}}
+{"t":"event","seq":5,"session":"019ac6a0-0000-7000-8000-000000000010","at":1795873033755,"body":{"kind":"link","id":"019ac6a0-0000-7000-8000-000000000033","url":"https://example.com/docs","title":"The docs"}}
+{"t":"event","seq":6,"session":"019ac6a0-0000-7000-8000-000000000010","at":1795873033760,"body":{"kind":"question","id":"019ac6a0-0000-7000-8000-000000000021","header":"Name","text":"What is the name of the branch?","form":{"kind":"text"},"secret":false,"attachments":[]}}
+{"t":"event","seq":7,"session":"019ac6a0-0000-7000-8000-000000000010","at":1795873033770,"body":{"kind":"turnEnded"}}
+{"t":"event","seq":8,"session":"019ac6a0-0000-7000-8000-000000000010","at":1795873033780,"body":{"kind":"ended","outcome":"done","text":"The work is done."}}
+{"t":"ack","seq":8}
+{"t":"entry","seq":14,"at":1795873033790,"servo":"019ac6a0-0000-7000-8000-000000000001","session":"019ac6a0-0000-7000-8000-000000000010","body":{"kind":"taken","command":"019ac6a0-0000-7000-8000-000000000040"}}
+{"t":"entry","seq":15,"at":1795873033791,"servo":"019ac6a0-0000-7000-8000-000000000001","session":"019ac6a0-0000-7000-8000-000000000010","body":{"kind":"file","id":"019ac6a0-0000-7000-8000-000000000032","name":"report.pdf","mediaType":"application/pdf","size":1024,"sha256":"b5bb9d8014a0f9b1d61e21e796d78dccdf1352f23cd32812f4850b878ae4944c"}}
+{"t":"entry","seq":16,"at":1795873033792,"servo":"019ac6a0-0000-7000-8000-000000000001","session":"019ac6a0-0000-7000-8000-000000000010","body":{"kind":"link","id":"019ac6a0-0000-7000-8000-000000000033","url":"https://example.com/docs","title":"The docs","callId":"toolu_03"}}
+{"t":"entry","seq":17,"at":1795873033800,"session":"019ac6a0-0000-7000-8000-000000000010","body":{"kind":"dispatched","command":"019ac6a0-0000-7000-8000-000000000041","servo":"019ac6a0-0000-7000-8000-000000000001","harness":"claude","prompt":"Fix the build."}}
+{"t":"entry","seq":18,"at":1795873033801,"session":"019ac6a0-0000-7000-8000-000000000010","body":{"kind":"sent","command":"019ac6a0-0000-7000-8000-000000000042","text":"Use the short form."}}
+{"t":"entry","seq":19,"at":1795873033802,"session":"019ac6a0-0000-7000-8000-000000000010","body":{"kind":"answered","command":"019ac6a0-0000-7000-8000-000000000043","question":"019ac6a0-0000-7000-8000-000000000020","options":[0],"text":"hi"}}
+{"t":"entry","seq":20,"at":1795873033803,"session":"019ac6a0-0000-7000-8000-000000000010","body":{"kind":"cancelRequested","command":"019ac6a0-0000-7000-8000-000000000044"}}
+{"t":"entry","seq":21,"at":1795873033804,"servo":"019ac6a0-0000-7000-8000-000000000001","body":{"kind":"servoConnected","live":["019ac6a0-0000-7000-8000-000000000010"]}}
+{"t":"entry","seq":22,"at":1795873033805,"servo":"019ac6a0-0000-7000-8000-000000000001","body":{"kind":"servoLost"}}
+{"t":"entry","seq":23,"at":1795873033806,"session":"019ac6a0-0000-7000-8000-000000000010","body":{"kind":"sessionLost"}}
+{"t":"dispatch","id":"019ac6a0-0000-7000-8000-000000000041","harness":"claude","prompt":"Fix the build.","servo":"019ac6a0-0000-7000-8000-000000000001"}
+{"t":"send","id":"019ac6a0-0000-7000-8000-000000000042","session":"019ac6a0-0000-7000-8000-000000000010","text":"Use the short form."}
+{"t":"answer","id":"019ac6a0-0000-7000-8000-000000000043","question":"019ac6a0-0000-7000-8000-000000000020","options":[0,1],"text":"hi"}
+{"t":"cancel","id":"019ac6a0-0000-7000-8000-000000000044","session":"019ac6a0-0000-7000-8000-000000000010"}
+{"t":"fetch","id":"019ac6a0-0000-7000-8000-000000000045","file":"019ac6a0-0000-7000-8000-000000000032"}
+{"t":"result","id":"019ac6a0-0000-7000-8000-000000000041","outcome":"done","session":"019ac6a0-0000-7000-8000-000000000010"}
+{"t":"result","id":"019ac6a0-0000-7000-8000-000000000043","outcome":"refused","reason":"The question is not open."}
+{"t":"start","id":"019ac6a0-0000-7000-8000-000000000041","session":"019ac6a0-0000-7000-8000-000000000010","harness":"claude","prompt":"Fix the build."}
+{"t":"reply","id":"019ac6a0-0000-7000-8000-000000000043","session":"019ac6a0-0000-7000-8000-000000000010","question":"019ac6a0-0000-7000-8000-000000000020","options":[1]}
+{"t":"stop","id":"019ac6a0-0000-7000-8000-000000000044","session":"019ac6a0-0000-7000-8000-000000000010"}
+{"t":"part","id":"019ac6a0-0000-7000-8000-000000000045","data":"aGVsbG8=","last":false}
+{"t":"part","id":"019ac6a0-0000-7000-8000-000000000045","data":"","last":true,"error":"The file is gone."}
