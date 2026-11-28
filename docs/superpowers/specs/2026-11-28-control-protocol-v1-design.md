@@ -2,7 +2,7 @@
 
 - Date: 2026-11-28
 - Issue: #9 Define control protocol v1 between core, Servo and app
-- Status: a draft for the owner's approval
+- Status: approved by the owner on 2026-11-28
 
 ## The start of the feature
 
