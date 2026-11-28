@@ -1,0 +1,58 @@
+<Rive version="1" kind="fragment">
+    <!-- The built-in theme: one artboard on the view model contract, version 1.
+         The body sits in the central 120 x 120 box; the 12 px margin holds the
+         marks and the motion, and the artboard clips at its edge. -->
+    <Artboard defaultStateMachineId="1:1" viewModelId="2:1" viewModelInstanceId="2:2" styleId="1:2" width="144" height="144" clip="true" name="Agent" id="1:100">
+        <LayoutComponentStyle name="Artboard Style" id="1:2"/>
+
+        <StateMachine name="Agent" id="1:1">
+            <StateMachineLayer name="State" id="1:10">
+                <AnyState x="200" y="-120"/>
+                <ExitState x="400" y="-120"/>
+                <EntryState>
+                    <StateTransition stateToId="1:11"/>
+                </EntryState>
+                <AnimationState x="200" y="0" animationId="1:20" id="1:11"/>
+            </StateMachineLayer>
+        </StateMachine>
+
+        <LinearAnimation loopValue="loop" duration="60" name="idle" id="1:20"/>
+    </Artboard>
+
+    <DataEnumCustom name="AgentState" id="3:100">
+        <DataEnumValue key="idle" value="Idle" id="3:1"/>
+        <DataEnumValue key="working" value="Working" id="3:2"/>
+        <DataEnumValue key="waiting" value="Waiting for you" id="3:3"/>
+        <DataEnumValue key="prOpen" value="PR open" id="3:4"/>
+        <DataEnumValue key="merged" value="Merged" id="3:5"/>
+        <DataEnumValue key="failed" value="Failed" id="3:6"/>
+        <DataEnumValue key="stuck" value="Stuck" id="3:7"/>
+        <DataEnumValue key="off" value="Off" id="3:8"/>
+    </DataEnumCustom>
+
+    <DataEnumCustom name="AgentDetail" id="4:100">
+        <DataEnumValue key="one" value="One tongue" id="4:1"/>
+        <DataEnumValue key="crown" value="Crown" id="4:2"/>
+        <DataEnumValue key="twin" value="Twin" id="4:3"/>
+        <DataEnumValue key="curl" value="Curl" id="4:4"/>
+        <DataEnumValue key="ember" value="With an ember" id="4:5"/>
+        <DataEnumValue key="blaze" value="Blaze" id="4:6"/>
+    </DataEnumCustom>
+
+    <ViewModel defaultInstanceId="2:2" name="Agent" id="2:1">
+        <ViewModelPropertyColor name="color" id="2:10"/>
+        <ViewModelPropertyColor name="onColor" id="2:11"/>
+        <ViewModelPropertyEnumCustom enumId="4:100" name="detail" id="2:12"/>
+        <ViewModelPropertyEnumCustom enumId="3:100" name="state" id="2:13"/>
+        <ViewModelPropertyBoolean name="reduceMotion" id="2:14"/>
+        <ViewModelPropertyTrigger name="nudge" id="2:15"/>
+        <ViewModelInstance exports="true" name="Default" id="2:2">
+            <ViewModelInstanceColor propertyValue="FF3D7BF0" viewModelPropertyId="2:10"/>
+            <ViewModelInstanceColor propertyValue="FFFFFFFF" viewModelPropertyId="2:11"/>
+            <ViewModelInstanceEnum propertyValue="4:1" viewModelPropertyId="2:12"/>
+            <ViewModelInstanceEnum propertyValue="3:1" viewModelPropertyId="2:13"/>
+            <ViewModelInstanceBoolean propertyValue="false" viewModelPropertyId="2:14"/>
+            <ViewModelInstanceTrigger viewModelPropertyId="2:15"/>
+        </ViewModelInstance>
+    </ViewModel>
+</Rive>

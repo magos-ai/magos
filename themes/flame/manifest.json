@@ -1,0 +1,28 @@
+{
+  "contract": 1,
+  "id": "flame",
+  "name": { "en": "Flame", "ru": "Огонёк" },
+  "version": "1.0.0",
+  "author": "Magos",
+  "license": "Apache-2.0",
+  "palette": [
+    { "key": "red", "hex": "#EF4560", "on": "#FFFFFF" },
+    { "key": "orange", "hex": "#FF7A2F", "on": "#FFFFFF" },
+    { "key": "amber", "hex": "#F5A623", "on": "#1E2030" },
+    { "key": "green", "hex": "#2FB45A", "on": "#FFFFFF" },
+    { "key": "teal", "hex": "#14B8A6", "on": "#FFFFFF" },
+    { "key": "blue", "hex": "#3D7BF0", "on": "#FFFFFF" },
+    { "key": "indigo", "hex": "#5B5FE8", "on": "#FFFFFF" },
+    { "key": "violet", "hex": "#8A5CF5", "on": "#FFFFFF" },
+    { "key": "pink", "hex": "#F04FA0", "on": "#FFFFFF" }
+  ],
+  "details": [
+    { "key": "one", "name": { "en": "One tongue", "ru": "Язычок" } },
+    { "key": "crown", "name": { "en": "Crown", "ru": "Корона" } },
+    { "key": "twin", "name": { "en": "Twin", "ru": "Двойной" } },
+    { "key": "curl", "name": { "en": "Curl", "ru": "Завиток" } },
+    { "key": "ember", "name": { "en": "With an ember", "ru": "С угольком" } },
+    { "key": "blaze", "name": { "en": "Blaze", "ru": "Костёр" } }
+  ],
+  "order": [["crown", "violet"], ["one", "blue"]]
+}
