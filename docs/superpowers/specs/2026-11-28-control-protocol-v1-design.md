@@ -169,8 +169,9 @@ the transport, not the messages.
   pipe of a session (#10) decide whether MCP goes as a message of the
   protocol or over a connection of its own: MCP is JSON-RPC, not a
   union by `t`.
-- How the apps show questions: their cards (#15), and the sessions
-  that wait for the person (#16).
+- How the apps show questions: their cards (#15), the sessions that
+  wait for the person (#16), and one feed of the decisions of all
+  sessions (#63).
 - How the thread reads the stream of swift-ai-sdk (#15). The events of
   #9 let the app adapt them; #15 decides.
 - Workspaces, projects and grants (#8).
@@ -368,7 +369,8 @@ needs no raw JSON type: its input is JSON text in a string. If #10 or
 - A side skips a field, a message kind or a body kind that it does not
   know, and logs it. So an add-on can add fields later (PDR 0016).
 - Ids are UUIDs, as strings. The core makes UUIDv7. A client makes the
-  ids of its commands.
+  ids of its commands, and the Servo the ids of the files, links and
+  questions that it sends.
 - Times are milliseconds since the Unix epoch, by the clock of the
   process that made the event.
 
@@ -427,14 +429,19 @@ The kinds that a Servo sends:
 - `link`: a link that the session gives as a result, as the page of a
   site that it runs or a file in a service: its id, its URL, its
   title, and the id of the tool call when there is one;
-- `question`: its id, its text, its form, its attachments, and the id
-  of the tool call when there is one (*Questions*, below);
+- `question`: its id, its header, its text, its form, whether its
+  free text is a secret, its attachments, and the id of the tool call
+  when there is one (*Questions*, below);
 - `taken`: the id of a command that the Servo took;
+- `turnEnded`: a turn ended, and the session waits for the person's
+  next message: the `result` of Claude Code, `turn/completed` of
+  Codex;
 - `ended`: done, failed or cancelled, with a text.
 
 `text`, `toolCall` and `toolResult` are the full text of the thread
-that the core keeps (PDR 0018). #9 defines them, `file` and `link`,
-so that #10 and #11 share them; each adapter can add kinds of its own.
+that the core keeps (PDR 0018). #9 defines them, `file`, `link` and
+`turnEnded`, so that #10 and #11 share them; each adapter can add
+kinds of its own.
 Which files and links become an event is for the adapters; which kinds
 of artefacts come is Q-7 (#50).
 
@@ -447,31 +454,57 @@ it. A client opens no link of another scheme either.
 
 The owner wants a session to ask in more than one form, as a free text
 or a choice from a list, with more forms later, and a question to
-carry the artefacts that it is about (2026-11-28). So:
+carry the artefacts that it is about (2026-11-28). The research of #4
+found how the two harnesses ask and take an answer: its result, and
+its comment on #9. So:
 
 - The form of a question is a union by `kind`, and a new form is a new
   case of the schema. v1 has two:
-  - `choice`: its options, each with its label, a description when
-    there is one, and the Recommended mark; whether the person may
-    choose more than one; and whether a free text is allowed, as an
-    answer of its own or with the chosen options;
-  - `text`: a free text only, as for a question that a turn ends with
-    in plain text (#4).
-- The text of a question is outside its form. So a client that does
-  not know a form still shows the question, and says that it cannot
-  answer it.
-- The attachments of a question are files and links, with the fields
-  of the `file` and `link` events: a mockup, a log, a video, a pull
-  request, a site. The bytes of a file go by `fetch`, as for any file.
-- One tool call can ask several questions, as AskUserQuestion of
-  Claude Code does. Each is a `question` of its own, with the id of
-  that tool call, and each gets one answer. The adapter gives the
-  answers to the harness when each question has one (#10, #11).
-- An answer names its options by their places in the list, from 0.
-- How each harness asks, and which forms its questions and approvals
-  need, is the research of #4. Fields past the text, as what happened,
-  what the agent proposes and what is at stake, and an answer with an
-  image, come later as optional fields, which an older side skips.
+  - `choice`: its options, each with its label, its description and
+    the Recommended mark; whether the person may choose more than one
+    (`multiSelect` of Claude Code); and whether a free text may take
+    the place of the options (Claude Code: always; Codex: `isOther`);
+  - `text`: a free text only, for a question with no options.
+- Each question has its header, a short label that both harnesses
+  give, and its text, outside its form. So a client that does not know
+  a form still shows the question, and says that it cannot answer it.
+- A question can mark its free text as a secret (`isSecret` of Codex).
+  The client hides the field and the answer. The core keeps the answer
+  on the Mac, as the rest of the thread, and #61 drops it before the
+  text leaves the Mac.
+- The Recommended mark is text in both harnesses: the label of the
+  first option ends with ` (Recommended)`. The adapter takes the suffix
+  off the label and marks the option. So each client reads one field,
+  and a harness of M3 can mark it in another way (#22).
+- The answer is the chosen options or the free text, not both, as both
+  harnesses take it. It names its options by their places in the list,
+  from 0, and the adapter gives the harness the full label, with its
+  suffix.
+- The Servo makes the id of each question, and keeps the harness's key
+  for it: the id of Codex, or the text of the question, by which
+  Claude Code keys its answers.
+- One call can ask several questions: 1 to 4 in Claude Code, 1 to 3 in
+  Codex. Each is a `question` of its own, with the id of that call, and
+  each gets one answer. A client shows them as one card (#15). The
+  adapter answers the harness when each of them has an answer.
+- An approval of Codex, as of a command that it wants to run, is a
+  `choice` of its `availableDecisions` (#11). An MCP elicitation, a
+  form of typed fields, is a later form.
+- The questions of the harnesses carry no attachments. A question
+  through Magos's own MCP tools can carry files and links, with the
+  fields of the `file` and `link` events: a mockup, a log, a video, a
+  pull request, a site (#10, #11). The bytes of a file go by `fetch`.
+- Neither harness marks a question in plain text at the end of a turn
+  (#4). That turn ends as any other, with `turnEnded`, and the session
+  waits for the person's message.
+- Neither harness asks an open question again after a crash (#4). So
+  only an answer closes a question. A question stays open when its
+  session is lost; in #9 an answer to it is refused, and when #14
+  resumes the session, the adapter gives the answer as the next
+  message (#10, #11).
+- Fields past the text, as what happened, what the agent proposes and
+  what is at stake, and an answer with an image, come later as
+  optional fields, which an older side skips (#63).
 
 ### The core's log and the clients' cursors
 
@@ -503,8 +536,8 @@ dispatch.
 - `dispatch`: the harness, the prompt, and the Servo. In M1 the Servo
   may be left out: then the only connected Servo takes it.
 - `send`: a message from the person to a running session.
-- `answer`: the question, and the answer: the chosen options, the
-  free text, or both, as its form allows.
+- `answer`: the question, and its answer: the chosen options or the
+  free text, as its form allows.
 - `cancel`: the session.
 - `fetch`: a file, or the harness log of a session (below).
 
@@ -517,9 +550,10 @@ the same id can succeed later:
 - a `send`, an `answer` or a `cancel` for a session that does not
   exist or has ended (done, failed, cancelled or lost);
 - an answer to a question that the session never asked;
-- an answer that its form does not allow: no option and no text, an
-  option that the question does not have, more than one option where
-  one is allowed, or a text where none is allowed;
+- an answer that its form does not allow: no option and no text,
+  options and a text together, an option that the question does not
+  have, more than one option where one is allowed, or a text where
+  none is allowed;
 - a `fetch` of a file or a session that the log does not hold.
 
 The core stores the entry of a command that it takes, with the
@@ -610,6 +644,8 @@ the next state:
 - `question`: `waiting`, and the question joins the open ones.
 - `answered`: the question leaves the open ones; with none left,
   `working`.
+- `turnEnded`: `waiting`: the session waits for the person's message.
+- `sent`: with no open question, `working`.
 - `ended`: `done`, `failed` or `cancelled`.
 - `servoLost`: the sessions of that Servo are not connected.
 - `servoConnected`: its live sessions are connected again.
@@ -682,8 +718,9 @@ the test does not reach is made by hand, and its file name says so.
 harness, `script`, that only exists when `MAGOS_SCRIPT_HARNESS=1` is
 set. Its prompt names the steps of the session: some text, a tool
 call with its result, a file of a given size, a link, a question in
-each form, which waits for its reply, and the end. Its harness log is
-the text of its steps.
+each form, which waits for its reply, the end of a turn, which waits
+for a message of the person, and the end. Its harness log is the text
+of its steps.
 
 ### The test of two processes
 
@@ -714,6 +751,8 @@ named point when `MAGOS_TEST_STOP` names it: a hook for tests only.
   it sends `start`. The client sends the dispatch again with the same
   id and gets `alreadyDone`. The Servo does not list that session, so
   it gets `sessionLost`, and no `start` goes to the Servo twice.
+- A session ends a turn and waits. A client sends it a message, and
+  it goes on.
 - A client goes away and connects again with its cursor, and gets each
   entry after it once.
 - The Servo stops in the middle of a session and starts again. That
@@ -725,8 +764,8 @@ named point when `MAGOS_TEST_STOP` names it: a hook for tests only.
     numbers;
   - each of the three sessions is `done`, and the two others are
     `lost`;
-  - each question has one answer, and each forward to a live session
-    has its `taken`, so no command is lost;
+  - each question of the three sessions has one answer, and each
+    forward to a live session has its `taken`, so no command is lost;
   - no `start` goes to the Servo twice;
   - the folds of both clients and of the core are equal;
   - the core's folder holds only the core's files and its socket, and
@@ -776,9 +815,10 @@ named point when `MAGOS_TEST_STOP` names it: a hook for tests only.
   `docs/PRODUCT.md` also asks about a copy of the harness log.
 - On GitHub, when this design is approved: #9 gets the fourth stop,
   the restart of the Servo, the `file` and `link` events with the file
-  of the test, and the forms of a question; #4 gets the forms of a
-  question; #50 gets the `file` and `link` events; and #61 gets the
-  files that a client on another computer fetches.
+  of the test, the forms of a question and `turnEnded`; #15 gets the
+  Recommended mark that the adapter sets; #50 gets the `file` and
+  `link` events; and #61 gets the files that a client on another
+  computer fetches and the secret answers.
 
 ## The owner's decisions
 
@@ -823,8 +863,15 @@ named point when `MAGOS_TEST_STOP` names it: a hook for tests only.
   and Magos runs no service for files in #9.
 - The core acks a refused event and does not store it.
 - The form of a question is a union with `choice` and `text` in v1,
-  and its text is outside the form. The questions of one tool call are
-  separate questions, and an answer names its options by their places.
+  and its header and text are outside the form. The questions of one
+  call are separate questions, and an answer names its options by
+  their places.
+- The adapter takes the ` (Recommended)` suffix off a label and marks
+  the option, and no client reads labels for it. #15 says now that the
+  card finds the suffix: it is corrected when this design is approved.
+- A secret answer stays on the Mac, as the rest of the thread, and #61
+  drops it before the text leaves the Mac.
+- The end of a turn is an event, `turnEnded`, and the session waits.
 - The `script` harness, and the stop hook of the test, exist only with
   their environment variables.
 - The default data folders under `os.UserConfigDir()`, until #21.
