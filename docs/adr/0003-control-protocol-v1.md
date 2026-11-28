@@ -58,8 +58,12 @@ v1.
 - **A side skips what it does not know:** a field, a message kind or a
   body kind (PDR 0016). The core and the Servo log each message kind and
   body kind that they skip, and skip a field with no log line, as in v1
-  equal versions send no unknown field. The iPhone app (#26) and a
-  remote core (#21) look at this again, with the rule of equal versions.
+  equal versions send no unknown field. A side does not skip an unknown
+  value of an enum: Go keeps it as a string, and Swift cannot decode the
+  message that holds it. In v1, equal versions send no unknown value:
+  the core and the Servo send only the values of the schema. The iPhone
+  app (#26) and a remote core (#21) look at this again, with the rule of
+  equal versions.
 - **Ids and times.** Ids are UUIDs, as strings. The core makes UUIDv7.
   A client makes the ids of its commands, and the Servo the ids of its
   files, links and questions. A time is milliseconds since the Unix
