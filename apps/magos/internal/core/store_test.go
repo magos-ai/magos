@@ -94,6 +94,18 @@ func TestEventCopyIsDropped(t *testing.T) {
 	}
 }
 
+func TestKindIsTheTagOfTheBody(t *testing.T) {
+	s := newStore(t)
+	v := uuid.NewV7()
+	if _, ok, err := s.add(entry(&v, protocol.AgentText{Text: "a"}), 0); err != nil || !ok {
+		t.Fatalf("add: %v %v", ok, err)
+	}
+	var kind string
+	if err := s.db.QueryRow(`SELECT kind FROM log`).Scan(&kind); err != nil || kind != "text" {
+		t.Fatalf("kind %q, %v, want text", kind, err)
+	}
+}
+
 func TestCoreEntriesOfOneServoDoNotCollide(t *testing.T) {
 	s := newStore(t)
 	v := uuid.NewV7()

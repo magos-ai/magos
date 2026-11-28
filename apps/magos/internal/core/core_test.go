@@ -444,6 +444,53 @@ func TestRefusedEventsAreAckedNotStored(t *testing.T) {
 	}
 }
 
+// An event with no body, and a question with no form, decode from a line, as
+// Go skips a field that is not there. The log could not give them back, so
+// the core refuses them, and each client and the next start read the log.
+func TestBodyTheCoreCannotReadBackIsRefused(t *testing.T) {
+	dir := shortDir(t)
+	v, s := uuid.NewV7(), uuid.NewV7()
+	seed(t, dir, dispatched(v, s))
+	logs := &logBuf{}
+	sock, stop := runCore(t, Config{Dir: dir, Log: logs})
+	c, _ := client(t, sock, nil)
+	sv, _ := servo(t, sock, v, []uuid.UUID{s}, 0)
+	c.read(3)
+
+	sv.sendLine(`{"t":"event","seq":1,"session":"` + s.String() + `","at":7}`)
+	sv.ack(1)
+	sv.sendLine(`{"t":"event","seq":2,"session":"` + s.String() + `","at":7,"body":{"kind":"question","id":"` + uuid.NewV7().String() + `","header":"h","text":"q"}}`)
+	sv.ack(2)
+	sv.event(3, s, protocol.AgentText{Text: "after them"})
+	if e := c.read(1)[0]; e.Body != (protocol.AgentText{Text: "after them"}) {
+		t.Fatalf("entry %+v, want the one of event 3", e)
+	}
+	// A form of a kind that the core does not know does not encode.
+	sv.sendLine(`{"t":"event","seq":4,"session":"` + s.String() + `","at":7,"body":{"kind":"question","id":"` + uuid.NewV7().String() + `","header":"h","text":"q","form":{"kind":"later"}}}`)
+	sv.ack(4)
+	for _, n := range []int{1, 2, 4} {
+		line := fmt.Sprintf("refused: event %d of Servo %s: the core cannot read the body back: ", n, v)
+		if logs.count(line) != 1 {
+			t.Errorf("no line %q in the log", line)
+		}
+	}
+
+	// Event 4 is the last one, so stored counts a refused event.
+	if _, w := servo(t, sock, v, []uuid.UUID{s}, 4); w.Stored != 4 {
+		t.Fatalf("welcome %+v, want stored 4", w)
+	}
+	if k := kinds(c.read(1)); k != "ServoConnected" {
+		t.Fatalf("entry %s, want the servoConnected of the new connection", k)
+	}
+
+	stop()
+	c, _ = client(t, startCore(t, Config{Dir: dir}), nil)
+	want := "Dispatched ServoLost ServoConnected AgentText ServoConnected ServoLost"
+	if k := kinds(c.read(6)); k != want {
+		t.Fatalf("the log after a new start: %s, want %s", k, want)
+	}
+}
+
 func TestWelcomeGivesStored(t *testing.T) {
 	dir := shortDir(t)
 	v, s := uuid.NewV7(), uuid.NewV7()

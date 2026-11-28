@@ -1,8 +1,10 @@
 package core
 
 import (
+	"bytes"
 	"database/sql"
 	"embed"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -148,21 +150,43 @@ func nullable(id *uuid.UUID) any {
 	return id.String()
 }
 
+// errTooLong means that the body of an entry is longer than
+// protocol.MaxBodyBytes as JSON, so that the entry does not fit in a line.
+var errTooLong = errors.New("the body is longer than protocol.MaxBodyBytes as JSON")
+
+// errUnreadable means that the body of an entry does not encode, or does not
+// decode back as an EventBody, as a body with no kind or a question with no
+// form.
+var errUnreadable = errors.New("the core cannot read the body back")
+
 // add stores e with a new seq, and returns it. servoSeq is the Servo's number
 // of an event, and 0 for an entry of the core. It returns false, with no
 // error, when a unique index drops the entry. For an event of a Servo, it
-// raises acked of that Servo, also when the entry is a copy.
+// raises acked of that Servo, also when the entry is a copy. It stores only a
+// body that after can give back in a line: else it returns errTooLong or
+// errUnreadable, and stores nothing.
 func (s *store) add(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry, bool, error) {
 	body, err := protocol.Marshal(e.Body)
 	if err != nil {
-		return e, false, err
+		return e, false, fmt.Errorf("%w: %v", errUnreadable, err)
 	}
-	var tag struct {
-		Kind string `json:"kind"`
+	if len(body) > protocol.MaxBodyBytes {
+		return e, false, errTooLong
 	}
-	if err := protocol.Unmarshal(body, &tag); err != nil {
-		return e, false, err
+	var back protocol.EventBody
+	if err := protocol.Unmarshal(body, &back); err != nil {
+		return e, false, fmt.Errorf("%w: %v", errUnreadable, err)
 	}
+	// Marshal writes the tag of a union first, so the kind is the third token
+	// of the body: {, "kind" and the tag.
+	dec := jsontext.NewDecoder(bytes.NewReader(body))
+	var tok jsontext.Token
+	for range 3 {
+		if tok, err = dec.ReadToken(); err != nil {
+			return e, false, err
+		}
+	}
+	kind := tok.String()
 	var command, question any
 	switch b := e.Body.(type) {
 	case protocol.Dispatched:
@@ -187,7 +211,7 @@ func (s *store) add(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry, boo
 	res, err := tx.Exec(`INSERT OR IGNORE INTO log
 		(at, servo, session, kind, body, servo_seq, command, question)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		e.At, nullable(e.Servo), nullable(e.Session), tag.Kind, string(body),
+		e.At, nullable(e.Servo), nullable(e.Session), kind, string(body),
 		seqArg, command, question)
 	if err != nil {
 		return e, false, err

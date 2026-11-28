@@ -136,7 +136,7 @@ func (c *core) take(sc *servoConn, ev protocol.Event) error {
 		case err == nil:
 			c.log.Printf("copy: %s is stored already", what)
 			return nil
-		case !errors.Is(err, errTooLong):
+		case !errors.Is(err, errTooLong) && !errors.Is(err, errUnreadable):
 			return err
 		}
 		why = err.Error()
@@ -158,18 +158,9 @@ func (c *core) refusal(servo uuid.UUID, ev protocol.Event) string {
 			return "its link is not http or https"
 		}
 	case protocol.Question:
-		// The core cannot store a kind that it does not know.
-		if u, ok := b.Form.(protocol.UnknownQuestionForm); ok {
-			return fmt.Sprintf("the core does not know the form %q", u.Tag)
-		}
 		for _, a := range b.Attachments {
-			switch a := a.(type) {
-			case protocol.LinkRef:
-				if !web(a.URL) {
-					return "the link of an attachment is not http or https"
-				}
-			case protocol.UnknownAttachment:
-				return fmt.Sprintf("the core does not know the attachment %q", a.Tag)
+			if l, ok := a.(protocol.LinkRef); ok && !web(l.URL) {
+				return "the link of an attachment is not http or https"
 			}
 		}
 	}

@@ -40,10 +40,6 @@ const (
 	pageSize = 500
 )
 
-// errTooLong means that the body of an entry is longer than
-// protocol.MaxBodyBytes as JSON, so that the entry does not fit in a line.
-var errTooLong = errors.New("the body is longer than protocol.MaxBodyBytes as JSON")
-
 // core is the state of a running core. mu guards the fields below it, and
 // keeps the writes to the log in one order.
 type core struct {
@@ -153,17 +149,10 @@ func (c *core) load() error {
 // of the clients. servoSeq is the Servo's number of an event, and 0 for an
 // entry of the core. It returns false, with no error, when a unique index of
 // the log drops the entry: a copy of an event, or a second entry of a
-// command or of an answer. It returns errTooLong, and stores nothing, when
-// the body is longer than protocol.MaxBodyBytes as JSON. The caller holds
-// c.mu.
+// command or of an answer. It returns errTooLong or errUnreadable, and
+// stores nothing, for a body that the log could not give back (store.add).
+// The caller holds c.mu.
 func (c *core) addEntry(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry, bool, error) {
-	body, err := protocol.Marshal(e.Body)
-	if err != nil {
-		return e, false, err
-	}
-	if len(body) > protocol.MaxBodyBytes {
-		return e, false, errTooLong
-	}
 	e, added, err := c.store.add(e, servoSeq)
 	if err != nil || !added {
 		return e, added, err
