@@ -175,16 +175,11 @@ func (k *conn) readFailed(err error) {
 	}
 }
 
-// name gives the tag of an unknown message, and else the Go type of m, for
-// the log.
-func name(m protocol.Message) string {
-	if u, ok := m.(protocol.UnknownMessage); ok {
+// name gives the tag of an unknown message, and else the Go type of v, a
+// message or a body, for the log.
+func name(v any) string {
+	if u, ok := v.(protocol.UnknownMessage); ok {
 		return strconv.Quote(u.Tag)
 	}
-	return typeName(m)
-}
-
-// typeName gives the name of the protocol type of v, for the log.
-func typeName(v any) string {
 	return strings.TrimPrefix(fmt.Sprintf("%T", v), "protocol.")
 }
