@@ -150,7 +150,7 @@ the transport, not the messages.
 2. The core listens on a socket in its data folder, keeps its event log
    in SQLite, serves each client from its cursor, runs each command
    once by its id, takes one answer to a question, and asks a Servo for
-   a harness log.
+   a file or a harness log.
 3. The Servo connects to the core, numbers its events, sends again each
    event with no ack after a `welcome`, and runs scripted sessions for
    the tests.
@@ -175,7 +175,8 @@ the transport, not the messages.
 - A remote core, pairing and HTTPS (#21); the iPhone app (#26); teams
   (#29).
 - A copy of the harness log in the core (Q-1).
-- Images in a message (#15).
+- Images in the person's message, and the core's store of files that
+  they need (#15).
 - Access control on the local socket past its file mode. In M1 any
   process of the macOS user can connect to it, a session too: in M1
   "a session sees all that the macOS user sees" (ADR 0001). #13 keeps
@@ -351,6 +352,9 @@ generator gets a type for it then.
   fit, as a tool output, with a mark that gives the count of bytes it
   cut. The ids, the options and the other fields stay, so a question
   can still get its answer. The full content stays in the harness log.
+- The limit is for one message, not for a file. A file never goes
+  inside an event and is never cut: the event names it, and its bytes
+  go in parts (*Files and the harness log*, below).
 - On connect, the versions must be equal: v1 talks only to v1. A
   change that an older peer would read wrong raises the version; an
   optional field that an older peer can skip does not. A newer version
@@ -414,14 +418,19 @@ The kinds that a Servo sends:
   and its input as JSON text;
 - `toolResult`: the id of the call, its output as text, and whether it
   is an error;
+- `file`: a file that the session made, or that the output of a tool
+  holds, as a screenshot: its id, its name, its media type, its size,
+  its SHA-256, and the id of the tool call when there is one;
 - `question`: its id, its text, its options, each with its label and
   the Recommended mark, and whether a free-text answer is allowed;
 - `taken`: the id of a command that the Servo took;
 - `ended`: done, failed or cancelled, with a text.
 
 `text`, `toolCall` and `toolResult` are the full text of the thread
-that the core keeps (PDR 0018). #9 defines them, so that #10 and #11
-share them; each adapter can add kinds of its own. The core refuses an
+that the core keeps (PDR 0018). #9 defines them and `file`, so that
+#10 and #11 share them; each adapter can add kinds of its own. Which
+files become a `file` is for the adapters; which kinds of artefacts
+come is Q-7 (#50). The core refuses an
 event of a kind that only the core makes.
 
 ### The core's log and the clients' cursors
@@ -456,7 +465,7 @@ dispatch.
 - `send`: a message from the person to a running session.
 - `answer`: the question, and the chosen option or the free text.
 - `cancel`: the session.
-- `logRequest`: the session (below).
+- `fetch`: a file, or the harness log of a session (below).
 
 The core checks a command before it stores it. A command that it
 cannot take now gets `refused`, with the reason, and is not stored, so
@@ -466,7 +475,8 @@ the same id can succeed later:
   when no Servo or more than one is connected;
 - a `send`, an `answer` or a `cancel` for a session that does not
   exist or has ended (done, failed, cancelled or lost);
-- an answer to a question that the session never asked.
+- an answer to a question that the session never asked;
+- a `fetch` of a file or a session that the log does not hold.
 
 The core stores the entry of a command that it takes, with the
 command's id, before it does anything else, and the id is unique in
@@ -498,25 +508,39 @@ So a dispatch that comes twice never starts a second paid session,
 also when the core stops between storing a dispatch and sending its
 `start`.
 
-### The harness log
+### Files and the harness log
 
-In M1 the harness log has one path:
+A file and the harness log of a session go the same way, by request
+and in parts:
 
-1. A client sends `logRequest`, with its id and the session.
-2. The core forwards it as `fetchLog` to the Servo that ran the
-   session.
-3. The Servo sends the log in `logPart` messages, each under the size
-   limit, with the request's id and the last one marked. A `logPart`
-   is a message of its own, not an event: it has no number, no ack and
-   no place in the log.
+1. A client sends `fetch`, with its id, and a file or a session.
+2. The core forwards the `fetch` to the Servo that holds the file or
+   ran the session.
+3. The Servo sends the bytes in `part` messages, each under the size
+   limit, with the request's id and the last one marked. A `part` is a
+   message of its own, not an event: it has no number, no ack and no
+   place in the log.
 4. The core passes each part to the client, and stores none.
-5. The `result` comes after the last part, as `done`. When that Servo
-   is not connected, or goes away before the last part, the outcome is
+5. The `result` comes after the last part, as `done`, and the client
+   checks a file against the SHA-256 of its event. When that Servo is
+   not connected, or goes away before the last part, the outcome is
    `unavailable`, and the thread that the core keeps still opens.
 
-The core does not store a `logRequest`: a read is safe to run again,
-so a repeated id runs again, as after a stop of the core. The core
-copies no harness log in M1 (Q-1).
+When the Servo sends a `file` event, it has put a copy of the file in
+its data folder already. So a later change of the worktree does not
+change the file, and the bytes match the SHA-256 of the event. The
+Servo keeps each copy, as the core keeps each entry in M1.
+
+The core keeps no copy of a file in #9. Whether it keeps one, so that
+a file opens while the computer of its session is off, is for #50,
+which decides where artefacts are kept, and for a core on a VPS
+(#21). Then the core sends the same `fetch` itself, right after the
+event: no new message is needed. A file that a client on another
+computer fetches leaves the Mac, as the text of #61 does.
+
+The core does not store a `fetch`: a read is safe to run again, so a
+repeated id runs again, as after a stop of the core. The core copies
+no harness log in M1 (Q-1).
 
 ### The state: the fold and the recorded cases
 
@@ -605,8 +629,8 @@ the test does not reach is made by hand, and its file name says so.
 #9 has no real harness: #10 and #11 add them. The Servo has one
 harness, `script`, that only exists when `MAGOS_SCRIPT_HARNESS=1` is
 set. Its prompt names the steps of the session: some text, a tool
-call with its result, a question that waits for its reply, and the
-end. Its harness log is the text of its steps.
+call with its result, a file of a given size, a question that waits
+for its reply, and the end. Its harness log is the text of its steps.
 
 ### The test of two processes
 
@@ -615,8 +639,12 @@ The test runs the binary of the test as `magos serve` and as
 data folders, and two clients in the test itself. The core stops at a
 named point when `MAGOS_TEST_STOP` names it: a hook for tests only.
 
-- Three sessions, two of them with a question. Both clients answer the
-  same question.
+- Three sessions run to their end, two of them with a question. Both
+  clients answer the same question. Two more sessions are lost on
+  purpose, below.
+- A session makes a file of 20 MiB, past the limit of a message. A
+  client fetches it and gets each byte, with the SHA-256 of its event.
+  While the Servo is stopped, a fetch gets `unavailable`.
 - `beforeStore`: the core stops when an event comes, before it stores
   it. The new core gets the event again from the Servo, and stores it
   once.
@@ -641,8 +669,8 @@ named point when `MAGOS_TEST_STOP` names it: a hook for tests only.
 - At the end:
   - each event of the Servo is in the log once, with no gap in its
     numbers;
-  - each session is `done`, except the two that the test loses on
-    purpose;
+  - each of the three sessions is `done`, and the two others are
+    `lost`;
   - each question has one answer, and each forward to a live session
     has its `taken`, so no command is lost;
   - no `start` goes to the Servo twice;
@@ -692,6 +720,9 @@ named point when `MAGOS_TEST_STOP` names it: a hook for tests only.
   commands with their folders.
 - PDR 0018 and PDR 0016 each get a line under *Checked*; Q-1 in
   `docs/PRODUCT.md` also asks about a copy of the harness log.
+- On GitHub, when this design is approved: #9 gets the fourth stop,
+  the restart of the Servo and the file of the test, and #61 gets the
+  files that a client on another computer fetches.
 
 ## The owner's decisions
 
@@ -725,7 +756,10 @@ named point when `MAGOS_TEST_STOP` names it: a hook for tests only.
   it.
 - #9 defines the bodies `text`, `toolCall` and `toolResult`, so that
   #10 and #11 share them. Images come with #15.
-- A `logPart` is a message of its own, outside the log.
+- A file goes by reference and in parts, the same way as the harness
+  log, and a `part` is a message of its own, outside the log. The
+  Servo keeps a copy of each file from its event on; the core keeps
+  none in #9, until #50 and #21 decide.
 - The `script` harness, and the stop hook of the test, exist only with
   their environment variables.
 - The default data folders under `os.UserConfigDir()`, until #21.
@@ -746,4 +780,4 @@ named point when `MAGOS_TEST_STOP` names it: a hook for tests only.
 The Go and Swift APIs, the names of the files inside the packages, the
 exact keys of the schema, the SQL, how the core runs one command at a
 time (a mutex or one goroutine), the times of the back-off, the size
-of a log part, and the buffer sizes.
+of a part, and the buffer sizes.
