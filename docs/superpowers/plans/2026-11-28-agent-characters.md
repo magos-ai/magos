@@ -34,7 +34,7 @@ with its mockup `docs/superpowers/specs/2026-11-28-agent-characters-mockup.html`
 - `rive.yaml` holds no `push:`, `pages:` or `illustrate` key at any indent; `rive push` is never run; the files that `rive create` writes are not committed.
 - No file, commit, issue or pull request of this repository says a word about a private theme.
 - The theme's files are in `themes/flame/`; its test is `themes/flame-test.sh`, outside the folder; the CLI's `build/` is ignored.
-- No two layers of the state machine key the same property: `Detail` keys the bodies' opacity, `State` keys a body node and the marks, `Nudge` keys a wrapper node around both and its spark. A layer that ended keeps its last values, so a shared property would freeze the other layer's motion.
+- No two layers of the state machine key the same property: `Detail` keys the bodies' opacity, `State` keys a body node and the marks, `Nudge` keys `Character` (the flame and its spark; the marks sit beside it under `Lean`, so the nudge never lifts them), `Hover` keys `Perk` and `Poke` keys `Squash`. A layer that ended keeps its last values, so a shared property would freeze the other layer's motion.
 
 ## Review Focus
 

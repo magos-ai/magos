@@ -311,7 +311,7 @@ edge() {
 	done
 	out=$(rive "$dir" --viewport=144x144 --fit=contain --screenshot="$tmp/edge.png" "$@" "${probes[@]}" 2>/dev/null) ||
 		fail "edge $label: rive failed"
-	lines=$(grep -c '^probe ' <<<"$out")
+	lines=$(grep -c '^probe ' <<<"$out" || true)
 	[ "$lines" = 576 ] || fail "edge $label: $lines probe lines, not 576"
 	out=$(awk '$1 == "probe" && $3 != "FF1D1D1D" { print $2 }' <<<"$out" | head -3 | paste -sd' ' -)
 	[ -z "$out" ] || fail "edge $label: drawn at $out"
@@ -326,8 +326,11 @@ case_edges() {
 		edge "prOpen $d" --data=state=prOpen --data=detail="$d" --data=hovered=true --data=lookX=1 --advance=1.4s --data=nudge=1 --advance=0.1s
 	done
 	# the swirl of stuck spins: check it through one turn, 1.2 s
+	local i=0
 	for t in 0.9s 1.1s 1.3s 1.5s 1.7s 1.9s 2.1s; do
-		edge "stuck $t" --data=state=stuck --data=detail=ember --data=hovered=true --advance="$t" --data=nudge=1 --advance=0.1s
+		d=${details[i % ${#details[@]}]}
+		edge "stuck $d $t" --data=state=stuck --data=detail="$d" --data=hovered=true --data=lookX=$((i % 2 * 2 - 1)) --advance="$t" --data=nudge=1 --advance=0.1s
+		i=$((i + 1))
 	done
 }
 

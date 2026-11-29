@@ -41,8 +41,8 @@
   .still * { animation: none !important; }
   @keyframes breathe { 50% { transform: scale(1.035, .975); } }
   @keyframes nod { 50% { transform: translateY(2px) scale(1.03, .96); } }
-  @keyframes hop { 0%,55%,100% { transform: translateY(0) scale(1,1); } 12% { transform: translateY(0) scale(1.08,.9); } 30% { transform: translateY(-6px) scale(.96,1.04); } 45% { transform: translateY(0) scale(1.05,.95); } }
-  @keyframes jump { 0%,100% { transform: translateY(0) scale(1,1); } 15% { transform: scale(1.1,.88); } 40% { transform: translateY(-6px) scale(.96,1.04); } 65% { transform: translateY(0) scale(1.06,.94); } }
+  @keyframes hop { 0%,55%,100% { transform: translateY(0) scale(1,1); } 12% { transform: translateY(0) scale(1.08,.9); } 30% { transform: translateY(-6px) scale(.95,1.04); } 45% { transform: translateY(0) scale(1.05,.95); } }
+  @keyframes jump { 0%,100% { transform: translateY(0) scale(1,1); } 15% { transform: scale(1.1,.88); } 40% { transform: translateY(-6px) scale(.94,1.04); } 65% { transform: translateY(0) scale(1.06,.94); } }
   @keyframes sag { 50% { transform: translateY(3px) scale(1.04,.94); } }
   @keyframes sway { 0%,100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
   @keyframes flicker { 0%,100% { transform: skewX(0) scaleY(1); } 30% { transform: skewX(-4deg) scaleY(1.02); } 70% { transform: skewX(4deg) scaleY(.98); } }
@@ -58,7 +58,7 @@
   /* nudge plays once; here it repeats every 2.5 s so the page shows it */
   .nudge { animation: nudge 2.5s ease-out infinite; }
   .spark { animation: spark 2.5s ease-out infinite; }
-  @keyframes nudge { 0%,30%,100% { transform: translateY(0) scale(1,1); } 6% { transform: scale(1.06,.92); } 15% { transform: translateY(-4px) scale(.98,1.03); } 24% { transform: translateY(0) scale(1.03,.97); } }
+  @keyframes nudge { 0%,30%,100% { transform: translateY(0); } 10% { transform: translateY(-4px); } 22% { transform: translateY(0); } }
   @keyframes spark { 0%,8%,40%,100% { transform: scale(.3) rotate(0); opacity: 0; } 16% { transform: scale(1.1) rotate(45deg); opacity: 1; } 30% { transform: scale(.8) rotate(90deg); opacity: 0; } }
 </style>
 </head>
@@ -124,19 +124,20 @@
     }
   }
 
-  function flame(shape, c, on, s) {
+  // nudged: the flame and the gold spark bounce together; the marks stay where they are
+  function flame(shape, c, on, s, nudged) {
     const body = s === 'off' ? OFF : c;
     const m = marks(s, c, on);
     const fl = s === 'working' ? 'flickerfast' : s === 'off' ? '' : 'flicker';
     const ember = shape === 'ember' ? `<g class="ember"><path d="M60 4 C63 10 66 12 66 16 A6 6 0 0 1 54 16 C54 12 57 10 60 4 Z" fill="${body}"/></g>` : '';
-    return `<g transform="translate(12 12)">${m.under}<g class="base ${BODY[s]}"><g class="base ${fl}"><path d="${path[shape]}" fill="${body}"/><path d="M60 54 C70 66 80 74 80 86 C80 96 71 101 60 101 C49 101 40 96 40 86 C40 74 50 66 60 54 Z" fill="#fff" opacity=".2"/></g>${ember}${eyes(s, on)}</g>${m.over}</g>`;
+    const spark = nudged ? `<g transform="translate(100 10)"><path class="spark" d="M0 -8 Q1 -1 8 0 Q1 1 0 8 Q-1 1 -8 0 Q-1 -1 0 -8 Z" fill="#F5BE3C"/></g>` : '';
+    return `<g transform="translate(12 12)">${m.under}<g class="${nudged ? 'nudge' : ''}"><g class="base ${BODY[s]}"><g class="base ${fl}"><path d="${path[shape]}" fill="${body}"/><path d="M60 54 C70 66 80 74 80 86 C80 96 71 101 60 101 C49 101 40 96 40 86 C40 74 50 66 60 54 Z" fill="#fff" opacity=".2"/></g>${ember}${eyes(s, on)}</g>${spark}</g>${m.over}</g>`;
   }
   const svg = (inner, cls) => `<svg class="${cls}" viewBox="0 0 144 144">${inner}</svg>`;
   const [, BLUE, BLUE_ON] = PALETTE[5];
 
   document.getElementById('states').innerHTML = STATES.map(s => `<div class="cell">${svg(flame('one', BLUE, BLUE_ON, s), 'big')}<div class="cap">${s}</div><div class="smalls">${svg(flame('one', BLUE, BLUE_ON, s), 's44')}${svg(flame('one', BLUE, BLUE_ON, s), 's18')}</div></div>`).join('');
-  const GOLD = '#F5BE3C';
-  const nudge = (shape, c, on, s) => `<g class="base nudge">${flame(shape, c, on, s)}</g><g transform="translate(112 22)"><path class="spark" d="M0 -8 Q1 -1 8 0 Q1 1 0 8 Q-1 1 -8 0 Q-1 -1 0 -8 Z" fill="${GOLD}"/></g>`;
+  const nudge = (shape, c, on, s) => flame(shape, c, on, s, true);
   document.getElementById('nudges').innerHTML = [['idle', 'one', 5], ['working', 'crown', 7], ['merged', 'twin', 3], ['failed', 'curl', 0]].map(([s, shape, p]) =>
     `<div class="cell">${svg(nudge(shape, PALETTE[p][1], PALETTE[p][2], s), 'big')}<div class="cap">${s} + nudge</div><div class="smalls">${svg(nudge(shape, PALETTE[p][1], PALETTE[p][2], s), 's44')}${svg(nudge(shape, PALETTE[p][1], PALETTE[p][2], s), 's18')}</div></div>`).join('');
   document.getElementById('shapes').innerHTML = SHAPES.map(([k]) => `<div class="cell">${svg(flame(k, BLUE, BLUE_ON, 'idle'), 'big')}<div class="cap">${k}</div><div class="smalls">${svg(flame(k, BLUE, BLUE_ON, 'idle'), 's44')}${svg(flame(k, BLUE, BLUE_ON, 'idle'), 's18')}</div></div>`).join('');
