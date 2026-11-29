@@ -19,12 +19,14 @@ else
 	@echo "Skipped apps/mac: the Swift check runs only on macOS."
 endif
 
-# A theme holds no script and no shader (I-8): the Rive CLI builds a .luau,
-# .as or .wgsl file in the folder with no RML, so that check runs in CI too.
+# A theme holds no script and no shader (I-8): no script or code element in
+# its RML, and no .luau, .as or .wgsl file in any case, which the Rive CLI
+# builds with no RML. Both checks run in CI too.
 # The built-in theme's test drives the Rive CLI. CI does not install it, so
 # there the check skips the test and says so.
 check-themes:
-	! find themes \( -name '*.luau' -o -name '*.as' -o -name '*.wgsl' \) | grep .
+	! find themes \( -iname '*.luau' -o -iname '*.as' -o -iname '*.wgsl' \) | grep .
+	! grep -rE '<(Script|ShaderAsset|CodeFile|LibraryCodeFile|CodeComponent)' --include='*.rml' themes
 ifneq ($(shell command -v rive),)
 	bash themes/flame-test.sh
 else

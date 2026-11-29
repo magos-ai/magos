@@ -83,19 +83,23 @@ case_contract() {
 }
 
 case_manifest_matches() {
-	local m details enum palette pair
-	python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "$dir/manifest.json" 2>/dev/null ||
-		fail "manifest.json is not valid JSON"
-	m=$(tr -d ' \n' <"$dir/manifest.json")
-	details=$(sed 's/.*"details":\[\([^]]*\)\].*/\1/' <<<"$m" | grep -o '"key":"[a-z]*"' | cut -d'"' -f4 | paste -sd, -)
+	local enum
+	command -v python3 >/dev/null || fail "python3 is needed to read manifest.json"
 	enum=$(dump --advance=1 | grep -o '"enumType":"AgentDetail"[^]]*]' | sed 's/.*"values":\[//; s/[]"]//g')
-	[ "$details" = "$enum" ] || fail "manifest details ($details) differ from AgentDetail ($enum)"
-	palette=$(grep -oE '\{"key":"[a-z]+","hex":"#[0-9A-F]{6}","on":"#[0-9A-F]{6}"\}' <<<"$m" | cut -d'"' -f4 | paste -sd, -)
-	[ "$(tr ',' '\n' <<<"$palette" | wc -l | tr -d ' ')" = 9 ] || fail "manifest palette: not nine entries of key, hex and on ($palette)"
-	for pair in $(sed 's/.*"order":\[\(.*\)\]}.*/\1/' <<<"$m" | grep -oE '\["[a-z]+","[a-z]+"\]' | tr -d '[]"'); do
-		grep -qw "${pair%,*}" <<<"${details//,/ }" || fail "manifest order: no detail ${pair%,*}"
-		grep -qw "${pair#*,}" <<<"${palette//,/ }" || fail "manifest order: no colour ${pair#*,}"
-	done
+	python3 - "$dir/manifest.json" "$enum" <<'PY' || fail "manifest.json does not hold"
+import json, re, sys
+m = json.load(open(sys.argv[1]))
+details = [d["key"] for d in m["details"]]
+assert ",".join(details) == sys.argv[2], f"details {details} differ from AgentDetail {sys.argv[2]}"
+palette = {}
+for e in m["palette"]:
+    assert re.fullmatch(r"#[0-9A-F]{6}", e["hex"]) and re.fullmatch(r"#[0-9A-F]{6}", e["on"]), e
+    palette[e["key"]] = e
+assert len(palette) == 9, f"{len(palette)} colours, not 9"
+assert m["order"], "order is empty"
+for d, c in m["order"]:
+    assert d in details and c in palette, f"order pair {d}, {c} names no detail or colour"
+PY
 }
 
 case_artboard() {

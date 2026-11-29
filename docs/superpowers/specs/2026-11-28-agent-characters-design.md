@@ -227,8 +227,10 @@ not the marks, by 1.03; `poke` squashes the body only, on a node of its own,
 so a click on a hovered row starts from the perk. The poke and the nudge
 stop at once when `reduceMotion` or `off` comes, and the perk eases back in
 150 ms. The marks sit beside the flame, so the nudge lifts the flame only.
-A character loads straight in its state, with no blend from idle, and a
-change into a still pose under `reduceMotion` is instant.
+Under `reduceMotion`, a change of state is instant, also at load, so a
+character loads straight in its pose; with motion, every change of state,
+the first one at load from idle too, blends in 150 ms. The perk eases back
+in 150 ms in both cases.
 
 `nudge`: one bounce 4 px up (0.6 s) and a gold four-point spark
 (#F5BE3C) that turns and fades at the top right, then back to the state. It

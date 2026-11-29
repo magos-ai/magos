@@ -32,7 +32,8 @@ macOS: `gofmt`, `go vet`, `swift format` and `plutil`. Install no
 other tool for them. The built-in theme needs the Rive CLI:
 `brew install --cask rive-app/tap/rive-cli`. Its test was tuned on
 version 1.11.0 and says so when another version runs it; its pixel
-checks can fail on another version. A `.riv` is built only with
+checks can fail on another version. It reads the manifest with
+`python3`, which the Command Line Tools install. A `.riv` is built only with
 `rive login` on the owner's personal paid workspace (ADR 0003).
 
 ## CI

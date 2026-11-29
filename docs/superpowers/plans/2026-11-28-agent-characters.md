@@ -16,7 +16,7 @@ CLI is installed.
 **Tech Stack:** Rive CLI 1.11.0 (RML), bash, make. The Apple runtime
 `RiveRuntime` only in a throwaway check outside the repository (Task 6).
 
-**As run:** the per-state cases became one case per kind that loops the states (case_still, case_moves, case_pose, case_body), the five nudge cases one case_nudge, and review round 1 added case_no_assets, case_edges, case_poke_hovered and case_triggers_stop; the ledger records each ruling.
+**As run:** case_verify, case_values and case_transparent were later dropped as covered by case_no_assets, the probes and case_edges; rive.yaml keeps no logs; the per-state cases became one case per kind that loops the states (case_still, case_moves, case_pose, case_body), the five nudge cases one case_nudge, and review round 1 added case_no_assets, case_edges, case_poke_hovered and case_triggers_stop; the ledger records each ruling.
 
 **Spec:** `docs/superpowers/specs/2026-11-28-agent-characters-design.md`,
 with its mockup `docs/superpowers/specs/2026-11-28-agent-characters-mockup.html`.
@@ -147,7 +147,7 @@ with its mockup `docs/superpowers/specs/2026-11-28-agent-characters-mockup.html`
 - [ ] **Step 2: Write PDR 0023** "How agents look" by `craft:product`'s `store.md`: decisions 2 to 5 and 7 of the spec; *Rests on*: the owner's choice on 2026-11-28 (#18); *Revisit when*: the UI of the thread is designed (PDR 0018). Add its line to the index of `docs/PRODUCT.md`.
 - [ ] **Step 3: Rewrite PDR 0005** by `store.md` for a changed decision: a third kind of extension, themes, data only (#19); the old sentence goes under `## Updates` and *Options considered*. Correct `docs/PRODUCT.md` line 85 and the PDR's index line.
 - [ ] **Step 4: Update `docs/ARCHITECTURE.md`.** `themes/` in the codemap; `make check` checks `apps/` and `themes/`; the invariant:
-  - **I-8.** A theme in this repository holds no script and no shader. Check: grep `<(Script|ShaderAsset)` in `themes/`. ADR: 0003.
+  - **I-8.** A theme in this repository holds no script and no shader. Check: grep `<(Script|ShaderAsset|CodeFile|LibraryCodeFile|CodeComponent)` in `themes/`. ADR: 0003. (`make check` also refuses script files, in CI too.)
   And ADR 0003 in its index. `CLAUDE.md`, Commands: `make check-themes` runs the theme's test with the Rive CLI (`brew install --cask rive-app/tap/rive-cli`), and skips without it; CI does not install it, so for the themes `make check` does more than CI.
 - [ ] **Step 5: Verify.** `bash <craft>/skills/architecture/scripts/invariants.sh` — Expected: I-8 PASS. `make check` — Expected: passes.
 - [ ] **Step 6: Commit.** `docs: record the theme format and how agents look`.
