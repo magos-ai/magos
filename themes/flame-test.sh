@@ -219,7 +219,7 @@ case_reduce_mid_run() {
 }
 
 # A trigger fires one second into a state. fired <trigger> <name> <state> <after> [flags]:
-# a shot <after> the nudge, and how many pixels it differs from no nudge. A
+# a shot <after> the trigger, and how many pixels it differs from none. A
 # --data mid-run also runs a frame, so the calm shot sets onColor to its own
 # value at the same moment.
 fired() {
@@ -229,32 +229,16 @@ fired() {
 	differ "$tmp/calm-$name.png" --data=state="$s" "$@" --advance=1s --data="$trigger"=1 --advance="$after"
 }
 
-case_nudge_plays() {
+case_nudge() {
 	local n
 	n=$(fired nudge plays idle 0.15s)
 	[ "$n" -gt 0 ] || fail "the nudge does not show in idle"
-}
-
-case_nudge_returns() {
-	local n
 	n=$(fired nudge returns idle 1.5s)
 	[ "$n" = 0 ] || fail "1.5 s after the nudge, idle is $n pixels away from no nudge"
-}
-
-case_nudge_off() {
-	local n
 	n=$(fired nudge off off 0.15s)
 	[ "$n" = 0 ] || fail "the nudge shows in off: $n pixels"
-}
-
-case_nudge_reduced() {
-	local n
 	n=$(fired nudge reduced idle 0.15s --data=reduceMotion=true)
 	[ "$n" = 0 ] || fail "the nudge shows with reduce motion: $n pixels"
-}
-
-case_nudge_merged() {
-	local n
 	n=$(fired nudge merged merged 0.15s)
 	[ "$n" -gt 0 ] || fail "the nudge does not show in merged"
 	# 0.1 s in, the bounce is at its top: the spark centre is 8 px above (112, 22).
