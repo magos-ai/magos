@@ -224,8 +224,9 @@ ring of waiting grows to 1.15 and the sparks of merged to 1, and the
 `ember` drop is smaller (0.85) with its top at 8, like the other tips
 (lowered after review round 1, 2026-11-29). `hovered` scales the body only,
 not the marks, by 1.03; `poke` squashes the body only, on a node of its own,
-so a click on a hovered row starts from the perk; both stop at once when
-`reduceMotion` or `off` comes, and so does `nudge`.
+so a click on a hovered row starts from the perk. The poke and the nudge
+stop at once when `reduceMotion` or `off` comes, and the perk eases back in
+150 ms. The marks sit beside the flame, so the nudge lifts the flame only.
 
 `nudge`: one bounce 4 px up (0.6 s) and a gold four-point spark
 (#F5BE3C) that turns and fades at the top right, then back to the state. It

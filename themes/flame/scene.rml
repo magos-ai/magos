@@ -5,29 +5,18 @@
     <Artboard defaultStateMachineId="1:1" viewModelId="2:1" viewModelInstanceId="2:2" styleId="1:2" width="144" height="144" clip="true" name="Agent" id="1:100">
         <LayoutComponentStyle name="Artboard Style" id="1:2"/>
 
-        <!-- Character: the nudge moves it. Body: the state moves it, from its
-             base at (60, 104) of the 120 box, so a squash keeps the feet down.
-             The first child draws on top: the marks, the body (its eyes, then
-             the shapes with the glow), and under them the ring of waiting.
+        <!-- Lean: the look turns it, from the feet at (72, 116); it holds the
+             marks and Character. Character: the nudge moves it. Perk and
+             Squash: the hover and the poke scale the body from its base at
+             (60, 104) of the 120 box; Body sits at 0, 0 inside them, so its
+             keyed y is an offset from the feet, and a squash keeps the feet
+             down. The first child draws on top: the marks, the spark, the
+             body (its eyes, then the shapes with the glow), the ring of waiting.
              Each shape has a second fill, grey, that only off makes opaque. -->
         <Node x="72" y="116" name="Lean" id="5:60">
 <DataBindContext sourcePathIds="2:1-2:16" propertyKey="15" converterId="8:1"/>
-        <Node x="-60" y="-104" name="Character" id="5:1">
-<!-- The nudge's gold spark, at the top right; only the layer Nudge keys it. -->
-<Node x="100" y="10" opacity="0" name="Spark" id="5:52">
-    <Shape x="0" y="0" name="Star" id="5:53">
-        <PointsPath isClosed="true" name="Path">
-            <CubicDetachedVertex x="0" y="-8" inRotation="1.71269" inDistance="4.71405" outRotation="1.4289" outDistance="4.71405"/>
-            <CubicDetachedVertex x="8" y="0" inRotation="-2.9997" inDistance="4.71405" outRotation="2.9997" outDistance="4.71405"/>
-            <CubicDetachedVertex x="0" y="8" inRotation="-1.4289" inDistance="4.71405" outRotation="-1.71269" outDistance="4.71405"/>
-            <CubicDetachedVertex x="-8" y="0" inRotation="0.141897" inDistance="4.71405" outRotation="-0.141897" outDistance="4.71405"/>
-        </PointsPath>
-        <Fill name="Fill">
-            <SolidColor colorValue="FFF5BE3C" name="Color"/>
-        </Fill>
-    </Shape>
-</Node>
-<Node name="Marks" id="5:50">
+<!-- Marks: beside Character, not in it, so the nudge lifts the flame and not its marks. -->
+<Node x="-60" y="-104" name="Marks" id="5:50">
     <Shape x="92" y="18.5" opacity="0" name="Z" id="5:86">
         <PointsPath name="Path">
             <StraightVertex x="-4" y="-4.5"/>
@@ -134,6 +123,21 @@
             <SolidColor colorValue="FFFFFFFF" name="Color"><DataBindContext sourcePathIds="2:1-2:11" propertyKey="37"/></SolidColor>
         </Stroke>
 </Shape>
+</Node>
+        <Node x="-60" y="-104" name="Character" id="5:1">
+<!-- The nudge's gold spark, at the top right; only the layer Nudge keys it. -->
+<Node x="100" y="10" opacity="0" name="Spark" id="5:52">
+    <Shape x="0" y="0" name="Star" id="5:53">
+        <PointsPath isClosed="true" name="Path">
+            <CubicDetachedVertex x="0" y="-8" inRotation="1.71269" inDistance="4.71405" outRotation="1.4289" outDistance="4.71405"/>
+            <CubicDetachedVertex x="8" y="0" inRotation="-2.9997" inDistance="4.71405" outRotation="2.9997" outDistance="4.71405"/>
+            <CubicDetachedVertex x="0" y="8" inRotation="-1.4289" inDistance="4.71405" outRotation="-1.71269" outDistance="4.71405"/>
+            <CubicDetachedVertex x="-8" y="0" inRotation="0.141897" inDistance="4.71405" outRotation="-0.141897" outDistance="4.71405"/>
+        </PointsPath>
+        <Fill name="Fill">
+            <SolidColor colorValue="FFF5BE3C" name="Color"/>
+        </Fill>
+    </Shape>
 </Node>
 <!-- Perk: the hover scales it; Squash: the poke scales it; both from the base, body only. -->
 <Node x="60" y="104" name="Perk" id="5:62">

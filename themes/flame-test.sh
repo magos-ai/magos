@@ -256,8 +256,8 @@ case_nudge() {
 	[ "$n" = 0 ] || fail "the nudge shows with reduce motion: $n pixels"
 	n=$(fired nudge merged merged 0.15s)
 	[ "$n" -gt 0 ] || fail "the nudge does not show in merged"
-	# 0.1 s in, the bounce is at its top: the spark centre is 8 px above (112, 22).
-	probe FFF5BE3C 112,14 --data=state=merged --advance=1s --data=nudge=1 --advance=0.1s
+	# 0.1 s in, the bounce is at its top: the spark centre is 4 px above (112, 22).
+	probe FFF5BE3C 112,18 --data=state=merged --advance=1s --data=nudge=1 --advance=0.1s
 }
 
 # The reaction to the pointer.
@@ -300,29 +300,34 @@ case_poke() {
 	[ "$n" = 0 ] || fail "the poke shows with reduce motion: $n pixels"
 }
 
-# Nothing leaves the artboard: the outer ring of pixels stays the capture
+# Nothing leaves the artboard: each pixel of the outer ring stays the capture
 # background at the peaks of the motion, with the row hovered, the pointer to
 # the side, and a nudge at its top. edge <label> <rive flags...>
 edge() {
-	local label=$1 out probes=() i
+	local label=$1 out probes=() i lines
 	shift
-	for ((i = 0; i < 144; i += 2)); do
+	for ((i = 0; i < 144; i++)); do
 		probes+=(--probe="$i,0" --probe="$i,143" --probe="0,$i" --probe="143,$i")
 	done
 	out=$(rive "$dir" --viewport=144x144 --fit=contain --screenshot="$tmp/edge.png" "$@" "${probes[@]}" 2>/dev/null) ||
 		fail "edge $label: rive failed"
+	lines=$(grep -c '^probe ' <<<"$out")
+	[ "$lines" = 576 ] || fail "edge $label: $lines probe lines, not 576"
 	out=$(awk '$1 == "probe" && $3 != "FF1D1D1D" { print $2 }' <<<"$out" | head -3 | paste -sd' ' -)
 	[ -z "$out" ] || fail "edge $label: drawn at $out"
 }
 
 case_edges() {
-	local d
-	for d in one ember blaze; do
-		# the peak of the jump of merged, of the hop of waiting, and any moment of stuck and prOpen
+	local d t
+	for d in "${details[@]}"; do
+		# the peak of the jump of merged and of the hop of waiting, and prOpen with its badge
 		edge "merged $d" --data=state=merged --data=detail="$d" --data=hovered=true --data=lookX=1 --advance=1.717s --data=nudge=1 --advance=0.1s
 		edge "waiting $d" --data=state=waiting --data=detail="$d" --data=hovered=true --data=lookX=-1 --advance=2.15s --data=nudge=1 --advance=0.1s
-		edge "stuck $d" --data=state=stuck --data=detail="$d" --data=hovered=true --advance=1.4s --data=nudge=1 --advance=0.1s
 		edge "prOpen $d" --data=state=prOpen --data=detail="$d" --data=hovered=true --data=lookX=1 --advance=1.4s --data=nudge=1 --advance=0.1s
+	done
+	# the swirl of stuck spins: check it through one turn, 1.2 s
+	for t in 0.9s 1.1s 1.3s 1.5s 1.7s 1.9s 2.1s; do
+		edge "stuck $t" --data=state=stuck --data=detail=ember --data=hovered=true --advance="$t" --data=nudge=1 --advance=0.1s
 	done
 }
 

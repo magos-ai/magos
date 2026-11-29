@@ -41,11 +41,11 @@
   .still * { animation: none !important; }
   @keyframes breathe { 50% { transform: scale(1.035, .975); } }
   @keyframes nod { 50% { transform: translateY(2px) scale(1.03, .96); } }
-  @keyframes hop { 0%,55%,100% { transform: translateY(0) scale(1,1); } 12% { transform: translateY(0) scale(1.08,.9); } 30% { transform: translateY(-8px) scale(.95,1.06); } 45% { transform: translateY(0) scale(1.05,.95); } }
-  @keyframes jump { 0%,100% { transform: translateY(0) scale(1,1); } 15% { transform: scale(1.1,.88); } 40% { transform: translateY(-10px) scale(.94,1.08); } 65% { transform: translateY(0) scale(1.06,.94); } }
+  @keyframes hop { 0%,55%,100% { transform: translateY(0) scale(1,1); } 12% { transform: translateY(0) scale(1.08,.9); } 30% { transform: translateY(-6px) scale(.96,1.04); } 45% { transform: translateY(0) scale(1.05,.95); } }
+  @keyframes jump { 0%,100% { transform: translateY(0) scale(1,1); } 15% { transform: scale(1.1,.88); } 40% { transform: translateY(-6px) scale(.96,1.04); } 65% { transform: translateY(0) scale(1.06,.94); } }
   @keyframes sag { 50% { transform: translateY(3px) scale(1.04,.94); } }
   @keyframes sway { 0%,100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
-  @keyframes flicker { 0%,100% { transform: skewX(0) scaleY(1); } 30% { transform: skewX(-4deg) scaleY(1.03); } 70% { transform: skewX(4deg) scaleY(.98); } }
+  @keyframes flicker { 0%,100% { transform: skewX(0) scaleY(1); } 30% { transform: skewX(-4deg) scaleY(1.02); } 70% { transform: skewX(4deg) scaleY(.98); } }
   @keyframes blink { 0%,91%,100% { transform: scaleY(1); } 94% { transform: scaleY(.08); } }
   @keyframes drift { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 60% { transform: translateX(3px); } }
   @keyframes read { 0%,100% { transform: translate(-3px,3px); } 50% { transform: translate(3px,3px); } }
@@ -58,7 +58,7 @@
   /* nudge plays once; here it repeats every 2.5 s so the page shows it */
   .nudge { animation: nudge 2.5s ease-out infinite; }
   .spark { animation: spark 2.5s ease-out infinite; }
-  @keyframes nudge { 0%,30%,100% { transform: translateY(0) scale(1,1); } 6% { transform: scale(1.06,.92); } 15% { transform: translateY(-8px) scale(.96,1.05); } 24% { transform: translateY(0) scale(1.03,.97); } }
+  @keyframes nudge { 0%,30%,100% { transform: translateY(0) scale(1,1); } 6% { transform: scale(1.06,.92); } 15% { transform: translateY(-4px) scale(.98,1.03); } 24% { transform: translateY(0) scale(1.03,.97); } }
   @keyframes spark { 0%,8%,40%,100% { transform: scale(.3) rotate(0); opacity: 0; } 16% { transform: scale(1.1) rotate(45deg); opacity: 1; } 30% { transform: scale(.8) rotate(90deg); opacity: 0; } }
 </style>
 </head>
