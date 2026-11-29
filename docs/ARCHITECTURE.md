@@ -11,42 +11,61 @@ workspaces, the projects, the grants, the threads and the runs in
 SQLite. `magos servo` is a Servo: it will run the harness sessions, as
 Claude Code and Codex, and work with files. The Mac app shows the work
 to the person, and gives the macOS capabilities to the core as MCP
-tools. The core, the Servo and the app will talk through a small
-versioned control protocol (#9).
+tools. The core and the Servo talk through a small versioned control
+protocol (ADR 0003), and the app will too (#15).
 
-So far only the frame exists: `magos serve` and `magos servo` start,
-wait and stop, and the Mac app opens one window.
+So far the core and the Servo talk through protocol v1, over a socket
+in the data folder of the core. The core keeps the log of the sessions
+in SQLite (ADR 0005), and the Servo runs scripted sessions for the
+tests: the harness adapters come with #10 and #11. The Mac app opens
+one window, and does not connect to the core yet (#15).
 
 ## Codemap
 
 - `apps/`: what is built and installed (ADR 0002).
   - `apps/magos`: the Go program, a Go module of its own. `main.go`
     reads the command and runs one role. `internal/core` is the core,
-    and `internal/servo` is the Servo.
+    and `internal/servo` is the Servo. `internal/protocol` holds the
+    types of the control protocol: the program in
+    `internal/protocol/gen` generates `protocol.go` from the schema
+    (ADR 0004). Two files of it are written by hand: `line.go` reads
+    and writes one message a line, and gives `MaxBodyBytes`; `fold.go`
+    folds one entry of the log into the overview, and the core keeps
+    the state of its sessions with it.
   - `apps/mac`: the Mac app, a Swift package of its own, with the
     `Info.plist` of `Magos.app`.
-- `packages/`: code that two directories of `apps/` or more use, as the
-  schema of the control protocol (#9). It comes with its first package.
+- `packages/`: code that two directories of `apps/` or more use.
+  - `packages/protocol`: the schema of the control protocol,
+    `schema.json`; sample messages, one a line, in `samples.jsonl`; the
+    recorded cases, entries in and state out, in `cases/`; and the
+    Swift package `MagosProtocol`, with the Swift types generated from
+    the schema (ADR 0004) and, by hand in `Fold.swift`, the same fold
+    as `fold.go`.
 - `docs/`: this file, the ADRs in `docs/adr/`, and `PRODUCT.md`, with
-  the decisions of the product in `docs/pdr/`.
-- `Makefile`: `make check`, the check of each directory in `apps/`, and
-  `make app`.
+  the decisions of the product in `docs/pdr/`. `docs/superpowers/`
+  holds the designs of features in `specs/`, and their plans in
+  `plans/`.
+- `Makefile`: `make check`, the check of each directory in `apps/` and
+  `packages/`, and `make app`.
 
 ## Modules
 
 - **The core:** the package `apps/magos/internal/core`.
 - **The Servo:** the package `apps/magos/internal/servo`.
+- **The protocol:** `apps/magos/internal/protocol` and `packages/protocol`.
 - **The Mac app:** `apps/mac`.
 
 The API of the core and of the Servo is the exported names of its
 package. The two know each other only through the control protocol, so
-neither imports a package of the other (I-1, I-2).
+neither imports a package of the other (I-1, I-2). The protocol imports
+neither of them (I-8).
 
 ## Layers
 
 In `apps/magos`, `main.go` is the edge: it reads the command and gives
 the output. The logic of each role is in its package under `internal/`.
-The data layer comes with SQLite (#8).
+The data layer of the core is `internal/core/store.go`, the only code
+that touches `core.db`, in SQLite (ADR 0005).
 
 ## Cross-cutting concerns
 
@@ -54,6 +73,17 @@ The data layer comes with SQLite (#8).
   and the next step on its own line. With no command, `magos` prints
   its usage. A command that uses colour shows it only on a terminal,
   and never when `NO_COLOR` is set.
+- **The control protocol** (ADR 0003). A message is one JSON object a
+  line, at most 16 MiB. A side never sends a longer line, and closes
+  the connection on one. The two sides of a connection must have the
+  same version. A side skips a field, a message kind or a body kind
+  that it does not know. The core and the Servo log each message kind
+  and body kind that they skip, and skip a field with no log line, as
+  in v1 equal versions send no unknown field. The iPhone app (#26) and
+  a remote core (#21) look at this again, with the rule of equal
+  versions. Ids are UUIDs, as strings, and the core makes UUIDv7. A
+  time is milliseconds since the Unix epoch, by the clock of the
+  process that made the event.
 
 ## Invariants
 
@@ -63,11 +93,16 @@ The data layer comes with SQLite (#8).
 - **I-2.** The Servo imports no package of the core.
   Check: grep `magos/apps/magos/internal/core` in `apps/magos/internal/servo`.
   ADR: 0001.
-- **I-3.** The core and the Servo share no files: each one keeps its
-  own data folder. Review only, until the test of #9.
-  ADR: 0001.
+- **I-3.** The core and the Servo share one file only: the socket of
+  the core. Each one keeps its own data folder, and the socket is in
+  the folder of the core. Its test: `TestTwoProcesses` in
+  `apps/magos/main_test.go`.
+  ADR: 0001, 0003.
 - **I-4.** Magos never reads, stores or passes the login of a harness.
-  ADR: 0001.
+  One exception: the core keeps the text of a thread as it is, on the
+  Mac of its session, also a login that a session printed in it. Before
+  that text leaves the Mac, the filter of #61 takes the logins out.
+  ADR: 0001, 0006.
 - **I-5.** Each Servo starts the unmodified CLI of a harness, under the
   login of the person who owns that computer.
   ADR: 0001.
@@ -75,6 +110,9 @@ The data layer comes with SQLite (#8).
   ADR: 0002.
 - **I-7.** Everything in this repository is under Apache-2.0.
   ADR: 0002.
+- **I-8.** `internal/protocol` imports neither the core nor the Servo.
+  Check: grep `magos/apps/magos/internal/(core|servo)` in `apps/magos/internal/protocol`.
+  ADR: 0004.
 
 ## Limits of decomposition
 
@@ -84,3 +122,7 @@ None yet: the code is too small to set them from its own sizes.
 
 - [0001 One Go program for the core and the Servo, and native apps](adr/0001-one-go-program-and-native-apps.md)
 - [0002 One repository for the core and the apps](adr/0002-one-repository-for-the-core-and-the-apps.md)
+- [0003 Control protocol v1: one JSON object a line, cursors and command ids](adr/0003-control-protocol-v1.md)
+- [0004 The protocol types come from one schema of our own, through a generator in Go](adr/0004-protocol-types-from-one-schema.md)
+- [0005 The core keeps its data in SQLite through modernc.org/sqlite](adr/0005-sqlite-through-modernc.md)
+- [0006 The core keeps the text of a thread as it is, on the Mac of its session](adr/0006-the-core-keeps-the-thread-as-it-is.md)

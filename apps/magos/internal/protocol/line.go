@@ -1,0 +1,89 @@
+package protocol
+
+import (
+	"bufio"
+	"errors"
+	"io"
+	"sync"
+)
+
+// MaxBodyBytes is the largest JSON of an event body. An entry adds fewer
+// than 200 bytes of fields around its body (the tag, a seq and an at of
+// 19 digits, two ids). 256 leaves room for them, so each entry fits in
+// one line of MaxMessageBytes.
+const MaxBodyBytes = MaxMessageBytes - 256
+
+// ErrTooLong means that a message is longer than MaxMessageBytes. A
+// caller closes the connection on it.
+var ErrTooLong = errors.New("protocol: the message is longer than MaxMessageBytes")
+
+// Reader reads one message a line.
+type Reader struct {
+	r *bufio.Reader
+}
+
+func NewReader(r io.Reader) *Reader {
+	return &Reader{r: bufio.NewReader(r)}
+}
+
+// Read reads the next line and decodes it. It returns io.EOF when no
+// byte is left, ErrTooLong for a line longer than MaxMessageBytes, and a
+// decode error for a line that is not a message. After a decode error the
+// next call reads the next line. After ErrTooLong the stream is not
+// usable. A last line with no \n is a line.
+func (r *Reader) Read() (Message, error) {
+	var line []byte
+	for {
+		part, err := r.r.ReadSlice('\n')
+		line = append(line, part...)
+		if err == nil {
+			line = line[:len(line)-1]
+			break
+		}
+		if err == bufio.ErrBufferFull {
+			if len(line) > MaxMessageBytes {
+				return nil, ErrTooLong
+			}
+			continue
+		}
+		if err == io.EOF && len(line) > 0 {
+			break
+		}
+		return nil, err
+	}
+	if len(line) > MaxMessageBytes {
+		return nil, ErrTooLong
+	}
+	var m Message
+	if err := Unmarshal(line, &m); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// Writer writes one message a line. It is safe for concurrent use.
+type Writer struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func NewWriter(w io.Writer) *Writer {
+	return &Writer{w: w}
+}
+
+// Write writes m and its \n in one call. It writes nothing and returns
+// ErrTooLong when the encoding is longer than MaxMessageBytes.
+func (w *Writer) Write(m Message) error {
+	line, err := Marshal(m)
+	if err != nil {
+		return err
+	}
+	if len(line) > MaxMessageBytes {
+		return ErrTooLong
+	}
+	line = append(line, '\n')
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	_, err = w.w.Write(line)
+	return err
+}
