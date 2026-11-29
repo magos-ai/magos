@@ -66,6 +66,10 @@ case_contract() {
 		'"name":"state","path":"state","type":"enum","enumType":"AgentState"' \
 		'"name":"reduceMotion","path":"reduceMotion","type":"boolean"' \
 		'"name":"nudge","path":"nudge","type":"trigger"' \
+		'"name":"lookX","path":"lookX","type":"number"' \
+		'"name":"lookY","path":"lookY","type":"number"' \
+		'"name":"hovered","path":"hovered","type":"boolean"' \
+		'"name":"poke","path":"poke","type":"trigger"' \
 		'"values":["idle","working","waiting","prOpen","merged","failed","stuck","off"]' \
 		'"values":["one","crown","twin","curl","ember","blaze"]'; do
 		grep -qF "$want" <<<"$d" || fail "contract: no $want"
@@ -214,47 +218,87 @@ case_reduce_mid_run() {
 	[ "$n" = 0 ] || fail "reduce motion in the middle of working leaves $n pixels moving"
 }
 
-# The nudge fires one second into a state. nudged <name> <state> <after> [flags]:
+# A trigger fires one second into a state. fired <trigger> <name> <state> <after> [flags]:
 # a shot <after> the nudge, and how many pixels it differs from no nudge. A
 # --data mid-run also runs a frame, so the calm shot sets onColor to its own
 # value at the same moment.
-nudged() {
-	local name=$1 s=$2 after=$3
-	shift 3
+fired() {
+	local trigger=$1 name=$2 s=$3 after=$4
+	shift 4
 	shot "calm-$name" --data=state="$s" "$@" --advance=1s --data=onColor=FFFFFFFF --advance="$after"
-	differ "$tmp/calm-$name.png" --data=state="$s" "$@" --advance=1s --data=nudge=1 --advance="$after"
+	differ "$tmp/calm-$name.png" --data=state="$s" "$@" --advance=1s --data="$trigger"=1 --advance="$after"
 }
 
 case_nudge_plays() {
 	local n
-	n=$(nudged plays idle 0.15s)
+	n=$(fired nudge plays idle 0.15s)
 	[ "$n" -gt 0 ] || fail "the nudge does not show in idle"
 }
 
 case_nudge_returns() {
 	local n
-	n=$(nudged returns idle 1.5s)
+	n=$(fired nudge returns idle 1.5s)
 	[ "$n" = 0 ] || fail "1.5 s after the nudge, idle is $n pixels away from no nudge"
 }
 
 case_nudge_off() {
 	local n
-	n=$(nudged off off 0.15s)
+	n=$(fired nudge off off 0.15s)
 	[ "$n" = 0 ] || fail "the nudge shows in off: $n pixels"
 }
 
 case_nudge_reduced() {
 	local n
-	n=$(nudged reduced idle 0.15s --data=reduceMotion=true)
+	n=$(fired nudge reduced idle 0.15s --data=reduceMotion=true)
 	[ "$n" = 0 ] || fail "the nudge shows with reduce motion: $n pixels"
 }
 
 case_nudge_merged() {
 	local n
-	n=$(nudged merged merged 0.15s)
+	n=$(fired nudge merged merged 0.15s)
 	[ "$n" -gt 0 ] || fail "the nudge does not show in merged"
 	# 0.1 s in, the bounce is at its top: the spark centre is 8 px above (112, 22).
 	probe FFF5BE3C 112,14 --data=state=merged --advance=1s --data=nudge=1 --advance=0.1s
+}
+
+# The reaction to the pointer.
+case_look() {
+	local n
+	shot look-0 "${still[@]}"
+	shot look-right --data=lookX=1 "${still[@]}"
+	n=$(differ "$tmp/look-0.png" --data=lookX=1 "${still[@]}")
+	[ "$n" -gt 0 ] || fail "lookX 1 does not turn the character"
+	n=$(differ "$tmp/look-right.png" --data=lookX=-1 "${still[@]}")
+	[ "$n" -gt 0 ] || fail "lookX -1 looks like lookX 1"
+	n=$(differ "$tmp/look-0.png" --data=lookY=1 "${still[@]}")
+	[ "$n" -gt 0 ] || fail "lookY 1 does not turn the eyes"
+	n=$(differ "$tmp/look-right.png" --data=lookX=5 "${still[@]}")
+	[ "$n" = 0 ] || fail "lookX 5 goes $n pixels past lookX 1"
+}
+
+case_hover() {
+	local n
+	shot hover-calm --data=state=idle --advance=1s
+	n=$(differ "$tmp/hover-calm.png" --data=state=idle --data=hovered=true --advance=1s)
+	[ "$n" -gt 0 ] || fail "hovered does not show"
+	shot hover-still "${still[@]}"
+	n=$(differ "$tmp/hover-still.png" --data=hovered=true "${still[@]}")
+	[ "$n" = 0 ] || fail "hovered shows with reduce motion: $n pixels"
+	shot hover-off --data=state=off --advance=1s
+	n=$(differ "$tmp/hover-off.png" --data=state=off --data=hovered=true --advance=1s)
+	[ "$n" = 0 ] || fail "hovered shows in off: $n pixels"
+}
+
+case_poke() {
+	local n
+	n=$(fired poke poke-plays idle 0.1s)
+	[ "$n" -gt 0 ] || fail "the poke does not show"
+	n=$(fired poke poke-returns idle 1.5s)
+	[ "$n" = 0 ] || fail "1.5 s after the poke, idle is $n pixels away"
+	n=$(fired poke poke-off off 0.1s)
+	[ "$n" = 0 ] || fail "the poke shows in off: $n pixels"
+	n=$(fired poke poke-reduced idle 0.1s --data=reduceMotion=true)
+	[ "$n" = 0 ] || fail "the poke shows with reduce motion: $n pixels"
 }
 
 for test in $(grep -o '^case_[a-z0-9_]*' "$0"); do

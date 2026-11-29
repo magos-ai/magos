@@ -17,6 +17,11 @@
 - The motion shows what the agent does: idle, working, waiting for you,
   PR open, merged, failed, stuck and off, a short nudge when it finishes,
   and stills when the system's Reduce Motion is on.
+- The character turns toward the pointer: the flame leans and its eyes
+  look where the pointer is in the window, it perks up while its row or
+  thread is under the pointer, and a click squashes it and makes it
+  blink. The perk and the click show neither in off nor with Reduce
+  Motion; the turn always follows the pointer (2026-11-29).
 - There is no separate circle avatar: every agent is its flame, at every
   size from 18 px up.
 - Themes change the look: a theme is data only, a manifest, the

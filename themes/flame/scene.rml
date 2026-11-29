@@ -10,7 +10,9 @@
              The first child draws on top: the marks, the body (its eyes, then
              the shapes with the glow), and under them the ring of waiting.
              Each shape has a second fill, grey, that only off makes opaque. -->
-        <Node x="12" y="12" name="Character" id="5:1">
+        <Node x="72" y="116" name="Lean" id="5:60">
+<DataBindContext sourcePathIds="2:1-2:16" propertyKey="15" converterId="8:1"/>
+        <Node x="-60" y="-104" name="Character" id="5:1">
 <!-- The nudge's gold spark, at the top right; only the layer Nudge keys it. -->
 <Node x="100" y="10" opacity="0" name="Spark" id="5:52">
     <Shape x="0" y="0" name="Star" id="5:53">
@@ -134,7 +136,10 @@
 </Shape>
 </Node>
 <Node x="60" y="104" name="Body" id="5:2">
-<Node x="0" y="-30" name="Eyes" id="5:3">
+<Node x="0" y="-30" name="Gaze" id="5:61">
+<DataBindContext sourcePathIds="2:1-2:16" propertyKey="13" converterId="8:2"/>
+<DataBindContext sourcePathIds="2:1-2:17" propertyKey="14" converterId="8:3"/>
+<Node x="0" y="0" name="Eyes" id="5:3">
     <Node name="Happy" opacity="0" id="5:71"><Shape x="-10.0" y="0.0" name="HappyLeft" id="5:74">
         <PointsPath name="Path">
             <CubicDetachedVertex x="-6" y="2" outRotation="-0.927295" outDistance="6.66667"/>
@@ -189,6 +194,7 @@
         </Stroke>
 </Shape></Node>
     <Node name="Open" id="5:70"><Shape x="10" y="0" name="EyeRight" id="5:5"><Rectangle originX="0.5" originY="0.5" width="8.8" height="17" cornerRadiusTL="4.4" name="Path"/><Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"><DataBindContext sourcePathIds="2:1-2:11" propertyKey="37"/></SolidColor></Fill></Shape><Shape x="-10" y="0" name="EyeLeft" id="5:4"><Rectangle originX="0.5" originY="0.5" width="8.8" height="17" cornerRadiusTL="4.4" name="Path"/><Fill name="Fill"><SolidColor colorValue="FFFFFFFF" name="Color"><DataBindContext sourcePathIds="2:1-2:11" propertyKey="37"/></SolidColor></Fill></Shape></Node>
+</Node>
 </Node>
 <Node name="Shapes" id="5:7"><Shape x="0" y="-26.5" name="Glow" id="5:6">
                     <PointsPath isClosed="true" name="Path">
@@ -313,6 +319,7 @@
         </Stroke>
 </Shape></Node>
 </Node>
+</Node>
 
         <StateMachine name="Agent" id="1:1">
             <StateMachineLayer name="State" id="1:10">
@@ -371,6 +378,26 @@
                 </AnimationState>
                 <AnimationState x="200" y="120" animationId="7:31" id="7:92">
                     <StateTransition stateToId="7:91" enableExitTime="true" exitTime="100" exitTimeIsPercetange="true"/>
+                </AnimationState>
+            </StateMachineLayer>
+            <!-- Hover: the flame perks up while its row is under the pointer, and
+                 a poke squashes it and blinks; neither in off nor with reduce motion. -->
+            <StateMachineLayer name="Hover" id="8:10">
+                <AnyState x="0" y="-160">
+                    <StateTransition stateToId="8:13"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyTrigger><DataBindContext sourcePathIds="2:1-2:19" propertyKey="686"/></BindablePropertyTrigger></TransitionPropertyViewModelComparator><TransitionValueTriggerComparator/></TransitionViewModelCondition><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyBoolean><DataBindContext sourcePathIds="2:1-2:14" propertyKey="634"/></BindablePropertyBoolean></TransitionPropertyViewModelComparator><TransitionValueBooleanComparator value="false"/></TransitionViewModelCondition><TransitionViewModelCondition opValue="notEqual"><TransitionPropertyViewModelComparator><BindablePropertyEnum><DataBindContext sourcePathIds="2:1-2:13" propertyKey="637"/></BindablePropertyEnum></TransitionPropertyViewModelComparator><TransitionValueEnumComparator value="3:8"/></TransitionViewModelCondition></StateTransition>
+                </AnyState>
+                <ExitState x="400" y="-160"/>
+                <EntryState x="0" y="0"><StateTransition stateToId="8:11"/></EntryState>
+                <AnimationState x="-160" y="120" animationId="8:20" id="8:11">
+                    <StateTransition stateToId="8:12" duration="150"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyBoolean><DataBindContext sourcePathIds="2:1-2:18" propertyKey="634"/></BindablePropertyBoolean></TransitionPropertyViewModelComparator><TransitionValueBooleanComparator value="true"/></TransitionViewModelCondition><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyBoolean><DataBindContext sourcePathIds="2:1-2:14" propertyKey="634"/></BindablePropertyBoolean></TransitionPropertyViewModelComparator><TransitionValueBooleanComparator value="false"/></TransitionViewModelCondition><TransitionViewModelCondition opValue="notEqual"><TransitionPropertyViewModelComparator><BindablePropertyEnum><DataBindContext sourcePathIds="2:1-2:13" propertyKey="637"/></BindablePropertyEnum></TransitionPropertyViewModelComparator><TransitionValueEnumComparator value="3:8"/></TransitionViewModelCondition></StateTransition>
+                </AnimationState>
+                <AnimationState x="160" y="120" animationId="8:21" id="8:12">
+                    <StateTransition stateToId="8:11" duration="150"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyBoolean><DataBindContext sourcePathIds="2:1-2:18" propertyKey="634"/></BindablePropertyBoolean></TransitionPropertyViewModelComparator><TransitionValueBooleanComparator value="false"/></TransitionViewModelCondition></StateTransition>
+                    <StateTransition stateToId="8:11" duration="150"><TransitionViewModelCondition><TransitionPropertyViewModelComparator><BindablePropertyBoolean><DataBindContext sourcePathIds="2:1-2:14" propertyKey="634"/></BindablePropertyBoolean></TransitionPropertyViewModelComparator><TransitionValueBooleanComparator value="true"/></TransitionViewModelCondition></StateTransition>
+                    <StateTransition stateToId="8:11" duration="150"><TransitionViewModelCondition opValue="equal"><TransitionPropertyViewModelComparator><BindablePropertyEnum><DataBindContext sourcePathIds="2:1-2:13" propertyKey="637"/></BindablePropertyEnum></TransitionPropertyViewModelComparator><TransitionValueEnumComparator value="3:8"/></TransitionViewModelCondition></StateTransition>
+                </AnimationState>
+                <AnimationState x="0" y="240" animationId="8:22" id="8:13">
+                    <StateTransition stateToId="8:11" enableExitTime="true" exitTime="100" exitTimeIsPercetange="true"/>
                 </AnimationState>
             </StateMachineLayer>
             <StateMachineLayer name="Detail" id="6:10">
@@ -458,7 +485,7 @@
 <KeyFrameDouble value="0" frame="384" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
 </KeyedProperty>
 <KeyedProperty property="y">
-<KeyFrameDouble value="-30" frame="0"/>
+<KeyFrameDouble value="0.0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="scaleX">
 <KeyFrameDouble value="1" frame="0"/>
@@ -593,7 +620,7 @@
 <KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="y">
-<KeyFrameDouble value="-30" frame="0"/>
+<KeyFrameDouble value="0.0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="scaleX">
 <KeyFrameDouble value="1" frame="0"/>
@@ -750,7 +777,7 @@
 <KeyFrameDouble value="-3" frame="60" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
 </KeyedProperty>
 <KeyedProperty property="y">
-<KeyFrameDouble value="-27" frame="0"/>
+<KeyFrameDouble value="3.0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="scaleX">
 <KeyFrameDouble value="1" frame="0"/>
@@ -881,7 +908,7 @@
 <KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="y">
-<KeyFrameDouble value="-27" frame="0"/>
+<KeyFrameDouble value="3.0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="scaleX">
 <KeyFrameDouble value="1" frame="0"/>
@@ -1038,7 +1065,7 @@
 <KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="y">
-<KeyFrameDouble value="-30" frame="0"/>
+<KeyFrameDouble value="0.0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="scaleX">
 <KeyFrameDouble value="1" frame="0"/>
@@ -1178,7 +1205,7 @@
 <KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="y">
-<KeyFrameDouble value="-30" frame="0"/>
+<KeyFrameDouble value="0.0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="scaleX">
 <KeyFrameDouble value="1" frame="0"/>
@@ -1329,7 +1356,7 @@
 <KeyFrameDouble value="2" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="y">
-<KeyFrameDouble value="-33" frame="0"/>
+<KeyFrameDouble value="-3.0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="scaleX">
 <KeyFrameDouble value="1" frame="0"/>
@@ -1464,7 +1491,7 @@
 <KeyFrameDouble value="2" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="y">
-<KeyFrameDouble value="-33" frame="0"/>
+<KeyFrameDouble value="-3.0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="scaleX">
 <KeyFrameDouble value="1" frame="0"/>
@@ -1619,7 +1646,7 @@
 <KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="y">
-<KeyFrameDouble value="-30" frame="0"/>
+<KeyFrameDouble value="0.0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="scaleX">
 <KeyFrameDouble value="1" frame="0"/>
@@ -1763,7 +1790,7 @@
 <KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="y">
-<KeyFrameDouble value="-30" frame="0"/>
+<KeyFrameDouble value="0.0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="scaleX">
 <KeyFrameDouble value="1" frame="0"/>
@@ -1918,7 +1945,7 @@
 <KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="y">
-<KeyFrameDouble value="-30" frame="0"/>
+<KeyFrameDouble value="0.0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="scaleX">
 <KeyFrameDouble value="1" frame="0"/>
@@ -2062,7 +2089,7 @@
 <KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="y">
-<KeyFrameDouble value="-30" frame="0"/>
+<KeyFrameDouble value="0.0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="scaleX">
 <KeyFrameDouble value="1" frame="0"/>
@@ -2210,7 +2237,7 @@
 <KeyFrameDouble value="-3" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="y">
-<KeyFrameDouble value="-33" frame="0"/>
+<KeyFrameDouble value="-3.0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="scaleX">
 <KeyFrameDouble value="0.75" frame="0"/>
@@ -2345,7 +2372,7 @@
 <KeyFrameDouble value="-3" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="y">
-<KeyFrameDouble value="-33" frame="0"/>
+<KeyFrameDouble value="-3.0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="scaleX">
 <KeyFrameDouble value="0.75" frame="0"/>
@@ -2479,7 +2506,7 @@
 <KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="y">
-<KeyFrameDouble value="-30" frame="0"/>
+<KeyFrameDouble value="0.0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="scaleX">
 <KeyFrameDouble value="1" frame="0"/>
@@ -2628,7 +2655,7 @@
 <KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="y">
-<KeyFrameDouble value="-30" frame="0"/>
+<KeyFrameDouble value="0.0" frame="0"/>
 </KeyedProperty>
 <KeyedProperty property="scaleX">
 <KeyFrameDouble value="1" frame="0"/>
@@ -2732,20 +2759,42 @@
 </KeyedObject>
 </LinearAnimation>
 
+        <!-- hover-rest and hover-on hold the perk; poke squashes and blinks in 0.4 s. -->
+        <LinearAnimation duration="1" name="hover-rest" id="8:20">
+            <KeyedObject objectId="5:60"><KeyedProperty property="scaleX"><KeyFrameDouble value="1" frame="0"/></KeyedProperty><KeyedProperty property="scaleY"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:61"><KeyedProperty property="scaleY"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="15" name="hover-on" id="8:21">
+            <KeyedObject objectId="5:60">
+                <KeyedProperty property="scaleX"><KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble><KeyFrameDouble value="1.08" frame="9" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble><KeyFrameDouble value="1.06" frame="15"/></KeyedProperty>
+                <KeyedProperty property="scaleY"><KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble><KeyFrameDouble value="1.08" frame="9" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble><KeyFrameDouble value="1.06" frame="15"/></KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="5:61"><KeyedProperty property="scaleY"><KeyFrameDouble value="1" frame="0"/></KeyedProperty></KeyedObject>
+        </LinearAnimation>
+        <LinearAnimation duration="24" name="poke" id="8:22">
+            <KeyedObject objectId="5:60">
+                <KeyedProperty property="scaleX"><KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble><KeyFrameDouble value="1.12" frame="5" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble><KeyFrameDouble value="0.96" frame="13" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble><KeyFrameDouble value="1" frame="24"/></KeyedProperty>
+                <KeyedProperty property="scaleY"><KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble><KeyFrameDouble value="0.86" frame="5" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble><KeyFrameDouble value="1.04" frame="13" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble><KeyFrameDouble value="1" frame="24"/></KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="5:61">
+                <KeyedProperty property="scaleY"><KeyFrameDouble value="1" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble><KeyFrameDouble value="0.1" frame="4" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble><KeyFrameDouble value="1" frame="9"/></KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+
         <!-- nudge-rest holds the character in place; nudge is one bounce 8 px up
              in 0.6 s, and the spark turns and fades in its first third. -->
         <LinearAnimation duration="1" name="nudge-rest" id="7:30">
-            <KeyedObject objectId="5:1"><KeyedProperty property="y"><KeyFrameDouble value="12" frame="0"/></KeyedProperty></KeyedObject>
+            <KeyedObject objectId="5:1"><KeyedProperty property="y"><KeyFrameDouble value="-104.0" frame="0"/></KeyedProperty></KeyedObject>
             <KeyedObject objectId="5:52"><KeyedProperty property="opacity"><KeyFrameDouble value="0" frame="0"/></KeyedProperty></KeyedObject>
         </LinearAnimation>
         <LinearAnimation duration="36" name="nudge" id="7:31">
             <KeyedObject objectId="5:1">
                 <KeyedProperty property="y">
-                    <KeyFrameDouble value="12" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="4" frame="6" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="1" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="12" frame="14" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="10.5" frame="20" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
-                    <KeyFrameDouble value="12" frame="26"/>
+                    <KeyFrameDouble value="-104.0" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-112.0" frame="6" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="1" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-104.0" frame="14" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-105.5" frame="20" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+                    <KeyFrameDouble value="-104.0" frame="26"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="5:52">
@@ -2822,6 +2871,11 @@
         </LinearAnimation>
     </Artboard>
 
+    <!-- From the pointer, -1 to 1, to the lean and the turn of the eyes. -->
+    <DataConverterRangeMapper minInput="-1" maxInput="1" minOutput="-0.10472" maxOutput="0.10472" clampLower="true" clampUpper="true" name="LookToLean" id="8:1"/>
+    <DataConverterRangeMapper minInput="-1" maxInput="1" minOutput="-4" maxOutput="4" clampLower="true" clampUpper="true" name="LookToEyesX" id="8:2"/>
+    <DataConverterRangeMapper minInput="-1" maxInput="1" minOutput="-33" maxOutput="-27" clampLower="true" clampUpper="true" name="LookToEyesY" id="8:3"/>
+
     <DataEnumCustom name="AgentState" id="3:100">
         <DataEnumValue key="idle" value="Idle" id="3:1"/>
         <DataEnumValue key="working" value="Working" id="3:2"/>
@@ -2849,6 +2903,10 @@
         <ViewModelPropertyEnumCustom enumId="3:100" name="state" id="2:13"/>
         <ViewModelPropertyBoolean name="reduceMotion" id="2:14"/>
         <ViewModelPropertyTrigger name="nudge" id="2:15"/>
+        <ViewModelPropertyNumber name="lookX" id="2:16"/>
+        <ViewModelPropertyNumber name="lookY" id="2:17"/>
+        <ViewModelPropertyBoolean name="hovered" id="2:18"/>
+        <ViewModelPropertyTrigger name="poke" id="2:19"/>
         <ViewModelInstance exports="true" name="Default" id="2:2">
             <ViewModelInstanceColor propertyValue="FF3D7BF0" viewModelPropertyId="2:10"/>
             <ViewModelInstanceColor propertyValue="FFFFFFFF" viewModelPropertyId="2:11"/>
@@ -2856,6 +2914,10 @@
             <ViewModelInstanceEnum propertyValue="3:1" viewModelPropertyId="2:13"/>
             <ViewModelInstanceBoolean propertyValue="false" viewModelPropertyId="2:14"/>
             <ViewModelInstanceTrigger viewModelPropertyId="2:15"/>
+            <ViewModelInstanceNumber propertyValue="0" viewModelPropertyId="2:16"/>
+            <ViewModelInstanceNumber propertyValue="0" viewModelPropertyId="2:17"/>
+            <ViewModelInstanceBoolean propertyValue="false" viewModelPropertyId="2:18"/>
+            <ViewModelInstanceTrigger viewModelPropertyId="2:19"/>
         </ViewModelInstance>
     </ViewModel>
 </Rive>

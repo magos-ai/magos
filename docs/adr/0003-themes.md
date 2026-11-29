@@ -46,8 +46,11 @@ contract.
   and the motion. Its view model `Agent` has `color` and `onColor`
   (Color), `detail` (enum `AgentDetail`, keys of the theme), `state`
   (enum `AgentState`: `idle`, `working`, `waiting`, `prOpen`, `merged`,
-  `failed`, `stuck`, `off`), `reduceMotion` (Boolean) and `nudge`
-  (Trigger). A theme of contract 1 declares all eight states. The enum
+  `failed`, `stuck`, `off`), `reduceMotion` (Boolean), `nudge`
+  (Trigger), and for the pointer `lookX` and `lookY` (Number, −1 to 1),
+  `hovered` (Boolean) and `poke` (Trigger). The app sets the pointer's
+  properties, so the character reacts at any size and for a whole row.
+  A theme of contract 1 declares all eight states. The enum
   `AgentDetail` lists exactly the detail keys of the manifest.
 - **The manifest.** `contract`, `id`, `name`, `version`, `author`,
   `license`, `palette` (each entry a key, a colour and its `on` colour),
