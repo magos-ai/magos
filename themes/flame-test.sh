@@ -8,6 +8,10 @@ dir="$(cd "$(dirname "$0")" && pwd)/flame"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
+# The pixel limits below were tuned on this version of the Rive CLI.
+version=$(rive --version 2>/dev/null) || version=none
+[ "$version" = "rive 1.11.0" ] || echo "note: tuned on rive 1.11.0; this is $version" >&2
+
 fail() {
 	echo "FAIL: $*" >&2
 	exit 1
@@ -15,7 +19,9 @@ fail() {
 
 # The view model dump, on one line with no spaces, so a test can grep it.
 dump() {
-	rive "$dir" --data-dump=- "$@" 2>/dev/null | tr -d ' \n'
+	local out
+	out=$(rive "$dir" --data-dump=- "$@" 2>/dev/null) || fail "dump: rive failed ($*)"
+	tr -d ' \n' <<<"$out"
 }
 
 # shot <name> <rive flags...>: writes $tmp/<name>.png. A later --viewport wins.
@@ -30,8 +36,9 @@ shot() {
 probe() {
 	local want=$1 point=$2 got
 	shift 2
-	got=$(rive "$dir" --viewport=144x144 --fit=contain --screenshot="$tmp/probe.png" --probe="$point" "$@" 2>/dev/null |
-		awk -v p="$point" '$1 == "probe" && $2 == p { print $3 }')
+	got=$(rive "$dir" --viewport=144x144 --fit=contain --screenshot="$tmp/probe.png" --probe="$point" "$@" 2>/dev/null) ||
+		fail "probe $point: rive failed ($*)"
+	got=$(awk -v p="$point" '$1 == "probe" && $2 == p { print $3 }' <<<"$got")
 	[ "$got" = "$want" ] || fail "probe $point: want $want, got ${got:-nothing} ($*)"
 }
 
@@ -51,7 +58,7 @@ case_verify() {
 
 case_inspect() {
 	local out
-	out=$(rive inspect "$dir" --summary 2>/dev/null)
+	out=$(rive inspect "$dir" --summary 2>/dev/null) || fail "rive inspect failed"
 	grep -qF '"problems": []' <<<"$out" || fail "rive inspect: problems"
 }
 
@@ -106,6 +113,14 @@ case_artboard() {
 	for want in 'name="Agent"' 'width="144"' 'height="144"' 'clip="true"' 'defaultStateMachineId="'; do
 		grep -qF "$want" <<<"$line" || fail "artboard: no $want"
 	done
+}
+
+# Data only: no script, shader, font or image goes into the build, also not one
+# that a file dropped into the folder adds with no RML (I-8 reads the RML only).
+case_no_assets() {
+	local out
+	out=$(rive "$dir" --verify --format=json 2>/dev/null) || fail "rive --verify --format=json failed"
+	grep -qF '"embeddedAssets": []' <<<"$out" || fail "the build embeds assets: $(grep -o '"embeddedAssets": \[[^]]*\]' <<<"$out")"
 }
 
 case_no_account() {
@@ -283,6 +298,54 @@ case_poke() {
 	[ "$n" = 0 ] || fail "the poke shows in off: $n pixels"
 	n=$(fired poke poke-reduced idle 0.1s --data=reduceMotion=true)
 	[ "$n" = 0 ] || fail "the poke shows with reduce motion: $n pixels"
+}
+
+# Nothing leaves the artboard: the outer ring of pixels stays the capture
+# background at the peaks of the motion, with the row hovered, the pointer to
+# the side, and a nudge at its top. edge <label> <rive flags...>
+edge() {
+	local label=$1 out probes=() i
+	shift
+	for ((i = 0; i < 144; i += 2)); do
+		probes+=(--probe="$i,0" --probe="$i,143" --probe="0,$i" --probe="143,$i")
+	done
+	out=$(rive "$dir" --viewport=144x144 --fit=contain --screenshot="$tmp/edge.png" "$@" "${probes[@]}" 2>/dev/null) ||
+		fail "edge $label: rive failed"
+	out=$(awk '$1 == "probe" && $3 != "FF1D1D1D" { print $2 }' <<<"$out" | head -3 | paste -sd' ' -)
+	[ -z "$out" ] || fail "edge $label: drawn at $out"
+}
+
+case_edges() {
+	local d
+	for d in one ember blaze; do
+		# the peak of the jump of merged, of the hop of waiting, and any moment of stuck and prOpen
+		edge "merged $d" --data=state=merged --data=detail="$d" --data=hovered=true --data=lookX=1 --advance=1.717s --data=nudge=1 --advance=0.1s
+		edge "waiting $d" --data=state=waiting --data=detail="$d" --data=hovered=true --data=lookX=-1 --advance=2.15s --data=nudge=1 --advance=0.1s
+		edge "stuck $d" --data=state=stuck --data=detail="$d" --data=hovered=true --advance=1.4s --data=nudge=1 --advance=0.1s
+		edge "prOpen $d" --data=state=prOpen --data=detail="$d" --data=hovered=true --data=lookX=1 --advance=1.4s --data=nudge=1 --advance=0.1s
+	done
+}
+
+# A click comes with the pointer over the row: the poke starts from the perk,
+# so its first frame moves as little as a poke with no hover (about 680 pixels).
+case_poke_hovered() {
+	local n
+	shot poke-hovered --data=hovered=true --advance=1s --data=onColor=FFFFFFFF --advance=1
+	n=$(differ "$tmp/poke-hovered.png" --data=hovered=true --advance=1s --data=poke=1 --advance=1)
+	[ "$n" -lt 1000 ] || fail "a poke on a hovered row jumps: $n pixels in its first frame"
+}
+
+# A poke or a nudge that plays stops when reduce motion or off comes: 0.25 s
+# later the frame is the one with no trigger at all (off has its own motion).
+case_triggers_stop() {
+	local t change n
+	for t in poke nudge; do
+		for change in reduceMotion=true state=off; do
+			shot "stop-$t" --advance=1s --data=onColor=FFFFFFFF --advance=2 --data="$change" --advance=0.25s
+			n=$(differ "$tmp/stop-$t.png" --advance=1s --data="$t"=1 --advance=2 --data="$change" --advance=0.25s)
+			[ "$n" = 0 ] || fail "$t plays on after $change: $n pixels"
+		done
+	done
 }
 
 for test in $(grep -o '^case_[a-z0-9_]*' "$0"); do

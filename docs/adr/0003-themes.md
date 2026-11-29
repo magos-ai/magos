@@ -38,7 +38,10 @@ contract.
   (#26) ships the same theme, and its check needs no macOS.
 - **Data only.** A theme holds no script (Luau, AnimaScript) and no
   shader, and its text, if any, uses a font that its licence lets the
-  theme ship. In this repository I-8 checks it; for a theme from outside,
+  theme ship. In this repository I-8 checks the RML for script and
+  shader elements, and the theme's test checks that the build embeds no
+  asset at all, also one that a dropped `.luau` or `.wgsl` file adds with
+  no RML; for a theme from outside,
   the app refuses one that breaks it (#19).
 - **The contract, version 1.** One artboard `Agent`, 144 × 144, which
   clips at its edge, with its default state machine `Agent`. The body
@@ -70,7 +73,9 @@ contract.
 - **The binaries.** `characters.riv` and `characters.rev` are committed:
   building them needs a login to a paid Rive workspace, which anyone with
   one can do. Once they exist, a commit that changes `scene.rml` changes
-  both binaries too. The theme is built with Rive CLI 1.11.0.
+  both binaries too. The binaries of this change were built with Rive
+  CLI 1.11.0; the theme's test was tuned on it and notes another
+  version.
 
 ## Consequences
 
@@ -97,5 +102,6 @@ I-8, added.
 
 ## Confirmation
 
-I-8 by its check. The contract by `themes/flame-test.sh`, run by
+I-8 by its check of the RML. Data only, the contract, the drawing and
+the motion by `themes/flame-test.sh`, run by
 `make check` where the Rive CLI is installed. The rest is review only.

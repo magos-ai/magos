@@ -16,6 +16,8 @@ CLI is installed.
 **Tech Stack:** Rive CLI 1.11.0 (RML), bash, make. The Apple runtime
 `RiveRuntime` only in a throwaway check outside the repository (Task 6).
 
+**As run:** the per-state cases became one case per kind that loops the states (case_still, case_moves, case_pose, case_body), the five nudge cases one case_nudge, and review round 1 added case_no_assets, case_edges, case_poke_hovered and case_triggers_stop; the ledger records each ruling.
+
 **Spec:** `docs/superpowers/specs/2026-11-28-agent-characters-design.md`,
 with its mockup `docs/superpowers/specs/2026-11-28-agent-characters-mockup.html`.
 
@@ -27,7 +29,7 @@ with its mockup `docs/superpowers/specs/2026-11-28-agent-characters-mockup.html`
 - `AgentDetail` keys in this order: `one`, `crown`, `twin`, `curl`, `ember`, `blaze`.
 - Palette and `on` colours, `order`, names: exactly the spec's `manifest.json`.
 - The off grey is `#A3A8B4`; the nudge spark is `#F5BE3C`; the waiting dot `#F2A93B`, ringed in `onColor`; merged sparks and the PR mark `#2FB45A`; the sweat drop `#7CC7FF`.
-- Hop 8 px up (1.5 s), jump 10 px up (1.3 s), nudge 8 px up (0.6 s); every shape, motion and mark stays inside the artboard.
+- Hop 6 px up (1.5 s), jump 6 px up (1.3 s), nudge 4 px up (0.6 s), lowered from 8, 10 and 8 after review round 1; every shape, motion and mark stays inside the artboard, also when they meet at their tops.
 - No script, no shader, no text, no font, no `rive illustrate`, no sample or library art, no traced icon.
 - `rive.yaml` holds no `push:`, `pages:` or `illustrate` key at any indent; `rive push` is never run; the files that `rive create` writes are not committed.
 - No file, commit, issue or pull request of this repository says a word about a private theme.
@@ -131,7 +133,7 @@ with its mockup `docs/superpowers/specs/2026-11-28-agent-characters-mockup.html`
   - `case_nudge_reduced`: with `reduceMotion=true`, 0.15 s after: 0 differing pixels.
   - `case_nudge_merged`: in `merged` with motion on, 0.15 s after: more than 0 differing pixels, and `probe` finds the gold `FFF5BE3C` at the spark's centre.
 - [ ] **Step 2: Run them.** Expected: FAIL at `case_nudge_plays`.
-- [ ] **Step 3: Animate.** The bounce 8 px up in 0.6 s and a gold four-point spark that turns and fades at the top right, on the layer `Nudge` and the wrapper node, so that the state's loop keeps its time.
+- [ ] **Step 3: Animate.** The bounce 4 px up in 0.6 s (8 px as first planned) and a gold four-point spark that turns and fades at the top right, on the layer `Nudge` and the wrapper node, so that the state's loop keeps its time.
 - [ ] **Step 4: Run them.** Expected: every case `ok`.
 - [ ] **Step 5: Commit.** `feat(themes): add the nudge`.
 

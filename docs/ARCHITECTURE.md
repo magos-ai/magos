@@ -15,7 +15,8 @@ tools. The core, the Servo and the app will talk through a small
 versioned control protocol (#9).
 
 So far only the frame exists: `magos serve` and `magos servo` start,
-wait and stop, and the Mac app opens one window.
+wait and stop, and the Mac app opens one window. The built-in theme of
+the agents' characters exists too (ADR 0003); no app reads it yet.
 
 ## Codemap
 

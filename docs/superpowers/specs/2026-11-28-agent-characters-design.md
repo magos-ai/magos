@@ -203,9 +203,9 @@ shows reduce motion and a dark window.
 | --- | --- | --- | --- |
 | idle | breathes (scale 1 → 1.035/0.975, 3.4 s); slow flicker (skew ±4°, 1.6 s) | drift left and right, blink every ~4 s | — |
 | working | quick nod (0.7 s); fast flicker (0.5 s) | narrowed to 72 %, read left to right | — |
-| waiting | hops 8 px up (1.5 s) | 21 high instead of 17 | a pulsing ring in `color`; an amber dot (#F2A93B) top right, ringed in `onColor` |
+| waiting | hops 6 px up (1.5 s) | 21 high instead of 17 | a pulsing ring in `color`; an amber dot (#F2A93B) top right, ringed in `onColor` |
 | prOpen | sways ±5° | look up and to the side | a pull-request badge: a white disc, green mark |
-| merged | jumps 10 px up once a cycle (1.3 s) | happy arcs | green sparks |
+| merged | jumps 6 px up once a cycle (1.3 s) | happy arcs | green sparks |
 | failed | sags | `>` `<` | a light-blue sweat drop slides down |
 | stuck | sways | small, looking up | a swirl in `color` spins above |
 | off | still; the body grey (#A3A8B4) | closed arcs | a grey "z", drawn as a path, floats up |
@@ -218,10 +218,16 @@ At 18 px the agent must read; the state reads through the motion and the
 text that the app shows beside the character. A mark may be lost at 18 px.
 
 Every shape, with its motion and marks, stays inside the 144 × 144
-artboard: the hop and the jump are as low as above for that reason, the
-`ember` drop included.
+artboard, also when a hop or a jump, the perk of `hovered` and a nudge meet
+at their tops: the hop and the jump are 6 px, the flicker stretches 2 %, the
+ring of waiting grows to 1.15 and the sparks of merged to 1, and the
+`ember` drop is smaller (0.85) with its top at 8, like the other tips
+(lowered after review round 1, 2026-11-29). `hovered` scales the body only,
+not the marks, by 1.03; `poke` squashes the body only, on a node of its own,
+so a click on a hovered row starts from the perk; both stop at once when
+`reduceMotion` or `off` comes, and so does `nudge`.
 
-`nudge`: one bounce 8 px up (0.6 s) and a gold four-point spark
+`nudge`: one bounce 4 px up (0.6 s) and a gold four-point spark
 (#F5BE3C) that turns and fades at the top right, then back to the state. It
 plays over every state but `off`; over `merged` the gold spark and the green
 sparks both show. With
