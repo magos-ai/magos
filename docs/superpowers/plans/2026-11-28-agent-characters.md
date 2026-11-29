@@ -162,3 +162,19 @@ with its mockup `docs/superpowers/specs/2026-11-28-agent-characters-mockup.html`
 - [ ] **Step 5: Final publish and backup.** `rive whoami` names the personal paid workspace, else stop. `rive themes/flame --publish --rev=themes/flame/characters.rev` — Expected: no `watermarked:` line; then copy `build/characters.riv` to `themes/flame/characters.riv`. `strings` on both files shows no account id and no email. `characters.rev` opens in the editor.
 - [ ] **Step 6: Verify.** `make check` — Expected: passes.
 - [ ] **Step 7: Commit.** `feat(themes): publish the flame theme`. From here on, a commit that changes `scene.rml` changes both binaries too.
+
+### Task 7: The reaction to the pointer (added on 2026-11-29)
+
+**Files:**
+- Modify: `themes/flame/scene.rml`, `themes/flame-test.sh`, `themes/flame/characters.riv`, `themes/flame/characters.rev`, `docs/adr/0003-themes.md`, `docs/pdr/0023-agent-look.md`
+
+**Interfaces:**
+- Produces: `lookX`, `lookY` (Number, −1 to 1), `hovered` (Boolean), `poke` (Trigger) in the view model `Agent`; a node `Lean` around `Character` (rotation bound to `lookX`, scale keyed by the layer `Hover`), a node `Gaze` around `Eyes` (x and y bound to `lookX` and `lookY`, scaleY keyed by `poke`).
+
+- [ ] **Step 1: Write the failing tests:** the contract lists the four properties; `case_look` (lookX 1 and −1 differ from 0 and from each other; lookX 5 equals lookX 1); `case_hover` (shows with motion; not with reduce motion; not in off); `case_poke` (plays, returns, not in off, not with reduce motion).
+- [ ] **Step 2: Run them.** Expected: FAIL at the contract.
+- [ ] **Step 3: Draw.** Add the properties, `Lean`, `Gaze`, the converters, and the layer `Hover` (rest, hovered, poke); shift the keyed `Eyes` y by +30 into `Gaze`, and the keyed `Character` y by −116 into `Lean`.
+- [ ] **Step 4: Run them.** Expected: every case `ok`.
+- [ ] **Step 5: Publish again** after `rive whoami`; the runtime check reads the new properties back; `strings` clean.
+- [ ] **Step 6: Records.** ADR 0003 and PDR 0023 name the four properties; #19 sends them.
+- [ ] **Step 7: Commit.** `feat(themes): turn the flame toward the pointer`.

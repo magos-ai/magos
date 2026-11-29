@@ -92,6 +92,14 @@ default is `false`). Its view model `Agent`:
 | `state` | enum `AgentState` | the session's state | the motion |
 | `reduceMotion` | Boolean | the system's Reduce Motion | stills instead of loops |
 | `nudge` | Trigger | when an agent finishes | one short motion |
+| `lookX`, `lookY` | Number, −1 to 1 | where the pointer is, from the character's centre, over the whole window; 0, 0 when the pointer is away | the flame leans (up to ±6°) and the eyes turn (up to 4 px) toward it |
+| `hovered` | Boolean | the row or the thread of this agent is under the pointer | the flame perks up |
+| `poke` | Trigger | a click on the row, the thread or the character | a squash and a blink |
+
+The owner added `lookX`, `lookY`, `hovered` and `poke` on 2026-11-29, before
+any app reads contract 1. With `reduceMotion`, and in `off`, `hovered` and
+`poke` show nothing; `lookX` and `lookY` still turn the character, since
+they follow the person's own hand.
 
 `AgentState` keys: `idle`, `working`, `waiting`, `prOpen`, `merged`,
 `failed`, `stuck`, `off`. A theme of contract 1 declares all eight; it may
