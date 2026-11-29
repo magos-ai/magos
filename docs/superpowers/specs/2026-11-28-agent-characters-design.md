@@ -269,7 +269,7 @@ shown without motion, and `nudge` does nothing.
 - PDR 0005 rewritten: a third kind of extension, themes, data only.
   `docs/PRODUCT.md` line 85 ("a format of its own for extensions") and its
   index line change with it.
-- ADR 0003 "Themes: a data-only folder on a view model contract": the
+- ADR 0007 "Themes: a data-only folder on a view model contract": the
   folder, the contract and the format version 1, the version rule, the slot
   rule, the committed binaries, the dependency on the Rive runtime (the
   alternative weighed: native SwiftUI animation per character), and the Rive

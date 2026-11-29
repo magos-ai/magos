@@ -14,7 +14,7 @@
   plugins, MCP servers, and themes. Magos has no format of its own for
   skills and tools, and it knows no skill by name.
 - A theme changes how the agents look and some of the words that the
-  app uses. It is data only, on Magos's own format (ADR 0003): a
+  app uses. It is data only, on Magos's own format (ADR 0007): a
   manifest, the characters and string overrides, with no script. The
   person installs a theme from a folder or a link and removes it in the
   settings; the built-in theme stays (#19, PDR 0023).
@@ -63,4 +63,4 @@ drives takes neither Agent Skills nor MCP servers.
 
 ## Links
 
-ADR 0003, PDR 0004, PDR 0023, #5, #11, #18, #19, #38, #54
+ADR 0007, PDR 0004, PDR 0023, #5, #11, #18, #19, #38, #54

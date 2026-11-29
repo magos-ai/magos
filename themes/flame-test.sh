@@ -111,7 +111,7 @@ case_artboard() {
 }
 
 # Data only: no script, shader, font or image goes into the build, also not one
-# that a file dropped into the folder adds with no RML (I-8 reads the RML only).
+# that a file dropped into the folder adds with no RML (I-9 reads the RML only).
 case_no_assets() {
 	local out
 	out=$(rive "$dir" --verify --format=json 2>/dev/null) || fail "rive --verify --format=json failed"

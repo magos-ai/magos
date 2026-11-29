@@ -34,3 +34,12 @@ The UI of the thread is designed: the look may change then.
 ## Links
 
 #4, #9, #14, #15, #16, #36, #53
+
+## Checked
+
+- 2026-11-28 #9: in M1 the harness log of a session has one path. The
+  core copies none (Q-1): a client fetches the log, in parts, from the
+  Servo that ran the session, as it fetches a file. With no Servo, the
+  fetch gets `unavailable`, and the thread from the core still opens.
+  An answer to a choice carries the chosen options and a comment.
+  `TestTwoProcesses` and the tests of the core and the Servo show it.

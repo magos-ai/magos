@@ -1,0 +1,26 @@
+{
+  "entries": [
+    {"seq": 1, "at": 1795873000000, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "dispatched", "command": "019ac6a0-0000-7000-8000-0000000000c1", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "prompt": "List files"}},
+    {"seq": 2, "at": 1795873000100, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "text", "text": "hi"}},
+    {"seq": 3, "at": 1795873000200, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "toolCall", "callId": "toolu_01", "name": "Bash", "arg": "ls", "input": "{\"command\":\"ls\"}"}},
+    {"seq": 4, "at": 1795873000300, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "turnEnded"}},
+    {"seq": 5, "at": 1795873000400, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "sent", "command": "019ac6a0-0000-7000-8000-0000000000c2", "text": "go on"}},
+    {"seq": 6, "at": 1795873000500, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "ended", "outcome": "failed", "text": "Crashed."}},
+    {"seq": 7, "at": 1795873001000, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000012", "body": {"kind": "dispatched", "command": "019ac6a0-0000-7000-8000-0000000000c3", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "prompt": "Say hi"}},
+    {"seq": 8, "at": 1795873001100, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000012", "body": {"kind": "started", "harness": "claude", "model": "sonnet"}},
+    {"seq": 9, "at": 1795873001200, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000012", "body": {"kind": "text", "text": "hi"}},
+    {"seq": 10, "at": 1795873001300, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000012", "body": {"kind": "turnEnded"}},
+    {"seq": 11, "at": 1795873002000, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000013", "body": {"kind": "dispatched", "command": "019ac6a0-0000-7000-8000-0000000000c4", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "prompt": "Read a file"}},
+    {"seq": 12, "at": 1795873002100, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000013", "body": {"kind": "started", "harness": "claude", "model": "sonnet"}},
+    {"seq": 13, "at": 1795873002200, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000013", "body": {"kind": "toolCall", "callId": "toolu_02", "name": "Read", "arg": "", "input": "{}"}},
+    {"seq": 14, "at": 1795873002300, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000013", "body": {"kind": "turnEnded"}},
+    {"seq": 15, "at": 1795873002400, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000013", "body": {"kind": "sent", "command": "019ac6a0-0000-7000-8000-0000000000c5", "text": "go on"}}
+  ],
+  "overview": {
+    "sessions": [
+      {"id": "019ac6a0-0000-7000-8000-000000000010", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "failed", "connected": true, "questions": [], "lastStep": "Bash ls"},
+      {"id": "019ac6a0-0000-7000-8000-000000000012", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "waiting", "connected": true, "questions": [], "lastStep": "hi"},
+      {"id": "019ac6a0-0000-7000-8000-000000000013", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "working", "connected": true, "questions": [], "lastStep": "Read"}
+    ]
+  }
+}

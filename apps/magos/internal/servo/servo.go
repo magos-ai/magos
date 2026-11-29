@@ -1,12 +1,112 @@
-// Package servo is the Servo of Magos, the role of `magos servo`. It will run
-// the harness sessions and work with files (docs/adr/0001). It talks to the
-// core only through the control protocol, so it imports no package of the
-// core.
+// Package servo is the Servo of Magos, the role of `magos servo`. It runs the
+// harness sessions and works with files (docs/adr/0001). So far its only
+// harness is the script of the tests. It talks to the core only through the
+// control protocol, so it imports no package of the core.
 package servo
 
-import "context"
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"uuid"
 
-// Run runs the Servo until ctx is done. The Servo does no work yet.
-func Run(ctx context.Context) {
-	<-ctx.Done()
+	"github.com/magos-ai/magos/apps/magos/internal/protocol"
+)
+
+// Config is what main gives to Run.
+type Config struct {
+	// Dir is the data folder of the Servo. It exists, and main holds its lock.
+	Dir string
+	// Core is the path of the socket of the core.
+	Core string
+	// Log receives the log lines of the Servo.
+	Log io.Writer
+	// Script is true when MAGOS_SCRIPT_HARNESS is "1", a hook of the tests.
+	Script bool
+}
+
+// servo is the state of a running Servo. mu guards the fields below it.
+type servo struct {
+	cfg Config
+	log *log.Logger
+	id  uuid.UUID
+	// wake gets a signal when the queue can hold an event to send.
+	wake chan struct{}
+	// running counts the goroutines of the sessions: run waits for them.
+	running sync.WaitGroup
+
+	mu sync.Mutex
+	// next is the number of the next event: 0 until the first welcome, which
+	// sets it. last is the highest number given, and 0 while none is.
+	next, last int64
+	// queue holds each event that the core has not acked, in the order of
+	// their numbers.
+	queue []protocol.Event
+	// conn is the connection after its welcome, and nil while there is none.
+	// Only the tests read it, to wait until the Servo takes a welcome.
+	conn *conn
+	// sessions holds the sessions of this process by their ids.
+	sessions map[uuid.UUID]*session
+	// seen holds the id of each forward that this process has read.
+	// ponytail: it grows by one id for each forward while the process runs;
+	// drop an id once the core acks its taken, as the core sends a forward
+	// again only while it holds no taken of it.
+	seen map[uuid.UUID]bool
+}
+
+// Run runs the Servo until ctx is done: it keeps its link to the core and
+// runs its sessions. It returns nil when ctx ends, and an error when it
+// cannot read its id or make its folders, or when the core speaks another
+// version.
+func Run(ctx context.Context, cfg Config) error {
+	s, err := newServo(cfg)
+	if err != nil {
+		return err
+	}
+	return s.run(ctx)
+}
+
+// newServo reads the id of the Servo in <Dir>/id. The first start makes the
+// file, with a new id, and the folders files and logs: the copies of the
+// files of the sessions, and their harness logs.
+func newServo(cfg Config) (*servo, error) {
+	id, err := readID(filepath.Join(cfg.Dir, "id"))
+	if err != nil {
+		return nil, err
+	}
+	for _, dir := range []string{"files", "logs"} {
+		if err := os.MkdirAll(filepath.Join(cfg.Dir, dir), 0o700); err != nil {
+			return nil, err
+		}
+	}
+	return &servo{
+		cfg: cfg, log: log.New(cfg.Log, "", 0), id: id, wake: make(chan struct{}, 1),
+		sessions: map[uuid.UUID]*session{}, seen: map[uuid.UUID]bool{},
+	}, nil
+}
+
+// readID reads the id in path, and makes the file with a new id when there
+// is none. A file that holds no id is an error, and stays as it is: the core
+// knows the old id, and a new one would make each session of it lost.
+func readID(path string) (uuid.UUID, error) {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		id := uuid.NewV7()
+		return id, os.WriteFile(path, []byte(id.String()+"\n"), 0o600)
+	}
+	if err != nil {
+		return uuid.UUID{}, err
+	}
+	id, err := uuid.Parse(strings.TrimSpace(string(b)))
+	if err != nil {
+		return uuid.UUID{}, fmt.Errorf("the file %s holds no id: put the id of this Servo back in it, or delete it for a new id", path)
+	}
+	return id, nil
 }

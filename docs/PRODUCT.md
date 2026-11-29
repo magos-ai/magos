@@ -123,10 +123,10 @@ The closest products, checked again on 2026-11-28:
 
 ## Open questions
 
-### Q-1 Do the terms of each harness provider allow how Magos runs its CLI?
+### Q-1 Do the terms of each harness provider allow how Magos runs its CLI? May the core copy the harness log of a session, or serve it through the core?
 
 - Answers: lawyer
-- Blocks: the first release for other people, #32, PDR 0004
+- Blocks: the first release for other people, #32, PDR 0004, PDR 0018
 - Since: 2026-11-27
 
 ### Q-2 Which model provider may the router use, as it reads a message before its workspace is known?

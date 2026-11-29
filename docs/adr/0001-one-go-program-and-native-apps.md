@@ -3,6 +3,10 @@
 - Status: accepted
 - Date: 2026-11-28
 
+## Updates
+
+- 2026-11-28 #9: Confirmation. Was: "I-3 is review only until the test of #9 runs the core and the Servo as two processes and proves that they share nothing but the protocol".
+
 ## Context
 
 Magos runs the harness sessions of one person, as Claude Code and
@@ -133,7 +137,7 @@ I-1, I-2, I-3, I-4 and I-5, added.
 
 ## Confirmation
 
-I-1 and I-2 have `Check:` lines in `docs/ARCHITECTURE.md`. I-3 is
-review only until the test of #9 runs the core and the Servo as two
-processes and proves that they share nothing but the protocol. I-4 and
-I-5: review only.
+I-1 and I-2 have `Check:` lines in `docs/ARCHITECTURE.md`. I-3 has a
+test: `TestTwoProcesses` in `apps/magos/main_test.go` runs the core and
+the Servo as two processes, and checks the list of the files in the
+folder of each role (ADR 0003). I-4 and I-5: review only.

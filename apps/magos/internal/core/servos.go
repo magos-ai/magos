@@ -1,0 +1,246 @@
+package core
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"net/url"
+	"slices"
+	"uuid"
+
+	"github.com/magos-ai/magos/apps/magos/internal/protocol"
+)
+
+// servoConn is the connection of one Servo after its hello. Its fields
+// change under c.mu.
+type servoConn struct {
+	*conn
+	id uuid.UUID
+	// live holds the live sessions of the hello, and noted the sessions of
+	// this Servo that the overview held at the hello.
+	live, noted []uuid.UUID
+	// last is the last number of the hello: the replay ends when the core
+	// has acked it.
+	last int64
+	// replayed is true once the replay after the hello has ended.
+	replayed bool
+}
+
+// serveServo runs the connection of a Servo after its hello.
+func (c *core) serveServo(ctx context.Context, k *conn, r *protocol.Reader, h protocol.Hello) {
+	if h.Servo == nil {
+		c.log.Printf("closed: a connection: the hello of a Servo has no servo")
+		return
+	}
+	sc := &servoConn{conn: k, id: *h.Servo, live: h.Live}
+	k.who = "Servo " + sc.id.String()
+	c.wg.Go(k.write)
+	defer c.servoGone(ctx, sc)
+	if err := c.helloServo(sc, h); err != nil {
+		k.logClose(err)
+		return
+	}
+	for {
+		m, err := r.Read()
+		if err != nil {
+			k.readFailed(err)
+			return
+		}
+		switch m := m.(type) {
+		case protocol.Event:
+			if err := c.event(sc, m); err != nil {
+				k.logClose(err)
+				return
+			}
+		case protocol.Part:
+			c.part(sc, m)
+		default:
+			c.log.Printf("skipped: %s sent the message %s", k.who, name(m))
+		}
+	}
+}
+
+// helloServo answers the hello of a Servo, and starts its replay: the Servo
+// sends again each event past stored. A connection with the id of a
+// connected Servo closes the older one.
+func (c *core) helloServo(sc *servoConn, h protocol.Hello) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	stored, err := c.store.servoAcked(sc.id)
+	if err != nil {
+		return err
+	}
+	if old := c.servos[sc.id]; old != nil {
+		c.log.Printf("closed: %s: a new connection of it came", old.who)
+		old.close()
+	}
+	c.servos[sc.id] = sc
+	sc.send(protocol.Welcome{Version: protocol.Version, Core: c.store.coreID(), Stored: stored})
+	v := sc.id
+	if _, _, err := c.addEntry(protocol.LogEntry{At: now(), Servo: &v, Body: protocol.ServoConnected{Live: h.Live}}, 0); err != nil {
+		return err
+	}
+	for _, s := range c.overview.Sessions {
+		if s.Servo == sc.id {
+			sc.noted = append(sc.noted, s.ID)
+		}
+	}
+	if h.Last == nil || *h.Last <= stored {
+		c.finishReplay(sc.id)
+	} else {
+		sc.last = *h.Last
+	}
+	return nil
+}
+
+// event takes one event of a Servo and acks it. It returns an error when the
+// connection must close.
+func (c *core) event(sc *servoConn, ev protocol.Event) error {
+	c.stopAt("beforeStore")
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.servos[sc.id] != sc {
+		return errors.New("a new connection of this Servo took its place")
+	}
+	if err := c.take(sc, ev); err != nil {
+		return err
+	}
+	sc.send(protocol.Ack{Seq: ev.Seq})
+	if !sc.replayed && ev.Seq >= sc.last {
+		c.finishReplay(sc.id)
+	}
+	return nil
+}
+
+// take stores an event once, or refuses or skips it. The core acks a refused
+// or a skipped event too, so it marks its number as acked. The caller holds
+// c.mu.
+func (c *core) take(sc *servoConn, ev protocol.Event) error {
+	what := fmt.Sprintf("event %d of %s", ev.Seq, sc.who)
+	if ev.Seq < 1 {
+		// The store keeps a number of 0 or less as no number, with no guard
+		// against a copy.
+		c.log.Printf("refused: %s: its number is below 1", what)
+		return nil
+	}
+	if u, ok := ev.Body.(protocol.UnknownEventBody); ok {
+		c.log.Printf("skipped: %s: the core does not know the kind %q", what, u.Tag)
+		return c.store.markAcked(sc.id, ev.Seq)
+	}
+	why := c.refusal(sc.id, ev)
+	if why == "" {
+		v, s := sc.id, ev.Session
+		_, added, err := c.addEntry(protocol.LogEntry{At: ev.At, Servo: &v, Session: &s, Body: ev.Body}, ev.Seq)
+		switch {
+		case err == nil && added:
+			c.stopAt("afterStore")
+			return nil
+		case err == nil:
+			c.log.Printf("copy: %s is stored already", what)
+			return nil
+		case !errors.Is(err, errTooLong) && !errors.Is(err, errUnreadable):
+			return err
+		}
+		why = err.Error()
+	}
+	c.log.Printf("refused: %s: %s", what, why)
+	return c.store.markAcked(sc.id, ev.Seq)
+}
+
+// refusal gives the reason to refuse an event, or "" to take it. A Servo
+// speaks only for its own sessions, and never makes a kind of the core. The
+// caller holds c.mu.
+func (c *core) refusal(servo uuid.UUID, ev protocol.Event) string {
+	switch b := ev.Body.(type) {
+	case protocol.Dispatched, protocol.Sent, protocol.Answered, protocol.CancelRequested,
+		protocol.ServoConnected, protocol.ServoLost, protocol.SessionLost:
+		return "only the core makes a " + name(b)
+	case protocol.LinkRef:
+		if !web(b.URL) {
+			return "its link is not http or https"
+		}
+	case protocol.Question:
+		for _, a := range b.Attachments {
+			if l, ok := a.(protocol.LinkRef); ok && !web(l.URL) {
+				return "the link of an attachment is not http or https"
+			}
+		}
+	}
+	if s, ok := c.session(ev.Session); !ok || s.Servo != servo {
+		return "its session is not a session of this Servo"
+	}
+	return ""
+}
+
+// web reports whether raw is an http or an https URL.
+func web(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https")
+}
+
+// finishReplay ends the replay of a Servo after its hello: the core has
+// stored, refused or skipped each event of it up to the last of the hello.
+// Each session that the core noted at the hello, that the Servo does not
+// list as live, and that has not ended, is lost. A session dispatched after
+// the hello is not noted, so it is not lost. Then the Servo gets each forward
+// in pending for a session that it holds, in the order of the log. The
+// caller holds c.mu.
+func (c *core) finishReplay(servo uuid.UUID) {
+	sc := c.servos[servo]
+	sc.replayed = true
+	for _, id := range sc.noted {
+		if s, _ := c.session(id); slices.Contains(sc.live, id) || ended(s.Status) {
+			continue
+		}
+		v, s := servo, id
+		if _, _, err := c.addEntry(protocol.LogEntry{At: now(), Servo: &v, Session: &s, Body: protocol.SessionLost{}}, 0); err != nil {
+			sc.logClose(err)
+			sc.close()
+			return
+		}
+	}
+	var waiting []protocol.LogEntry
+	for _, e := range c.pending {
+		if *e.Servo == servo && sc.holds(*e.Session) {
+			waiting = append(waiting, e)
+		}
+	}
+	slices.SortFunc(waiting, func(a, b protocol.LogEntry) int { return cmp.Compare(a.Seq, b.Seq) })
+	// ponytail: send puts all the forwards in the queue of 64 at once, so
+	// about 60 forwards that wait for one Servo close its connection at each
+	// connect; send them in turns, outside c.mu, when that many can wait.
+	for _, e := range waiting {
+		sc.send(forwardOf(e))
+	}
+}
+
+// holds reports whether the Servo holds s, a session of it: its hello lists
+// s as live, or this connection started s. A session that the core did not
+// note at the hello was dispatched after it, so its start went to this
+// connection.
+func (sc *servoConn) holds(s uuid.UUID) bool {
+	return slices.Contains(sc.live, s) || !slices.Contains(sc.noted, s)
+}
+
+// servoGone runs when the connection of a Servo ends. It ends the fetches that
+// went on that connection, and tells their clients. Only the current
+// connection of the Servo adds servoLost: an older one that a new connection
+// closed adds none. When the core stops, no connection adds one, and the
+// next start adds it.
+func (c *core) servoGone(ctx context.Context, sc *servoConn) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.servoFetchesGone(sc)
+	if c.servos[sc.id] != sc {
+		return
+	}
+	delete(c.servos, sc.id)
+	if ctx.Err() != nil {
+		return
+	}
+	v := sc.id
+	if _, _, err := c.addEntry(protocol.LogEntry{At: now(), Servo: &v, Body: protocol.ServoLost{}}, 0); err != nil {
+		c.log.Printf("%s: its servoLost is not stored: %v", sc.who, err)
+	}
+}

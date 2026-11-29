@@ -5,7 +5,8 @@
 
 ## Updates
 
-- 2026-11-29 #18: Decision. Was: "the app for the iPhone and the iPad (#26); and the schema of the control protocol (#9)." and "One `Makefile` at the root runs the check of each directory in `apps/`."
+- 2026-11-28 #9: Decision. Was: "One `Makefile` at the root runs the check of each directory in `apps/`".
+- 2026-11-29 #18: Decision. Was: "the app for the iPhone and the iPad (#26); and the schema of the control protocol (#9)." and "One `Makefile` at the root runs the check of each directory in `apps/` and `packages/`."
 
 ## Context
 
@@ -32,7 +33,7 @@ We will keep the open core in one repository.
 - One repository holds the open core: the Go program `magos`, with the
   core and the Servo; the app for the Mac; the app for the iPhone and
   the iPad (#26); the schema of the control protocol (#9); and the
-  themes that the apps ship, in `themes/` (ADR 0003).
+  themes that the apps ship, in `themes/` (ADR 0007).
 - `apps/` holds what is built and installed: `apps/magos` in Go,
   `apps/mac` in SwiftUI, and later `apps/ios`. `packages/` holds code
   that two directories of `apps/` or more use, as the schema of the
@@ -43,7 +44,8 @@ We will keep the open core in one repository.
   `github.com/magos-ai/magos/apps/magos`, and `apps/mac` has its own
   `Package.swift`.
 - One `Makefile` at the root runs the check of each directory in
-  `apps/`, and of the built-in theme in `themes/` (ADR 0003). Go and SwiftPM keep their own build caches. A tool for a
+  `apps/` and `packages/`, and of the built-in theme in `themes/`
+  (ADR 0007). Go and SwiftPM keep their own build caches. A tool for a
   monorepo is looked at again when a part in JavaScript or TypeScript
   comes.
 - A part stays out of this repository only when it is closed or

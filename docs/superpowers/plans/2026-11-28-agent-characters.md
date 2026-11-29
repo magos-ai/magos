@@ -140,16 +140,16 @@ with its mockup `docs/superpowers/specs/2026-11-28-agent-characters-mockup.html`
 ### Task 5: The decisions on record
 
 **Files:**
-- Create: `docs/adr/0003-themes.md`, `docs/pdr/0023-agent-look.md`
-- Modify: `docs/pdr/0005-extensions.md`, `docs/PRODUCT.md` (line 85 and the index), `docs/ARCHITECTURE.md` (codemap, the `make check` line, a new I-8, the ADR index), `CLAUDE.md` (Commands)
+- Create: `docs/adr/0007-themes.md`, `docs/pdr/0023-agent-look.md`
+- Modify: `docs/pdr/0005-extensions.md`, `docs/PRODUCT.md` (line 85 and the index), `docs/ARCHITECTURE.md` (codemap, the `make check` line, a new I-9, the ADR index), `CLAUDE.md` (Commands)
 
-- [ ] **Step 1: Write ADR 0003** "Themes: a data-only folder on a view model contract", in the form of ADRs 0001 and 0002, with the spec's *Where things go*, *The view model contract*, *The theme format*, the version rule, the slot rule, the committed binaries (who can rebuild them, one commit for source and binaries, match is review only), the dependency on the Rive runtime with the alternative weighed (native SwiftUI animation per character), and the CLI version 1.11.0. It extends the layout of ADR 0002.
+- [ ] **Step 1: Write ADR 0007** (first numbered 0003; #66 took 0003 to 0006 first) "Themes: a data-only folder on a view model contract", in the form of ADRs 0001 and 0002, with the spec's *Where things go*, *The view model contract*, *The theme format*, the version rule, the slot rule, the committed binaries (who can rebuild them, one commit for source and binaries, match is review only), the dependency on the Rive runtime with the alternative weighed (native SwiftUI animation per character), and the CLI version 1.11.0. It extends the layout of ADR 0002.
 - [ ] **Step 2: Write PDR 0023** "How agents look" by `craft:product`'s `store.md`: decisions 2 to 5 and 7 of the spec; *Rests on*: the owner's choice on 2026-11-28 (#18); *Revisit when*: the UI of the thread is designed (PDR 0018). Add its line to the index of `docs/PRODUCT.md`.
 - [ ] **Step 3: Rewrite PDR 0005** by `store.md` for a changed decision: a third kind of extension, themes, data only (#19); the old sentence goes under `## Updates` and *Options considered*. Correct `docs/PRODUCT.md` line 85 and the PDR's index line.
 - [ ] **Step 4: Update `docs/ARCHITECTURE.md`.** `themes/` in the codemap; `make check` checks `apps/` and `themes/`; the invariant:
-  - **I-8.** A theme in this repository holds no script and no shader. Check: grep `<(Script|ShaderAsset|CodeFile|LibraryCodeFile|CodeComponent)` in `themes/`. ADR: 0003. (`make check` also refuses script files, in CI too.)
-  And ADR 0003 in its index. `CLAUDE.md`, Commands: `make check-themes` runs the theme's test with the Rive CLI (`brew install --cask rive-app/tap/rive-cli`), and skips without it; CI does not install it, so for the themes `make check` does more than CI.
-- [ ] **Step 5: Verify.** `bash <craft>/skills/architecture/scripts/invariants.sh` — Expected: I-8 PASS. `make check` — Expected: passes.
+  - **I-9** (first numbered I-8). A theme in this repository holds no script and no shader. Check: grep `<(Script|ShaderAsset|CodeFile|LibraryCodeFile|CodeComponent)` in `themes/`. ADR: 0003. (`make check` also refuses script files, in CI too.)
+  And ADR 0007 in its index. `CLAUDE.md`, Commands: `make check-themes` runs the theme's test with the Rive CLI (`brew install --cask rive-app/tap/rive-cli`), and skips without it; CI does not install it, so for the themes `make check` does more than CI.
+- [ ] **Step 5: Verify.** `bash <craft>/skills/architecture/scripts/invariants.sh` — Expected: I-9 PASS. `make check` — Expected: passes.
 - [ ] **Step 6: Commit.** `docs: record the theme format and how agents look`.
 
 ### Task 6: The owner's look, the runtime check and the publish
@@ -168,7 +168,7 @@ with its mockup `docs/superpowers/specs/2026-11-28-agent-characters-mockup.html`
 ### Task 7: The reaction to the pointer (added on 2026-11-29)
 
 **Files:**
-- Modify: `themes/flame/scene.rml`, `themes/flame-test.sh`, `themes/flame/characters.riv`, `themes/flame/characters.rev`, `docs/adr/0003-themes.md`, `docs/pdr/0023-agent-look.md`
+- Modify: `themes/flame/scene.rml`, `themes/flame-test.sh`, `themes/flame/characters.riv`, `themes/flame/characters.rev`, `docs/adr/0007-themes.md`, `docs/pdr/0023-agent-look.md`
 
 **Interfaces:**
 - Produces: `lookX`, `lookY` (Number, −1 to 1), `hovered` (Boolean), `poke` (Trigger) in the view model `Agent`; a node `Lean` around `Character` (rotation bound to `lookX`, scale keyed by the layer `Hover`), a node `Gaze` around `Eyes` (x and y bound to `lookX` and `lookY`, scaleY keyed by `poke`).
@@ -178,5 +178,5 @@ with its mockup `docs/superpowers/specs/2026-11-28-agent-characters-mockup.html`
 - [ ] **Step 3: Draw.** Add the properties, `Lean`, `Gaze`, the converters, and the layer `Hover` (rest, hovered), with the poke as built later on a layer `Poke` of its own; shift the keyed `Eyes` y by +30 into `Gaze`, and the keyed `Character` y by −116 into `Lean`.
 - [ ] **Step 4: Run them.** Expected: every case `ok`.
 - [ ] **Step 5: Publish again** after `rive whoami`; the runtime check reads the new properties back; `strings` clean.
-- [ ] **Step 6: Records.** ADR 0003 and PDR 0023 name the four properties; #19 sends them.
+- [ ] **Step 6: Records.** ADR 0007 and PDR 0023 name the four properties; #19 sends them.
 - [ ] **Step 7: Commit.** `feat(themes): turn the flame toward the pointer`.

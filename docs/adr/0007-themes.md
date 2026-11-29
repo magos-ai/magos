@@ -1,4 +1,4 @@
-# 0003 Themes: a data-only folder on a view model contract
+# 0007 Themes: a data-only folder on a view model contract
 
 - Status: accepted
 - Date: 2026-11-28
@@ -38,7 +38,7 @@ contract.
   (#26) ships the same theme, and its check needs no macOS.
 - **Data only.** A theme holds no script (Luau, AnimaScript) and no
   shader, and its text, if any, uses a font that its licence lets the
-  theme ship. In this repository I-8 checks the RML for script, shader
+  theme ship. In this repository I-9 checks the RML for script, shader
   and code elements; `make check` refuses a `.luau`, `.as` or `.wgsl`
   file under `themes/`, also in CI; and the theme's test checks that the
   build embeds no asset and that the scene names none, hosted or not;
@@ -103,10 +103,10 @@ Bad:
 
 ## Invariants
 
-I-8, added.
+I-9, added.
 
 ## Confirmation
 
-I-8 by its check of the RML. Data only, the contract, the drawing and
+I-9 by its check of the RML. Data only, the contract, the drawing and
 the motion by `themes/flame-test.sh`, run by
 `make check` where the Rive CLI is installed. The rest is review only.

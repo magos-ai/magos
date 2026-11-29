@@ -14,11 +14,12 @@ Apps for Windows, Linux and Android are not planned yet.
 
 Magos starts again here, from zero. The code is written here anew,
 piece by piece; an earlier private prototype is its reference. So far
-there is only the frame: the Go program `magos` starts and stops as
-the core and as the Servo, and the Mac app opens one window. The
-agents' characters are drawn too, as a Rive theme that no app shows
-yet. Code from
-outside is not taken yet; ideas and bugs are welcome in issues.
+the Go program `magos` runs as the core and as the Servo, and the two
+talk through control protocol v1: the core keeps the log of the
+sessions, and the Servo runs scripted sessions for the tests. The Mac
+app opens one window. The agents' characters are drawn too, as a Rive
+theme that no app shows yet. Code from outside is not taken yet; ideas
+and bugs are welcome in issues.
 
 ## Licence
 
