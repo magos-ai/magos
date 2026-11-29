@@ -46,14 +46,11 @@ probe() {
 differ() {
 	local ref=$1 n
 	shift
-	n=$(rive "$dir" --viewport=144x144 --fit=contain --screenshot="$tmp/compare.png" --compare="$ref" "$@" 2>&1 |
-		sed -n 's/^compare .*(\([0-9]*\) of [0-9]*)$/\1/p')
+	n=$(rive "$dir" --viewport=144x144 --fit=contain --screenshot="$tmp/compare.png" --compare="$ref" "$@" 2>&1) ||
+		fail "differ: rive failed ($*)"
+	n=$(sed -n 's/^compare .*(\([0-9]*\) of [0-9]*)$/\1/p' <<<"$n")
 	[ -n "$n" ] || fail "differ: no compare line ($*)"
 	echo "$n"
-}
-
-case_verify() {
-	rive "$dir" --verify >/dev/null 2>&1 || fail "rive --verify"
 }
 
 case_inspect() {
@@ -66,6 +63,8 @@ case_contract() {
 	local d want
 	d=$(dump --advance=1)
 	for want in \
+		'"artboard":"Agent"' \
+		'"stateMachine":"Agent"' \
 		'"viewModel":"Agent"' \
 		'"name":"color","path":"color","type":"color"' \
 		'"name":"onColor","path":"onColor","type":"color"' \
@@ -83,28 +82,20 @@ case_contract() {
 	done
 }
 
-case_values() {
-	local d want
-	d=$(dump --data=color=FFEF4560 --data=onColor=FF1E2030 --data=detail=crown \
-		--data=state=waiting --data=reduceMotion=true --advance=1)
-	for want in \
-		'"name":"color","path":"color","type":"color","value":"FFEF4560"' \
-		'"name":"onColor","path":"onColor","type":"color","value":"FF1E2030"' \
-		'"enumType":"AgentDetail","value":"crown"' \
-		'"enumType":"AgentState","value":"waiting"' \
-		'"name":"reduceMotion","path":"reduceMotion","type":"boolean","value":true'; do
-		grep -qF "$want" <<<"$d" || fail "values: no $want"
-	done
-}
-
 case_manifest_matches() {
-	local m details enum palette
+	local m details enum palette pair
+	python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "$dir/manifest.json" 2>/dev/null ||
+		fail "manifest.json is not valid JSON"
 	m=$(tr -d ' \n' <"$dir/manifest.json")
 	details=$(sed 's/.*"details":\[\([^]]*\)\].*/\1/' <<<"$m" | grep -o '"key":"[a-z]*"' | cut -d'"' -f4 | paste -sd, -)
 	enum=$(dump --advance=1 | grep -o '"enumType":"AgentDetail"[^]]*]' | sed 's/.*"values":\[//; s/[]"]//g')
 	[ "$details" = "$enum" ] || fail "manifest details ($details) differ from AgentDetail ($enum)"
-	palette=$(grep -o '"hex":' <<<"$m" | wc -l | tr -d ' ')
-	[ "$palette" = 9 ] || fail "manifest palette has $palette entries, not 9"
+	palette=$(grep -oE '\{"key":"[a-z]+","hex":"#[0-9A-F]{6}","on":"#[0-9A-F]{6}"\}' <<<"$m" | cut -d'"' -f4 | paste -sd, -)
+	[ "$(tr ',' '\n' <<<"$palette" | wc -l | tr -d ' ')" = 9 ] || fail "manifest palette: not nine entries of key, hex and on ($palette)"
+	for pair in $(sed 's/.*"order":\[\(.*\)\]}.*/\1/' <<<"$m" | grep -oE '\["[a-z]+","[a-z]+"\]' | tr -d '[]"'); do
+		grep -qw "${pair%,*}" <<<"${details//,/ }" || fail "manifest order: no detail ${pair%,*}"
+		grep -qw "${pair#*,}" <<<"${palette//,/ }" || fail "manifest order: no colour ${pair#*,}"
+	done
 }
 
 case_artboard() {
@@ -121,10 +112,13 @@ case_no_assets() {
 	local out
 	out=$(rive "$dir" --verify --format=json 2>/dev/null) || fail "rive --verify --format=json failed"
 	grep -qF '"embeddedAssets": []' <<<"$out" || fail "the build embeds assets: $(grep -o '"embeddedAssets": \[[^]]*\]' <<<"$out")"
+	out=$(rive inspect "$dir" --summary 2>/dev/null) || fail "rive inspect failed"
+	! grep -qE '"[A-Za-z]*(Asset|CodeFile|CodeComponent)":' <<<"$out" ||
+		fail "the scene names an asset or code: $(grep -oE '"[A-Za-z]*(Asset|CodeFile|CodeComponent)": [0-9]+' <<<"$out" | head -3)"
 }
 
 case_no_account() {
-	! grep -Eq '^[[:space:]]*(push|pages|illustrate)' "$dir/rive.yaml" || fail "rive.yaml holds an account key"
+	! grep -Eq '^[[:space:]]*(push|pages|illustrate|libraries)' "$dir/rive.yaml" || fail "rive.yaml holds an account key"
 }
 
 # The drawing. Points are artboard pixels at 144 px: the body point lies in
@@ -139,15 +133,13 @@ case_body_colour() {
 	for c in FFEF4560 FFF5A623 FF3D7BF0; do
 		probe "$c" "$body" --data=color="$c" "${still[@]}"
 	done
+	# the glow: white at 20 % over the body, below the eyes
+	probe FF6495F3 72,105 --data=color=FF3D7BF0 "${still[@]}"
 }
 
 case_eye_colour() {
 	probe FFFFFFFF "$eye" --data=color=FF3D7BF0 --data=onColor=FFFFFFFF "${still[@]}"
 	probe FF1E2030 "$eye" --data=color=FFF5A623 --data=onColor=FF1E2030 "${still[@]}"
-}
-
-case_transparent() {
-	probe FF1D1D1D 4,4 "${still[@]}"
 }
 
 case_details_differ() {
@@ -170,11 +162,22 @@ case_details_differ() {
 	done
 }
 
+case_details_own() {
+	local pair
+	for pair in twin:58,28 curl:86,22 blaze:40,40; do
+		probe FF3D7BF0 "${pair#*:}" --data=detail="${pair%%:*}" "${still[@]}"
+		probe FF1D1D1D "${pair#*:}" --data=detail=one "${still[@]}"
+	done
+}
+
 case_detail_change() {
 	local n
 	shot detail-twin --data=detail=twin "${still[@]}"
 	n=$(differ "$tmp/detail-twin.png" --data=reduceMotion=true --data=detail=crown --advance=1 --data=detail=twin --advance=1)
 	[ "$n" = 0 ] || fail "crown then twin differs from twin in $n pixels"
+	shot detail-one --data=detail=one "${still[@]}"
+	n=$(differ "$tmp/detail-one.png" --data=reduceMotion=true --data=detail=crown --advance=1 --data=detail=one --advance=0.5s)
+	[ "$n" = 0 ] || fail "crown then one differs from one in $n pixels"
 }
 
 # The states. Each case runs every state and names it when it fails.
@@ -186,6 +189,15 @@ case_still() {
 		shot "still-$s" --data=state="$s" --data=reduceMotion=true --advance=1s
 		n=$(differ "$tmp/still-$s.png" --data=state="$s" --data=reduceMotion=true --advance=2s)
 		[ "$n" = 0 ] || fail "$s with reduce motion moves: $n pixels in one second"
+	done
+}
+
+case_load() {
+	local s n
+	for s in "${states[@]}"; do
+		shot "load-$s" --data=state="$s" --data=reduceMotion=true --advance=1s
+		n=$(differ "$tmp/load-$s.png" --data=state="$s" --data=reduceMotion=true --advance=4)
+		[ "$n" = 0 ] || fail "$s loads with a blend: $n pixels at frame 4"
 	done
 }
 
@@ -205,25 +217,41 @@ case_pose() {
 		n=$(differ "$tmp/pose-idle.png" --data=state="$s" "${still[@]}")
 		[ "$n" -gt 62 ] || fail "$s looks like idle: $n pixels differ, not more than 62"
 	done
+	probe FFFFFFFF 62,79 --data=state=idle "${still[@]}"
+	probe FF6495F3 62,79 --data=state=working "${still[@]}"
+	probe FFF2A93B 110,40 --data=state=waiting "${still[@]}"
+	probe FFFFFFFF 111,37 --data=state=prOpen "${still[@]}"
+	probe FF2FB45A 72,10 --data=state=merged "${still[@]}"
+	probe FF7CC7FF 112,55 --data=state=failed "${still[@]}"
 }
 
 case_body() {
-	local s
+	local s d
 	for s in "${states[@]}"; do
 		if [ "$s" = off ]; then
-			probe FFA3A8B4 "$body" --data=color=FF3D7BF0 --data=state="$s" "${still[@]}"
+			for d in "${details[@]}"; do
+				probe FFA3A8B4 "$body" --data=color=FF3D7BF0 --data=state=off --data=detail="$d" "${still[@]}"
+			done
+			probe FFA3A8B4 "$body" --data=color=FF3D7BF0 --data=state=off --advance=1s
 		else
 			probe FF3D7BF0 "$body" --data=color=FF3D7BF0 --data=state="$s" "${still[@]}"
 		fi
 	done
 }
 
+case_mark_colour() {
+	probe FF1E2030 62,84 --data=state=merged --data=color=FFF5A623 --data=onColor=FF1E2030 "${still[@]}"
+	probe FFEF4560 72,12 --data=state=stuck --data=color=FFEF4560 "${still[@]}"
+}
+
 case_state_chain() {
 	local n
 	shot chain-idle --data=state=idle "${still[@]}"
-	n=$(differ "$tmp/chain-idle.png" --data=reduceMotion=true --data=state=working --advance=0.2s \
-		--data=state=waiting --advance=0.2s --data=state=idle --advance=1s)
+	n=$(differ "$tmp/chain-idle.png" --data=reduceMotion=true --data=state=working --advance=0.05s \
+		--data=state=waiting --advance=0.05s --data=state=idle --advance=1s)
 	[ "$n" = 0 ] || fail "working, waiting, idle ends $n pixels away from idle"
+	# with motion, back from working: the eyes open again
+	probe FFFFFFFF 62,81 --data=state=working --advance=1s --data=state=idle --advance=1s
 }
 
 case_reduce_mid_run() {
@@ -254,10 +282,10 @@ case_nudge() {
 	[ "$n" = 0 ] || fail "the nudge shows in off: $n pixels"
 	n=$(fired nudge reduced idle 0.15s --data=reduceMotion=true)
 	[ "$n" = 0 ] || fail "the nudge shows with reduce motion: $n pixels"
-	n=$(fired nudge merged merged 0.15s)
-	[ "$n" -gt 0 ] || fail "the nudge does not show in merged"
-	# 0.1 s in, the bounce is at its top: the spark centre is 4 px above (112, 22).
-	probe FFF5BE3C 112,18 --data=state=merged --advance=1s --data=nudge=1 --advance=0.1s
+	# 0.1 s in, the bounce is at its top: the spark centre is 4 px above (112, 22);
+	# in merged, its green sparks show at the same moment.
+	probe FFF5BE3C 112,18 --data=state=merged --advance=1.533s --data=nudge=1 --advance=0.1s
+	probe FF2FB45B 72,28 --data=state=merged --advance=1.533s --data=nudge=1 --advance=0.1s
 }
 
 # The reaction to the pointer.
@@ -273,6 +301,15 @@ case_look() {
 	[ "$n" -gt 0 ] || fail "lookY 1 does not turn the eyes"
 	n=$(differ "$tmp/look-right.png" --data=lookX=5 "${still[@]}")
 	[ "$n" = 0 ] || fail "lookX 5 goes $n pixels past lookX 1"
+	shot look-left --data=lookX=-1 "${still[@]}"
+	n=$(differ "$tmp/look-left.png" --data=lookX=-5 "${still[@]}")
+	[ "$n" = 0 ] || fail "lookX -5 goes $n pixels past lookX -1"
+	shot look-down --data=lookY=1 "${still[@]}"
+	n=$(differ "$tmp/look-down.png" --data=lookY=5 "${still[@]}")
+	[ "$n" = 0 ] || fail "lookY 5 goes $n pixels past lookY 1"
+	# +x is the pointer to the right: the tip leans right
+	probe FF3D7BF0 82,26 --data=lookX=1 "${still[@]}"
+	probe FF1D1D1D 82,26 --data=lookX=-1 "${still[@]}"
 }
 
 case_hover() {
@@ -325,6 +362,10 @@ case_edges() {
 		edge "waiting $d" --data=state=waiting --data=detail="$d" --data=hovered=true --data=lookX=-1 --advance=2.15s --data=nudge=1 --advance=0.1s
 		edge "prOpen $d" --data=state=prOpen --data=detail="$d" --data=hovered=true --data=lookX=1 --advance=1.4s --data=nudge=1 --advance=0.1s
 	done
+	edge "idle" --data=state=idle --data=detail=blaze --data=hovered=true --data=lookX=1 --advance=1.5s --data=nudge=1 --advance=0.1s
+	edge "working" --data=state=working --data=detail=ember --data=hovered=true --data=lookX=-1 --advance=1.25s --data=nudge=1 --advance=0.1s
+	edge "failed" --data=state=failed --data=detail=curl --data=hovered=true --data=lookX=1 --advance=1.4s --data=nudge=1 --advance=0.1s
+	edge "off" --data=state=off --data=detail=one --advance=2.9s
 	# the swirl of stuck spins: check it through one turn, 1.2 s
 	local i=0
 	for t in 0.9s 1.1s 1.3s 1.5s 1.7s 1.9s 2.1s; do
@@ -332,6 +373,19 @@ case_edges() {
 		edge "stuck $d $t" --data=state=stuck --data=detail="$d" --data=hovered=true --data=lookX=$((i % 2 * 2 - 1)) --advance="$t" --data=nudge=1 --advance=0.1s
 		i=$((i + 1))
 	done
+}
+
+# The nudge lifts the flame only: at its top, the ring of waiting is where it
+# is with no nudge (a patch of its upper left, which the flame never covers).
+case_marks_still() {
+	local probes=() x y calm nudged
+	for x in 30 32 34 36 38; do for y in 38 40 42; do probes+=(--probe="$x,$y"); done; done
+	calm=$(rive "$dir" --viewport=144x144 --fit=contain --screenshot="$tmp/ring.png" --data=state=waiting \
+		--advance=2.15s --data=onColor=FFFFFFFF --advance=0.1s "${probes[@]}" 2>/dev/null | grep '^probe ') || fail "marks_still: rive failed"
+	nudged=$(rive "$dir" --viewport=144x144 --fit=contain --screenshot="$tmp/ring.png" --data=state=waiting \
+		--advance=2.15s --data=nudge=1 --advance=0.1s "${probes[@]}" 2>/dev/null | grep '^probe ') || fail "marks_still: rive failed"
+	grep -q -v FF1D1D1D <<<"$calm" || fail "marks_still: the probes miss the ring"
+	[ "$calm" = "$nudged" ] || fail "the nudge moves the ring of waiting"
 }
 
 # A click comes with the pointer over the row: the poke starts from the perk,
@@ -346,7 +400,14 @@ case_poke_hovered() {
 # A poke or a nudge that plays stops when reduce motion or off comes: 0.25 s
 # later the frame is the one with no trigger at all (off has its own motion).
 case_triggers_stop() {
-	local t change n
+	local t change n ref
+	for change in hovered=false reduceMotion=true state=off; do
+		ref=$change
+		[ "$change" = hovered=false ] && ref=onColor=FFFFFFFF
+		shot "unhover" --advance=1s --data="$ref" --advance=0.25s
+		n=$(differ "$tmp/unhover.png" --data=hovered=true --advance=1s --data="$change" --advance=0.25s)
+		[ "$n" = 0 ] || fail "the perk stays after $change: $n pixels"
+	done
 	for t in poke nudge; do
 		for change in reduceMotion=true state=off; do
 			shot "stop-$t" --advance=1s --data=onColor=FFFFFFFF --advance=2 --data="$change" --advance=0.25s

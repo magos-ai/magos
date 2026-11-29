@@ -24,7 +24,7 @@ with its mockup `docs/superpowers/specs/2026-11-28-agent-characters-mockup.html`
 ## Global Constraints
 
 - Artboard `Agent`, 144 × 144, `clip="true"`; the body in the central 120 × 120 box (offset 12, 12); the artboard has no background fill.
-- View model `Agent`: `color` (Color), `onColor` (Color), `detail` (enum `AgentDetail`), `state` (enum `AgentState`), `reduceMotion` (Boolean), `nudge` (Trigger). Default state machine `Agent`.
+- View model `Agent`: `color` (Color), `onColor` (Color), `detail` (enum `AgentDetail`), `state` (enum `AgentState`), `reduceMotion` (Boolean), `nudge` (Trigger), and since Task 7 `lookX`, `lookY` (Number), `hovered` (Boolean), `poke` (Trigger). Default state machine `Agent`.
 - `AgentState` keys in this order: `idle`, `working`, `waiting`, `prOpen`, `merged`, `failed`, `stuck`, `off`.
 - `AgentDetail` keys in this order: `one`, `crown`, `twin`, `curl`, `ember`, `blaze`.
 - Palette and `on` colours, `order`, names: exactly the spec's `manifest.json`.
@@ -34,7 +34,7 @@ with its mockup `docs/superpowers/specs/2026-11-28-agent-characters-mockup.html`
 - `rive.yaml` holds no `push:`, `pages:` or `illustrate` key at any indent; `rive push` is never run; the files that `rive create` writes are not committed.
 - No file, commit, issue or pull request of this repository says a word about a private theme.
 - The theme's files are in `themes/flame/`; its test is `themes/flame-test.sh`, outside the folder; the CLI's `build/` is ignored.
-- No two layers of the state machine key the same property: `Detail` keys the bodies' opacity, `State` keys a body node and the marks, `Nudge` keys `Character` (the flame and its spark; the marks sit beside it under `Lean`, so the nudge never lifts them), `Hover` keys `Perk` and `Poke` keys `Squash`. A layer that ended keeps its last values, so a shared property would freeze the other layer's motion.
+- No two layers of the state machine key the same property: `Detail` keys the bodies' opacity, `State` keys a body node and the marks, `Nudge` keys `Character` (the flame and its spark; the marks sit beside it under `Lean`, so the nudge never lifts them), `Hover` keys `Perk` and `Poke` keys `Squash` and the blink of `Gaze`. A layer that ended keeps its last values, so a shared property would freeze the other layer's motion.
 
 ## Review Focus
 
@@ -175,7 +175,7 @@ with its mockup `docs/superpowers/specs/2026-11-28-agent-characters-mockup.html`
 
 - [ ] **Step 1: Write the failing tests:** the contract lists the four properties; `case_look` (lookX 1 and −1 differ from 0 and from each other; lookX 5 equals lookX 1); `case_hover` (shows with motion; not with reduce motion; not in off); `case_poke` (plays, returns, not in off, not with reduce motion).
 - [ ] **Step 2: Run them.** Expected: FAIL at the contract.
-- [ ] **Step 3: Draw.** Add the properties, `Lean`, `Gaze`, the converters, and the layer `Hover` (rest, hovered, poke); shift the keyed `Eyes` y by +30 into `Gaze`, and the keyed `Character` y by −116 into `Lean`.
+- [ ] **Step 3: Draw.** Add the properties, `Lean`, `Gaze`, the converters, and the layer `Hover` (rest, hovered), with the poke as built later on a layer `Poke` of its own; shift the keyed `Eyes` y by +30 into `Gaze`, and the keyed `Character` y by −116 into `Lean`.
 - [ ] **Step 4: Run them.** Expected: every case `ok`.
 - [ ] **Step 5: Publish again** after `rive whoami`; the runtime check reads the new properties back; `strings` clean.
 - [ ] **Step 6: Records.** ADR 0003 and PDR 0023 name the four properties; #19 sends them.

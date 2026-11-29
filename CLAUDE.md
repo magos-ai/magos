@@ -31,7 +31,8 @@ later. The format and the lint come with the toolchains and with
 macOS: `gofmt`, `go vet`, `swift format` and `plutil`. Install no
 other tool for them. The built-in theme needs the Rive CLI:
 `brew install --cask rive-app/tap/rive-cli`. Its test was tuned on
-version 1.11.0 and says so when another version runs it. A `.riv` is built only with
+version 1.11.0 and says so when another version runs it; its pixel
+checks can fail on another version. A `.riv` is built only with
 `rive login` on the owner's personal paid workspace (ADR 0003).
 
 ## CI

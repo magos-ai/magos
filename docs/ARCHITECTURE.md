@@ -81,7 +81,7 @@ The data layer comes with SQLite (#8).
 - **I-7.** Everything in this repository is under Apache-2.0.
   ADR: 0002.
 - **I-8.** A theme in this repository holds no script and no shader.
-  Check: grep `<(Script|ShaderAsset)` in `themes/`.
+  Check: grep `<(Script|ShaderAsset|CodeFile|LibraryCodeFile|CodeComponent)` in `themes/`.
   ADR: 0003.
 
 ## Limits of decomposition

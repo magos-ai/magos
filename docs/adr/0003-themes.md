@@ -38,10 +38,11 @@ contract.
   (#26) ships the same theme, and its check needs no macOS.
 - **Data only.** A theme holds no script (Luau, AnimaScript) and no
   shader, and its text, if any, uses a font that its licence lets the
-  theme ship. In this repository I-8 checks the RML for script and
-  shader elements, and the theme's test checks that the build embeds no
-  asset at all, also one that a dropped `.luau` or `.wgsl` file adds with
-  no RML; for a theme from outside,
+  theme ship. In this repository I-8 checks the RML for script, shader
+  and code elements; `make check` refuses a `.luau`, `.as` or `.wgsl`
+  file under `themes/`, also in CI; and the theme's test checks that the
+  build embeds no asset and that the scene names none, hosted or not;
+  for a theme from outside,
   the app refuses one that breaks it (#19).
 - **The contract, version 1.** One artboard `Agent`, 144 × 144, which
   clips at its edge, with its default state machine `Agent`. The body
@@ -50,9 +51,12 @@ contract.
   (Color), `detail` (enum `AgentDetail`, keys of the theme), `state`
   (enum `AgentState`: `idle`, `working`, `waiting`, `prOpen`, `merged`,
   `failed`, `stuck`, `off`), `reduceMotion` (Boolean), `nudge`
-  (Trigger), and for the pointer `lookX` and `lookY` (Number, −1 to 1),
-  `hovered` (Boolean) and `poke` (Trigger). The app sets the pointer's
-  properties, so the character reacts at any size and for a whole row.
+  (Trigger), and for the pointer `lookX` and `lookY` (Number, −1 to 1:
+  +x is the pointer to the right of the character's centre and +y the
+  pointer below it, y growing down as on the artboard; 0, 0 when the
+  pointer is away), `hovered` (Boolean) and `poke` (Trigger). The app
+  sets the pointer's properties, so the character reacts at any size and
+  for a whole row.
   A theme of contract 1 declares all eight states. The enum
   `AgentDetail` lists exactly the detail keys of the manifest.
 - **The manifest.** `contract`, `id`, `name`, `version`, `author`,
@@ -67,7 +71,8 @@ contract.
 - **The slots.** The app stores a slot number for each agent, in the
   order the agents are made: the main agent is slot 0, Development
   slot 1. A theme maps slot n to the n-th pair of its `order`, then to a
-  free pair whose detail and colour both differ from the slot before.
+  free pair, one whose detail and colour both differ from the slot before
+  when there is such a pair; when no pair is free, the pairs are reused.
   The person can pick another pair, per theme. So no agent id enters the
   format.
 - **The binaries.** `characters.riv` and `characters.rev` are committed:

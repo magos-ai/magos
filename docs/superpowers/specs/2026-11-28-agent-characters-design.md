@@ -92,7 +92,7 @@ default is `false`). Its view model `Agent`:
 | `state` | enum `AgentState` | the session's state | the motion |
 | `reduceMotion` | Boolean | the system's Reduce Motion | stills instead of loops |
 | `nudge` | Trigger | when an agent finishes | one short motion |
-| `lookX`, `lookY` | Number, −1 to 1 | where the pointer is, from the character's centre, over the whole window; 0, 0 when the pointer is away | the flame leans (up to ±6°) and the eyes turn (up to 4 px) toward it |
+| `lookX`, `lookY` | Number, −1 to 1 | where the pointer is, from the character's centre, over the whole window: +x is the pointer to the right of the character's centre and +y the pointer below it (y grows down, as on the artboard); 0, 0 when the pointer is away | the flame leans (up to ±6°) and the eyes turn (4 px across, 3 px up and down) toward it |
 | `hovered` | Boolean | the row or the thread of this agent is under the pointer | the flame perks up |
 | `poke` | Trigger | a click on the row, the thread or the character | a squash and a blink |
 
@@ -227,6 +227,8 @@ not the marks, by 1.03; `poke` squashes the body only, on a node of its own,
 so a click on a hovered row starts from the perk. The poke and the nudge
 stop at once when `reduceMotion` or `off` comes, and the perk eases back in
 150 ms. The marks sit beside the flame, so the nudge lifts the flame only.
+A character loads straight in its state, with no blend from idle, and a
+change into a still pose under `reduceMotion` is instant.
 
 `nudge`: one bounce 4 px up (0.6 s) and a gold four-point spark
 (#F5BE3C) that turns and fades at the top right, then back to the state. It
@@ -253,9 +255,10 @@ shown without motion, and `nudge` does nothing.
 - `.gitignore`: `themes/*/build/`.
 - `docs/ARCHITECTURE.md`: `themes/` in the codemap; `make check` covers it;
   a new invariant: no script or shader in a theme, checked by a grep for
-  the RML elements `<Script…>` and `<ShaderAsset>` under `themes/` (the
-  invariant's check reads text, not file names; a script file that no
-  element names is not built).
+  the RML elements `<Script…>`, `<ShaderAsset>` and the code elements
+  under `themes/`. A `.luau` or `.wgsl` file dropped into the folder is
+  built with no element, so `make check` also refuses such a file, and
+  the theme's test checks the build's embedded assets.
 - `make check`: `rive themes/flame --verify` and
   `rive inspect themes/flame --summary` with no problems, when the Rive CLI
   is installed; without it the check says that it skipped the theme. CI does
