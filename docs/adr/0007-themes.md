@@ -1,0 +1,112 @@
+# 0007 Themes: a data-only folder on a view model contract
+
+- Status: accepted
+- Date: 2026-11-28
+
+## Context
+
+Each agent shows as a small live character (PDR 0023). The app shows it
+in the thread, the session list, the tray and a status line, and the
+person can install other themes and remove them (#19). The characters
+are drawn in Rive and played by its runtime. Rive's paid plan, which
+exports a `.riv` with no splash screen, is paid until 2027-01-20 (#18).
+The built-in theme is the first theme, and the format must also hold the
+themes that live outside this repository.
+
+## Options considered
+
+- A Rive file on a view model contract, in a folder with a manifest:
+  chosen. One rig serves every agent: colour, detail and state are
+  properties, so a new agent needs no new export.
+- Native SwiftUI animation for each character: no runtime dependency,
+  but each theme is code, so a theme from outside would run code inside
+  the app, and every new character needs a release of the app.
+- A Lottie file for each state: no view model, so the colour and the
+  detail need one file for each combination.
+
+## Decision
+
+We will keep each theme as a folder of data on a versioned view model
+contract.
+
+- **The folder.** The app reads three files of a theme's folder and
+  ignores the rest: `manifest.json`, `characters.riv` and, optionally,
+  `strings.json`. The themes that this repository ships live in
+  `themes/`, today only `themes/flame/`. This extends the layout of
+  ADR 0002: `packages/` is for code that two apps use, and a theme holds
+  no code. The theme is not under `apps/mac`, because the iPhone app
+  (#26) ships the same theme, and its check needs no macOS.
+- **Data only.** A theme holds no script (Luau, AnimaScript) and no
+  shader, and its text, if any, uses a font that its licence lets the
+  theme ship. In this repository I-9 checks the RML for script, shader
+  and code elements; `make check` refuses a `.luau`, `.as` or `.wgsl`
+  file under `themes/`, also in CI; and the theme's test checks that the
+  build embeds no asset and that the scene names none, hosted or not;
+  for a theme from outside,
+  the app refuses one that breaks it (#19).
+- **The contract, version 1.** One artboard `Agent`, 144 × 144, which
+  clips at its edge, with its default state machine `Agent`. The body
+  sits in the central 120 × 120 box; the 12 px margin holds the marks
+  and the motion. Its view model `Agent` has `color` and `onColor`
+  (Color), `detail` (enum `AgentDetail`, keys of the theme), `state`
+  (enum `AgentState`: `idle`, `working`, `waiting`, `prOpen`, `merged`,
+  `failed`, `stuck`, `off`), `reduceMotion` (Boolean), `nudge`
+  (Trigger), and for the pointer `lookX` and `lookY` (Number, −1 to 1:
+  +x is the pointer to the right of the character's centre and +y the
+  pointer below it, y growing down as on the artboard; 0, 0 when the
+  pointer is away), `hovered` (Boolean) and `poke` (Trigger). The app
+  sets the pointer's properties, so the character reacts at any size and
+  for a whole row.
+  A theme of contract 1 declares all eight states. The enum
+  `AgentDetail` lists exactly the detail keys of the manifest.
+- **The manifest.** `contract`, `id`, `name`, `version`, `author`,
+  `license`, `palette` (each entry a key, a colour and its `on` colour),
+  `details` (each a key and a name), and `order`, the first pairs of
+  detail and colour.
+- **The versions.** The contract only grows. The app reads every
+  contract from 1 up. For a key that a later version adds, as
+  `listening` (#62), the app sets `idle` on a theme of a lower contract.
+  A theme with a higher contract than the app knows, or one that fails to
+  load, falls back to the built-in theme, which cannot be removed.
+- **The slots.** The app stores a slot number for each agent, in the
+  order the agents are made: the main agent is slot 0, Development
+  slot 1. A theme maps slot n to the n-th pair of its `order`, then to a
+  free pair, one whose detail and colour both differ from the slot before
+  when there is such a pair; when no pair is free, the pairs are reused.
+  The person can pick another pair, per theme. So no agent id enters the
+  format.
+- **The binaries.** `characters.riv` and `characters.rev` are committed:
+  building them needs a login to a paid Rive workspace, which anyone with
+  one can do. Once they exist, a commit that changes `scene.rml` changes
+  both binaries too. The binaries of this change were built with Rive
+  CLI 1.11.0; the theme's test was tuned on it and notes another
+  version.
+
+## Consequences
+
+Good:
+
+- A new agent, and a new theme, need no release of the app.
+- The source is text: a diff shows what changed, and
+  `themes/flame-test.sh` checks the contract, the drawing and the motion
+  headless.
+
+Bad:
+
+- Each client depends on the Rive runtime and on its file version.
+- A change of the built-in theme after 2027-01-20 costs one paid month
+  of Rive, or carries the splash screen.
+- Whether the committed binaries match `scene.rml` is review only: the
+  CLI opens no built `.riv`, and a build needs a login.
+- CI does not install the Rive CLI, so only `make check` on a computer
+  with the CLI runs the theme's test.
+
+## Invariants
+
+I-9, added.
+
+## Confirmation
+
+I-9 by its check of the RML. Data only, the contract, the drawing and
+the motion by `themes/flame-test.sh`, run by
+`make check` where the Rive CLI is installed. The rest is review only.

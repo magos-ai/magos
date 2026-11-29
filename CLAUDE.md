@@ -6,7 +6,8 @@ decision, load `craft:architecture`.
 
 ## Commands
 
-- `make check`: the check of the whole repository, the same as CI.
+- `make check`: the check of the whole repository, the same as CI, and
+  the built-in theme where the Rive CLI is installed.
   - `apps/magos`: `gofmt -l`, `go vet`, `go test -count=1`, and a
     build with no cgo for linux/arm64 (ADR 0005). A test fails when a
     generated file differs from the schema.
@@ -14,7 +15,11 @@ decision, load `craft:architecture`.
     `plutil -lint` of `Info.plist`, `swift build` of the app, and
     `swift test` of `packages/protocol` on the toolchain of Xcode. On
     Linux, `make check` skips this part and says so.
-- `make check-magos` or `make check-mac`: one part of the check.
+  - `themes/flame`: `themes/flame-test.sh` drives the Rive CLI headless.
+    Without the CLI, `make check` skips this part and says so; CI does
+    not install it.
+- `make check-magos`, `make check-mac` or `make check-themes`: one part
+  of the check.
 - `make app`: builds `apps/mac/.build/Magos.app`. Open it with
   `open apps/mac/.build/Magos.app`.
 - `go -C apps/magos run . serve --data /tmp/magos/core` runs the core, and
@@ -33,7 +38,12 @@ later, and Xcode for `swift test`. When `xcode-select -p` names the
 Command Line Tools, `make check-mac` runs `swift test` with the
 toolchain of `/Applications/Xcode.app`. The format and the lint come
 with the toolchains and with macOS: `gofmt`, `go vet`, `swift format`
-and `plutil`. Install no other tool for them.
+and `plutil`. Install no other tool for them. The built-in theme needs
+the Rive CLI: `brew install --cask rive-app/tap/rive-cli`. Its test was
+tuned on version 1.11.0 and says so when another version runs it; its
+pixel checks can fail on another version. It reads the manifest with
+`python3`, which the Command Line Tools install. A `.riv` is built only
+with `rive login` on the owner's personal paid workspace (ADR 0007).
 
 ## CI
 

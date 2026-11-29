@@ -1,8 +1,8 @@
 # make check is the check of the whole repository. CI runs it on every pull
 # request and on each push to main, on Linux and on macOS.
-.PHONY: check check-magos check-mac app
+.PHONY: check check-magos check-mac check-themes app
 
-check: check-magos check-mac
+check: check-magos check-mac check-themes
 
 # gofmt -l names each file that is not formatted; a name fails the check.
 # go test runs with -count=1, with no cache: the tests read the schema, the
@@ -28,6 +28,20 @@ ifeq ($(shell uname -s),Darwin)
 	else swift test --package-path packages/protocol; fi
 else
 	@echo "Skipped apps/mac and packages/protocol: the Swift check runs only on macOS."
+endif
+
+# A theme holds no script and no shader (I-9): no script or code element in
+# its RML, and no .luau, .as or .wgsl file in any case, which the Rive CLI
+# builds with no RML. Both checks run in CI too.
+# The built-in theme's test drives the Rive CLI. CI does not install it, so
+# there the check skips the test and says so.
+check-themes:
+	! find themes \( -iname '*.luau' -o -iname '*.as' -o -iname '*.wgsl' \) | grep .
+	! grep -rE '<(Script|ShaderAsset|CodeFile|LibraryCodeFile|CodeComponent)' --include='*.rml' themes
+ifneq ($(shell command -v rive),)
+	bash themes/flame-test.sh
+else
+	@echo "Skipped themes/: the Rive CLI is not installed."
 endif
 
 # Magos.app to run on this Mac. The helper and the signature come with #12.

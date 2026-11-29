@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flame characters — approved mockup (#18)</title>
+<style>
+  body { font: 14px/1.45 -apple-system, system-ui, sans-serif; margin: 32px; color: #20232b; background: #fff; }
+  body.dark { background: #1c1d22; color: #e6e7ea; }
+  h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 28px 0 8px; }
+  p.note { color: #6b7280; margin: 0 0 12px; max-width: 900px; }
+  .grid { display: grid; gap: 8px; }
+  .g8 { grid-template-columns: repeat(8, 1fr); } .g6 { grid-template-columns: repeat(6, 1fr); } .g9 { grid-template-columns: repeat(9, 1fr); }
+  .cell { background: rgba(127,127,127,.08); border-radius: 12px; padding: 8px 4px; text-align: center; }
+  .cell svg.big { width: 100%; max-width: 132px; aspect-ratio: 1; display: block; margin: 0 auto; }
+  .cap { font-size: 11px; color: #7b8293; margin-top: 2px; }
+  .smalls { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 6px; }
+  .s44 { width: 44px; height: 44px; } .s18 { width: 18px; height: 18px; }
+  button { font: inherit; padding: 4px 10px; border-radius: 8px; border: 1px solid #888; background: transparent; color: inherit; cursor: pointer; }
+
+  svg * { transform-box: fill-box; transform-origin: center; }
+  .base { transform-origin: 50% 100% !important; }
+  .breathe { animation: breathe 3.4s ease-in-out infinite; }
+  .nod { animation: nod .7s ease-in-out infinite; }
+  .hop { animation: hop 1.5s ease-out infinite; }
+  .jump { animation: jump 1.3s ease-out infinite; }
+  .sag { animation: sag 2.8s ease-in-out infinite; }
+  .sway { animation: sway 2.4s ease-in-out infinite; }
+  .flicker { animation: flicker 1.6s ease-in-out infinite; }
+  .flickerfast { animation: flicker .5s ease-in-out infinite; }
+  .blink { animation: blink 4.2s infinite; }
+  .drift { animation: drift 6s ease-in-out infinite; }
+  .read { animation: read 1.1s ease-in-out infinite; }
+  .up { transform: translate(2px, -3px); }
+  .pulse { animation: pulse 1.5s ease-out infinite; }
+  .pop { animation: pop 1.3s ease-out infinite; }
+  .drip { animation: drip 1.8s ease-in infinite; }
+  .spin { animation: spin 1.6s linear infinite; }
+  .zz { animation: zz 3s ease-out infinite; }
+  .ember { animation: ember 2.2s ease-in-out infinite; }
+  .still * { animation: none !important; }
+  .still .spark { opacity: 0; }
+  @keyframes breathe { 50% { transform: scale(1.035, .975); } }
+  @keyframes nod { 50% { transform: translateY(2px) scale(1.03, .96); } }
+  @keyframes hop { 0%,55%,100% { transform: translateY(0) scale(1,1); } 12% { transform: translateY(0) scale(1.08,.9); } 30% { transform: translateY(-6px) scale(.95,1.04); } 45% { transform: translateY(0) scale(1.05,.95); } }
+  @keyframes jump { 0%,100% { transform: translateY(0) scale(1,1); } 15% { transform: scale(1.1,.88); } 40% { transform: translateY(-6px) scale(.94,1.04); } 65% { transform: translateY(0) scale(1.06,.94); } }
+  @keyframes sag { 50% { transform: translateY(3px) scale(1.04,.94); } }
+  @keyframes sway { 0%,100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+  @keyframes flicker { 0%,100% { transform: skewX(0) scaleY(1); } 30% { transform: skewX(-4deg) scaleY(1.02); } 70% { transform: skewX(4deg) scaleY(.98); } }
+  @keyframes blink { 0%,91%,100% { transform: scaleY(1); } 94% { transform: scaleY(.08); } }
+  @keyframes drift { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 60% { transform: translateX(3px); } }
+  @keyframes read { 0%,100% { transform: translate(-3px,3px); } 50% { transform: translate(3px,3px); } }
+  @keyframes pulse { 0% { transform: scale(.9); opacity: .7; } 100% { transform: scale(1.22); opacity: 0; } }
+  @keyframes pop { 0%,100% { transform: scale(.4); opacity: 0; } 25% { opacity: 1; } 55% { transform: scale(1.1); opacity: 0; } }
+  @keyframes drip { 0% { transform: translateY(-4px); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(14px); opacity: 0; } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes zz { 0% { transform: translate(0,6px) scale(.6); opacity: 0; } 30% { opacity: 1; } 100% { transform: translate(8px,-12px) scale(1); opacity: 0; } }
+  @keyframes ember { 0%,100% { transform: translateY(0); opacity: 1; } 50% { transform: translateY(-5px); opacity: .7; } }
+  /* nudge plays once; here it repeats every 2.5 s so the page shows it */
+  .nudge { animation: nudge 2.5s ease-out infinite; }
+  .spark { animation: spark 2.5s ease-out infinite; }
+  @keyframes nudge { 0%,30%,100% { transform: translateY(0); } 10% { transform: translateY(-4px); } 22% { transform: translateY(0); } }
+  @keyframes spark { 0%,8%,40%,100% { transform: scale(.3) rotate(0); opacity: 0; } 16% { transform: scale(1.1) rotate(45deg); opacity: 1; } 30% { transform: scale(.8) rotate(90deg); opacity: 0; } }
+</style>
+</head>
+<body>
+<h1>Flame characters — the approved mockup</h1>
+<p class="note">The reference for docs/superpowers/specs/2026-11-28-agent-characters-design.md. Each drawing sits in the 144 × 144 artboard: the body in the central 120 × 120 box, the marks and the motion in the 12 px margin. Approved by the owner on 2026-11-28 in #18. <button id="theme">Light / dark</button> <button id="motion">Reduce motion</button></p>
+
+<h2>States (shape "one", blue)</h2>
+<div class="grid g8" id="states"></div>
+
+<h2>Nudge (once when an agent finishes; not in "off")</h2>
+<div class="grid g8" id="nudges"></div>
+
+<h2>Shapes (the detail)</h2>
+<div class="grid g6" id="shapes"></div>
+
+<h2>Colours (eyes take the palette's "on" colour)</h2>
+<div class="grid g9" id="colors"></div>
+
+<script>
+(function () {
+  const GREEN = '#2FB45A', AMBER = '#F2A93B', SWEAT = '#7CC7FF', OFF = '#A3A8B4';
+  const PALETTE = [['red', '#EF4560', '#FFFFFF'], ['orange', '#FF7A2F', '#FFFFFF'], ['amber', '#F5A623', '#1E2030'], ['green', '#2FB45A', '#FFFFFF'], ['teal', '#14B8A6', '#FFFFFF'], ['blue', '#3D7BF0', '#FFFFFF'], ['indigo', '#5B5FE8', '#FFFFFF'], ['violet', '#8A5CF5', '#FFFFFF'], ['pink', '#F04FA0', '#FFFFFF']];
+  const SHAPES = [
+    ['one', 'M60 8 C68 30 96 44 96 70 C96 92 80 104 60 104 C40 104 24 92 24 70 C24 44 52 30 60 8 Z'],
+    ['crown', 'M60 10 C64 22 70 27 75 18 C79 33 96 45 96 70 C96 92 80 104 60 104 C40 104 24 92 24 70 C24 45 41 33 45 18 C50 27 56 22 60 10 Z'],
+    ['twin', 'M47 12 C51 24 57 28 60 31 C63 28 69 24 73 12 C81 34 96 46 96 70 C96 92 80 104 60 104 C40 104 24 92 24 70 C24 46 39 34 47 12 Z'],
+    ['curl', 'M80 8 C67 13 69 29 77 37 C89 47 96 57 96 72 C96 93 80 104 60 104 C40 104 24 93 24 72 C24 49 43 37 54 27 C62 19 69 10 80 8 Z'],
+    ['ember', 'M60 26 C68 42 94 52 94 75 C94 94 80 104 60 104 C40 104 26 94 26 75 C26 52 52 42 60 26 Z'],
+    ['blaze', 'M60 8 C66 26 78 34 84 40 C86 34 88 30 92 26 C98 40 98 56 96 70 C96 92 80 104 60 104 C40 104 24 92 24 70 C22 56 22 40 28 26 C32 30 34 34 36 40 C42 34 54 26 60 8 Z']
+  ];
+  const STATES = ['idle', 'working', 'waiting', 'prOpen', 'merged', 'failed', 'stuck', 'off'];
+  const BODY = { idle: 'breathe', working: 'nod', waiting: 'hop', prOpen: 'sway', merged: 'jump', failed: 'sag', stuck: 'sway', off: '' };
+  const path = Object.fromEntries(SHAPES);
+
+  function eyes(s, on) {
+    const one = (x, big) => `<rect x="${x - 4.4}" y="${74 - (big ? 10.5 : 8.5)}" width="8.8" height="${big ? 21 : 17}" rx="4.4" fill="${on}"/>`;
+    const arc = (x) => `<path d="M${x - 6} 76 Q${x} 68 ${x + 6} 76" stroke="${on}" stroke-width="3.6" fill="none" stroke-linecap="round"/>`;
+    const shut = (x) => `<path d="M${x - 6} 73 Q${x} 79 ${x + 6} 73" stroke="${on}" stroke-width="3.2" fill="none" stroke-linecap="round"/>`;
+    const chev = (x, d) => `<path d="M${x - 4.5 * d} 68.5 L${x + 4 * d} 74 L${x - 4.5 * d} 79.5" stroke="${on}" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+    switch (s) {
+      case 'idle': return `<g class="drift"><g class="blink">${one(50)}${one(70)}</g></g>`;
+      case 'working': return `<g class="read"><g style="transform:scaleY(.72)">${one(50)}${one(70)}</g></g>`;
+      case 'waiting': return one(50, true) + one(70, true);
+      case 'prOpen': return `<g class="up"><g class="blink">${one(50)}${one(70)}</g></g>`;
+      case 'merged': return arc(50) + arc(70);
+      case 'failed': return chev(50, 1) + chev(70, -1);
+      case 'stuck': return `<g style="transform:translate(-3px,-3px) scale(.75)">${one(50)}${one(70)}</g>`;
+      case 'off': return shut(50) + shut(70);
+    }
+  }
+
+  // marks never depend on the window's background: they use the agent's colour, a mid-tone, or a ring in the on colour
+  function marks(s, c, on) {
+    switch (s) {
+      case 'waiting': return { under: `<circle class="pulse" cx="60" cy="66" r="52" fill="none" stroke="${c}" stroke-width="3"/>`, over: `<circle cx="98" cy="28" r="8.5" fill="${AMBER}" stroke="${on}" stroke-width="3"/>` };
+      case 'prOpen': return { under: '', over: `<g transform="translate(99 26)"><circle r="10.5" fill="#fff" stroke="${GREEN}" stroke-width="2.4"/><circle cx="-3.2" cy="-4" r="1.9" fill="${GREEN}"/><circle cx="-3.2" cy="4.2" r="1.9" fill="${GREEN}"/><circle cx="3.6" cy="-1" r="1.9" fill="${GREEN}"/><path d="M-3.2 -2 V2.4 M3.6 1 Q3.6 3.2 -1.4 3.6" stroke="${GREEN}" stroke-width="1.6" fill="none"/></g>` };
+      case 'merged': return { under: '', over: `<g class="pop"><path d="M60 -6 v8 M14 34 l6 5 M106 34 l-6 5 M4 70 h8 M116 70 h-8" stroke="${GREEN}" stroke-width="4" stroke-linecap="round"/></g>` };
+      case 'failed': return { under: '', over: `<path class="drip" d="M100 34 C100 34 94 42 94 45 A6 6 0 0 0 106 45 C106 42 100 34 100 34 Z" fill="${SWEAT}"/>` };
+      case 'stuck': return { under: '', over: `<g transform="translate(60 0)"><g class="spin"><path d="M0 0 m-1 0 a1 1 0 1 1 2 0 a3 3 0 1 1 -5 -1 a5.5 5.5 0 1 1 9 3" stroke="${c}" stroke-width="2.6" fill="none" stroke-linecap="round"/></g></g>` };
+      case 'off': return { under: '', over: `<g class="zz"><path d="M88 14 h8 l-8 9 h8" stroke="${OFF}" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>` };
+      default: return { under: '', over: '' };
+    }
+  }
+
+  // nudged: the flame and the gold spark bounce together; the marks stay where they are
+  function flame(shape, c, on, s, nudged) {
+    const body = s === 'off' ? OFF : c;
+    const m = marks(s, c, on);
+    const fl = s === 'working' ? 'flickerfast' : s === 'off' ? '' : 'flicker';
+    const ember = shape === 'ember' ? `<g class="ember"><path d="M60 4 C63 10 66 12 66 16 A6 6 0 0 1 54 16 C54 12 57 10 60 4 Z" fill="${body}"/></g>` : '';
+    const spark = nudged ? `<g transform="translate(100 10)"><path class="spark" d="M0 -8 Q1 -1 8 0 Q1 1 0 8 Q-1 1 -8 0 Q-1 -1 0 -8 Z" fill="#F5BE3C"/></g>` : '';
+    return `<g transform="translate(12 12)">${m.under}<g class="${nudged ? 'nudge' : ''}"><g class="base ${BODY[s]}"><g class="base ${fl}"><path d="${path[shape]}" fill="${body}"/><path d="M60 54 C70 66 80 74 80 86 C80 96 71 101 60 101 C49 101 40 96 40 86 C40 74 50 66 60 54 Z" fill="#fff" opacity=".2"/></g>${ember}${eyes(s, on)}</g>${spark}</g>${m.over}</g>`;
+  }
+  const svg = (inner, cls) => `<svg class="${cls}" viewBox="0 0 144 144">${inner}</svg>`;
+  const [, BLUE, BLUE_ON] = PALETTE[5];
+
+  document.getElementById('states').innerHTML = STATES.map(s => `<div class="cell">${svg(flame('one', BLUE, BLUE_ON, s), 'big')}<div class="cap">${s}</div><div class="smalls">${svg(flame('one', BLUE, BLUE_ON, s), 's44')}${svg(flame('one', BLUE, BLUE_ON, s), 's18')}</div></div>`).join('');
+  const nudge = (shape, c, on, s) => flame(shape, c, on, s, true);
+  document.getElementById('nudges').innerHTML = [['idle', 'one', 5], ['working', 'crown', 7], ['merged', 'twin', 3], ['failed', 'curl', 0]].map(([s, shape, p]) =>
+    `<div class="cell">${svg(nudge(shape, PALETTE[p][1], PALETTE[p][2], s), 'big')}<div class="cap">${s} + nudge</div><div class="smalls">${svg(nudge(shape, PALETTE[p][1], PALETTE[p][2], s), 's44')}${svg(nudge(shape, PALETTE[p][1], PALETTE[p][2], s), 's18')}</div></div>`).join('');
+  document.getElementById('shapes').innerHTML = SHAPES.map(([k]) => `<div class="cell">${svg(flame(k, BLUE, BLUE_ON, 'idle'), 'big')}<div class="cap">${k}</div><div class="smalls">${svg(flame(k, BLUE, BLUE_ON, 'idle'), 's44')}${svg(flame(k, BLUE, BLUE_ON, 'idle'), 's18')}</div></div>`).join('');
+  document.getElementById('colors').innerHTML = PALETTE.map(([k, hex, on]) => `<div class="cell">${svg(flame('one', hex, on, 'idle'), 'big')}<div class="cap">${k} ${hex}</div><div class="smalls">${svg(flame('one', hex, on, 'idle'), 's18')}</div></div>`).join('');
+  document.getElementById('theme').onclick = () => document.body.classList.toggle('dark');
+  document.getElementById('motion').onclick = () => document.body.classList.toggle('still');
+})();
+</script>
+</body>
+</html>

@@ -18,7 +18,9 @@ So far the core and the Servo talk through protocol v1, over a socket
 in the data folder of the core. The core keeps the log of the sessions
 in SQLite (ADR 0005), and the Servo runs scripted sessions for the
 tests: the harness adapters come with #10 and #11. The Mac app opens
-one window, and does not connect to the core yet (#15).
+one window, and does not connect to the core yet (#15). The built-in
+theme of the agents' characters exists too (ADR 0007); no app reads it
+yet.
 
 ## Codemap
 
@@ -41,12 +43,16 @@ one window, and does not connect to the core yet (#15).
     Swift package `MagosProtocol`, with the Swift types generated from
     the schema (ADR 0004) and, by hand in `Fold.swift`, the same fold
     as `fold.go`.
+- `themes/`: the themes that this repository ships, as data (ADR 0007).
+  `themes/flame/` is the built-in theme: its Rive source `scene.rml`,
+  `manifest.json`, and the published `characters.riv` and
+  `characters.rev`. `themes/flame-test.sh` is its test.
 - `docs/`: this file, the ADRs in `docs/adr/`, and `PRODUCT.md`, with
   the decisions of the product in `docs/pdr/`. `docs/superpowers/`
   holds the designs of features in `specs/`, and their plans in
   `plans/`.
 - `Makefile`: `make check`, the check of each directory in `apps/` and
-  `packages/`, and `make app`.
+  `packages/`, and of the built-in theme, and `make app`.
 
 ## Modules
 
@@ -113,6 +119,9 @@ that touches `core.db`, in SQLite (ADR 0005).
 - **I-8.** `internal/protocol` imports neither the core nor the Servo.
   Check: grep `magos/apps/magos/internal/(core|servo)` in `apps/magos/internal/protocol`.
   ADR: 0004.
+- **I-9.** A theme in this repository holds no script and no shader.
+  Check: grep `<(Script|ShaderAsset|CodeFile|LibraryCodeFile|CodeComponent)` in `themes/`.
+  ADR: 0007.
 
 ## Limits of decomposition
 
@@ -126,3 +135,4 @@ None yet: the code is too small to set them from its own sizes.
 - [0004 The protocol types come from one schema of our own, through a generator in Go](adr/0004-protocol-types-from-one-schema.md)
 - [0005 The core keeps its data in SQLite through modernc.org/sqlite](adr/0005-sqlite-through-modernc.md)
 - [0006 The core keeps the text of a thread as it is, on the Mac of its session](adr/0006-the-core-keeps-the-thread-as-it-is.md)
+- [0007 Themes: a data-only folder on a view model contract](adr/0007-themes.md)

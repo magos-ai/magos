@@ -82,8 +82,8 @@ The closest products, checked again on 2026-11-28:
 
 - Be a to-do app beside its agents: dashboards, chats and
   notifications cover that work.
-- Have a format of its own for extensions (PDR 0005), or run a skill
-  itself (PDR 0004).
+- Have a format of its own for skills and tools, or run code from a
+  theme (PDR 0005), or run a skill itself (PDR 0004).
 - Hold a harness login, or start another person's harness (PDR 0004).
 - Let an agent see across workspaces (PDR 0003, PDR 0008). In M1 the
   wall is in Magos's data only, and the app says so (PDR 0003).
@@ -171,7 +171,7 @@ The closest products, checked again on 2026-11-28:
 - [0002 The order of the milestones, M1 to M6, then Later](pdr/0002-milestones.md) — accepted; revisit when: a milestone closes, or a check of PDR 0006 shows a product that does all that it names
 - [0003 A workspace for each area of life, and nothing crosses between them](pdr/0003-workspaces.md) — accepted; revisit when: a task needs the data of two workspaces at once, and the summaries for Home do not cover it
 - [0004 Magos drives unmodified harnesses on the person's own logins](pdr/0004-harnesses.md) — accepted; revisit when: a provider's terms forbid it (#32), or `claude -p` stops working on a subscription (#46)
-- [0005 Standard extensions only, added at runtime](pdr/0005-extensions.md) — accepted; revisit when: Codex loads a plugin for one session (#5), or a harness takes neither Agent Skills nor MCP servers
+- [0005 Standard extensions, and themes as data, added at runtime](pdr/0005-extensions.md) — accepted; revisit when: Codex loads a plugin for one session (#5), or a harness takes neither Agent Skills nor MCP servers
 - [0006 The development agent plans the steps, and Magos runs them](pdr/0006-development.md) — accepted; revisit when: another product does all of it
 - [0007 An agent is a prompt, skills and tools inside one workspace](pdr/0007-agents.md) — accepted; revisit when: #39 recommends
 - [0008 Only the router, Home and search stand above the workspaces](pdr/0008-above-workspaces.md) — accepted; revisit when: #35 is settled, or the test of routing models runs (M4)
@@ -189,3 +189,4 @@ The closest products, checked again on 2026-11-28:
 - [0020 Personal data comes in only after its rules](pdr/0020-personal-data.md) — accepted; revisit when: #35 is settled, or M5 starts
 - [0021 Built in public, with no code from outside yet](pdr/0021-outside-contributions.md) — accepted; revisit when: the first person from outside offers code, or the first release for other people is planned (#44)
 - [0022 One download, with no setup at the first start](pdr/0022-install.md) — accepted; revisit when: the app goes to other people (#33)
+- [0023 How agents look](pdr/0023-agent-look.md) — accepted; revisit when: the UI of the thread is designed (PDR 0018), or a person cannot tell two agents apart at 18 px

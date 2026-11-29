@@ -1,14 +1,23 @@
-# 0005 Standard extensions only, added at runtime
+# 0005 Standard extensions, and themes as data, added at runtime
 
 - Status: accepted
 - Level: project
 - Date: 2026-11-27
 
+## Updates
+
+- 2026-11-28 #18: Decision. Was: "There are two kinds of extension only: Agent Skills with harness plugins, and MCP servers. Magos has no format of its own for them, and it knows no skill by name."
+
 ## Decision
 
-- There are two kinds of extension only: Agent Skills with harness
-  plugins, and MCP servers. Magos has no format of its own for them,
-  and it knows no skill by name.
+- There are three kinds of extension: Agent Skills with harness
+  plugins, MCP servers, and themes. Magos has no format of its own for
+  skills and tools, and it knows no skill by name.
+- A theme changes how the agents look and some of the words that the
+  app uses. It is data only, on Magos's own format (ADR 0007): a
+  manifest, the characters and string overrides, with no script. The
+  person installs a theme from a folder or a link and removes it in the
+  settings; the built-in theme stays (#19, PDR 0023).
 - A skill or a plugin comes from a link. Magos shows what is inside,
   and after a yes pins it at the commit it was taken from. A newer
   version upstream comes in only after the person sees its diff and
@@ -30,8 +39,10 @@
 
 ## Rests on
 
-- The owner's choice on 2026-11-26 (#40), and for Codex in M1 on
-  2026-11-27 (#11, #54).
+- The owner's choice on 2026-11-26 (#40), for Codex in M1 on
+  2026-11-27 (#11, #54), and for themes on 2026-11-28 (#18).
+- No standard format covers a set of animated characters with the words
+  around them, so a theme needs a format of Magos's own.
 - Codex loads a plugin only when it is installed in `CODEX_HOME`. Its
   hooks run only when they are trusted, or when a thread skips the
   trust check, which skips it for every other hook of the person too
@@ -42,6 +53,14 @@
 Codex can load a plugin for one session (#5), or a harness that Magos
 drives takes neither Agent Skills nor MCP servers.
 
+## Options considered
+
+- Two kinds of extension only, with no format of Magos's own: dropped
+  on 2026-11-28, because a theme needs a format that no standard covers
+  (#18).
+- A theme as a plugin with code: dropped, because a theme from outside
+  would run its code inside the app (#18).
+
 ## Links
 
-PDR 0004, #5, #11, #38, #54
+ADR 0007, PDR 0004, PDR 0023, #5, #11, #18, #19, #38, #54
