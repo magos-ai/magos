@@ -237,10 +237,16 @@ func TestCommandsAreForwarded(t *testing.T) {
 			t.Fatalf("%T: %s, want done", f.command, got)
 		}
 		same(t, sv.next(), f.forward)
+		// The command a second time is done already. The Servo gets no second
+		// forward: the next forward, or the ack below, comes next.
+		if got := show(c.do(f.command)); got != "alreadyDone" {
+			t.Fatalf("%T again: %s, want alreadyDone", f.command, got)
+		}
 	}
+	sv.event(3, s, protocol.AgentText{Text: "after"})
 
 	es := finalLog(t, dir, stop)
-	if k := kinds(es); k != "ServoConnected Dispatched Taken Question Sent Answered CancelRequested" {
+	if k := kinds(es); k != "ServoConnected Dispatched Taken Question Sent Answered CancelRequested AgentText" {
 		t.Fatalf("log %s", k)
 	}
 	for i, want := range []protocol.EventBody{
@@ -258,6 +264,10 @@ func TestCommandsAreForwarded(t *testing.T) {
 
 func TestAnswerChecks(t *testing.T) {
 	dir := shortDir(t)
+	// On a Servo that is away, S3 ended failed and S4 ended cancelled.
+	away, s3, s4 := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	seed(t, dir, dispatched(away, s3), entryOf(away, s3, protocol.Ended{Outcome: protocol.EndingFailed}),
+		dispatched(away, s4), entryOf(away, s4, protocol.Ended{Outcome: protocol.EndingCancelled}))
 	sock, stop := runCore(t, Config{Dir: dir})
 	c, sv, _, s := dispatchOne(t, sock)
 	one, many, comment, free, words := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
@@ -290,6 +300,10 @@ func TestAnswerChecks(t *testing.T) {
 			"refused: the session is done"},
 		{"cancel of a session that ended", protocol.Cancel{ID: uuid.NewV7(), Session: s2},
 			"refused: the session is done"},
+		{"send to a session that failed", protocol.Send{ID: uuid.NewV7(), Session: s3, Text: "t"},
+			"refused: the session is failed"},
+		{"send to a session that is cancelled", protocol.Send{ID: uuid.NewV7(), Session: s4, Text: "t"},
+			"refused: the session is cancelled"},
 		{"answer in a session that ended", protocol.Answer{ID: uuid.NewV7(), Question: late, Text: new("t")},
 			"refused: the session is done"},
 		{"answer to a question that no session asks", protocol.Answer{ID: uuid.NewV7(), Question: uuid.NewV7(), Text: new("t")},
@@ -327,7 +341,8 @@ func TestAnswerChecks(t *testing.T) {
 	}
 
 	// Only the four answers that are done are in the log.
-	want := "ServoConnected Dispatched Taken Question Question Question Question Question " +
+	want := "Dispatched Ended Dispatched Ended ServoLost " +
+		"ServoConnected Dispatched Taken Question Question Question Question Question " +
 		"Dispatched Question Ended Answered Answered Answered Answered"
 	if k := kinds(finalLog(t, dir, stop)); k != want {
 		t.Fatalf("log %s, want %s", k, want)

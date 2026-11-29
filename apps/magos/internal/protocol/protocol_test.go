@@ -48,8 +48,9 @@ func unknownIn(v reflect.Value) string {
 	return ""
 }
 
-// Each sample decodes with no unknown tag in it. Its encoding starts with
-// the tag, and decodes to an equal value.
+// Each sample decodes with no unknown tag in it, and its encoding is the
+// same bytes as its line. Swift decodes each line, so Go writes each member
+// that Swift needs, and the encoding decodes to an equal value.
 func TestSamplesRoundTrip(t *testing.T) {
 	for i, line := range samples(t) {
 		var m Message
@@ -60,14 +61,8 @@ func TestSamplesRoundTrip(t *testing.T) {
 		if name := unknownIn(reflect.ValueOf(m)); name != "" {
 			t.Errorf("line %d holds an %s", i+1, name)
 		}
-		out, err := Marshal(m)
-		if err != nil || !bytes.HasPrefix(out, []byte(`{"t":`)) {
-			t.Errorf("line %d encodes to %s (%v), want a line that starts with {\"t\":", i+1, out, err)
-			continue
-		}
-		var again Message
-		if err := Unmarshal(out, &again); err != nil || !reflect.DeepEqual(again, m) {
-			t.Errorf("line %d: %s decodes to %#v (%v), want %#v", i+1, out, again, err, m)
+		if out, err := Marshal(m); err != nil || !bytes.Equal(out, bytes.TrimSuffix(line, []byte("\n"))) {
+			t.Errorf("line %d encodes to %s (%v), want the same bytes as the line", i+1, out, err)
 		}
 	}
 }

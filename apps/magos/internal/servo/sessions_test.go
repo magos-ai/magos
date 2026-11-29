@@ -171,7 +171,7 @@ func TestScriptRunsItsSteps(t *testing.T) {
 
 func TestForwardIsTakenOnce(t *testing.T) {
 	logs := &logBuf{}
-	s, _, p := connected(t, Config{Script: true, Log: logs})
+	_, _, p := connected(t, Config{Script: true, Log: logs})
 	m := p.start(Step{Step: "turn"}, Step{Step: "end", Outcome: protocol.EndingDone})
 	p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, scriptStarted, protocol.TurnEnded{})
 	p.send(m)
@@ -186,12 +186,6 @@ func TestForwardIsTakenOnce(t *testing.T) {
 	p.bodies(6, m.Session, protocol.Taken{Command: stop.ID})
 	if n := logs.count("got start " + m.ID.String() + "\n"); n != 2 {
 		t.Errorf("%d got start lines, want 2", n)
-	}
-	s.mu.Lock()
-	n := len(s.sessions)
-	s.mu.Unlock()
-	if n != 1 {
-		t.Errorf("%d sessions, want 1", n)
 	}
 }
 
@@ -281,10 +275,12 @@ func TestStopCancels(t *testing.T) {
 		protocol.Ended{Outcome: protocol.EndingCancelled, Text: "stopped"},
 	)
 
-	// A stop also ends a session that runs its steps: it comes while the
-	// session runs the first of 1000 steps after its turn.
+	// A stop also ends a session that runs its steps after its turn. The test
+	// sends the stop when the first text event comes, and passes only if the
+	// stop comes before the last step ends. So the steps are many: 150000
+	// text steps took 0.79 s or more on a Mac.
 	steps := []Step{{Step: "turn"}}
-	for range 1000 {
+	for range 150000 {
 		steps = append(steps, Step{Step: "text", Text: "a"})
 	}
 	m = p.start(steps...)
@@ -327,12 +323,14 @@ func TestNoScriptHarness(t *testing.T) {
 
 // The whole prompt is checked before its first step: a prompt that is not a
 // JSON array of steps, or that has a step of a kind that the Servo does not
-// know, ends its session with no step.
+// know, a size below 0 or an unknown outcome, ends its session with no step.
 func TestPromptIsNoScript(t *testing.T) {
 	_, _, p := connected(t, Config{Script: true})
 	for i, tc := range []struct{ prompt, text string }{
 		{`{"step":"text"}`, "the prompt is not a script: "},
 		{`[{"step":"text","text":"a"},{"step":"dance"}]`, `the prompt is not a script: step 2 has the unknown kind "dance"`},
+		{`[{"step":"file","size":-1}]`, "the prompt is not a script: step 1 has the size -1, below 0"},
+		{`[{"step":"end","outcome":"later"}]`, `the prompt is not a script: step 1 has the unknown outcome "later"`},
 	} {
 		m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "script", Prompt: tc.prompt}
 		p.send(m)
@@ -462,6 +460,21 @@ func TestFitCutsTheLongestText(t *testing.T) {
 	}
 	fits(t, b)
 	cutFrom(t, b.(protocol.ToolResult).Output, long)
+
+	// The text of an agent text is cut, and so is the text of an end, whose
+	// outcome stays.
+	b, ok, _ = fit(protocol.AgentText{Text: long})
+	if _, isText := b.(protocol.AgentText); !ok || !isText {
+		t.Fatalf("fit gave %T and %v, want an agent text and true", b, ok)
+	}
+	fits(t, b)
+	cutFrom(t, b.(protocol.AgentText).Text, long)
+	b, ok, _ = fit(protocol.Ended{Outcome: protocol.EndingFailed, Text: long})
+	if e, isEnd := b.(protocol.Ended); !ok || !isEnd || e.Outcome != protocol.EndingFailed {
+		t.Fatalf("fit gave %T with the outcome %q and %v, want a failed end and true", b, e.Outcome, ok)
+	}
+	fits(t, b)
+	cutFrom(t, b.(protocol.Ended).Text, long)
 
 	// The text of a question is cut at a UTF-8 border, and its id, its options
 	// and its call stay.

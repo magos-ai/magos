@@ -312,6 +312,53 @@ func TestFullQueueClosesTheConnection(t *testing.T) {
 	})
 }
 
+// The core closes a connection that sends no message within helloTimeout.
+// After the hello the connection has no deadline: a client that sent its
+// hello stays open after helloTimeout.
+func TestOnlyTheHelloHasADeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		logs := &logBuf{}
+		c := &core{
+			log: log.New(logs, "", 0), store: newStore(t),
+			servos: map[uuid.UUID]*servoConn{}, clients: map[*conn]chan struct{}{},
+			pending: map[uuid.UUID]protocol.LogEntry{},
+			files:   map[uuid.UUID]uuid.UUID{}, fetches: map[uuid.UUID]*fetch{},
+		}
+		silent, silentPeer := net.Pipe()
+		defer silentPeer.Close()
+		closed := make(chan struct{})
+		go func() {
+			c.serve(context.Background(), silent)
+			close(closed)
+		}()
+		nc, other := net.Pipe()
+		defer other.Close()
+		go c.serve(context.Background(), nc)
+		p := &peer{t: t, conn: other, r: protocol.NewReader(other), w: protocol.NewWriter(other)}
+		p.send(protocol.Hello{Role: protocol.RoleApp, Version: protocol.Version})
+		p.welcome()
+
+		synctest.Sleep(helloTimeout - time.Nanosecond)
+		select {
+		case <-closed:
+			t.Fatal("the connection that sends nothing closes before helloTimeout")
+		default:
+		}
+		synctest.Sleep(time.Nanosecond)
+		select {
+		case <-closed:
+		default:
+			t.Fatal("the connection that sends nothing stays open after helloTimeout")
+		}
+		if n := logs.count("closed: a connection: it sent no hello within 5 s\n"); n != 1 {
+			t.Errorf("%d closed lines of the connection that sends nothing, want 1", n)
+		}
+		if got := show(p.do(protocol.Send{ID: uuid.NewV7(), Session: uuid.NewV7(), Text: "t"})); got != "refused: the session does not exist" {
+			t.Fatalf("the send of the client after helloTimeout: %s", got)
+		}
+	})
+}
+
 func TestHelloOfAnotherVersion(t *testing.T) {
 	sock := startCore(t, Config{Dir: shortDir(t)})
 	p := dial(t, sock)
@@ -413,8 +460,14 @@ func TestRefusedEventsAreAckedNotStored(t *testing.T) {
 		t.Fatalf("the long body is %d bytes, want %d", len(b), protocol.MaxBodyBytes+1)
 	}
 	link := protocol.LinkRef{ID: uuid.NewV7(), URL: "file:///etc/passwd", Title: "passwd"}
-	for i, ev := range []protocol.Event{
+	refused := []protocol.Event{
 		{Session: s, Body: protocol.Dispatched{Command: uuid.NewV7(), Servo: v, Harness: "script", Prompt: "[]"}},
+		{Session: s, Body: protocol.Sent{Command: uuid.NewV7(), Text: "t"}},
+		{Session: s, Body: protocol.Answered{Command: uuid.NewV7(), Question: uuid.NewV7(), Text: new("t")}},
+		{Session: s, Body: protocol.CancelRequested{Command: uuid.NewV7()}},
+		{Session: s, Body: protocol.ServoConnected{}},
+		{Session: s, Body: protocol.ServoLost{}},
+		{Session: s, Body: protocol.SessionLost{}},
 		{Session: s, Body: link},
 		{Session: s, Body: protocol.Question{
 			ID: uuid.NewV7(), Header: "h", Text: "q", Form: protocol.FreeText{},
@@ -422,25 +475,29 @@ func TestRefusedEventsAreAckedNotStored(t *testing.T) {
 		}},
 		{Session: ofW, Body: protocol.AgentText{Text: "a session of another Servo"}},
 		{Session: s, Body: long},
-	} {
+	}
+	for i, ev := range refused {
 		sv.event(int64(i+1), ev.Session, ev.Body)
 	}
-	sv.sendLine(`{"t":"event","seq":6,"session":"` + s.String() + `","at":7,"body":{"kind":"later"}}`)
-	sv.ack(6)
-	sv.event(7, s, protocol.AgentText{Text: "taken"})
+	// The store keeps a number of 0 as no number, so the core refuses it.
+	sv.event(0, s, protocol.AgentText{Text: "number 0"})
+	unknown := int64(len(refused)) + 1
+	sv.sendLine(fmt.Sprintf(`{"t":"event","seq":%d,"session":"%v","at":7,"body":{"kind":"later"}}`, unknown, s))
+	sv.ack(unknown)
+	sv.event(unknown+1, s, protocol.AgentText{Text: "taken"})
 
 	got := c.read(6)
 	if k := kinds(got); k != "Dispatched Dispatched ServoLost ServoLost ServoConnected AgentText" {
-		t.Fatalf("entries %s, want only event 7 after the servoConnected", k)
+		t.Fatalf("entries %s, want only event %d after the servoConnected", k, unknown+1)
 	}
 	if got[5].Body != (protocol.AgentText{Text: "taken"}) {
-		t.Fatalf("last entry %+v, want event 7", got[5])
+		t.Fatalf("last entry %+v, want event %d", got[5], unknown+1)
 	}
-	if n := logs.count("refused: event "); n != 5 {
-		t.Errorf("%d refused lines, want 5", n)
+	if n := logs.count("refused: event "); n != len(refused)+1 {
+		t.Errorf("%d refused lines, want %d", n, len(refused)+1)
 	}
-	if n := logs.count("skipped: event 6 "); n != 1 {
-		t.Errorf("%d skipped lines of event 6, want 1", n)
+	if n := logs.count(fmt.Sprintf("skipped: event %d ", unknown)); n != 1 {
+		t.Errorf("%d skipped lines of event %d, want 1", n, unknown)
 	}
 }
 
@@ -578,21 +635,44 @@ func TestServoShownConnectedAtStartIsLost(t *testing.T) {
 	}
 }
 
-func TestSessionLostAfterReplay(t *testing.T) {
+// The start folds each page of the log: a Servo that only the second page
+// shows connected is lost too.
+func TestStartFoldsALogOfMoreThanOnePage(t *testing.T) {
 	dir := shortDir(t)
-	v, s1, s2, s3 := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
-	seed(t, dir, dispatched(v, s1), dispatched(v, s2), dispatched(v, s3))
+	v, s := uuid.NewV7(), uuid.NewV7()
+	entries := make([]protocol.LogEntry, pageSize, pageSize+1)
+	for i := range entries {
+		entries[i] = entry(nil, protocol.AgentText{Text: "a"})
+	}
+	seed(t, dir, append(entries, dispatched(v, s))...)
+	startCore(t, Config{Dir: dir})
+	// The core writes its entries of the start before it listens.
 	st, err := openStore(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := range int64(3) {
-		e := protocol.LogEntry{At: 1, Servo: &v, Session: &s1, Body: protocol.AgentText{Text: "a"}}
-		if _, _, err := st.add(e, i+1); err != nil {
-			t.Fatal(err)
-		}
+	defer st.close()
+	got, err := st.after(pageSize+1, pageSize)
+	if err != nil {
+		t.Fatal(err)
 	}
-	st.close()
+	if len(got) != 1 || got[0].Seq != pageSize+2 || got[0].Body != (protocol.ServoLost{}) {
+		t.Fatalf("after entry %d: the entries %q, numbers %q, want only the servoLost %d", pageSize+1, kinds(got), seqs(got), pageSize+2)
+	}
+	if gv, _ := ids(got[0]); gv != v {
+		t.Fatalf("the servoLost is of %v, want %v", gv, v)
+	}
+}
+
+func TestSessionLostAfterReplay(t *testing.T) {
+	dir := shortDir(t)
+	v, s1, s2, s3, s4, s5 := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	// S4 ended failed and S5 ended cancelled before the core stopped.
+	seed(t, dir, dispatched(v, s1), dispatched(v, s2), dispatched(v, s3),
+		dispatched(v, s4), entryOf(v, s4, protocol.Ended{Outcome: protocol.EndingFailed}),
+		dispatched(v, s5), entryOf(v, s5, protocol.Ended{Outcome: protocol.EndingCancelled}))
+	seedEvents(t, dir, v, s1, protocol.AgentText{Text: "a"}, protocol.AgentText{Text: "a"},
+		protocol.AgentText{Text: "a"})
 	sock := startCore(t, Config{Dir: dir})
 	c, _ := client(t, sock, nil)
 
@@ -603,8 +683,9 @@ func TestSessionLostAfterReplay(t *testing.T) {
 	sv.event(4, s1, protocol.AgentText{Text: "b"})
 	// No sessionLost while the replay runs: event 4 comes right after the
 	// servoConnected.
-	want := "Dispatched Dispatched Dispatched AgentText AgentText AgentText ServoLost ServoConnected AgentText"
-	if k := kinds(c.read(9)); k != want {
+	want := "Dispatched Dispatched Dispatched Dispatched Ended Dispatched Ended " +
+		"AgentText AgentText AgentText ServoLost ServoConnected AgentText"
+	if k := kinds(c.read(13)); k != want {
 		t.Fatalf("entries %s, want %s", k, want)
 	}
 	sv.event(5, s2, protocol.Ended{Outcome: protocol.EndingDone, Text: "it ended while the core was away"})
@@ -612,7 +693,8 @@ func TestSessionLostAfterReplay(t *testing.T) {
 	if _, gs := ids(got[1]); kinds(got) != "Ended SessionLost" || gs != s3 {
 		t.Fatalf("entries %s, %+v, want the ended and the sessionLost of S3", kinds(got), got[1])
 	}
-	// S1 and S2 get none: the next entry is the servoLost of the close.
+	// S1, S2, S4 and S5 get none: the next entry is the servoLost of the
+	// close.
 	sv.conn.Close()
 	if k := kinds(c.read(1)); k != "ServoLost" {
 		t.Fatalf("entry %s, want ServoLost", k)
@@ -749,5 +831,46 @@ func TestBadLineClosesOnlyThatConnection(t *testing.T) {
 	}
 	if n := logs.count("closed: a client: "); n != 1 {
 		t.Errorf("%d closed lines of a client, want 1", n)
+	}
+}
+
+func TestServoHelloWithNoServoClosesOnlyThatConnection(t *testing.T) {
+	logs := &logBuf{}
+	sock := startCore(t, Config{Dir: shortDir(t), Log: logs})
+	p := dial(t, sock)
+	p.sendLine(`{"t":"hello","role":"servo","version":1,"live":[]}`)
+	if !p.closed() {
+		t.Fatal("the connection stays open")
+	}
+	client(t, sock, nil)
+	if n := logs.count("closed: a connection: the hello of a Servo has no servo\n"); n != 1 {
+		t.Errorf("%d closed lines of the hello, want 1", n)
+	}
+}
+
+// A message of a kind that the core does not know is skipped, with a line in
+// the log, and the connection stays: the next command gets its result, and
+// the next event its ack.
+func TestUnknownMessageIsSkipped(t *testing.T) {
+	dir := shortDir(t)
+	v, s := uuid.NewV7(), uuid.NewV7()
+	seed(t, dir, dispatched(v, s))
+	logs := &logBuf{}
+	sock := startCore(t, Config{Dir: dir, Log: logs})
+	c, _ := client(t, sock, nil)
+	c.sendLine(`{"t":"later"}`)
+	if got := show(c.do(protocol.Send{ID: uuid.NewV7(), Session: uuid.NewV7(), Text: "t"})); got != "refused: the session does not exist" {
+		t.Fatalf("the send after the message: %s", got)
+	}
+	sv, _ := servo(t, sock, v, []uuid.UUID{s}, 0)
+	sv.sendLine(`{"t":"later"}`)
+	sv.event(1, s, protocol.AgentText{Text: "after"})
+	for _, line := range []string{
+		`skipped: a client sent the message "later"` + "\n",
+		`skipped: Servo ` + v.String() + ` sent the message "later"` + "\n",
+	} {
+		if n := logs.count(line); n != 1 {
+			t.Errorf("%d lines %q in the log, want 1", n, line)
+		}
 	}
 }

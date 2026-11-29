@@ -191,11 +191,14 @@ func TestSecondRoleOnTheSameFolderStops(t *testing.T) {
 	}
 }
 
-// With no --data, each role keeps its folder under the config folder.
+// With no flags, each role keeps its folder under the config folder, and the
+// Servo finds the core there: the log of the core gets a servoConnected.
 func TestDefaultDataFolder(t *testing.T) {
 	home := shortDir(t)
 	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	// Go takes an empty XDG_CONFIG_HOME as none, so the config folder of
+	// Linux is in HOME too.
+	t.Setenv("XDG_CONFIG_HOME", "")
 	cfg, err := os.UserConfigDir()
 	if err != nil {
 		t.Fatal(err)
@@ -204,16 +207,16 @@ func TestDefaultDataFolder(t *testing.T) {
 		{"serve", "core"},
 		{"servo", "servo"},
 	} {
-		t.Run(role.command, func(t *testing.T) {
-			_, out := startRole(t, nil, role.command)
-			if line, err := bufio.NewReader(out).ReadString('\n'); err != nil {
-				t.Fatalf("first line %q (%v)", line, err)
-			}
-			if _, err := os.Stat(filepath.Join(cfg, "Magos", role.folder, "lock")); err != nil {
-				t.Error(err)
-			}
-		})
+		_, out := startRole(t, nil, role.command)
+		if line, err := bufio.NewReader(out).ReadString('\n'); err != nil {
+			t.Fatalf("magos %s: first line %q (%v)", role.command, line, err)
+		}
+		if _, err := os.Stat(filepath.Join(cfg, "Magos", role.folder, "lock")); err != nil {
+			t.Error(err)
+		}
 	}
+	a := connect(t, "A", filepath.Join(cfg, "Magos", "core", "magos.sock"))
+	find(a, func(protocol.LogEntry, protocol.ServoConnected) bool { return true })
 }
 
 // A call that runs no role exits at once. With no command, magos prints the

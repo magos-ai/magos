@@ -120,6 +120,27 @@ func TestKindIsTheFirstMember(t *testing.T) {
 	}
 }
 
+// A body of protocol.MaxBodyBytes as JSON is stored, and a body of one byte
+// more gives errTooLong.
+func TestLongestBodyIsStored(t *testing.T) {
+	s := newStore(t)
+	empty, err := protocol.Marshal(protocol.AgentText{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	longest := protocol.AgentText{Text: strings.Repeat("a", protocol.MaxBodyBytes-len(empty))}
+	if b, _ := protocol.Marshal(longest); len(b) != protocol.MaxBodyBytes {
+		t.Fatalf("the longest body is %d bytes, want %d", len(b), protocol.MaxBodyBytes)
+	}
+	if _, ok, err := s.add(entry(nil, longest), 0); err != nil || !ok {
+		t.Fatalf("a body of MaxBodyBytes: %v %v, want it stored", ok, err)
+	}
+	longest.Text += "a"
+	if _, ok, err := s.add(entry(nil, longest), 0); ok || !errors.Is(err, errTooLong) {
+		t.Fatalf("a body of one byte more: %v %v, want errTooLong", ok, err)
+	}
+}
+
 func TestCoreEntriesOfOneServoDoNotCollide(t *testing.T) {
 	s := newStore(t)
 	v := uuid.NewV7()

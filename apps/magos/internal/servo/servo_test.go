@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/pprof"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -297,15 +296,11 @@ func TestNumbersStartAfterStored(t *testing.T) {
 }
 
 // After each welcome the Servo drops the events up to stored, and sends the
-// rest in order. The hello gives last, the highest number given, and the
-// sessions that have not ended, as they are at its connect.
+// rest in order. The hello gives last, the highest number given.
 func TestResendAfterWelcome(t *testing.T) {
 	f := listen(t)
 	s, _ := startServo(t, Config{Core: f.sock})
-	first, h := f.accept()
-	if len(h.Live) != 0 {
-		t.Fatalf("the first hello has live %v, want none", h.Live)
-	}
+	first, _ := f.accept()
 	first.welcome(s, 0)
 	sid := uuid.NewV7()
 	for range 3 {
@@ -314,11 +309,6 @@ func TestResendAfterWelcome(t *testing.T) {
 	for seq := range int64(3) {
 		first.event(seq + 1)
 	}
-	live := uuid.NewV7()
-	s.mu.Lock()
-	s.sessions[live] = &session{}
-	s.sessions[uuid.NewV7()] = &session{ended: true}
-	s.mu.Unlock()
 	first.conn.Close()
 
 	second, h := f.accept()
@@ -327,9 +317,6 @@ func TestResendAfterWelcome(t *testing.T) {
 	}
 	if *h.Last != 3 {
 		t.Fatalf("the hello has last %d, want 3", *h.Last)
-	}
-	if !slices.Equal(h.Live, []uuid.UUID{live}) {
-		t.Fatalf("the hello has live %v, want only %v", h.Live, live)
 	}
 	second.welcome(s, 2)
 	second.event(3)
@@ -434,6 +421,36 @@ func TestKeepsReadingWhileItSendsAgain(t *testing.T) {
 		if err := second.w.Write(protocol.Ack{Seq: seq + 1}); err != nil {
 			t.Fatalf("the ack of event %d: %v", seq+1, err)
 		}
+	}
+}
+
+// The goroutine that reads the connection never waits for a fetch either: the
+// parts go in a goroutine of their own. So while the core does not read the
+// parts, the Servo reads the acks.
+func TestKeepsReadingWhileAFetchWrites(t *testing.T) {
+	s, _, p := connected(t, Config{})
+	id := uuid.NewV7()
+	data := make([]byte, 3*partBytes)
+	if err := os.WriteFile(s.filePath(id), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// With the small send buffer of TestKeepsReadingWhileItSendsAgain, acks
+	// that the Servo does not read stop this side. The 3 MiB of the parts do
+	// not fit in the buffers of the socket, so the fetch waits until this
+	// side reads them.
+	if err := p.conn.(*net.UnixConn).SetWriteBuffer(4096); err != nil {
+		t.Fatal(err)
+	}
+	fetch := protocol.Fetch{ID: uuid.NewV7(), File: &id}
+	p.send(fetch)
+	for seq := range int64(2000) {
+		p.conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
+		if err := p.w.Write(protocol.Ack{Seq: seq + 1}); err != nil {
+			t.Fatalf("the ack %d: %v", seq+1, err)
+		}
+	}
+	if got := p.fetched(fetch.ID); sum(got) != sum(data) {
+		t.Fatalf("the parts hold %d bytes with the SHA-256 %s, want the %d bytes of the file", len(got), sum(got), len(data))
 	}
 }
 
