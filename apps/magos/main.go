@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"syscall"
 
 	"github.com/magos-ai/magos/apps/magos/internal/core"
@@ -25,13 +26,15 @@ Commands:
   help   Show this help.
 
 Flags:
-  serve --data <folder>
-  servo --data <folder> --core <socket>
+  serve --data <folder> [--log]
+  servo --data <folder> --core <socket> [--log]
+
+--log writes the log to the file log in the data folder, not to stderr.
 `
 
 const (
-	serveFlags = "--data <folder>"
-	servoFlags = "--data <folder> and --core <socket>"
+	serveFlags = "--data <folder> and --log"
+	servoFlags = "--data <folder>, --core <socket> and --log"
 )
 
 func main() {
@@ -66,6 +69,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("magos "+args[0], flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	data := fs.String("data", "", "")
+	toFile := fs.Bool("log", false, "")
 	var coreSocket *string
 	if isServo {
 		coreSocket = fs.String("core", "", "")
@@ -90,6 +94,20 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	if err := os.MkdirAll(*data, 0o700); err != nil {
 		return fail(stderr, "Magos cannot make the folder "+*data+": "+err.Error(), "Give another --data.")
+	}
+	if *toFile {
+		// ponytail: the log only grows; rotate it when it gets large.
+		f, err := os.OpenFile(filepath.Join(*data, "log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND|syscall.O_NOFOLLOW, 0o600)
+		if err != nil {
+			return fail(stderr, "Magos cannot open the log in "+*data+": "+err.Error(), "Check the file log there, or give another --data.")
+		}
+		defer f.Close()
+		// launchd gives the agents no stderr: a crash of the runtime goes
+		// to the log too.
+		if err := debug.SetCrashOutput(f, debug.CrashOptions{}); err != nil {
+			fmt.Fprintf(f, "Magos cannot write a crash to the log: %v\n", err)
+		}
+		stderr = f
 	}
 	lock, err := os.OpenFile(filepath.Join(*data, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {

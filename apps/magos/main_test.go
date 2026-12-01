@@ -219,14 +219,111 @@ func TestDefaultDataFolder(t *testing.T) {
 	find(a, func(protocol.LogEntry, protocol.ServoConnected) bool { return true })
 }
 
+// With --log, as the LaunchAgents of Magos.app start it, a role writes its
+// log to the file log in its data folder, with the mode 0600, and nothing to
+// stderr.
+func TestLogFlag(t *testing.T) {
+	data := filepath.Join(shortDir(t), "data")
+	cmd, r := startRole(t, nil, "serve", "--data", data, "--log")
+	file := filepath.Join(data, "log")
+	waitForLog(t, file, 1)
+	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("after SIGTERM: %v, want exit 0", err)
+	}
+	// The deadline of startRole may have passed while the test waited.
+	r.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if out, err := io.ReadAll(r); err != nil || len(out) > 0 {
+		t.Errorf("stderr %q, %v; want nothing", out, err)
+	}
+	if b, _ := os.ReadFile(file); !strings.HasSuffix(string(b), "The core stopped.\n") {
+		t.Errorf("the log %q, want it to end with the stop", b)
+	}
+	if st, err := os.Stat(file); err != nil {
+		t.Error(err)
+	} else if st.Mode().Perm() != 0o600 {
+		t.Errorf("the log has the mode %v, want 0600", st.Mode().Perm())
+	}
+}
+
+// With --log, a crash of the Go runtime goes to the log too: launchd gives
+// the agents no stderr, so the trace would be lost. The next start, as
+// KeepAlive makes it, keeps the trace.
+func TestLogFlagKeepsACrash(t *testing.T) {
+	data := filepath.Join(shortDir(t), "data")
+	cmd, r := startRole(t, nil, "serve", "--data", data, "--log")
+	// The runtime writes the trace to stderr first: a full pipe would stop
+	// the role before the log gets the trace.
+	go io.Copy(io.Discard, r)
+	file := filepath.Join(data, "log")
+	waitForLog(t, file, 1)
+	// SIGQUIT makes the runtime print its trace and exit, as a panic does.
+	if err := cmd.Process.Signal(syscall.SIGQUIT); err != nil {
+		t.Fatal(err)
+	}
+	cmd.Wait()
+	cmd, _ = startRole(t, nil, "serve", "--data", data, "--log")
+	waitForLog(t, file, 2)
+	cmd.Process.Kill()
+	cmd.Wait()
+	if b, _ := os.ReadFile(file); !strings.Contains(string(b), "SIGQUIT: quit") {
+		t.Errorf("the log %q, want the trace of the crash", b)
+	}
+}
+
+// --log does not follow a symbolic link at the file log: a role writes only
+// its own file.
+func TestLogFlagRefusesALink(t *testing.T) {
+	data := shortDir(t)
+	other := filepath.Join(shortDir(t), "other")
+	if err := os.WriteFile(other, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, filepath.Join(data, "log")); err != nil {
+		t.Fatal(err)
+	}
+	cmd, r := startRole(t, nil, "serve", "--data", data, "--log")
+	// A role that runs keeps stderr open, so the read ends at its deadline;
+	// the kill then ends the role, and a role that stopped keeps its exit.
+	got, _ := io.ReadAll(r)
+	cmd.Process.Kill()
+	err := cmd.Wait()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+		t.Errorf("magos serve: %v, want exit 1", err)
+	}
+	if !strings.HasPrefix(string(got), "Magos cannot open the log in "+data+": ") {
+		t.Errorf("stderr %q, want the error of the log", got)
+	}
+	if b, _ := os.ReadFile(other); len(b) > 0 {
+		t.Errorf("the linked file holds %q, want nothing", b)
+	}
+}
+
+// waitForLog waits up to 5 s until the file holds the start line of the
+// core n times.
+func waitForLog(t *testing.T, file string, n int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for b, _ := os.ReadFile(file); strings.Count(string(b), "The core runs.\n") < n; b, _ = os.ReadFile(file) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the log holds %q 5 s after the start", b)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 // A call that runs no role exits at once. With no command, magos prints the
 // usage. Any other wrong call says what is wrong, and then the next step.
 func TestCallsWithoutARole(t *testing.T) {
 	const wantUsage = "Usage: magos <command> [flags]\n\nCommands:\n" +
 		"  serve  Run the core.\n  servo  Run the Servo.\n  help   Show this help.\n\n" +
-		"Flags:\n  serve --data <folder>\n  servo --data <folder> --core <socket>\n"
-	const serveText = "\"magos serve\" takes only --data <folder>.\nRun \"magos help\" for the flags.\n"
-	const servoText = "\"magos servo\" takes only --data <folder> and --core <socket>.\nRun \"magos help\" for the flags.\n"
+		"Flags:\n  serve --data <folder> [--log]\n  servo --data <folder> --core <socket> [--log]\n\n" +
+		"--log writes the log to the file log in the data folder, not to stderr.\n"
+	const serveText = "\"magos serve\" takes only --data <folder> and --log.\nRun \"magos help\" for the flags.\n"
+	const servoText = "\"magos servo\" takes only --data <folder>, --core <socket> and --log.\nRun \"magos help\" for the flags.\n"
 	for _, tc := range []struct {
 		args           []string
 		want           int

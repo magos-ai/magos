@@ -24,3 +24,10 @@ The app goes to other people (#33).
 ## Links
 
 PDR 0015, #33, #43
+
+## Checked
+
+- 2026-12-01 #12: the decision holds. Until a second computer or the
+  first release, the helper serves development on the owner's Mac:
+  the copy of the app that opened last registers it. #43 does the
+  install properly.

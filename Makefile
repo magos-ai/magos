@@ -19,7 +19,7 @@ check-magos:
 check-mac:
 ifeq ($(shell uname -s),Darwin)
 	swift format lint --strict --recursive apps/mac/Package.swift apps/mac/Sources packages/protocol/Package.swift packages/protocol/Sources packages/protocol/Tests
-	plutil -lint apps/mac/Info.plist
+	plutil -lint apps/mac/Info.plist apps/mac/LaunchAgents/*.plist
 	swift build --package-path apps/mac
 	@if [ "$$(xcode-select -p)" = /Library/Developer/CommandLineTools ]; then \
 	  if [ ! -d /Applications/Xcode.app ]; then \
@@ -44,12 +44,22 @@ else
 	@echo "Skipped themes/: the Rive CLI is not installed."
 endif
 
-# Magos.app to run on this Mac. The helper and the signature come with #12.
+# Magos.app for development on this Mac, with the helper magos and its two
+# LaunchAgents (#12). The signature is the Apple Development certificate, or
+# the one that IDENTITY names: with an ad-hoc signature, launchd stops the
+# agents after each rebuild, and macOS asks again for each permission (#3).
+IDENTITY ?= Apple Development
+APP := apps/mac/.build/Magos.app
 app:
 	swift build -c release --package-path apps/mac
-	rm -rf apps/mac/.build/Magos.app
-	mkdir -p apps/mac/.build/Magos.app/Contents/MacOS
-	cp apps/mac/Info.plist apps/mac/.build/Magos.app/Contents/
-	cp apps/mac/.build/release/Magos apps/mac/.build/Magos.app/Contents/MacOS/
-	@echo "Built apps/mac/.build/Magos.app."
-	@echo "Open it with: open apps/mac/.build/Magos.app"
+	rm -rf $(APP)
+	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Helpers $(APP)/Contents/Library/LaunchAgents
+	cp apps/mac/Info.plist $(APP)/Contents/
+	cp apps/mac/.build/release/Magos $(APP)/Contents/MacOS/
+	cp apps/mac/LaunchAgents/*.plist $(APP)/Contents/Library/LaunchAgents/
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go -C apps/magos build -trimpath -ldflags="-s -w" -o $(CURDIR)/$(APP)/Contents/Helpers/magos .
+	codesign --force --options runtime --timestamp=none -s "$(IDENTITY)" -i dev.kalinichenko.magos.helper $(APP)/Contents/Helpers/magos
+	codesign --force --options runtime --timestamp=none -s "$(IDENTITY)" $(APP)
+	codesign --verify --deep --strict $(APP)
+	@echo "Built $(APP)."
+	@echo "Open it with: open $(APP)"
