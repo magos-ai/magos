@@ -99,13 +99,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 		// ponytail: the log only grows; rotate it when it gets large.
 		f, err := os.OpenFile(filepath.Join(*data, "log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND|syscall.O_NOFOLLOW, 0o600)
 		if err != nil {
-			return fail(stderr, "Magos cannot open the log in "+*data+": "+err.Error(), "Give another --data.")
+			return fail(stderr, "Magos cannot open the log in "+*data+": "+err.Error(), "Check the file log there, or give another --data.")
 		}
 		defer f.Close()
 		// launchd gives the agents no stderr: a crash of the runtime goes
 		// to the log too.
 		if err := debug.SetCrashOutput(f, debug.CrashOptions{}); err != nil {
-			return fail(stderr, "Magos cannot log a crash to "+f.Name()+": "+err.Error(), "Give another --data.")
+			fmt.Fprintf(f, "Magos cannot write a crash to the log: %v\n", err)
 		}
 		stderr = f
 	}

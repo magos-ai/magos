@@ -20,8 +20,8 @@ in SQLite (ADR 0005), and the Servo runs scripted sessions for the
 tests: the harness adapters come with #10 and #11. The Mac app holds
 `magos` as its helper, and at its start registers the core and the
 Servo as two LaunchAgents, so launchd runs them also when the app is
-closed (#12). Its window shows the state of the two agents; the app
-does not connect to the core yet (#15). The built-in
+closed (#12). Its window shows the state of the two agents at its
+start; the app does not connect to the core yet (#15). The built-in
 theme of the agents' characters exists too (ADR 0007); no app reads it
 yet.
 

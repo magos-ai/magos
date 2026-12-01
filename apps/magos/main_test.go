@@ -250,7 +250,10 @@ func TestLogFlag(t *testing.T) {
 // the agents no stderr, so the trace would be lost.
 func TestLogFlagKeepsACrash(t *testing.T) {
 	data := filepath.Join(shortDir(t), "data")
-	cmd, _ := startRole(t, nil, "serve", "--data", data, "--log")
+	cmd, r := startRole(t, nil, "serve", "--data", data, "--log")
+	// The runtime writes the trace to stderr first: a full pipe would stop
+	// the role before the log gets the trace.
+	go io.Copy(io.Discard, r)
 	file := filepath.Join(data, "log")
 	waitForLog(t, file, "The core runs.\nStop it with Ctrl-C.\n")
 	// SIGQUIT makes the runtime print its trace and exit, as a panic does.

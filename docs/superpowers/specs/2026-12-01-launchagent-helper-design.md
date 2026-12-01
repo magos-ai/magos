@@ -102,8 +102,9 @@ second computer is done properly with the installer (#43).
   When the helper changed since the app last registered that agent, by
   the path of the bundle and the date of the file, it runs
   `unregister()` and then `register()` for that agent.
-- The window shows the state of the two agents and the error. When
-  macOS waits for an approval, a button opens Login Items.
+- The window shows the state of the two agents and the error at the
+  app's start. When macOS waits for an approval, a button opens Login
+  Items.
 
 ## Changed in the review
 
