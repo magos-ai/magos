@@ -22,7 +22,7 @@ enum Helper {
   /// not run a changed executable until then (`SMAppService.h`). Each agent
   /// keeps its own stamp, so an agent that fails does not restart the other
   /// one at each start.
-  static func start() -> State {
+  static func start() async -> State {
     // Out of a bundle, as with swift run, register() fails with a code of
     // the signature, and the window would show only that code.
     guard Bundle.main.bundleURL.pathExtension == "app" else {
@@ -34,14 +34,18 @@ enum Helper {
       let service = SMAppService.agent(plistName: plist)
       let key = "helperStamp " + plist
       let changed = UserDefaults.standard.string(forKey: key) != stamp
+      let status = service.status
       do {
-        switch service.status {
+        switch status {
         // Before its first registration, an agent can give notFound too.
-        case .notRegistered, .notFound:
-          try service.register()
-          UserDefaults.standard.set(stamp, forKey: key)
-        case .enabled where changed:
-          try service.unregister()
+        // The where applies to .enabled only.
+        case .notRegistered, .notFound,
+          .enabled where changed:
+          if status == .enabled {
+            // Only after the old process is gone is it safe to register
+            // again (`SMAppService.h`): the async unregister waits for it.
+            try await service.unregister()
+          }
           try service.register()
           UserDefaults.standard.set(stamp, forKey: key)
         default:

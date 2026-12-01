@@ -5,17 +5,19 @@ import SwiftUI
 /// (`Helper.swift`), and its window shows the state of the two agents.
 @main
 struct MagosApp: App {
-  private let helper = Helper.start()
+  // Not @State: on the Command Line Tools, Swift 6.4 has no plugin for the
+  // macro of @State.
+  @StateObject private var agents = Agents()
 
   var body: some Scene {
     WindowGroup {
       VStack(alignment: .leading, spacing: 8) {
         Text("Magos")
           .font(.title)
-        ForEach(helper.lines, id: \.self) { line in
+        ForEach(agents.state.lines, id: \.self) { line in
           Text(line)
         }
-        if helper.needsApproval {
+        if agents.state.needsApproval {
           Button("Open Login Items") {
             SMAppService.openSystemSettingsLoginItems()
           }
@@ -23,5 +25,17 @@ struct MagosApp: App {
       }
       .padding()
     }
+  }
+}
+
+/// The state of the agents that the window shows. The registration runs once
+/// for the app, in a task: it waits for an old agent to stop, and the window
+/// does not wait for it.
+@MainActor
+final class Agents: ObservableObject {
+  @Published var state = Helper.State()
+
+  init() {
+    Task { state = await Helper.start() }
   }
 }
