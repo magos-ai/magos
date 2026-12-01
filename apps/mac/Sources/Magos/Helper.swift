@@ -35,21 +35,17 @@ enum Helper {
       let key = "helperStamp " + plist
       let changed = UserDefaults.standard.string(forKey: key) != stamp
       let status = service.status
+      let again = status == .enabled && changed
       do {
-        switch status {
         // Before its first registration, an agent can give notFound too.
-        // The where applies to .enabled only.
-        case .notRegistered, .notFound,
-          .enabled where changed:
-          if status == .enabled {
+        if again || status == .notRegistered || status == .notFound {
+          if again {
             // Only after the old process is gone is it safe to register
             // again (`SMAppService.h`): the async unregister waits for it.
             try await service.unregister()
           }
           try service.register()
           UserDefaults.standard.set(stamp, forKey: key)
-        default:
-          break
         }
       } catch {
         state.lines.append("\(name) is not registered: \(error.localizedDescription)")

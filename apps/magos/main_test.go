@@ -226,15 +226,17 @@ func TestLogFlag(t *testing.T) {
 	data := filepath.Join(shortDir(t), "data")
 	cmd, r := startRole(t, nil, "serve", "--data", data, "--log")
 	file := filepath.Join(data, "log")
-	waitForLog(t, file, "The core runs.\nStop it with Ctrl-C.\n")
+	waitForLog(t, file, 1)
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
 	if err := cmd.Wait(); err != nil {
 		t.Fatalf("after SIGTERM: %v, want exit 0", err)
 	}
-	if out, _ := io.ReadAll(r); len(out) > 0 {
-		t.Errorf("stderr %q, want nothing", out)
+	// The deadline of startRole may have passed while the test waited.
+	r.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if out, err := io.ReadAll(r); err != nil || len(out) > 0 {
+		t.Errorf("stderr %q, %v; want nothing", out, err)
 	}
 	if b, _ := os.ReadFile(file); !strings.HasSuffix(string(b), "The core stopped.\n") {
 		t.Errorf("the log %q, want it to end with the stop", b)
@@ -247,7 +249,8 @@ func TestLogFlag(t *testing.T) {
 }
 
 // With --log, a crash of the Go runtime goes to the log too: launchd gives
-// the agents no stderr, so the trace would be lost.
+// the agents no stderr, so the trace would be lost. The next start, as
+// KeepAlive makes it, keeps the trace.
 func TestLogFlagKeepsACrash(t *testing.T) {
 	data := filepath.Join(shortDir(t), "data")
 	cmd, r := startRole(t, nil, "serve", "--data", data, "--log")
@@ -255,11 +258,15 @@ func TestLogFlagKeepsACrash(t *testing.T) {
 	// the role before the log gets the trace.
 	go io.Copy(io.Discard, r)
 	file := filepath.Join(data, "log")
-	waitForLog(t, file, "The core runs.\nStop it with Ctrl-C.\n")
+	waitForLog(t, file, 1)
 	// SIGQUIT makes the runtime print its trace and exit, as a panic does.
 	if err := cmd.Process.Signal(syscall.SIGQUIT); err != nil {
 		t.Fatal(err)
 	}
+	cmd.Wait()
+	cmd, _ = startRole(t, nil, "serve", "--data", data, "--log")
+	waitForLog(t, file, 2)
+	cmd.Process.Kill()
 	cmd.Wait()
 	if b, _ := os.ReadFile(file); !strings.Contains(string(b), "SIGQUIT: quit") {
 		t.Errorf("the log %q, want the trace of the crash", b)
@@ -295,11 +302,12 @@ func TestLogFlagRefusesALink(t *testing.T) {
 	}
 }
 
-// waitForLog waits up to 5 s until the file holds want.
-func waitForLog(t *testing.T, file, want string) {
+// waitForLog waits up to 5 s until the file holds the start line of the
+// core n times.
+func waitForLog(t *testing.T, file string, n int) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
-	for b, _ := os.ReadFile(file); string(b) != want; b, _ = os.ReadFile(file) {
+	for b, _ := os.ReadFile(file); strings.Count(string(b), "The core runs.\n") < n; b, _ = os.ReadFile(file) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the log holds %q 5 s after the start", b)
 		}
