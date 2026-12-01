@@ -32,7 +32,6 @@ enum Helper {
     var failed = false
     for (name, plist) in agents {
       let service = SMAppService.agent(plistName: plist)
-      var problem: String?
       do {
         switch service.status {
         // Before its first registration, an agent can give notFound too.
@@ -46,10 +45,7 @@ enum Helper {
         }
       } catch {
         failed = true
-        problem = error.localizedDescription
-      }
-      if let problem {
-        state.lines.append("\(name) is not registered: \(problem)")
+        state.lines.append("\(name) is not registered: \(error.localizedDescription)")
         continue
       }
       switch service.status {
