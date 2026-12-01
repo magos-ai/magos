@@ -6,6 +6,7 @@
 ## Updates
 
 - 2026-11-28 #9: Confirmation. Was: "I-3 is review only until the test of #9 runs the core and the Servo as two processes and proves that they share nothing but the protocol".
+- 2026-12-01 #12: Decision and Consequences. Was: "(#12)", for the core that opens the app for a macOS tool.
 
 ## Context
 
@@ -61,7 +62,7 @@ We will build Magos as one Go program and native apps.
 - **A helper inside the app.** `magos` ships inside `Magos.app` as a
   helper, registered as a LaunchAgent with `SMAppService`, so launchd
   restarts it. Scheduled work goes on when the app is closed. The core
-  opens the app in the background when it needs a macOS tool (#12).
+  opens the app in the background when it needs a macOS tool (#68).
 - **A run resumes.** After a reboot or a crash, each run resumes from
   SQLite by its harness session id (#14).
 - **The wall between workspaces** is in the data of Magos only, in M1:
@@ -128,7 +129,7 @@ Bad:
   before #43.
 - The spike did not check four parts of this decision: the message
   types generated from one schema (#9), the core that opens the app for
-  a macOS tool (#12), the resume of a run by its harness session id
+  a macOS tool (#68), the resume of a run by its harness session id
   (#14), and a test that the core and the Servo share no files (#9).
 
 ## Invariants

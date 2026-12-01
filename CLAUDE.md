@@ -12,7 +12,8 @@ decision, load `craft:architecture`.
     build with no cgo for linux/arm64 (ADR 0005). A test fails when a
     generated file differs from the schema.
   - `apps/mac` and `packages/protocol`: `swift format lint --strict`,
-    `plutil -lint` of `Info.plist`, `swift build` of the app, and
+    `plutil -lint` of `Info.plist` and of the two LaunchAgents,
+    `swift build` of the app, and
     `swift test` of `packages/protocol` on the toolchain of Xcode. On
     Linux, `make check` skips this part and says so.
   - `themes/flame`: `themes/flame-test.sh` drives the Rive CLI headless.
@@ -20,8 +21,16 @@ decision, load `craft:architecture`.
     not install it.
 - `make check-magos`, `make check-mac` or `make check-themes`: one part
   of the check.
-- `make app`: builds `apps/mac/.build/Magos.app`. Open it with
-  `open apps/mac/.build/Magos.app`.
+- `make app`: builds `apps/mac/.build/Magos.app`, with `magos` inside
+  it, and signs it with the Apple Development certificate, or with the
+  one that `make app IDENTITY=<name>` names. Open it with
+  `open apps/mac/.build/Magos.app`. At each start, the app registers
+  the core and the Servo as LaunchAgents, and registers them again
+  when the helper changed, so the copy that opened last runs them
+  (#12). They keep running after the app quits. Their logs are
+  `/tmp/magos-core.log` and `/tmp/magos-servo.log`, and their data is
+  in `~/Library/Application Support/Magos`. System Settings, General,
+  Login Items turns them off.
 - `go -C apps/magos run . serve --data /tmp/magos/core` runs the core, and
   `go -C apps/magos run . servo --data /tmp/magos/servo --core /tmp/magos/core/magos.sock`
   runs the Servo. Ctrl-C stops each one.
@@ -34,7 +43,12 @@ decision, load `craft:architecture`.
 
 The tools are Go, at the version in `apps/magos/go.mod`, and on macOS
 the Swift toolchain of the Xcode Command Line Tools, Swift 6.4 or
-later, and Xcode for `swift test`. When `xcode-select -p` names the
+later, and Xcode for `swift test` and to make the certificate of
+`make app`. The certificate needs the intermediate "Apple Worldwide
+Developer Relations Certification Authority" G3 from
+https://www.apple.com/certificateauthority/: without it,
+`security find-identity -v -p codesigning` finds no valid identity
+(#3). When `xcode-select -p` names the
 Command Line Tools, `make check-mac` runs `swift test` with the
 toolchain of `/Applications/Xcode.app`. The format and the lint come
 with the toolchains and with macOS: `gofmt`, `go vet`, `swift format`
