@@ -27,10 +27,10 @@ decision, load `craft:architecture`.
   `open apps/mac/.build/Magos.app`. At each start, the app registers
   the core and the Servo as LaunchAgents, and registers them again
   when the helper changed, so the copy that opened last runs them
-  (#12). They keep running after the app quits. Their logs are
-  `/tmp/magos-core.log` and `/tmp/magos-servo.log`, and their data is
-  in `~/Library/Application Support/Magos`. System Settings, General,
-  Login Items turns them off.
+  (#12). They keep running after the app quits. They run with `--log`,
+  so each one writes its log to the file `log` in its data folder,
+  `~/Library/Application Support/Magos/core` or `…/servo`. System
+  Settings, General, Login Items turns them off.
 - `go -C apps/magos run . serve --data /tmp/magos/core` runs the core, and
   `go -C apps/magos run . servo --data /tmp/magos/servo --core /tmp/magos/core/magos.sock`
   runs the Servo. Ctrl-C stops each one.

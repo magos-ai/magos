@@ -94,24 +94,35 @@ second computer is done properly with the installer (#43).
   one. An ad-hoc signature is not for daily use (#3).
 - The plists `dev.kalinichenko.magos.core` and
   `dev.kalinichenko.magos.servo` run `magos serve` and `magos servo`
-  with their default folders, with `RunAtLoad` and `KeepAlive`. Their
-  stderr goes to `/tmp/magos-core.log` and `/tmp/magos-servo.log`.
+  with their default folders and `--log`, with `RunAtLoad` and
+  `KeepAlive`. With `--log`, a role writes its log to the file `log`
+  in its data folder, with the mode 0600.
 - At each start, the app registers each agent that is not registered.
-  When the helper changed since the last registration, by the path of
-  the bundle and the date of the file, it runs `unregister()` and then
-  `register()`.
-- The window shows the state of the two agents and the error. When
-  macOS waits for an approval, a button opens Login Items.
-- No Go code changes.
+  When the helper changed since the agent last ran enabled, by the
+  path of the bundle and the date of the file, it runs `unregister()`
+  and then `register()` for that agent.
+- The window shows the state of the two agents and the error, and
+  reads them again when the app becomes active. When macOS waits for
+  an approval, a button opens Login Items.
+- A role refuses a data folder that other users can open, and the core
+  makes its files for the person alone (#65).
+
+## Changed in the review
+
+The design first sent the stderr of the agents to `/tmp/magos-core.log`
+and `/tmp/magos-servo.log`, with no change of the Go code. The review
+showed that launchd follows a symbolic link at that path: another user
+of the Mac could make the agents write their log into any file of the
+person. So the roles got `--log`, and #65 came along, as `main.go`
+changed.
 
 ## Out of #12
 
-- A fixed install path, the logs in the user's Library, and a check at
-  the start of the app that the core answers: #43.
+- A fixed install path, and a check at the start of the app that the
+  core answers: #43.
 - The check of the protocol version of the running core: #15, where
   the app first connects to the core.
-- The core opens the app in the background for a macOS tool: a new
-  issue.
+- The core opens the app in the background for a macOS tool: #68.
 
 ## How we know it works
 

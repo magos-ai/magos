@@ -219,14 +219,75 @@ func TestDefaultDataFolder(t *testing.T) {
 	find(a, func(protocol.LogEntry, protocol.ServoConnected) bool { return true })
 }
 
+// With --log, as the LaunchAgents of Magos.app start it, a role writes its
+// log to the file log in its data folder, with the mode 0600, and nothing to
+// stderr. The core makes core.db with the mode 0600 too (#65).
+func TestLogFlag(t *testing.T) {
+	data := filepath.Join(shortDir(t), "data")
+	cmd, r := startRole(t, nil, "serve", "--data", data, "--log")
+	file := filepath.Join(data, "log")
+	deadline := time.Now().Add(5 * time.Second)
+	for b, _ := os.ReadFile(file); string(b) != "The core runs.\nStop it with Ctrl-C.\n"; b, _ = os.ReadFile(file) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the log holds %q 5 s after the start", b)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("after SIGTERM: %v, want exit 0", err)
+	}
+	if out, _ := io.ReadAll(r); len(out) > 0 {
+		t.Errorf("stderr %q, want nothing", out)
+	}
+	if b, _ := os.ReadFile(file); !strings.HasSuffix(string(b), "The core stopped.\n") {
+		t.Errorf("the log %q, want it to end with the stop", b)
+	}
+	for _, name := range []string{"log", "core.db"} {
+		if st, err := os.Stat(filepath.Join(data, name)); err != nil || st.Mode().Perm() != 0o600 {
+			t.Errorf("%s: %v, %v; want the mode 0600", name, st.Mode(), err)
+		}
+	}
+}
+
+// A data folder that others can open stops a role before it reads the
+// folder: another user of the Mac could read core.db or put a socket of
+// their own in it (#65).
+func TestDataFolderOpenToOthersStops(t *testing.T) {
+	data := shortDir(t)
+	if err := os.Chmod(data, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	cmd, r := startRole(t, nil, "serve", "--data", data)
+	// A role that runs keeps stderr open, so the read ends at its deadline;
+	// the kill then ends the role, and a role that stopped keeps its exit.
+	got, _ := io.ReadAll(r)
+	cmd.Process.Kill()
+	err := cmd.Wait()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+		t.Errorf("magos serve: %v, want exit 1", err)
+	}
+	want := "Other users can open the folder " + data + ".\nGive another --data, or run chmod 700 on the folder when it is yours.\n"
+	if string(got) != want {
+		t.Errorf("stderr %q, want %q", got, want)
+	}
+	if _, err := os.Stat(filepath.Join(data, "lock")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the lock: %v, want none", err)
+	}
+}
+
 // A call that runs no role exits at once. With no command, magos prints the
 // usage. Any other wrong call says what is wrong, and then the next step.
 func TestCallsWithoutARole(t *testing.T) {
 	const wantUsage = "Usage: magos <command> [flags]\n\nCommands:\n" +
 		"  serve  Run the core.\n  servo  Run the Servo.\n  help   Show this help.\n\n" +
-		"Flags:\n  serve --data <folder>\n  servo --data <folder> --core <socket>\n"
-	const serveText = "\"magos serve\" takes only --data <folder>.\nRun \"magos help\" for the flags.\n"
-	const servoText = "\"magos servo\" takes only --data <folder> and --core <socket>.\nRun \"magos help\" for the flags.\n"
+		"Flags:\n  serve --data <folder> [--log]\n  servo --data <folder> --core <socket> [--log]\n\n" +
+		"--log writes the log to the file log in the data folder, not to stderr.\n"
+	const serveText = "\"magos serve\" takes only --data <folder> and --log.\nRun \"magos help\" for the flags.\n"
+	const servoText = "\"magos servo\" takes only --data <folder>, --core <socket> and --log.\nRun \"magos help\" for the flags.\n"
 	for _, tc := range []struct {
 		args           []string
 		want           int

@@ -25,13 +25,15 @@ Commands:
   help   Show this help.
 
 Flags:
-  serve --data <folder>
-  servo --data <folder> --core <socket>
+  serve --data <folder> [--log]
+  servo --data <folder> --core <socket> [--log]
+
+--log writes the log to the file log in the data folder, not to stderr.
 `
 
 const (
-	serveFlags = "--data <folder>"
-	servoFlags = "--data <folder> and --core <socket>"
+	serveFlags = "--data <folder> and --log"
+	servoFlags = "--data <folder>, --core <socket> and --log"
 )
 
 func main() {
@@ -66,6 +68,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("magos "+args[0], flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	data := fs.String("data", "", "")
+	toFile := fs.Bool("log", false, "")
 	var coreSocket *string
 	if isServo {
 		coreSocket = fs.String("core", "", "")
@@ -88,8 +91,34 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
+	// The core makes each of its files for the person alone, as core.db with
+	// each prompt (#65). The Servo keeps the umask: its harnesses write files
+	// in the person's repositories.
+	if !isServo {
+		syscall.Umask(0o077)
+	}
 	if err := os.MkdirAll(*data, 0o700); err != nil {
 		return fail(stderr, "Magos cannot make the folder "+*data+": "+err.Error(), "Give another --data.")
+	}
+	// MkdirAll keeps the owner and the mode of a folder that exists. In a
+	// folder that others can open, they could read core.db or put a socket of
+	// their own in place of magos.sock (#65).
+	st, err := os.Stat(*data)
+	if err != nil {
+		return fail(stderr, "Magos cannot read the folder "+*data+": "+err.Error(), "Give another --data.")
+	}
+	if st.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid()) || st.Mode().Perm()&0o077 != 0 {
+		fmt.Fprintf(stderr, "Other users can open the folder %s.\nGive another --data, or run chmod 700 on the folder when it is yours.\n", *data)
+		return 1
+	}
+	if *toFile {
+		// ponytail: the log only grows; rotate it when it gets large.
+		f, err := os.OpenFile(filepath.Join(*data, "log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+		if err != nil {
+			return fail(stderr, "Magos cannot open the log in "+*data+": "+err.Error(), "Give another --data.")
+		}
+		defer f.Close()
+		stderr = f
 	}
 	lock, err := os.OpenFile(filepath.Join(*data, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {

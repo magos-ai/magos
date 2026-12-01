@@ -10,6 +10,7 @@
 	<array>
 		<string>magos</string>
 		<string>serve</string>
+		<string>--log</string>
 	</array>
 	<key>AssociatedBundleIdentifiers</key>
 	<array>
@@ -19,7 +20,5 @@
 	<true/>
 	<key>KeepAlive</key>
 	<true/>
-	<key>StandardErrorPath</key>
-	<string>/tmp/magos-core.log</string>
 </dict>
 </plist>

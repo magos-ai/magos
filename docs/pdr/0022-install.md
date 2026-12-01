@@ -29,5 +29,5 @@ PDR 0015, #33, #43
 
 - 2026-12-01 #12: the decision holds. Until a second computer or the
   first release, the helper serves development on the owner's Mac:
-  the copy of the app that opened last registers it, and its logs go
-  to `/tmp`. #43 does the install properly.
+  the copy of the app that opened last registers it. #43 does the
+  install properly.

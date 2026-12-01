@@ -18,8 +18,10 @@ enum Helper {
   ]
 
   /// Registers each agent that is not registered. When the helper changed
-  /// since the last registration, registers each agent again: launchd may
-  /// not run a changed executable until then (`SMAppService.h`).
+  /// since the agent last ran enabled, registers it again: launchd may not
+  /// run a changed executable until then (`SMAppService.h`). The stamp of
+  /// each agent is its own, so an agent that fails does not restart the other
+  /// one at each start.
   static func start() -> State {
     // Out of a bundle, as with swift run, register() fails with a code of
     // the signature, and the window would show only that code.
@@ -27,11 +29,11 @@ enum Helper {
       return State(lines: ["This copy of the app has no helper: build it with make app."])
     }
     let stamp = currentStamp()
-    let changed = UserDefaults.standard.string(forKey: "helperStamp") != stamp
     var state = State()
-    var failed = false
     for (name, plist) in agents {
       let service = SMAppService.agent(plistName: plist)
+      let key = "helperStamp " + plist
+      let changed = UserDefaults.standard.string(forKey: key) != stamp
       do {
         switch service.status {
         // Before its first registration, an agent can give notFound too.
@@ -44,12 +46,12 @@ enum Helper {
           break
         }
       } catch {
-        failed = true
         state.lines.append("\(name) is not registered: \(error.localizedDescription)")
         continue
       }
       switch service.status {
       case .enabled:
+        UserDefaults.standard.set(stamp, forKey: key)
         state.lines.append("\(name) is registered.")
       case .requiresApproval:
         state.needsApproval = true
@@ -57,9 +59,6 @@ enum Helper {
       default:
         state.lines.append("\(name) is not registered.")
       }
-    }
-    if !failed {
-      UserDefaults.standard.set(stamp, forKey: "helperStamp")
     }
     return state
   }
