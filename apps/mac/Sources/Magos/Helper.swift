@@ -18,9 +18,9 @@ enum Helper {
   ]
 
   /// Registers each agent that is not registered. When the helper changed
-  /// since the agent last ran enabled, registers it again: launchd may not
-  /// run a changed executable until then (`SMAppService.h`). The stamp of
-  /// each agent is its own, so an agent that fails does not restart the other
+  /// since the app last registered an agent, registers it again: launchd may
+  /// not run a changed executable until then (`SMAppService.h`). Each agent
+  /// keeps its own stamp, so an agent that fails does not restart the other
   /// one at each start.
   static func start() -> State {
     // Out of a bundle, as with swift run, register() fails with a code of
@@ -39,9 +39,11 @@ enum Helper {
         // Before its first registration, an agent can give notFound too.
         case .notRegistered, .notFound:
           try service.register()
+          UserDefaults.standard.set(stamp, forKey: key)
         case .enabled where changed:
           try service.unregister()
           try service.register()
+          UserDefaults.standard.set(stamp, forKey: key)
         default:
           break
         }
@@ -51,7 +53,6 @@ enum Helper {
       }
       switch service.status {
       case .enabled:
-        UserDefaults.standard.set(stamp, forKey: key)
         state.lines.append("\(name) is registered.")
       case .requiresApproval:
         state.needsApproval = true

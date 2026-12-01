@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"syscall"
 
 	"github.com/magos-ai/magos/apps/magos/internal/core"
@@ -91,33 +92,21 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	// The core makes each of its files for the person alone, as core.db with
-	// each prompt (#65). The Servo keeps the umask: its harnesses write files
-	// in the person's repositories.
-	if !isServo {
-		syscall.Umask(0o077)
-	}
 	if err := os.MkdirAll(*data, 0o700); err != nil {
 		return fail(stderr, "Magos cannot make the folder "+*data+": "+err.Error(), "Give another --data.")
 	}
-	// MkdirAll keeps the owner and the mode of a folder that exists. In a
-	// folder that others can open, they could read core.db or put a socket of
-	// their own in place of magos.sock (#65).
-	st, err := os.Stat(*data)
-	if err != nil {
-		return fail(stderr, "Magos cannot read the folder "+*data+": "+err.Error(), "Give another --data.")
-	}
-	if st.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid()) || st.Mode().Perm()&0o077 != 0 {
-		fmt.Fprintf(stderr, "Other users can open the folder %s.\nGive another --data, or run chmod 700 on the folder when it is yours.\n", *data)
-		return 1
-	}
 	if *toFile {
 		// ponytail: the log only grows; rotate it when it gets large.
-		f, err := os.OpenFile(filepath.Join(*data, "log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+		f, err := os.OpenFile(filepath.Join(*data, "log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND|syscall.O_NOFOLLOW, 0o600)
 		if err != nil {
 			return fail(stderr, "Magos cannot open the log in "+*data+": "+err.Error(), "Give another --data.")
 		}
 		defer f.Close()
+		// launchd gives the agents no stderr: a crash of the runtime goes
+		// to the log too.
+		if err := debug.SetCrashOutput(f, debug.CrashOptions{}); err != nil {
+			return fail(stderr, "Magos cannot log a crash to "+f.Name()+": "+err.Error(), "Give another --data.")
+		}
 		stderr = f
 	}
 	lock, err := os.OpenFile(filepath.Join(*data, "lock"), os.O_CREATE|os.O_RDWR, 0o600)

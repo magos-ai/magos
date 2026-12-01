@@ -221,18 +221,12 @@ func TestDefaultDataFolder(t *testing.T) {
 
 // With --log, as the LaunchAgents of Magos.app start it, a role writes its
 // log to the file log in its data folder, with the mode 0600, and nothing to
-// stderr. The core makes core.db with the mode 0600 too (#65).
+// stderr.
 func TestLogFlag(t *testing.T) {
 	data := filepath.Join(shortDir(t), "data")
 	cmd, r := startRole(t, nil, "serve", "--data", data, "--log")
 	file := filepath.Join(data, "log")
-	deadline := time.Now().Add(5 * time.Second)
-	for b, _ := os.ReadFile(file); string(b) != "The core runs.\nStop it with Ctrl-C.\n"; b, _ = os.ReadFile(file) {
-		if time.Now().After(deadline) {
-			t.Fatalf("the log holds %q 5 s after the start", b)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	waitForLog(t, file, "The core runs.\nStop it with Ctrl-C.\n")
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
@@ -245,22 +239,42 @@ func TestLogFlag(t *testing.T) {
 	if b, _ := os.ReadFile(file); !strings.HasSuffix(string(b), "The core stopped.\n") {
 		t.Errorf("the log %q, want it to end with the stop", b)
 	}
-	for _, name := range []string{"log", "core.db"} {
-		if st, err := os.Stat(filepath.Join(data, name)); err != nil || st.Mode().Perm() != 0o600 {
-			t.Errorf("%s: %v, %v; want the mode 0600", name, st.Mode(), err)
-		}
+	if st, err := os.Stat(file); err != nil {
+		t.Error(err)
+	} else if st.Mode().Perm() != 0o600 {
+		t.Errorf("the log has the mode %v, want 0600", st.Mode().Perm())
 	}
 }
 
-// A data folder that others can open stops a role before it reads the
-// folder: another user of the Mac could read core.db or put a socket of
-// their own in it (#65).
-func TestDataFolderOpenToOthersStops(t *testing.T) {
-	data := shortDir(t)
-	if err := os.Chmod(data, 0o777); err != nil {
+// With --log, a crash of the Go runtime goes to the log too: launchd gives
+// the agents no stderr, so the trace would be lost.
+func TestLogFlagKeepsACrash(t *testing.T) {
+	data := filepath.Join(shortDir(t), "data")
+	cmd, _ := startRole(t, nil, "serve", "--data", data, "--log")
+	file := filepath.Join(data, "log")
+	waitForLog(t, file, "The core runs.\nStop it with Ctrl-C.\n")
+	// SIGQUIT makes the runtime print its trace and exit, as a panic does.
+	if err := cmd.Process.Signal(syscall.SIGQUIT); err != nil {
 		t.Fatal(err)
 	}
-	cmd, r := startRole(t, nil, "serve", "--data", data)
+	cmd.Wait()
+	if b, _ := os.ReadFile(file); !strings.Contains(string(b), "SIGQUIT: quit") {
+		t.Errorf("the log %q, want the trace of the crash", b)
+	}
+}
+
+// --log does not follow a symbolic link at the file log: a role writes only
+// its own file.
+func TestLogFlagRefusesALink(t *testing.T) {
+	data := shortDir(t)
+	other := filepath.Join(shortDir(t), "other")
+	if err := os.WriteFile(other, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, filepath.Join(data, "log")); err != nil {
+		t.Fatal(err)
+	}
+	cmd, r := startRole(t, nil, "serve", "--data", data, "--log")
 	// A role that runs keeps stderr open, so the read ends at its deadline;
 	// the kill then ends the role, and a role that stopped keeps its exit.
 	got, _ := io.ReadAll(r)
@@ -270,12 +284,23 @@ func TestDataFolderOpenToOthersStops(t *testing.T) {
 	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
 		t.Errorf("magos serve: %v, want exit 1", err)
 	}
-	want := "Other users can open the folder " + data + ".\nGive another --data, or run chmod 700 on the folder when it is yours.\n"
-	if string(got) != want {
-		t.Errorf("stderr %q, want %q", got, want)
+	if !strings.HasPrefix(string(got), "Magos cannot open the log in "+data+": ") {
+		t.Errorf("stderr %q, want the error of the log", got)
 	}
-	if _, err := os.Stat(filepath.Join(data, "lock")); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the lock: %v, want none", err)
+	if b, _ := os.ReadFile(other); len(b) > 0 {
+		t.Errorf("the linked file holds %q, want nothing", b)
+	}
+}
+
+// waitForLog waits up to 5 s until the file holds want.
+func waitForLog(t *testing.T, file, want string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for b, _ := os.ReadFile(file); string(b) != want; b, _ = os.ReadFile(file) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the log holds %q 5 s after the start", b)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

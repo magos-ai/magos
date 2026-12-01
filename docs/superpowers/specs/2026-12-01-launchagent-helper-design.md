@@ -95,17 +95,15 @@ second computer is done properly with the installer (#43).
 - The plists `dev.kalinichenko.magos.core` and
   `dev.kalinichenko.magos.servo` run `magos serve` and `magos servo`
   with their default folders and `--log`, with `RunAtLoad` and
-  `KeepAlive`. With `--log`, a role writes its log to the file `log`
-  in its data folder, with the mode 0600.
+  `KeepAlive`. With `--log`, a role writes its log, and a crash of the
+  Go runtime, to the file `log` in its data folder, with the mode 0600.
+  It does not follow a symbolic link there.
 - At each start, the app registers each agent that is not registered.
-  When the helper changed since the agent last ran enabled, by the
-  path of the bundle and the date of the file, it runs `unregister()`
-  and then `register()` for that agent.
-- The window shows the state of the two agents and the error, and
-  reads them again when the app becomes active. When macOS waits for
-  an approval, a button opens Login Items.
-- A role refuses a data folder that other users can open, and the core
-  makes its files for the person alone (#65).
+  When the helper changed since the app last registered that agent, by
+  the path of the bundle and the date of the file, it runs
+  `unregister()` and then `register()` for that agent.
+- The window shows the state of the two agents and the error. When
+  macOS waits for an approval, a button opens Login Items.
 
 ## Changed in the review
 
@@ -113,8 +111,9 @@ The design first sent the stderr of the agents to `/tmp/magos-core.log`
 and `/tmp/magos-servo.log`, with no change of the Go code. The review
 showed that launchd follows a symbolic link at that path: another user
 of the Mac could make the agents write their log into any file of the
-person. So the roles got `--log`, and #65 came along, as `main.go`
-changed.
+person. So the roles got `--log`. The data folder of an agent is in
+the person's Library, which other users cannot open. A data folder that
+another user made stays #65.
 
 ## Out of #12
 
