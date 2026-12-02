@@ -356,9 +356,11 @@ connects in a row, with the path of the core's log.
   front, and a question that it could not post waits for the next read
   (review of #16).
   The id of the notification is the id of the question. The ids that it
-  notified are kept in `UserDefaults`. An id leaves the set only when
-  its question leaves the `questions` of its session: so a question of
-  a lost session that resumes (#14) gets no second notification. A
+  notified are kept in `UserDefaults`. An id leaves the set when its
+  question leaves the `questions` of its session: so a question of a
+  lost session that resumes (#14) gets no second notification. It
+  leaves it too when its post fails, so that a later read posts it
+  again (review of #16). A
   delivered notification leaves the Notification Center when its
   question leaves `questions`, or when its session no longer waits. A
   notification shows the title of the session and the text of the

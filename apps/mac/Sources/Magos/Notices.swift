@@ -18,9 +18,10 @@ struct Notices {
   /// The last overview from the core. Before the first welcome there is
   /// none: an empty one would take away what an earlier run posted.
   private var overview: Overview?
-  /// Whether the person allows notifications, as the settings said at their
-  /// last read. False while the read of a new question runs: a post that
-  /// they do not allow fails.
+  /// Whether the person allows notifications, as the settings said at the
+  /// last read that ended. False when a new question starts a read, as a post
+  /// that they do not allow fails. A read that started before can still end
+  /// first and post it: `failed(_:)` is the guard then.
   private var allowed = false
   /// The questions that waited for a post when the last read started. The
   /// settings are read again for each new question, as the person can change
@@ -52,6 +53,7 @@ struct Notices {
   mutating func failed(_ id: String) {
     posted.remove(id)
     checked.remove(id)
+    removed.remove(id)
   }
 
   /// Whether a session waits on the question.

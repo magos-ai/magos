@@ -14,7 +14,7 @@
 
 - Swift 6.4 on the Command Line Tools has no macros: `ObservableObject`, `@Published`, `@StateObject`, `@ObservedObject`; no `@Observable`, no `@State` macro use beyond what builds now, no `#Preview`.
 - macOS 27 is the only platform. No new dependency: only Network.framework, UserNotifications, AppKit, ServiceManagement and SwiftUI.
-- `swift test` runs only for `packages/protocol`; the app has no test target. Code that needs a test goes in `MagosProtocol`.
+- `swift test` runs only for `packages/protocol`; the app has no test target. Code that needs a test goes in `MagosProtocol`. (The review of #16 gave the app a test target, `apps/mac/Tests`, for `Notices.swift`.)
 - Protocol v1 keeps version 1. Each new field of `Hello` and `Welcome` is optional. From now on, a new field of `Session` is optional or raises the version.
 - A message is one line of at most 16,777,216 bytes (`MaxMessageBytes`, `Constants.maxMessageBytes`).
 - Go and Swift fold with the same rules; the case files in `packages/protocol/cases` prove it.

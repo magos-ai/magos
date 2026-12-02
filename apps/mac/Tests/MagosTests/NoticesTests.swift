@@ -53,6 +53,19 @@ private func posted(_ actions: Notices.Actions) -> [UUID] {
   #expect(posted(notices.read(allowed: true)) == [question.id])
 }
 
+/// A question whose post failed after its session stopped waiting, and that
+/// is posted again when the session waits again, goes again when it stops.
+@Test func repostedQuestionGoesAgain() {
+  var notices = Notices(posted: [])
+  _ = notices.update(overview(.waiting))
+  _ = notices.read(allowed: true)
+  _ = notices.update(overview(.lost))
+  notices.failed(question.id.uuidString)
+  _ = notices.update(overview(.waiting))
+  #expect(posted(notices.read(allowed: true)) == [question.id])
+  #expect(notices.update(overview(.lost)).remove == [question.id.uuidString])
+}
+
 /// The notification of a question goes when its session stops waiting, once
 /// while the question stays, and the question is not posted again.
 @Test func closedQuestionGoesOnce() {
