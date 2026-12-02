@@ -30,8 +30,8 @@ decision, load `craft:architecture`.
   (#12). They keep running after the app quits. They run with `--log`,
   so each one writes its log to the file `log` in its data folder,
   `~/Library/Application Support/Magos/core` or `…/servo`. A start of a
-  copy other than the last one also registers that copy as a login
-  item; at login the app opens no window, only the tray. Then it connects to the core
+  copy other than the one registered last also registers that copy as
+  a login item; at login the app opens no window, only the tray. Then it connects to the core
   (#16). System Settings, General, Login Items turns the app and the
   agents off.
 - `go -C apps/magos run . serve --data /tmp/magos/core` runs the core, and

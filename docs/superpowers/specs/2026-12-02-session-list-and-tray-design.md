@@ -342,7 +342,8 @@ connects in a row, with the path of the core's log.
 - **The tray** (`MenuBarExtra`) shows the count of the sessions that
   wait for the person, and lists the sessions that run: `starting`,
   `working` and `waiting`. An item opens the window with that session
-  selected.
+  selected. Its menu starts with the line about the connection, so a
+  list that the core no longer updates says so (review of #16).
 - **The Dock badge** (`NSApp.dockTile.badgeLabel`) counts the open
   questions of the sessions that wait; with none, no badge.
 - **The notifications.** The app asks for the permission of alerts and
@@ -362,11 +363,11 @@ connects in a row, with the path of the core's log.
   question: `secret` marks the answer, not the text. A click opens the
   window with the session selected.
 - **At login.** The app registers itself with `SMAppService.mainApp`
-  at the first start of each copy, and keeps the path of that copy in
-  `UserDefaults`: a registration at each start would undo the person's
-  turn-off in System Settings, General, Login Items. As with the agents
-  (#12), the copy that opened last starts at login, and a start of
-  another copy registers again (review of #16). The notifications come
+  when this copy is not the copy that it registered last, and keeps the
+  path of this copy in `UserDefaults`: a registration at each start
+  would undo the person's turn-off in System Settings, General, Login
+  Items. As with the agents (#12), the copy that opened last starts at
+  login, and a start of another copy registers again (review of #16). The notifications come
   only while the app runs.
 - **The window at a start.** At login the app opens no window: the
   tray, the badge and the notifications work, and a click on the Dock

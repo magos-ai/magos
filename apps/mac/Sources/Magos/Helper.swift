@@ -71,7 +71,7 @@ enum Helper {
   /// each start would undo the person's turn-off in System Settings,
   /// General, Login Items, and a start of another copy does undo it. As with
   /// the agents, the copy that opened last starts at login (#12).
-  static func registerAppOnce() {
+  static func registerLoginItem() {
     guard Bundle.main.bundleURL.pathExtension == "app" else { return }
     let key = "loginItemPath"
     let path = Bundle.main.bundlePath

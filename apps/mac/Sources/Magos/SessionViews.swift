@@ -120,9 +120,11 @@ struct TrayMenu: View {
   @ObservedObject var store: SessionStore
 
   var body: some View {
-    if !store.loaded {
-      Text(store.connection)
-    } else if store.running.isEmpty {
+    // The list is the last that the core sent: the line says whether the
+    // core still updates it.
+    Text(store.connection)
+    Divider()
+    if store.loaded && store.running.isEmpty {
       Text("No session runs.")
     }
     ForEach(store.running, id: \.id) { session in

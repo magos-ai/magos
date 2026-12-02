@@ -16,7 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     if Bundle.main.bundleURL.pathExtension == "app" {
       notifier.start()
     }
-    Helper.registerAppOnce()
+    Helper.registerLoginItem()
     // At login the app opens no window: the tray, the badge and the
     // notifications work, and the tray or the Dock icon opens it.
     if !Self.launchedAtLogin() {
