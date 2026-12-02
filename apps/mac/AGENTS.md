@@ -41,9 +41,9 @@ macOS: install no other tool for the format and the lint.
 ## Agent skills
 
 `apps/mac/skills.sh` installs these skills for Claude Code and Codex,
-as `apps/mac/README.md` tells. It takes each skill from GitHub at one
-commit, which was read before it was pinned: to move a pin, read the
-diff from the pinned commit first. The skills from Xcode are Apple's
+as `apps/mac/README.md` tells. It takes each of the three skills from
+GitHub at one commit, which was read before it was pinned: to move a
+pin, read the diff from the pinned commit first. The skills from Xcode are Apple's
 text: never commit them. Load the skill that fits the work:
 
 | Skill | From | Load it for |

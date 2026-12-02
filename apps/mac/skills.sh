@@ -12,7 +12,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 # The new copy is complete in $tmp before the old one goes, so a failed
-# step leaves the installed skill as it was.
+# download or copy leaves the installed skill as it was.
 put() {
   rm -rf "${skills:?}/$1" "${claude:?}/$1"
   mv "$tmp/$1" "$skills/$1"
