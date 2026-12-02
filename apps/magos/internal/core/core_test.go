@@ -475,6 +475,7 @@ func TestRefusedEventsAreAckedNotStored(t *testing.T) {
 		}},
 		{Session: ofW, Body: protocol.AgentText{Text: "a session of another Servo"}},
 		{Session: s, Body: long},
+		{Session: s, Body: protocol.Ended{Outcome: "timeout"}},
 	}
 	for i, ev := range refused {
 		sv.event(int64(i+1), ev.Session, ev.Body)
@@ -825,67 +826,86 @@ func TestOverviewAtConnect(t *testing.T) {
 }
 
 // Twenty clients ask for the overview while a Servo connects and drops 50
-// times. Each one gets the entries from stored+1 on, each number once, up to
-// the last entry of the log.
+// times. Each one gets the overview of the log up to its stored, and then the
+// entries from stored+1 on, each number once, up to the last entry of the
+// log.
 func TestOverviewWhileEntriesCome(t *testing.T) {
 	dir := shortDir(t)
+	// Each connect and drop of v changes its session, so the overviews differ.
+	v := uuid.NewV7()
+	seed(t, dir, dispatched(v, uuid.NewV7()))
 	sock, stop := runCore(t, Config{Dir: dir})
 	type result struct {
-		last int64 // the number of the last entry read, or stored
-		err  error
+		welcome protocol.Welcome
+		last    int64 // the number of the last entry read, or stored
+		err     error
 	}
 	results := make([]result, 20)
 	var wg sync.WaitGroup
 	for i := range results {
 		wg.Go(func() {
 			time.Sleep(time.Duration(i) * 5 * time.Millisecond)
-			results[i].last, results[i].err = readOverviewStream(sock)
+			results[i].welcome, results[i].last, results[i].err = readOverviewStream(sock)
 		})
 	}
-	v := uuid.NewV7()
 	for range 50 {
 		sv, _ := servo(t, sock, v, nil, 0)
 		sv.conn.Close()
 	}
 	wg.Wait()
 	log := finalLog(t, dir, stop)
+	last, behind := log[len(log)-1].Seq, 0
 	for i, r := range results {
-		if r.err != nil || r.last != log[len(log)-1].Seq {
-			t.Errorf("client %d: read up to %d (%v), want up to %d", i, r.last, r.err, log[len(log)-1].Seq)
+		if r.err != nil || r.last != last {
+			t.Errorf("client %d: read up to %d (%v), want up to %d", i, r.last, r.err, last)
+			continue
 		}
+		var f protocol.Folder
+		for _, e := range log {
+			if e.Seq <= r.welcome.Stored {
+				f.Add(e)
+			}
+		}
+		same(t, *r.welcome.Overview, f.Overview)
+		if r.welcome.Stored < last {
+			behind++
+		}
+	}
+	if behind == 0 {
+		t.Error("each client came after the last entry, so no overview came while entries came")
 	}
 }
 
 // readOverviewStream connects a client that asks for the overview, and reads
 // entries until none comes for 3 s, long enough for a pause of a loaded CI
-// runner. It gives the number of the last entry, or stored with none, and an
-// error for an entry out of order.
-func readOverviewStream(sock string) (int64, error) {
+// runner. It gives the welcome, the number of the last entry, or stored with
+// none, and an error for an entry out of order.
+func readOverviewStream(sock string) (protocol.Welcome, int64, error) {
 	conn, err := net.Dial("unix", sock)
 	if err != nil {
-		return 0, err
+		return protocol.Welcome{}, 0, err
 	}
 	defer conn.Close()
 	r := protocol.NewReader(conn)
 	h := protocol.Hello{Role: protocol.RoleApp, Version: protocol.Version, Overview: new(true)}
 	if err := protocol.NewWriter(conn).Write(h); err != nil {
-		return 0, err
+		return protocol.Welcome{}, 0, err
 	}
 	m, err := r.Read()
 	w, ok := m.(protocol.Welcome)
 	if err != nil || !ok || w.Overview == nil {
-		return 0, fmt.Errorf("got %#v (%v), want a welcome with an overview", m, err)
+		return w, 0, fmt.Errorf("got %#v (%v), want a welcome with an overview", m, err)
 	}
 	last := w.Stored
 	for {
 		conn.SetReadDeadline(time.Now().Add(3 * time.Second))
 		m, err := r.Read()
 		if errors.Is(err, os.ErrDeadlineExceeded) {
-			return last, nil
+			return w, last, nil
 		}
 		e, ok := m.(protocol.LogEntry)
 		if err != nil || !ok || e.Seq != last+1 {
-			return last, fmt.Errorf("got %#v (%v), want entry %d", m, err, last+1)
+			return w, last, fmt.Errorf("got %#v (%v), want entry %d", m, err, last+1)
 		}
 		last = e.Seq
 	}

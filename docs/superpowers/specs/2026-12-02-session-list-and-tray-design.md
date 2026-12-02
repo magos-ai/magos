@@ -389,10 +389,12 @@ connects in a row, with the path of the core's log.
 ### Docs and records in the same pull request
 
 - ADR 0008, and its line in the index of `docs/ARCHITECTURE.md`.
-- ADR 0003, a line under `## Updates` for each passage that becomes
-  incomplete: the cursor and `reset` of a client (`:74-78`), "gets each
-  entry once" (`:99-101`), and "a client with no cursor reads the whole
-  log. #16 measures" (`:167-168`).
+- ADR 0003, a line under `## Updates` for "a client with no cursor
+  reads the whole log. #16 measures" (`:167-168`), the one passage that
+  becomes false. The passages on the cursor and `reset` of a client
+  (`:74-78`) and "gets each entry once" (`:99-101`) stay as they are:
+  they still hold for a client with a cursor, and ADR 0008 says that it
+  adds to them (the review of the architecture in the review of #16).
 - `docs/ARCHITECTURE.md`: the app connects to the core in #16, not #15
   (`:14-15`, `:23-24`), and gets the overview at connect; `fold.go`
   holds the fold in place; `MagosProtocol` holds a second hand-written

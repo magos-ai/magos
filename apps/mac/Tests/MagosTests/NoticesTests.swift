@@ -27,7 +27,8 @@ private func posted(_ actions: Notices.Actions) -> [UUID] {
   var notices = Notices(posted: [question.id.uuidString])
   #expect(notices.read(allowed: true).remove.isEmpty)
   #expect(notices.posted == [question.id.uuidString])
-  #expect(posted(notices.update(overview(.waiting))).isEmpty)
+  #expect(!notices.update(overview(.waiting)).read)
+  #expect(posted(notices.read(allowed: true)).isEmpty)
 }
 
 /// A new question waits for the read of the settings that it started, also
@@ -39,6 +40,8 @@ private func posted(_ actions: Notices.Actions) -> [UUID] {
   #expect(notices.update(overview(.waiting)).read)
   #expect(posted(notices.update(overview(.waiting))).isEmpty)
   #expect(posted(notices.read(allowed: true)) == [question.id])
+  #expect(posted(notices.update(overview(.waiting))).isEmpty)
+  #expect(posted(notices.read(allowed: true)).isEmpty)
 }
 
 /// A post that failed is posted again after the person allows notifications.
@@ -72,7 +75,23 @@ private func posted(_ actions: Notices.Actions) -> [UUID] {
   var notices = Notices(posted: [])
   _ = notices.update(overview(.waiting))
   _ = notices.read(allowed: true)
+  #expect(notices.waits(question.id.uuidString))
   #expect(notices.update(overview(.lost)).remove == [question.id.uuidString])
+  #expect(!notices.waits(question.id.uuidString))
   #expect(notices.update(overview(.lost)).remove.isEmpty)
-  #expect(posted(notices.update(overview(.waiting))).isEmpty)
+  #expect(!notices.update(overview(.waiting)).read)
+  #expect(posted(notices.read(allowed: true)).isEmpty)
+}
+
+/// A question that leaves the overview, as when its session ends, goes once,
+/// and its id leaves the posted ones.
+@Test func questionThatLeavesGoesOnce() {
+  var notices = Notices(posted: [])
+  _ = notices.update(overview(.waiting))
+  _ = notices.read(allowed: true)
+  var done = overview(.done)
+  done.sessions[0].questions = []
+  #expect(notices.update(done).remove == [question.id.uuidString])
+  #expect(notices.update(done).remove.isEmpty)
+  #expect(notices.posted.isEmpty)
 }

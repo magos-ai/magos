@@ -15,6 +15,10 @@ import Testing
   #expect(throws: LineTooLong()) {
     try cutter.add(Data(repeating: 0x61, count: Constants.maxMessageBytes + 1))
   }
+  var withEnd = LineCutter()
+  #expect(throws: LineTooLong()) {
+    try withEnd.add(Data(repeating: 0x61, count: Constants.maxMessageBytes + 1) + Data([0x0A]))
+  }
 }
 
 /// Lines that come a byte at a time, and a long line in many pieces, come
@@ -26,6 +30,8 @@ import Testing
     lines += try cutter.add(Data([byte]))
   }
   #expect(lines == [Data("abc".utf8), Data("def".utf8)])
+  var whole = LineCutter()
+  #expect(try whole.add(Data("abc\ndef\n".utf8)) == [Data("abc".utf8), Data("def".utf8)])
 
   let long = Data(repeating: 0x62, count: 1 << 20)
   lines = []

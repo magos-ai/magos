@@ -126,8 +126,12 @@ func firstLine(s string) string {
 	if i := strings.IndexAny(s, "\r\n"); i >= 0 {
 		s = s[:i]
 	}
-	if r := []rune(s); len(r) > 100 {
-		s = string(r[:100])
+	n := 0
+	for i := range s {
+		if n == 100 {
+			return s[:i]
+		}
+		n++
 	}
 	return s
 }

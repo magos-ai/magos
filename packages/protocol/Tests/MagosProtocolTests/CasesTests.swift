@@ -18,10 +18,10 @@ private func caseFiles() -> [URL] {
   return files.filter { $0.pathExtension == "json" }.sorted { $0.path < $1.path }
 }
 
-/// The folder holds at least the five hand cases: with no file, the test
+/// The folder holds at least the six hand cases: with no file, the test
 /// below would run nothing and pass.
 @Test func casesFolderIsNotEmpty() {
-  #expect(caseFiles().count >= 5)
+  #expect(caseFiles().count >= 6)
 }
 
 /// Folding the entries of a case from an empty overview gives its overview.

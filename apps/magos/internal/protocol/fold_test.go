@@ -16,8 +16,8 @@ func TestCases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) < 5 {
-		t.Fatalf("found %d case files, want at least the 5 hand cases", len(files))
+	if len(files) < 6 {
+		t.Fatalf("found %d case files, want at least the 6 hand cases", len(files))
 	}
 	for _, file := range files {
 		t.Run(filepath.Base(file), func(t *testing.T) {
@@ -55,6 +55,7 @@ func TestCopyAndSessionAreDeep(t *testing.T) {
 		entry(Dispatched{Command: uuid.NewV7(), Servo: v, Harness: "script", Prompt: "p"}),
 		entry(Question{ID: q1, Form: FreeText{}}),
 		entry(Question{ID: q2, Form: FreeText{}}),
+		entry(AgentText{Text: "before"}),
 	} {
 		f.Add(e)
 	}

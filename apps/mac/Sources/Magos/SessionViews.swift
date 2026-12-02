@@ -144,7 +144,7 @@ struct TrayMenu: View {
 
 /// The title of a session, or its harness when the prompt had no text.
 func displayTitle(_ session: Session) -> String {
-  session.title.isEmpty ? session.harness : session.title
+  session.title.allSatisfy(\.isWhitespace) ? session.harness : session.title
 }
 
 /// The words that the window and the tray give a status.

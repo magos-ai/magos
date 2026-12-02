@@ -10,12 +10,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private(set) lazy var link = CoreLink(store: store, agents: agents)
   private(set) lazy var notifier = Notifier(store: store)
 
-  func applicationDidFinishLaunching(_ notification: Notification) {
-    store.changed.append { [weak self] _ in self?.updateBadge() }
+  /// The delegate of the notifications is set before the launch ends, so
+  /// that a click on a notification that opens the app reaches it.
+  func applicationWillFinishLaunching(_ notification: Notification) {
     // Out of a bundle, UNUserNotificationCenter stops the process.
     if Bundle.main.bundleURL.pathExtension == "app" {
       notifier.start()
     }
+  }
+
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    store.changed.append { [weak self] _ in self?.updateBadge() }
     Helper.registerLoginItem()
     // At login the app opens no window: the tray, the badge and the
     // notifications work, and the tray or the Dock icon opens it.
@@ -33,10 +38,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     false
   }
 
-  /// A click on the Dock icon with no window open opens the window.
+  /// A click on the Dock icon with no window open opens the window, with
+  /// the session that was selected.
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
     if !hasVisibleWindows {
-      store.show(nil)
+      store.wantsWindow = true
     }
     return true
   }

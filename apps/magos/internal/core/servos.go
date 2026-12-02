@@ -156,6 +156,12 @@ func (c *core) refusal(servo uuid.UUID, ev protocol.Event) string {
 	case protocol.Dispatched, protocol.Sent, protocol.Answered, protocol.CancelRequested,
 		protocol.ServoConnected, protocol.ServoLost, protocol.SessionLost:
 		return "only the core makes a " + name(b)
+	case protocol.Ended:
+		// The fold makes the outcome the status of the session, and an app
+		// that does not know the status cannot read the overview.
+		if !slices.Contains([]protocol.Ending{protocol.EndingDone, protocol.EndingFailed, protocol.EndingCancelled}, b.Outcome) {
+			return "its outcome is not done, failed or cancelled"
+		}
 	case protocol.LinkRef:
 		if !web(b.URL) {
 			return "its link is not http or https"
