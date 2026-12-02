@@ -20,8 +20,11 @@ root of the repository.
 - `swift format --in-place --recursive apps/mac/Package.swift apps/mac/Sources`
   formats the code.
 
-The tools are the Swift toolchain of the Xcode Command Line Tools,
-Swift 6.4 or later, and Xcode to make the certificate of `make app`.
+The tools are Go, at the version in `apps/magos/go.mod`, for the
+helper of `make app`; the Swift toolchain of the Xcode Command Line
+Tools, Swift 6.4 or later; and Xcode, for `swift test` of
+`packages/protocol` in `make check-mac` and to make the certificate of
+`make app`.
 The certificate needs the intermediate "Apple Worldwide Developer
 Relations Certification Authority" G3 from
 https://www.apple.com/certificateauthority/: without it,

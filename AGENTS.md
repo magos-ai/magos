@@ -16,8 +16,9 @@ reads `CLAUDE.md`.
   its commands, its tools and its traps.
 
 Before you work in a project, read its `AGENTS.md`. Codex reads only
-the files from the root to its working directory, and Claude Code
-loads the file of a folder only when it reads or edits a file in it.
+the files from the root to its working directory. Claude Code reads
+those too, and the file of a folder below its working directory only
+once it reads, writes or edits a file in that folder.
 
 - `apps/magos`: the Go program, the core and the Servo.
 - `apps/mac`: the Mac app, `make app`, and the LaunchAgents that run
@@ -29,9 +30,9 @@ loads the file of a folder only when it reads or edits a file in it.
 ## Commands
 
 - `make check`: the check of the whole repository, the same as CI. It
-  runs the check of each project. On Linux, it skips `apps/mac` and
-  `packages/protocol`, and without the Rive CLI it skips `themes`; it
-  says so each time.
+  runs the check of each project. On Linux, it skips the Swift check of
+  `apps/mac` and `packages/protocol`, and without the Rive CLI it skips
+  the test of the built-in theme; it says so each time.
 - `make check-magos`, `make check-mac` or `make check-themes`: one part
   of the check. `make check-mac` checks `apps/mac` and
   `packages/protocol`.
