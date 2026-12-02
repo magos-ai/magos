@@ -78,9 +78,13 @@ Bad:
 
 - The welcome holds every session and every open question. A welcome of
   1,000 waiting sessions with one question each is 0.8 MB, so it passes
-  the limit of 16 MiB of a message near 15,000 to 20,000 sessions, and
-  the writer then closes the connection. The way past it: send only the
-  sessions that have not ended, or pages. `clients.go` marks it.
+  the limit of 16 MiB of a message near 15,000 to 20,000 sessions. A
+  question can take up to `MaxBodyBytes`, so two open questions of 9 MiB
+  pass it too; the questions in the log on 2026-12-02 are at most 178
+  bytes. Past the limit, the writer closes the connection at each
+  connect, and the app gets no overview until the sessions or questions
+  leave. The way past it: send only the sessions that have not ended,
+  pages, or the questions apart. `clients.go` marks it.
 - The overview carries the open questions whole and the first lines of
   the prompts and of the steps. It is a second carrier of the text of a
   thread, beside `entry`, so the filter of #61 covers it too

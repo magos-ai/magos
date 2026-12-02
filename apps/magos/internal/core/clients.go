@@ -50,9 +50,10 @@ func (c *core) helloClient(k *conn, h protocol.Hello) (from int64, wake chan str
 	switch cur := h.Cursor; {
 	case h.Overview != nil && *h.Overview:
 		// ponytail: the welcome holds every session and every open question,
-		// so it passes MaxMessageBytes near 15,000 sessions, and the writer
-		// then closes the connection; send only the sessions that have not
-		// ended, or pages, then.
+		// so it passes MaxMessageBytes near 15,000 sessions, or sooner with
+		// questions of megabytes (one can take MaxBodyBytes), and the writer
+		// then closes the connection at each connect; send only the sessions
+		// that have not ended, or pages, or the questions apart, then.
 		o := c.fold.Copy()
 		welcome.Overview, welcome.Stored, from = &o, last, last
 	case cur != nil:
