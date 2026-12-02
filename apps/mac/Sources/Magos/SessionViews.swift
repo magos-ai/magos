@@ -66,6 +66,8 @@ struct SessionRow: View {
       }
     }
     .padding(.vertical, 2)
+    // The separator starts at the row's edge, not at the text of the Label.
+    .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
   }
 
   /// From the start to now while the session runs, and to its end after it
