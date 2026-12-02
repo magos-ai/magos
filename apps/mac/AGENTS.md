@@ -47,9 +47,11 @@ Apple's sample app Backyard Birds.
 
 - A package keeps the layout of SwiftPM: the code of a target in
   `Sources/<target>/`, its tests in `Tests/<target>Tests/`.
-- When a target gets folders, they go by area, as the sessions or the
-  tray, never by kind, as `Views/` or `Models/`: what changes together
-  stays together.
+- A target gets folders when it holds more than 10 Swift files. They go
+  by area, as `Sessions/` or `Tray/`, never by kind, as `Views/` or
+  `Models/`: what changes together stays together. Then each file goes
+  into the folder of its area, and only the entry of the app, the
+  `@main` type and its delegate, stays at the root of the target.
 - A file holds one main type, first, and has its name, as
   `SessionStore.swift`. The subviews of a view and the small types that
   serve the main type stay in its file, as `SessionRow` in
