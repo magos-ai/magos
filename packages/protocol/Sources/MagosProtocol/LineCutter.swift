@@ -1,10 +1,5 @@
 import Foundation
 
-/// A line longer than the limit came: the stream is not usable after it.
-public struct LineTooLong: Error, Equatable {
-  public init() {}
-}
-
 /// Cuts a stream of bytes into lines as `line.go` reads them: a line ends at
 /// `\n` only, never at U+2028, U+0085 or a `\r`, which the line readers of
 /// Foundation also take as ends, and a line longer than the limit is an error.
@@ -43,4 +38,9 @@ public struct LineCutter {
     }
     return lines
   }
+}
+
+/// A line longer than the limit came: the stream is not usable after it.
+public struct LineTooLong: Error, Equatable {
+  public init() {}
 }
