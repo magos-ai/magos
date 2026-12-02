@@ -10,8 +10,8 @@
   ],
   "overview": {
     "sessions": [
-      {"id": "019ac6a0-0000-7000-8000-000000000010", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "working", "connected": true, "questions": []},
-      {"id": "019ac6a0-0000-7000-8000-000000000012", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "waiting", "connected": true, "questions": [
+      {"id": "019ac6a0-0000-7000-8000-000000000010", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "working", "connected": true, "title": "Ask me", "startedAt": 1795873000000, "questions": []},
+      {"id": "019ac6a0-0000-7000-8000-000000000012", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "waiting", "connected": true, "title": "Ask me too", "startedAt": 1795873001000, "questions": [
         {"id": "019ac6a0-0000-7000-8000-000000000021", "header": "Name", "text": "What is your name?", "form": {"kind": "text"}, "secret": false, "attachments": []}
       ]}
     ]

@@ -13,12 +13,12 @@
   ],
   "overview": {
     "sessions": [
-      {"id": "019ac6a0-0000-7000-8000-000000000010", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "starting", "connected": true, "questions": []},
-      {"id": "019ac6a0-0000-7000-8000-000000000011", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "lost", "connected": true, "questions": [
+      {"id": "019ac6a0-0000-7000-8000-000000000010", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "starting", "connected": true, "title": "One", "startedAt": 1795873000000, "questions": []},
+      {"id": "019ac6a0-0000-7000-8000-000000000011", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "lost", "connected": true, "title": "Two", "startedAt": 1795873000100, "endedAt": 1795873000500, "questions": [
         {"id": "019ac6a0-0000-7000-8000-000000000020", "header": "Name", "text": "What is your name?", "form": {"kind": "text"}, "secret": false, "attachments": []}
       ]},
-      {"id": "019ac6a0-0000-7000-8000-000000000014", "servo": "019ac6a0-0000-7000-8000-000000000002", "harness": "claude", "status": "starting", "connected": false, "questions": []},
-      {"id": "019ac6a0-0000-7000-8000-000000000012", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "done", "connected": true, "questions": []}
+      {"id": "019ac6a0-0000-7000-8000-000000000014", "servo": "019ac6a0-0000-7000-8000-000000000002", "harness": "claude", "status": "starting", "connected": false, "title": "Three", "startedAt": 1795873000250, "questions": []},
+      {"id": "019ac6a0-0000-7000-8000-000000000012", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "done", "connected": true, "title": "Four", "startedAt": 1795873000260, "endedAt": 1795873000270, "questions": []}
     ]
   }
 }

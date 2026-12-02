@@ -1,6 +1,9 @@
 package protocol
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // Fold applies one entry of the log to an overview and returns the result.
 // It does not change o. The Swift function fold has the same rules, in the
@@ -13,6 +16,7 @@ func Fold(o Overview, e LogEntry) Overview {
 		o.Sessions = append(slices.Clone(o.Sessions), Session{
 			ID: *e.Session, Servo: d.Servo, Harness: d.Harness,
 			Status: StatusStarting, Connected: true,
+			Title: firstLine(d.Prompt), StartedAt: e.At,
 		})
 		return o
 	}
@@ -36,24 +40,27 @@ func Fold(o Overview, e LogEntry) Overview {
 		}
 		i := slices.IndexFunc(o.Sessions, func(s Session) bool { return s.ID == *e.Session })
 		if i >= 0 {
-			foldSession(&o.Sessions[i], e.Body)
+			foldSession(&o.Sessions[i], e.Body, e.At)
 		}
 	}
 	return o
 }
 
-// foldSession applies the body of an entry to one session.
-func foldSession(s *Session, body EventBody) {
+// foldSession applies the body of an entry, made at at, to one session.
+func foldSession(s *Session, body EventBody, at int64) {
 	switch b := body.(type) {
 	case Started:
 		s.Status = StatusWorking
+		s.Model = &b.Model
 	case AgentText:
-		s.LastStep = &b.Text
+		step := firstLine(b.Text)
+		s.LastStep = &step
 	case ToolCall:
 		step := b.Name
 		if b.Arg != "" {
 			step += " " + b.Arg
 		}
+		step = firstLine(step)
 		s.LastStep = &step
 	case Question:
 		s.Questions = append(slices.Clone(s.Questions), b)
@@ -72,8 +79,25 @@ func foldSession(s *Session, body EventBody) {
 			s.Status = StatusWorking
 		}
 	case Ended:
+		// An ended session takes no answer, so its questions close. A lost
+		// session keeps them: its run can resume and take the answer (#14).
 		s.Status = Status(b.Outcome)
+		s.Questions = nil
+		s.EndedAt = &at
 	case SessionLost:
 		s.Status = StatusLost
+		s.EndedAt = &at
 	}
+}
+
+// firstLine gives the text with each \n at its start dropped, up to its next
+// \n, cut to 100 runes. The Swift fold cuts at the same place: it counts
+// Unicode scalars, and a rune is one.
+func firstLine(s string) string {
+	s = strings.TrimLeft(s, "\n")
+	s, _, _ = strings.Cut(s, "\n")
+	if r := []rune(s); len(r) > 100 {
+		s = string(r[:100])
+	}
+	return s
 }

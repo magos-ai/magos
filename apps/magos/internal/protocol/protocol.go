@@ -54,12 +54,13 @@ const (
 )
 
 type Hello struct {
-	Role    Role        `json:"role"`
-	Version int64       `json:"version"`
-	Servo   *uuid.UUID  `json:"servo,omitzero"`
-	Live    []uuid.UUID `json:"live"`
-	Last    *int64      `json:"last,omitzero"`
-	Cursor  *Cursor     `json:"cursor,omitzero"`
+	Role     Role        `json:"role"`
+	Version  int64       `json:"version"`
+	Servo    *uuid.UUID  `json:"servo,omitzero"`
+	Live     []uuid.UUID `json:"live"`
+	Last     *int64      `json:"last,omitzero"`
+	Cursor   *Cursor     `json:"cursor,omitzero"`
+	Overview *bool       `json:"overview,omitzero"`
 }
 
 func (Hello) isMessage() {}
@@ -74,10 +75,11 @@ func (v Hello) MarshalJSONTo(enc *jsontext.Encoder) error {
 }
 
 type Welcome struct {
-	Version int64     `json:"version"`
-	Core    uuid.UUID `json:"core"`
-	Stored  int64     `json:"stored"`
-	Reset   bool      `json:"reset"`
+	Version  int64     `json:"version"`
+	Core     uuid.UUID `json:"core"`
+	Stored   int64     `json:"stored"`
+	Reset    bool      `json:"reset"`
+	Overview *Overview `json:"overview,omitzero"`
 }
 
 func (Welcome) isMessage() {}
@@ -664,6 +666,10 @@ type Session struct {
 	Connected bool       `json:"connected"`
 	Questions []Question `json:"questions"`
 	LastStep  *string    `json:"lastStep,omitzero"`
+	Title     string     `json:"title"`
+	Model     *string    `json:"model,omitzero"`
+	StartedAt int64      `json:"startedAt"`
+	EndedAt   *int64     `json:"endedAt,omitzero"`
 }
 
 type Overview struct {

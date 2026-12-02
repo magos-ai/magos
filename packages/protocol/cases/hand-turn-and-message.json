@@ -18,9 +18,9 @@
   ],
   "overview": {
     "sessions": [
-      {"id": "019ac6a0-0000-7000-8000-000000000010", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "failed", "connected": true, "questions": [], "lastStep": "Bash ls"},
-      {"id": "019ac6a0-0000-7000-8000-000000000012", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "waiting", "connected": true, "questions": [], "lastStep": "hi"},
-      {"id": "019ac6a0-0000-7000-8000-000000000013", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "working", "connected": true, "questions": [], "lastStep": "Read"}
+      {"id": "019ac6a0-0000-7000-8000-000000000010", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "failed", "connected": true, "title": "List files", "startedAt": 1795873000000, "endedAt": 1795873000500, "questions": [], "lastStep": "Bash ls"},
+      {"id": "019ac6a0-0000-7000-8000-000000000012", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "waiting", "connected": true, "title": "Say hi", "model": "sonnet", "startedAt": 1795873001000, "questions": [], "lastStep": "hi"},
+      {"id": "019ac6a0-0000-7000-8000-000000000013", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "working", "connected": true, "title": "Read a file", "model": "sonnet", "startedAt": 1795873002000, "questions": [], "lastStep": "Read"}
     ]
   }
 }

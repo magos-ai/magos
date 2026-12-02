@@ -35,3 +35,5 @@
 {"t":"stop","id":"019ac6a0-0000-7000-8000-000000000044","session":"019ac6a0-0000-7000-8000-000000000010"}
 {"t":"part","id":"019ac6a0-0000-7000-8000-000000000045","data":"aGVsbG8=","last":false}
 {"t":"part","id":"019ac6a0-0000-7000-8000-000000000045","data":"","last":true,"error":"The file is gone."}
+{"t":"hello","role":"app","version":1,"live":[],"overview":true}
+{"t":"welcome","version":1,"core":"019ac6a0-0000-7000-8000-000000000002","stored":42,"reset":false,"overview":{"sessions":[{"id":"019ac6a0-0000-7000-8000-000000000010","servo":"019ac6a0-0000-7000-8000-000000000001","harness":"claude","status":"waiting","connected":true,"questions":[{"kind":"question","id":"019ac6a0-0000-7000-8000-000000000020","header":"Name","text":"What is your name?","form":{"kind":"text"},"secret":false,"attachments":[]}],"lastStep":"Bash ls","title":"List the files","model":"opus","startedAt":1795873000000},{"id":"019ac6a0-0000-7000-8000-000000000011","servo":"019ac6a0-0000-7000-8000-000000000001","harness":"codex","status":"done","connected":false,"questions":[],"title":"Say hi","startedAt":1795873001000,"endedAt":1795873002000}]}}

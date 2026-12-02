@@ -10,7 +10,8 @@ public func fold(_ overview: Overview, _ entry: LogEntry) -> Overview {
       overview.sessions.append(
         Session(
           id: id, servo: body.servo, harness: body.harness, status: .starting,
-          connected: true, questions: [], lastStep: nil))
+          connected: true, questions: [], lastStep: nil, title: firstLine(body.prompt),
+          model: nil, startedAt: entry.at, endedAt: nil))
     }
 
   case .servoLost, .servoConnected:
@@ -25,21 +26,22 @@ public func fold(_ overview: Overview, _ entry: LogEntry) -> Overview {
 
   default:
     if let id = entry.session, let i = overview.sessions.firstIndex(where: { $0.id == id }) {
-      foldSession(&overview.sessions[i], entry.body)
+      foldSession(&overview.sessions[i], entry.body, at: entry.at)
     }
   }
   return overview
 }
 
-/// Applies the body of an entry to one session.
-private func foldSession(_ session: inout Session, _ body: EventBody) {
+/// Applies the body of an entry, made at `at`, to one session.
+private func foldSession(_ session: inout Session, _ body: EventBody, at: Int) {
   switch body {
-  case .started:
+  case .started(let body):
     session.status = .working
+    session.model = body.model
   case .text(let body):
-    session.lastStep = body.text
+    session.lastStep = firstLine(body.text)
   case .toolCall(let body):
-    session.lastStep = body.arg.isEmpty ? body.name : "\(body.name) \(body.arg)"
+    session.lastStep = firstLine(body.arg.isEmpty ? body.name : "\(body.name) \(body.arg)")
   case .question(let body):
     session.questions.append(body)
     session.status = .waiting
@@ -60,9 +62,22 @@ private func foldSession(_ session: inout Session, _ body: EventBody) {
     case .failed: session.status = .failed
     case .cancelled: session.status = .cancelled
     }
+    // An ended session takes no answer, so its questions close. A lost
+    // session keeps them: its run can resume and take the answer (#14).
+    session.questions = []
+    session.endedAt = at
   case .sessionLost:
     session.status = .lost
+    session.endedAt = at
   default:
     break
   }
+}
+
+/// The text with each `\n` at its start dropped, up to its next `\n`, cut to
+/// 100 Unicode scalars, as the Go fold cuts it. In a `String`, `"\r\n"` is
+/// one `Character`, so the search runs on the scalars.
+func firstLine(_ text: String) -> String {
+  let line = text.unicodeScalars.drop { $0 == "\n" }.prefix { $0 != "\n" }.prefix(100)
+  return String(String.UnicodeScalarView(line))
 }

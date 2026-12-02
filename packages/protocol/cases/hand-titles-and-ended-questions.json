@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {"seq": 1, "at": 1795873100000, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "dispatched", "command": "019ac6a0-0000-7000-8000-0000000000c1", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "prompt": "\n\nFix the login bug\r\nThen run the tests"}},
+    {"seq": 2, "at": 1795873100100, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "started", "harness": "claude", "model": "opus"}},
+    {"seq": 3, "at": 1795873100200, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "text", "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa👩‍💻\nsecond line"}},
+    {"seq": 4, "at": 1795873100300, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "question", "id": "019ac6a0-0000-7000-8000-000000000020", "header": "Name", "text": "Which name?", "form": {"kind": "text"}, "secret": false, "attachments": []}},
+    {"seq": 5, "at": 1795873100400, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "ended", "outcome": "done", "text": "Done."}},
+    {"seq": 6, "at": 1795873101000, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000011", "body": {"kind": "dispatched", "command": "019ac6a0-0000-7000-8000-0000000000c2", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "codex", "prompt": ""}},
+    {"seq": 7, "at": 1795873101100, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000011", "body": {"kind": "toolCall", "callId": "call_01", "name": "Bash", "arg": "echo one\necho two", "input": "{}"}},
+    {"seq": 8, "at": 1795873101200, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000011", "body": {"kind": "question", "id": "019ac6a0-0000-7000-8000-000000000021", "header": "Path", "text": "Привет, which path?", "form": {"kind": "text"}, "secret": false, "attachments": []}},
+    {"seq": 9, "at": 1795873101300, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000011", "body": {"kind": "sessionLost"}},
+    {"seq": 10, "at": 1795873102000, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000012", "body": {"kind": "dispatched", "command": "019ac6a0-0000-7000-8000-0000000000c3", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "prompt": "\nяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяя\nsecond line"}},
+    {"seq": 11, "at": 1795873103000, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000013", "body": {"kind": "dispatched", "command": "019ac6a0-0000-7000-8000-0000000000c4", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "prompt": "\n"}}
+  ],
+  "overview": {
+    "sessions": [
+      {"id": "019ac6a0-0000-7000-8000-000000000010", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "done", "connected": true, "questions": [], "lastStep": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa👩‍", "title": "Fix the login bug\r", "model": "opus", "startedAt": 1795873100000, "endedAt": 1795873100400},
+      {"id": "019ac6a0-0000-7000-8000-000000000011", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "codex", "status": "lost", "connected": true, "questions": [{"id": "019ac6a0-0000-7000-8000-000000000021", "header": "Path", "text": "Привет, which path?", "form": {"kind": "text"}, "secret": false, "attachments": []}], "lastStep": "Bash echo one", "title": "", "startedAt": 1795873101000, "endedAt": 1795873101300},
+      {"id": "019ac6a0-0000-7000-8000-000000000012", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "starting", "connected": true, "questions": [], "title": "яяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяя", "startedAt": 1795873102000},
+      {"id": "019ac6a0-0000-7000-8000-000000000013", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "starting", "connected": true, "questions": [], "title": "", "startedAt": 1795873103000}
+    ]
+  }
+}
