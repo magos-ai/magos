@@ -18,14 +18,17 @@ common="$(git -C "$here" rev-parse --path-format=absolute --git-common-dir)"
 # A folder inside .git is of this repository, but in no checkout.
 [ "$(git -C "$target" rev-parse --is-inside-work-tree)" = true ] || exit 0
 cd "$target"
-git rev-parse -q --verify origin/main >/dev/null || {
+# The full name: a tag or a branch named origin/main, as a fetch from a fork
+# can bring, comes before the remote-tracking ref of a short name.
+main=refs/remotes/origin/main
+git rev-parse -q --verify "$main" >/dev/null || {
   echo "skills-hook.sh needs origin/main: run git fetch origin" >&2
   exit 1
 }
 # Before skills.sh is on origin/main, there is nothing to install.
-git cat-file -e origin/main:apps/mac/skills.sh 2>/dev/null || exit 0
+git cat-file -e "$main:apps/mac/skills.sh" 2>/dev/null || exit 0
 script="$(mktemp)"
 trap 'rm -f "$script"' EXIT
-git show origin/main:apps/mac/skills.sh >"$script"
+git show "$main:apps/mac/skills.sh" >"$script"
 # Its output goes to stderr: the stdout of the hook goes into the session.
 sh "$script" --if-changed >&2
