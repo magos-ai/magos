@@ -71,3 +71,7 @@ final class SessionStore: ObservableObject {
     overview.sessions.filter { $0.status == .waiting }.reduce(0) { $0 + $1.questions.count }
   }
 }
+
+func hasEnded(_ status: Status) -> Bool {
+  [.done, .failed, .cancelled, .lost].contains(status)
+}

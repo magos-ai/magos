@@ -58,8 +58,8 @@ too (ADR 0007); no app reads it yet.
     recorded cases, entries in and state out, in `cases/`; and the
     Swift package `MagosProtocol`, with the Swift types generated from
     the schema (ADR 0004) and two files by hand: `Fold.swift`, the
-    same fold as `fold.go`, and `Lines.swift`, which cuts a stream into
-    lines as `line.go` reads them.
+    same fold as `fold.go`, and `LineCutter.swift`, which cuts a stream
+    into lines as `line.go` reads them.
 - `themes/`: the themes that this repository ships, as data (ADR 0007).
   `themes/flame/` is the built-in theme: its Rive source `scene.rml`,
   `manifest.json`, and the published `characters.riv` and
@@ -82,6 +82,12 @@ The API of the core and of the Servo is the exported names of its
 package. The two know each other only through the control protocol, so
 neither imports a package of the other (I-1, I-2). The protocol imports
 neither of them (I-8).
+
+In Swift, each target is one module, and a folder inside a target is
+no module. A new target or a new local package comes only for a gain
+that a folder cannot give: code that the iPhone app (#26) and the Mac
+app share, or a part that must build alone. The layout of the Swift
+code inside a target is in `apps/mac/AGENTS.md`.
 
 ## Layers
 

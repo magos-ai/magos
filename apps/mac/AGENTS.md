@@ -39,6 +39,28 @@ https://www.apple.com/certificateauthority/: without it,
 (#3). `swift format` and `plutil` come with the toolchain and with
 macOS: install no other tool for the format and the lint.
 
+## The layout of Swift code
+
+The rules hold for each Swift package of this repository, also
+`packages/protocol`. They follow the Google Swift Style Guide and
+Apple's sample app Backyard Birds.
+
+- A package keeps the layout of SwiftPM: the code of a target in
+  `Sources/<target>/`, its tests in `Tests/<target>Tests/`.
+- When a target gets folders, they go by area, as the sessions or the
+  tray, never by kind, as `Views/` or `Models/`: what changes together
+  stays together.
+- A file holds one main type, first, and has its name, as
+  `SessionStore.swift`. The subviews of a view and the small types that
+  serve the main type stay in its file, as `SessionRow` in
+  `MainView.swift`.
+- An extension that adds a conformance goes into
+  `<Type>+<Protocol>.swift`.
+- A file of free functions only has the name of what they do, as
+  `Fold.swift`.
+- A test file has the name of what it tests and `Tests`, as
+  `NoticesTests.swift`.
+
 ## Agent skills
 
 These skills are for Swift work in this repository.

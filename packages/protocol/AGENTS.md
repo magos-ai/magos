@@ -24,7 +24,8 @@ repository.
 
 The agent skills for Swift work load here too: *Agent skills* in
 `apps/mac/AGENTS.md` tells which one fits, as `swift-concurrency` for an
-error of strict concurrency.
+error of strict concurrency. The files of the package keep *The layout
+of Swift code* in `apps/mac/AGENTS.md`.
 
 The tools are Go, at the version in `apps/magos/go.mod`; the Swift
 toolchain of the Xcode Command Line Tools, Swift 6.4 or later; and
