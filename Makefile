@@ -20,6 +20,7 @@ check-mac:
 ifeq ($(shell uname -s),Darwin)
 	swift format lint --strict --recursive apps/mac/Package.swift apps/mac/Sources apps/mac/Tests packages/protocol/Package.swift packages/protocol/Sources packages/protocol/Tests
 	plutil -lint apps/mac/Info.plist apps/mac/LaunchAgents/*.plist
+	bash apps/mac/skills-test.sh
 	swift build --package-path apps/mac
 	@if [ "$$(xcode-select -p)" = /Library/Developer/CommandLineTools ]; then \
 	  if [ ! -d /Applications/Xcode.app ]; then \

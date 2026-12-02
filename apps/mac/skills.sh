@@ -12,7 +12,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 # The new copy is complete in $tmp before the old one goes, so a failed
-# download or copy leaves the installed skill as it was.
+# download, or a file missing from Xcode, leaves the installed skill as it was.
 put() {
   rm -rf "${skills:?}/$1" "${claude:?}/$1"
   mv "$tmp/$1" "$skills/$1"
@@ -26,6 +26,7 @@ if [ "$developer" = /Library/Developer/CommandLineTools ]; then
   developer=/Applications/Xcode.app/Contents/Developer
 fi
 resources="${developer%/Contents/Developer}/Contents/PlugIns/IDEIntelligenceChat.framework/Versions/A/Resources"
+[ -d "$resources" ] || { echo "skills.sh needs Xcode: $resources is missing" >&2; exit 1; }
 for name in swiftui-specialist swiftui-whats-new-27 xctrace; do
   mkdir -p "$tmp/$name/references"
   cp "$resources/$name.idechatprompttemplate" "$tmp/$name/SKILL.md"

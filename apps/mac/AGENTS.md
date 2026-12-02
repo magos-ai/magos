@@ -5,8 +5,9 @@ root of the repository.
 
 - `make check-mac`, on macOS only: `swift format lint --strict`,
   `plutil -lint` of `Info.plist` and of the two LaunchAgents,
-  `swift build` of the app, and `swift test` of the app on the
-  toolchain of Xcode. It checks `packages/protocol` too. On
+  `swift build` of the app, `swift test` of the app on the
+  toolchain of Xcode, and `skills-test.sh`, the test of `skills.sh`.
+  It checks `packages/protocol` too. On
   Linux, it skips this part and says so.
 - `make app`: builds `apps/mac/.build/Magos.app`, with `magos` inside
   it, and signs it with the Apple Development certificate, or with the
@@ -43,8 +44,10 @@ macOS: install no other tool for the format and the lint.
 `apps/mac/skills.sh` installs these skills for Claude Code and Codex,
 as `apps/mac/README.md` tells. It takes each of the three skills from
 GitHub at one commit, which was read before it was pinned: to move a
-pin, read the diff from the pinned commit first. The skills from Xcode are Apple's
-text: never commit them. Load the skill that fits the work:
+pin, read the diff from the pinned commit first. Never commit a copy
+of these skills: the skills from Xcode and the HIG pages of
+`apple-design` are Apple's text. Load each skill whose row fits the
+work:
 
 | Skill | From | Load it for |
 | --- | --- | --- |
