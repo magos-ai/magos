@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The test of apps/mac/skills.sh: it runs the script in a temporary home,
 # with a fake Xcode and a curl that serves fake GitHub archives.
-# Run it from anywhere: bash apps/mac/skills-test.sh
+# Run it from the root of the repository: bash apps/mac/skills-test.sh
 set -euo pipefail
 
 script="$(cd "$(dirname "$0")" && pwd)/skills.sh"
@@ -25,7 +25,7 @@ printf '#!/bin/sh\necho "%s/Xcode.app/Contents/Developer"\n' "$tmp" >"$tmp/bin/x
 
 # curl -fsSL -o FILE URL: an archive of github.com/OWNER/REPO/archive/SHA.tar.gz,
 # with a SKILL.md at its root and in each folder that the script names. A
-# repository in $FAIL fails as a 404 does.
+# URL that contains $SKILLS_TEST_FAIL fails as a 404 does.
 cat >"$tmp/bin/curl" <<'EOF'
 #!/bin/sh
 out=$3 url=$4
@@ -33,7 +33,9 @@ repo=${url#https://github.com/*/}
 repo=${repo%%/*}
 sha=${url##*/}
 sha=${sha%.tar.gz}
-case "$url" in *"${FAIL:-none}"*) exit 22 ;; esac
+if [ -n "${SKILLS_TEST_FAIL:-}" ]; then
+	case "$url" in *"$SKILLS_TEST_FAIL"*) exit 22 ;; esac
+fi
 top="$(dirname "$out")/src/$repo-$sha"
 for dir in . skills/swiftui-expert-skill skills/swift-concurrency; do
 	mkdir -p "$top/$dir"
@@ -45,7 +47,7 @@ chmod +x "$tmp/bin/xcode-select" "$tmp/bin/curl"
 
 # run HOME_NAME: runs the script in $tmp/HOME_NAME, with the fakes first on PATH.
 run() {
-	HOME="$tmp/$1" PATH="$tmp/bin:$PATH" sh "$script" >/dev/null 2>&1
+	HOME="$tmp/$1" PATH="$tmp/bin:$PATH" sh "$script" >/dev/null
 }
 
 case_install() {
@@ -66,7 +68,7 @@ case_failed_download_keeps_the_skill() {
 	local home="$tmp/failed"
 	mkdir -p "$home/.agents/skills/apple-design"
 	echo old >"$home/.agents/skills/apple-design/SKILL.md"
-	if FAIL=dickwu run failed; then fail "failed download: the script succeeded"; fi
+	if SKILLS_TEST_FAIL=dickwu run failed; then fail "failed download: the script succeeded"; fi
 	grep -qx old "$home/.agents/skills/apple-design/SKILL.md" || fail "failed download: the installed skill is gone"
 }
 

@@ -30,7 +30,7 @@ once it reads, writes or edits a file in that folder.
 ## Commands
 
 - `make check`: the check of the whole repository, the same as CI. It
-  runs the check of each project. On Linux, it skips the Swift check of
+  runs the check of each project. On Linux, it skips the check of
   `apps/mac` and `packages/protocol`, and without the Rive CLI it skips
   the test of the built-in theme; it says so each time.
 - `make check-magos`, `make check-mac` or `make check-themes`: one part
