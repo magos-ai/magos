@@ -194,6 +194,7 @@ case_hook_directory() {
 	git -C "$tmp" init -q other
 	mkdir -p "$tmp/other/apps/mac"
 	touch "$tmp/other/apps/mac/Package.swift"
+	run_hook moved "$repo/.git" || fail "hook in .git: the hook failed"
 	run_hook moved "$tmp/other" || fail "hook in another repository: the hook failed"
 	[ ! -e "$tmp/other/.agents" ] && [ ! -e "$tmp/other/apps/mac/.claude" ] || fail "hook in another repository: it made links there"
 }
@@ -220,7 +221,7 @@ case_failed_download_keeps_the_skill() {
 	echo old >"$home/.agents/.magos-skills"
 	if SKILLS_TEST_FAIL=dickwu run failed 2>/dev/null; then fail "failed download: the script succeeded"; fi
 	grep -qx old "$home/.agents/magos-skills/apple-design/SKILL.md" || fail "failed download: the installed skill is gone"
-	grep -qx old "$home/.agents/.magos-skills" || fail "failed download: the stamp changed"
+	[ ! -e "$home/.agents/.magos-skills" ] || fail "failed download: a stamp stays, so the next run would not install again"
 	[ "$(readlink "$repo/.agents/skills/apple-design")" = "$home/.agents/magos-skills/apple-design" ] || fail "failed download: no link to the installed skill"
 }
 

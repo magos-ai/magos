@@ -15,6 +15,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 target="${1:-$here}"
 common="$(git -C "$here" rev-parse --path-format=absolute --git-common-dir)"
 [ "$(git -C "$target" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)" = "$common" ] || exit 0
+# A folder inside .git is of this repository, but in no checkout.
+[ "$(git -C "$target" rev-parse --is-inside-work-tree)" = true ] || exit 0
 cd "$target"
 git rev-parse -q --verify origin/main >/dev/null || {
   echo "skills-hook.sh needs origin/main: run git fetch origin" >&2

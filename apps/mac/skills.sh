@@ -97,6 +97,9 @@ current() {
 }
 
 if [ "${1:-}" != --if-changed ] || ! current; then
+  # A failed install leaves no stamp, so the next run installs again, also
+  # after a failed run of the pins of a branch.
+  rm -f "$agents/.magos-skills"
   mkdir -p "$cache"
   tmp="$(mktemp -d)"
   # At the exit, also after a failed download, each skill that the cache holds

@@ -56,6 +56,10 @@ after a new Swift folder:
 apps/mac/skills-hook.sh
 ```
 
+A worktree of a branch from before the hook has no
+`apps/mac/skills-hook.sh`: run the hook of another checkout with the
+folder of the worktree as its argument.
+
 The script copies three skills from Xcode: from the one that
 `xcode-select -p` names, or from `/Applications/Xcode.app` when the
 Command Line Tools are selected. It takes the other three from GitHub,
