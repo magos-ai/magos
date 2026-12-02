@@ -21,7 +21,7 @@ cd "$target"
 # The commit of the remote-tracking ref, by the one lookup that takes no other
 # ref: a short or a full name also finds a tag or a branch of that name, as a
 # fetch from a fork can bring.
-main="$(git show-ref --verify --hash refs/remotes/origin/main 2>/dev/null)" || {
+main="$(git show-ref --verify --hash refs/remotes/origin/main)" || {
   echo "skills-hook.sh needs origin/main: run git fetch origin" >&2
   exit 1
 }

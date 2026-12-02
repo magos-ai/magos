@@ -226,10 +226,10 @@ case_failed_download_keeps_the_skill() {
 }
 
 # Links on the path of a link folder: a branch commits .claude or
-# .agents/skills as a link out of the checkout or into a tracked folder, or a
-# Swift folder is a link. The folders there keep what they hold and get no
-# links. A .claude that is a file stays, and the other Swift folders get their
-# links.
+# .agents/skills as a link out of the checkout, into another folder of the
+# checkout or to nowhere, or a Swift folder is a link. The folders there keep
+# what they hold and get no links. A .claude that is a file stays, and the
+# other Swift folders get their links.
 case_link_out_of_the_checkout() {
 	mkdir -p "$tmp/outside/xctrace" "$tmp/outside/skills/xctrace" "$repo/evil" "$repo/plain" "$tmp/outside-ios/.claude/skills/xctrace" \
 		"$repo/near" "$repo/docs/skills/xctrace"
@@ -237,6 +237,9 @@ case_link_out_of_the_checkout() {
 		"$repo/evil/Package.swift" "$repo/plain/Package.swift" "$repo/near/Package.swift" "$repo/docs/skills/xctrace/keep"
 	ln -s "$tmp/outside" "$repo/evil/.claude"
 	ln -s ../docs "$repo/near/.claude"
+	mkdir -p "$repo/dangling"
+	touch "$repo/dangling/Package.swift"
+	ln -s "$tmp/nowhere" "$repo/dangling/.claude"
 	printf x >"$repo/plain/.claude"
 	rm -r "$repo/.agents/skills"
 	ln -s "$tmp/outside" "$repo/.agents/skills"
@@ -249,10 +252,11 @@ case_link_out_of_the_checkout() {
 	done
 	[ -z "$(find "$tmp/outside" "$tmp/outside-ios" "$repo/docs" -type l)" ] || fail "link out of the checkout: it made links behind a link"
 	[ "$(cat "$repo/plain/.claude")" = x ] || fail "link out of the checkout: it changed a .claude that is a file"
+	[ ! -e "$tmp/nowhere" ] || fail "link out of the checkout: it made the folder of a broken link"
 	for folder in apps/mac packages/p tool packages/q; do
 		[ "$(readlink "$repo/$folder/.claude/skills/xctrace")" = "$tmp/install/.agents/magos-skills/xctrace" ] || fail "link out of the checkout: $folder got no links"
 	done
-	rm -r "$repo/evil" "$repo/plain" "$repo/near" "$repo/docs" "$repo/.agents/skills" "$repo/apps/ios"
+	rm -r "$repo/evil" "$repo/plain" "$repo/near" "$repo/docs" "$repo/dangling" "$repo/.agents/skills" "$repo/apps/ios"
 	mv "$tmp/ios" "$repo/apps/ios"
 }
 

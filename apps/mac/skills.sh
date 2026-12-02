@@ -54,7 +54,7 @@ link() {
   dir="$1"
   while [ "$dir" != "$checkout" ] && [ "$dir" != / ]; do
     if [ -L "$dir" ] || { [ -e "$dir" ] && [ ! -d "$dir" ]; }; then
-      echo "skills.sh: $1 is behind a link or a file, so it gets no skills" >&2
+      echo "skills.sh: $dir is a link or a file, so $1 gets no skills" >&2
       return
     fi
     dir="$(dirname "$dir")"
