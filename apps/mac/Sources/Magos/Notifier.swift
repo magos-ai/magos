@@ -3,26 +3,15 @@ import MagosProtocol
 import UserNotifications
 
 /// Posts one notification for each question of a waiting session, and takes
-/// it away when the session no longer waits on it. The ids of the questions
-/// that it posted stay in UserDefaults, so a new start of the app or of the
-/// core posts no question twice.
+/// it away when the session no longer waits on it. `Notices` decides; this
+/// class makes the calls to macOS.
 @MainActor
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
   private static let key = "notifiedQuestions"
   private let store: SessionStore
   private let center = UNUserNotificationCenter.current()
-  /// Whether the person allows notifications, as the settings said at their
-  /// last read. A post that they do not allow fails, and its question would
-  /// count as posted.
-  private var allowed = false
-  /// The questions that waited for a post at the last read of the settings.
-  /// The settings are read again for each new question, as the person can
-  /// change them while the app runs in the tray, and when the app comes to
-  /// the front.
-  private var checked: Set<String> = []
-  /// The ids whose notifications this run took away: a lost session keeps
-  /// its questions, and each entry would take them away again.
-  private var removed: Set<String> = []
+  private var notices = Notices(
+    posted: Set(UserDefaults.standard.stringArray(forKey: Notifier.key) ?? []))
 
   init(store: SessionStore) {
     self.store = store
@@ -30,7 +19,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
   func start() {
     center.delegate = self
-    store.changed.append { [weak self] in self?.update($0) }
+    store.changed.append { [weak self] overview in
+      guard let self else { return }
+      self.run(self.notices.update(overview))
+    }
     // The Dock badge shows only when the person allows badges too.
     Task {
       _ = try? await center.requestAuthorization(options: [.alert, .badge])
@@ -48,37 +40,23 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
   /// Reads whether the person allows notifications, and posts what waits.
   private func refresh() async {
     let status = await center.notificationSettings().authorizationStatus
-    allowed = status == .authorized || status == .provisional
-    update(store.overview)
+    run(notices.read(allowed: status == .authorized || status == .provisional))
   }
 
-  func update(_ overview: Overview) {
-    let waiting = overview.sessions.filter { $0.status == .waiting }
-    let waitingNow = Set(waiting.flatMap { $0.questions.map(\.id.uuidString) })
-    let present = Set(overview.sessions.flatMap { $0.questions.map(\.id.uuidString) })
-    let before = Set(UserDefaults.standard.stringArray(forKey: Self.key) ?? [])
-    // An id leaves only when its question leaves the overview: a session
-    // that waits again on the same question gets no second notification.
-    var notified = before.intersection(present)
-    let fresh = waitingNow.subtracting(notified)
-    checked.formIntersection(waitingNow)
-    if !fresh.isSubset(of: checked) {
-      // A new question: read the settings first, and post after it.
-      checked.formUnion(fresh)
+  private func run(_ actions: Notices.Actions) {
+    if actions.read {
       Task { await refresh() }
-    } else if allowed {
-      for session in waiting {
-        for question in session.questions where fresh.contains(question.id.uuidString) {
-          post(question, of: session)
-          notified.insert(question.id.uuidString)
-        }
-      }
     }
-    let gone = before.subtracting(waitingNow).subtracting(removed)
-    remove(gone)
-    removed = removed.union(gone).intersection(present)
-    if notified != before {
-      UserDefaults.standard.set(Array(notified), forKey: Self.key)
+    for (question, session) in actions.post {
+      post(question, of: session)
+    }
+    remove(actions.remove)
+    save()
+  }
+
+  private func save() {
+    if Set(UserDefaults.standard.stringArray(forKey: Self.key) ?? []) != notices.posted {
+      UserDefaults.standard.set(Array(notices.posted), forKey: Self.key)
     }
   }
 
@@ -95,14 +73,16 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     content.body = question.text
     content.userInfo = ["session": session.id.uuidString]
     let id = question.id.uuidString
-    // The add is asynchronous, and the remove of a question that closed
-    // meanwhile can come before it: then the notification goes here.
     center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) {
-      [weak self] _ in
+      [weak self] error in
+      let failed = error != nil
       Task { @MainActor in
         guard let self else { return }
-        let waiting = self.store.overview.sessions.filter { $0.status == .waiting }
-        if !waiting.contains(where: { $0.questions.contains { $0.id.uuidString == id } }) {
+        if failed {
+          self.notices.failed(id)
+          self.save()
+        } else if !self.notices.waits(id) {
+          // The question closed while the add ran, and its remove came first.
           self.remove([id])
         }
       }

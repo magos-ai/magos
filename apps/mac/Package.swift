@@ -10,6 +10,9 @@ let package = Package(
   targets: [
     .executableTarget(
       name: "Magos",
-      dependencies: [.product(name: "MagosProtocol", package: "protocol")])
+      dependencies: [.product(name: "MagosProtocol", package: "protocol")]),
+    .testTarget(
+      name: "MagosTests",
+      dependencies: ["Magos", .product(name: "MagosProtocol", package: "protocol")]),
   ]
 )

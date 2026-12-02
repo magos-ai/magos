@@ -45,7 +45,9 @@ too (ADR 0007); no app reads it yet.
     the core and the Servo. `Helper.swift` registers them.
     `CoreLink.swift` is its one connection to the core, and
     `SessionStore.swift` the state of the sessions that its views,
-    the badge and `Notifier.swift` read. It depends on
+    the badge and `Notifier.swift` read. `Notices.swift` decides which
+    questions `Notifier.swift` posts and takes away, apart from the
+    calls to macOS, so that `Tests/` can test it. It depends on
     `MagosProtocol`.
 - `packages/`: code that two directories of `apps/` or more use.
   - `packages/protocol`: the schema of the control protocol,

@@ -18,14 +18,14 @@ check-magos:
 # XCTest, and Swift Testing on them failed in 5 of 10 clean runs.
 check-mac:
 ifeq ($(shell uname -s),Darwin)
-	swift format lint --strict --recursive apps/mac/Package.swift apps/mac/Sources packages/protocol/Package.swift packages/protocol/Sources packages/protocol/Tests
+	swift format lint --strict --recursive apps/mac/Package.swift apps/mac/Sources apps/mac/Tests packages/protocol/Package.swift packages/protocol/Sources packages/protocol/Tests
 	plutil -lint apps/mac/Info.plist apps/mac/LaunchAgents/*.plist
 	swift build --package-path apps/mac
 	@if [ "$$(xcode-select -p)" = /Library/Developer/CommandLineTools ]; then \
 	  if [ ! -d /Applications/Xcode.app ]; then \
 	    echo "swift test needs Xcode. Install Xcode, and run make check again."; exit 1; fi; \
-	  DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --package-path packages/protocol; \
-	else swift test --package-path packages/protocol; fi
+	  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer; fi; \
+	swift test --package-path packages/protocol && swift test --package-path apps/mac
 else
 	@echo "Skipped apps/mac and packages/protocol: the Swift check runs only on macOS."
 endif

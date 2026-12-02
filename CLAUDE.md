@@ -14,7 +14,8 @@ decision, load `craft:architecture`.
   - `apps/mac` and `packages/protocol`: `swift format lint --strict`,
     `plutil -lint` of `Info.plist` and of the two LaunchAgents,
     `swift build` of the app, and
-    `swift test` of `packages/protocol` on the toolchain of Xcode. On
+    `swift test` of `packages/protocol` and of the app on the toolchain
+    of Xcode. On
     Linux, `make check` skips this part and says so.
   - `themes/flame`: `themes/flame-test.sh` drives the Rive CLI headless.
     Without the CLI, `make check` skips this part and says so; CI does
@@ -41,7 +42,7 @@ decision, load `craft:architecture`.
   types of the protocol from `packages/protocol/schema.json`. Run it
   after each change of the schema, and commit the files that it writes.
 - `gofmt -w apps/magos` and
-  `swift format --in-place --recursive apps/mac/Package.swift apps/mac/Sources packages/protocol/Package.swift packages/protocol/Sources packages/protocol/Tests`
+  `swift format --in-place --recursive apps/mac/Package.swift apps/mac/Sources apps/mac/Tests packages/protocol/Package.swift packages/protocol/Sources packages/protocol/Tests`
   format the code.
 
 The tools are Go, at the version in `apps/magos/go.mod`, and on macOS

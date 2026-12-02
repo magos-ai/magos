@@ -156,8 +156,10 @@ The work fails, even when it runs, if any of these happens:
 
 - Swift 6.4 on the Command Line Tools: no macros, so `ObservableObject`
   and `@StateObject`, as in `MagosApp.swift` now. macOS 27.
-- `swift test` runs only for `packages/protocol` (`make check-mac`).
-  Code that needs a test goes there; the app has no test target.
+- `swift test` ran only for `packages/protocol` (`make check-mac`), and
+  code that needs a test went there. Round 3 of the review found three
+  defects in the bookkeeping of the notifications, so the app got a test
+  target: `Notices.swift` and its tests (review of #16).
 - No new dependency: Network.framework, UserNotifications, AppKit and
   ServiceManagement come with macOS.
 - Protocol v1 keeps its version: each new field is optional or lives

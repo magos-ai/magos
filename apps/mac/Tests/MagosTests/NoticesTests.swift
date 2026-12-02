@@ -1,0 +1,65 @@
+import Foundation
+import MagosProtocol
+import Testing
+
+@testable import Magos
+
+private let question = Question(
+  id: UUID(), header: "", text: "Merge it?", form: .text(FreeText()), secret: false,
+  attachments: [], callId: nil)
+
+private func overview(_ status: Status) -> Overview {
+  Overview(sessions: [
+    Session(
+      id: UUID(uuidString: "01a23626-0000-7000-8000-000000000001")!, servo: UUID(),
+      harness: "claude", status: status, connected: true, questions: [question],
+      lastStep: nil, title: "Fix the login bug", model: nil, startedAt: 0, endedAt: nil)
+  ])
+}
+
+private func posted(_ actions: Notices.Actions) -> [UUID] {
+  actions.post.map(\.question.id)
+}
+
+/// A read of the settings before the first welcome keeps the questions that
+/// an earlier run posted, and their notifications.
+@Test func readBeforeTheFirstWelcome() {
+  var notices = Notices(posted: [question.id.uuidString])
+  #expect(notices.read(allowed: true).remove.isEmpty)
+  #expect(notices.posted == [question.id.uuidString])
+  #expect(posted(notices.update(overview(.waiting))).isEmpty)
+}
+
+/// A new question waits for the read of the settings that it started, also
+/// when another entry comes first.
+@Test func newQuestionWaitsForItsRead() {
+  var notices = Notices(posted: [])
+  _ = notices.update(overview(.working))
+  _ = notices.read(allowed: true)
+  #expect(notices.update(overview(.waiting)).read)
+  #expect(posted(notices.update(overview(.waiting))).isEmpty)
+  #expect(posted(notices.read(allowed: true)) == [question.id])
+}
+
+/// A post that failed is posted again after the person allows notifications.
+@Test func failedPostIsPostedAgain() {
+  var notices = Notices(posted: [])
+  _ = notices.update(overview(.waiting))
+  #expect(posted(notices.read(allowed: true)) == [question.id])
+  notices.failed(question.id.uuidString)
+  #expect(!notices.posted.contains(question.id.uuidString))
+  #expect(notices.update(overview(.waiting)).read)
+  #expect(posted(notices.read(allowed: false)).isEmpty)
+  #expect(posted(notices.read(allowed: true)) == [question.id])
+}
+
+/// The notification of a question goes when its session stops waiting, once
+/// while the question stays, and the question is not posted again.
+@Test func closedQuestionGoesOnce() {
+  var notices = Notices(posted: [])
+  _ = notices.update(overview(.waiting))
+  _ = notices.read(allowed: true)
+  #expect(notices.update(overview(.lost)).remove == [question.id.uuidString])
+  #expect(notices.update(overview(.lost)).remove.isEmpty)
+  #expect(posted(notices.update(overview(.waiting))).isEmpty)
+}
