@@ -8,27 +8,33 @@
 # skills-hook.sh runs it so.
 set -eu
 
-skills="$HOME/.agents/skills"
+agents="$HOME/.agents"
+skills="$agents/skills"
 claude="$HOME/.claude/skills"
 
-# One run at a time: a second run waits, and then finds the skills current.
-# With -k, lockf keeps the lock file, so each run locks the same file.
-if [ -z "${MAGOS_SKILLS_LOCKED:-}" ]; then
-  mkdir -p "$skills"
-  MAGOS_SKILLS_LOCKED=1 exec lockf -k "$skills/.magos-mac-skills.lock" sh "$0" "$@"
-fi
-
-developer="$(xcode-select -p)"
+developer="$(xcode-select -p 2>/dev/null)" || developer=/Library/Developer/CommandLineTools
 if [ "$developer" = /Library/Developer/CommandLineTools ]; then
   developer=/Applications/Xcode.app/Contents/Developer
 fi
 xcode="${developer%/Contents/Developer}"
 resources="$xcode/Contents/PlugIns/IDEIntelligenceChat.framework/Versions/A/Resources"
-[ -d "$resources" ] || { echo "skills.sh needs Xcode: $resources is missing" >&2; exit 1; }
+if [ ! -d "$resources" ]; then
+  # A Mac with no Xcode, as one that only runs agents, gets no hook error.
+  [ "${1:-}" = --if-changed ] && exit 0
+  echo "skills.sh needs Xcode: $resources is missing" >&2
+  exit 1
+fi
+
+# One run at a time: a second run waits, and then finds the skills current.
+# With -k, lockf keeps the lock file, so each run locks the same file.
+if [ -z "${MAGOS_SKILLS_LOCKED:-}" ]; then
+  mkdir -p "$agents"
+  MAGOS_SKILLS_LOCKED=1 exec lockf -k "$agents/.magos-mac-skills.lock" sh "$0" "$@"
+fi
 
 stamp="$(cat "$0" "$xcode/Contents/version.plist" | shasum -a 256)"
 current() {
-  [ "$(cat "$skills/.magos-mac-skills" 2>/dev/null)" = "$stamp" ] || return 1
+  [ "$(cat "$agents/.magos-mac-skills" 2>/dev/null)" = "$stamp" ] || return 1
   for name in swiftui-specialist swiftui-whats-new-27 xctrace swiftui-expert-skill swift-concurrency apple-design; do
     [ -f "$claude/$name/SKILL.md" ] || return 1
   done
@@ -63,7 +69,7 @@ done
 
 # github NAME REPOSITORY COMMIT FOLDER
 github() {
-  curl -fsSL -o "$tmp/$1.tar.gz" "https://github.com/$2/archive/$3.tar.gz"
+  curl -fsSL --connect-timeout 10 --max-time 90 -o "$tmp/$1.tar.gz" "https://github.com/$2/archive/$3.tar.gz"
   tar -xzf "$tmp/$1.tar.gz" -C "$tmp"
   cp -R "$tmp/${2#*/}-$3/$4" "$tmp/$1"
   put "$1"
@@ -72,4 +78,4 @@ github swiftui-expert-skill AvdLee/SwiftUI-Agent-Skill 62bd760f005093d1e2e4de5db
 github swift-concurrency AvdLee/Swift-Concurrency-Agent-Skill 3b1580d8398e0b5408b3bf0bada0e941a1cfc642 skills/swift-concurrency
 github apple-design dickwu/apple-design-skill ab027f02f51572fcf494cbc182dd26b888a1d2bd .
 
-echo "$stamp" >"$skills/.magos-mac-skills"
+echo "$stamp" >"$agents/.magos-mac-skills"

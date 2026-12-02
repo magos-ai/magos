@@ -4,7 +4,8 @@
 # Run it from the root of the repository: bash apps/mac/skills-test.sh
 set -euo pipefail
 # The fixture repository below must not reach the repository that runs the test.
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
 
 script="$(cd "$(dirname "$0")" && pwd)/skills.sh"
 tmp="$(mktemp -d)"
@@ -24,14 +25,20 @@ for name in swiftui-specialist swiftui-whats-new-27 xctrace; do
 	echo "ref" >"$resources/$name-ref-x.md.packaged"
 done
 echo 27A1 >"$tmp/Xcode.app/Contents/version.plist"
-printf '#!/bin/sh\necho "%s/Xcode.app/Contents/Developer"\n' "$tmp" >"$tmp/bin/xcode-select"
+# xcode-select -p: the fake Xcode, or $SKILLS_TEST_DEVELOPER.
+# shellcheck disable=SC2016
+printf '#!/bin/sh\necho "${SKILLS_TEST_DEVELOPER:-%s/Xcode.app/Contents/Developer}"\n' "$tmp" >"$tmp/bin/xcode-select"
 
-# curl -fsSL -o FILE URL: an archive of github.com/OWNER/REPO/archive/SHA.tar.gz,
+# curl ... -o FILE URL: an archive of github.com/OWNER/REPO/archive/SHA.tar.gz,
 # with a SKILL.md at its root and in each folder that the script names. A
 # URL that contains $SKILLS_TEST_FAIL fails as a 404 does.
 cat >"$tmp/bin/curl" <<'EOF'
 #!/bin/sh
-out=$3 url=$4
+while [ $# -gt 1 ]; do
+	[ "$1" = -o ] && out=$2
+	shift
+done
+url=$1
 repo=${url#https://github.com/*/}
 repo=${repo%%/*}
 sha=${url##*/}
@@ -52,9 +59,14 @@ chmod +x "$tmp/bin/xcode-select" "$tmp/bin/curl"
 repo="$tmp/repo"
 mkdir -p "$repo/apps/mac"
 cp "$script" "$(dirname "$script")/skills-hook.sh" "$repo/apps/mac/"
+# Its first commit, HEAD~1, is a main from before the merge of skills.sh.
+commit() {
+	git -C "$repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q "$@"
+}
 git -C "$repo" init -q
+commit --allow-empty -m "before the merge"
 git -C "$repo" add .
-git -C "$repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qm main
+commit -m main
 git -C "$repo" update-ref refs/remotes/origin/main HEAD
 echo 'exit 3' >"$repo/apps/mac/skills.sh"
 
@@ -66,7 +78,7 @@ run() {
 
 # run_hook HOME_NAME: runs the hook of $repo in $tmp/HOME_NAME.
 run_hook() {
-	HOME="$tmp/$1" PATH="$tmp/bin:$PATH" TMPDIR="$tmp" sh "$repo/apps/mac/skills-hook.sh" >/dev/null
+	HOME="$tmp/$1" PATH="$tmp/bin:$PATH" TMPDIR="$tmp" sh "$repo/apps/mac/skills-hook.sh" >/dev/null 2> >(grep -v '^installed ' >&2)
 }
 
 case_install() {
@@ -103,11 +115,23 @@ case_if_changed() {
 }
 
 # Before skills.sh is on origin/main, the hook installs nothing and succeeds.
+# With no origin/main, it fails.
 case_hook_before_merge() {
-	git -C "$repo" update-ref -d refs/remotes/origin/main
+	git -C "$repo" update-ref refs/remotes/origin/main HEAD~1
 	run_hook before || fail "hook before merge: the hook failed"
 	[ ! -e "$tmp/before/.claude/skills" ] || fail "hook before merge: it installed skills"
+	git -C "$repo" update-ref -d refs/remotes/origin/main
+	if run_hook before 2>/dev/null; then fail "hook with no origin/main: the hook succeeded"; fi
 	git -C "$repo" update-ref refs/remotes/origin/main HEAD
+}
+
+# With no Xcode, a run by hand fails, and the hook mode does nothing.
+case_no_xcode() {
+	export SKILLS_TEST_DEVELOPER="$tmp/none/Contents/Developer"
+	if run noxcode 2>/dev/null; then fail "no Xcode: the script succeeded"; fi
+	run noxcode --if-changed || fail "no Xcode: --if-changed failed"
+	[ ! -e "$tmp/noxcode/.agents" ] || fail "no Xcode: --if-changed wrote into ~/.agents"
+	unset SKILLS_TEST_DEVELOPER
 }
 
 # The hook runs the script of origin/main: the script of the branch exits 3.
@@ -126,15 +150,16 @@ case_failed_download_keeps_the_skill() {
 	local home="$tmp/failed"
 	mkdir -p "$home/.agents/skills/apple-design"
 	echo old >"$home/.agents/skills/apple-design/SKILL.md"
-	echo old >"$home/.agents/skills/.magos-mac-skills"
+	echo old >"$home/.agents/.magos-mac-skills"
 	if SKILLS_TEST_FAIL=dickwu run failed; then fail "failed download: the script succeeded"; fi
 	grep -qx old "$home/.agents/skills/apple-design/SKILL.md" || fail "failed download: the installed skill is gone"
-	grep -qx old "$home/.agents/skills/.magos-mac-skills" || fail "failed download: the stamp changed"
+	grep -qx old "$home/.agents/.magos-mac-skills" || fail "failed download: the stamp changed"
 }
 
 case_install
 case_if_changed
 case_hook_before_merge
 case_hook
+case_no_xcode
 case_failed_download_keeps_the_skill
 echo "ok: apps/mac/skills.sh and apps/mac/skills-hook.sh"
