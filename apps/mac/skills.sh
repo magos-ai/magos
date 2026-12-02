@@ -11,6 +11,13 @@ set -eu
 skills="$HOME/.agents/skills"
 claude="$HOME/.claude/skills"
 
+# One run at a time: a second run waits, and then finds the skills current.
+# With -k, lockf keeps the lock file, so each run locks the same file.
+if [ -z "${MAGOS_SKILLS_LOCKED:-}" ]; then
+  mkdir -p "$skills"
+  MAGOS_SKILLS_LOCKED=1 exec lockf -k "$skills/.magos-mac-skills.lock" sh "$0" "$@"
+fi
+
 developer="$(xcode-select -p)"
 if [ "$developer" = /Library/Developer/CommandLineTools ]; then
   developer=/Applications/Xcode.app/Contents/Developer

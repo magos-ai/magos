@@ -3,6 +3,8 @@
 # temporary home, with a fake Xcode and a curl that serves fake GitHub archives.
 # Run it from the root of the repository: bash apps/mac/skills-test.sh
 set -euo pipefail
+# The fixture repository below must not reach the repository that runs the test.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
 script="$(cd "$(dirname "$0")" && pwd)/skills.sh"
 tmp="$(mktemp -d)"
@@ -100,6 +102,14 @@ case_if_changed() {
 	[ ! -f "$marker" ] || fail "if-changed: it did not install again after a change of the script"
 }
 
+# Before skills.sh is on origin/main, the hook installs nothing and succeeds.
+case_hook_before_merge() {
+	git -C "$repo" update-ref -d refs/remotes/origin/main
+	run_hook before || fail "hook before merge: the hook failed"
+	[ ! -e "$tmp/before/.claude/skills" ] || fail "hook before merge: it installed skills"
+	git -C "$repo" update-ref refs/remotes/origin/main HEAD
+}
+
 # The hook runs the script of origin/main: the script of the branch exits 3.
 # Two sessions that start at the same time both succeed, with no nested copy.
 case_hook() {
@@ -124,6 +134,7 @@ case_failed_download_keeps_the_skill() {
 
 case_install
 case_if_changed
+case_hook_before_merge
 case_hook
 case_failed_download_keeps_the_skill
 echo "ok: apps/mac/skills.sh and apps/mac/skills-hook.sh"

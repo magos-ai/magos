@@ -12,12 +12,12 @@ each one is for.
 On macOS, at the start of each new session in this repository, Claude
 Code runs `apps/mac/skills-hook.sh`: the hook in
 `.claude/settings.json`. It runs `apps/mac/skills.sh --if-changed` as
-`origin/main` has it, not as the branch has it, so the pins of a branch
-install nothing before their review. It installs the skills when one of
-them is missing, after a change of that script on `origin/main`, and
-after an Xcode update; else it does nothing. Codex does not run this
-hook. With Codex only, run the script from the root of the repository
-at these times:
+the local `origin/main` has it after the last `git fetch`, not as the
+branch has it, so the pins of a branch install nothing before their
+merge. It installs the skills when one of them is missing, after a
+change of that script, and after an Xcode update; else it does
+nothing. Codex does not run this hook. With Codex only, run the script
+from the root of a checkout of `main` at these times:
 
 ```sh
 apps/mac/skills.sh
