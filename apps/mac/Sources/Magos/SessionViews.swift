@@ -120,7 +120,9 @@ struct TrayMenu: View {
   @ObservedObject var store: SessionStore
 
   var body: some View {
-    if store.running.isEmpty {
+    if !store.loaded {
+      Text(store.connection)
+    } else if store.running.isEmpty {
       Text("No session runs.")
     }
     ForEach(store.running, id: \.id) { session in

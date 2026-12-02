@@ -345,9 +345,13 @@ connects in a row, with the path of the core's log.
   selected.
 - **The Dock badge** (`NSApp.dockTile.badgeLabel`) counts the open
   questions of the sessions that wait; with none, no badge.
-- **The notifications.** The app asks for the permission at its first
-  start. After each welcome and each entry, it posts one notification
-  for each question of a waiting session that it has not notified yet.
+- **The notifications.** The app asks for the permission of alerts and
+  badges at its first start. After each welcome and each entry, it posts
+  one notification for each question of a waiting session that it has
+  not notified yet, while the person allows notifications: it reads the
+  settings again for each new question and when the app comes to the
+  front, and a question that it could not post waits for the next read
+  (review of #16).
   The id of the notification is the id of the question. The ids that it
   notified are kept in `UserDefaults`. An id leaves the set only when
   its question leaves the `questions` of its session: so a question of
@@ -358,10 +362,12 @@ connects in a row, with the path of the core's log.
   question: `secret` marks the answer, not the text. A click opens the
   window with the session selected.
 - **At login.** The app registers itself with `SMAppService.mainApp`
-  once, at its first start in a bundle, and keeps a mark of it in
+  at the first start of each copy, and keeps the path of that copy in
   `UserDefaults`: a registration at each start would undo the person's
-  turn-off in System Settings, General, Login Items. The notifications
-  come only while the app runs.
+  turn-off in System Settings, General, Login Items. As with the agents
+  (#12), the copy that opened last starts at login, and a start of
+  another copy registers again (review of #16). The notifications come
+  only while the app runs.
 - **The window at a start.** At login the app opens no window: the
   tray, the badge and the notifications work, and a click on the Dock
   icon or on an item of the tray opens the window. At a start by hand,

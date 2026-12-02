@@ -66,10 +66,11 @@ enum Helper {
     return state
   }
 
-  /// Registers the app as a login item once for each copy, and keeps the
-  /// path of the copy that it registered: a registration at each start would
-  /// undo the person's turn-off in System Settings, General, Login Items. As
-  /// with the agents, the copy that opened last starts at login (#12).
+  /// Registers the app as a login item when this copy is not the one that it
+  /// registered last, and keeps the path of this copy: a registration at
+  /// each start would undo the person's turn-off in System Settings,
+  /// General, Login Items, and a start of another copy does undo it. As with
+  /// the agents, the copy that opened last starts at login (#12).
   static func registerAppOnce() {
     guard Bundle.main.bundleURL.pathExtension == "app" else { return }
     let key = "loginItemPath"

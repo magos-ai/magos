@@ -60,7 +60,10 @@ func TestCopyAndSessionAreDeep(t *testing.T) {
 	}
 	c := f.Copy()
 	before := encode(t, c)
-	got, _ := f.Session(s)
+	got, ok := f.Session(s)
+	if !ok {
+		t.Fatal("Session did not find the session")
+	}
 	beforeSession := encode(t, got)
 	for _, e := range []LogEntry{
 		entry(Answered{Command: uuid.NewV7(), Question: q1}),
