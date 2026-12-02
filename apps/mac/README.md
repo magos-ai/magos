@@ -65,9 +65,10 @@ The script copies three skills from Xcode: from the one that
 Command Line Tools are selected. It takes the other three from GitHub,
 each at the commit that was read before it was pinned. A file or a
 folder in place of one of its links is replaced. A `.claude/skills` or
-`.agents/skills` folder whose path leads out of the checkout through a
-link gets no skills, and so does one with a file in the place of one of
-its folders.
+`.agents/skills` folder gets no skills when a link or a file holds the
+place of one of its folders below the checkout: such a link, as one
+that a branch commits, could lead out of the checkout or into a folder
+that git tracks.
 
 Install these skills only with the script. A copy from `npx skills`
 with no pinned commit moves to the newest commit on

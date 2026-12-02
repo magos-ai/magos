@@ -18,10 +18,10 @@ common="$(git -C "$here" rev-parse --path-format=absolute --git-common-dir)"
 # A folder inside .git is of this repository, but in no checkout.
 [ "$(git -C "$target" rev-parse --is-inside-work-tree)" = true ] || exit 0
 cd "$target"
-# The full name: a tag or a branch named origin/main, as a fetch from a fork
-# can bring, comes before the remote-tracking ref of a short name.
-main=refs/remotes/origin/main
-git rev-parse -q --verify "$main" >/dev/null || {
+# The commit of the remote-tracking ref, by the one lookup that takes no other
+# ref: a short or a full name also finds a tag or a branch of that name, as a
+# fetch from a fork can bring.
+main="$(git show-ref --verify --hash refs/remotes/origin/main 2>/dev/null)" || {
   echo "skills-hook.sh needs origin/main: run git fetch origin" >&2
   exit 1
 }

@@ -225,15 +225,18 @@ case_failed_download_keeps_the_skill() {
 	[ "$(readlink "$repo/.agents/skills/apple-design")" = "$home/.agents/magos-skills/apple-design" ] || fail "failed download: no link to the installed skill"
 }
 
-# Links that lead out of the checkout: a branch commits .claude or
-# .agents/skills as one, or a Swift folder is one. The folders there keep what
-# they hold and get no links. A .claude that is a file stops nothing, and the
-# other Swift folders get their links.
+# Links on the path of a link folder: a branch commits .claude or
+# .agents/skills as a link out of the checkout or into a tracked folder, or a
+# Swift folder is a link. The folders there keep what they hold and get no
+# links. A .claude that is a file stays, and the other Swift folders get their
+# links.
 case_link_out_of_the_checkout() {
-	mkdir -p "$tmp/outside/xctrace" "$tmp/outside/skills/xctrace" "$repo/evil" "$repo/plain" "$tmp/outside-ios/.claude/skills/xctrace"
+	mkdir -p "$tmp/outside/xctrace" "$tmp/outside/skills/xctrace" "$repo/evil" "$repo/plain" "$tmp/outside-ios/.claude/skills/xctrace" \
+		"$repo/near" "$repo/docs/skills/xctrace"
 	touch "$tmp/outside/xctrace/keep" "$tmp/outside/skills/xctrace/keep" "$tmp/outside-ios/.claude/skills/xctrace/keep" \
-		"$repo/evil/Package.swift" "$repo/plain/Package.swift"
+		"$repo/evil/Package.swift" "$repo/plain/Package.swift" "$repo/near/Package.swift" "$repo/docs/skills/xctrace/keep"
 	ln -s "$tmp/outside" "$repo/evil/.claude"
+	ln -s ../docs "$repo/near/.claude"
 	printf x >"$repo/plain/.claude"
 	rm -r "$repo/.agents/skills"
 	ln -s "$tmp/outside" "$repo/.agents/skills"
@@ -241,25 +244,39 @@ case_link_out_of_the_checkout() {
 	cp -R "$tmp/ios/App.xcodeproj" "$tmp/outside-ios/"
 	ln -s "$tmp/outside-ios" "$repo/apps/ios"
 	run install 2>/dev/null || fail "link out of the checkout: the script failed"
-	for keep in outside/xctrace outside/skills/xctrace outside-ios/.claude/skills/xctrace; do
-		[ -f "$tmp/$keep/keep" ] || fail "link out of the checkout: it deleted $keep"
+	for keep in "$tmp/outside/xctrace" "$tmp/outside/skills/xctrace" "$tmp/outside-ios/.claude/skills/xctrace" "$repo/docs/skills/xctrace"; do
+		[ -f "$keep/keep" ] || fail "link out of the checkout: it deleted $keep"
 	done
-	[ -z "$(find "$tmp/outside" "$tmp/outside-ios" -type l)" ] || fail "link out of the checkout: it made links out of the checkout"
-	[ "$(readlink "$repo/apps/mac/.claude/skills/xctrace")" = "$tmp/install/.agents/magos-skills/xctrace" ] || fail "link out of the checkout: apps/mac got no links"
-	rm -r "$repo/evil" "$repo/plain" "$repo/.agents/skills" "$repo/apps/ios"
+	[ -z "$(find "$tmp/outside" "$tmp/outside-ios" "$repo/docs" -type l)" ] || fail "link out of the checkout: it made links behind a link"
+	[ "$(cat "$repo/plain/.claude")" = x ] || fail "link out of the checkout: it changed a .claude that is a file"
+	for folder in apps/mac packages/p tool packages/q; do
+		[ "$(readlink "$repo/$folder/.claude/skills/xctrace")" = "$tmp/install/.agents/magos-skills/xctrace" ] || fail "link out of the checkout: $folder got no links"
+	done
+	rm -r "$repo/evil" "$repo/plain" "$repo/near" "$repo/docs" "$repo/.agents/skills" "$repo/apps/ios"
 	mv "$tmp/ios" "$repo/apps/ios"
 }
 
-# A tag named origin/main, as a fetch from a fork can bring, does not take the
-# place of the remote-tracking ref: the hook does not run the script of the tag.
+# A tag named origin/main or refs/remotes/origin/main, as a fetch from a fork
+# can bring, does not take the place of the remote-tracking ref: the hook runs
+# the script of origin/main, and with no origin/main, it runs none.
 case_hook_ignores_a_tag() {
 	git -C "$repo" add apps/mac/skills.sh
 	local tagged
 	tagged="$(git -C "$repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit-tree -p HEAD -m tag "$(git -C "$repo" write-tree)")"
 	git -C "$repo" reset -q -- apps/mac/skills.sh
-	git -C "$repo" tag origin/main "$tagged"
+	git -C "$repo" -c tag.gpgSign=false tag origin/main "$tagged"
+	git -C "$repo" -c tag.gpgSign=false tag refs/remotes/origin/main "$tagged"
 	run_hook tag 2>/dev/null || fail "hook with a tag origin/main: it ran the script of the tag"
-	git -C "$repo" tag -d origin/main >/dev/null
+	linked tag "hook with a tag origin/main"
+	git -C "$repo" update-ref -d refs/remotes/origin/main
+	local out
+	if out="$(run_hook tag 2>&1)"; then fail "hook with only a tag refs/remotes/origin/main: the hook succeeded"; fi
+	case "$out" in
+		*"needs origin/main"*) ;;
+		*) fail "hook with only a tag refs/remotes/origin/main: it ran the script of the tag" ;;
+	esac
+	git -C "$repo" tag -d origin/main refs/remotes/origin/main >/dev/null
+	git -C "$repo" update-ref refs/remotes/origin/main HEAD
 }
 
 # A failed first install links each skill that it installed, and makes no

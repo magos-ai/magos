@@ -30,7 +30,6 @@ if [ ! -d "$resources" ]; then
   exit 1
 fi
 checkout="$(git rev-parse --show-toplevel)"
-real="$(cd -P "$checkout" && pwd -P)"
 # A run by hand links the checkout of the current folder, so it must be one of
 # magos. The hook checks that itself, also for a branch from before this script.
 [ "${1:-}" = --if-changed ] || [ -f "$checkout/apps/mac/skills.sh" ] || {
@@ -48,26 +47,18 @@ fi
 # link FOLDER: links each skill of the cache into FOLDER, in place of anything
 # of the same name that is not the link to the cache. A skill that is not in
 # the cache, as before its first install, gets no link. FOLDER gets no links
-# when its path leads out of the checkout, as through a link that a branch
-# commits in place of .claude or .agents, or when a file or a broken link
-# holds the place of one of its folders.
+# when a link or a file holds the place of one of its folders below the
+# checkout: a link, as one that a branch commits, could lead out of the
+# checkout or into a folder that git tracks.
 link() {
   dir="$1"
-  while [ ! -d "$dir" ]; do
-    if [ -e "$dir" ] || [ -L "$dir" ]; then
-      dir=
-      break
+  while [ "$dir" != "$checkout" ] && [ "$dir" != / ]; do
+    if [ -L "$dir" ] || { [ -e "$dir" ] && [ ! -d "$dir" ]; }; then
+      echo "skills.sh: $1 is behind a link or a file, so it gets no skills" >&2
+      return
     fi
     dir="$(dirname "$dir")"
   done
-  [ -z "$dir" ] || dir="$(cd -P "$dir" 2>/dev/null && pwd -P)" || dir=
-  case "$dir/" in
-    "$real"/*) ;;
-    *)
-      echo "skills.sh: $1 leads out of the checkout or is no folder, so it gets no skills" >&2
-      return
-      ;;
-  esac
   mkdir -p "$1"
   for name in $names; do
     [ -d "$cache/$name" ] || continue
