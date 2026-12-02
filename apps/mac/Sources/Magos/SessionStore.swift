@@ -7,6 +7,8 @@ import MagosProtocol
 @MainActor
 final class SessionStore: ObservableObject {
   @Published private(set) var overview = Overview(sessions: [])
+  /// False until the first welcome: an empty overview before it says nothing.
+  @Published private(set) var loaded = false
   /// The line about the connection that the window shows above the list.
   @Published var connection = "Connecting to the core…"
   @Published var selected: UUID?
@@ -22,6 +24,7 @@ final class SessionStore: ObservableObject {
   func replace(_ overview: Overview, stored: Int) {
     self.overview = overview
     last = stored
+    loaded = true
     tell()
   }
 
@@ -53,9 +56,9 @@ final class SessionStore: ObservableObject {
     overview.sessions.sorted { $0.startedAt > $1.startedAt }
   }
 
-  /// The sessions that run: starting, working and waiting, the newest first.
+  /// The sessions that run, the newest first.
   var running: [Session] {
-    newestFirst.filter { [.starting, .working, .waiting].contains($0.status) }
+    newestFirst.filter { !hasEnded($0.status) }
   }
 
   /// The count of the sessions that wait for the person.

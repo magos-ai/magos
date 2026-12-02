@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import MagosProtocol
 import UserNotifications
 
@@ -11,6 +11,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
   private static let key = "notifiedQuestions"
   private let store: SessionStore
   private let center = UNUserNotificationCenter.current()
+  /// Whether the person allows notifications. Before that a post fails, so
+  /// no question counts as posted.
+  private var allowed = false
 
   init(store: SessionStore) {
     self.store = store
@@ -18,8 +21,27 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
   func start() {
     center.delegate = self
-    center.requestAuthorization(options: [.alert]) { _, _ in }
     store.changed.append { [weak self] in self?.update($0) }
+    // The Dock badge shows only when the person allows badges too.
+    Task {
+      _ = try? await center.requestAuthorization(options: [.alert, .badge])
+      await refresh()
+    }
+    // The person can allow notifications later, in System Settings.
+    NotificationCenter.default.addObserver(
+      forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated {
+        _ = Task { await self?.refresh() }
+      }
+    }
+  }
+
+  /// Reads whether the person allows notifications, and posts what waits.
+  private func refresh() async {
+    let status = await center.notificationSettings().authorizationStatus
+    allowed = status == .authorized || status == .provisional
+    update(store.overview)
   }
 
   func update(_ overview: Overview) {
@@ -30,13 +52,16 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     // An id leaves only when its question leaves the overview: a session
     // that waits again on the same question gets no second notification.
     var notified = before.intersection(present)
-    for session in waiting {
+    for session in waiting where allowed {
       for question in session.questions where !notified.contains(question.id.uuidString) {
         post(question, of: session)
         notified.insert(question.id.uuidString)
       }
     }
-    center.removeDeliveredNotifications(withIdentifiers: Array(before.subtracting(waitingNow)))
+    // A post is still pending for a few milliseconds after add.
+    let gone = Array(before.subtracting(waitingNow))
+    center.removePendingNotificationRequests(withIdentifiers: gone)
+    center.removeDeliveredNotifications(withIdentifiers: gone)
     if notified != before {
       UserDefaults.standard.set(Array(notified), forKey: Self.key)
     }

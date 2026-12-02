@@ -13,6 +13,8 @@ struct MagosApp: App {
       MainView(agents: delegate.agents, store: delegate.store)
     }
     .defaultLaunchBehavior(.suppressed)
+    // A restored window would open at login too.
+    .restorationBehavior(.disabled)
     MenuBarExtra {
       TrayMenu(store: delegate.store)
     } label: {

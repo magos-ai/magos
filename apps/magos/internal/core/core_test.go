@@ -857,8 +857,9 @@ func TestOverviewWhileEntriesCome(t *testing.T) {
 }
 
 // readOverviewStream connects a client that asks for the overview, and reads
-// entries until none comes for 1 s. It gives the number of the last entry,
-// or stored with none, and an error for an entry out of order.
+// entries until none comes for 3 s, long enough for a pause of a loaded CI
+// runner. It gives the number of the last entry, or stored with none, and an
+// error for an entry out of order.
 func readOverviewStream(sock string) (int64, error) {
 	conn, err := net.Dial("unix", sock)
 	if err != nil {
@@ -877,7 +878,7 @@ func readOverviewStream(sock string) (int64, error) {
 	}
 	last := w.Stored
 	for {
-		conn.SetReadDeadline(time.Now().Add(time.Second))
+		conn.SetReadDeadline(time.Now().Add(3 * time.Second))
 		m, err := r.Read()
 		if errors.Is(err, os.ErrDeadlineExceeded) {
 			return last, nil

@@ -43,9 +43,10 @@ func TestCases(t *testing.T) {
 	}
 }
 
-// A copy keeps its encoding while more entries fold into the Folder:
-// answered moves the questions of a session in place, and ended empties them.
-func TestCopyIsDeep(t *testing.T) {
+// A copy, and a session that Session gave, keep their encoding while more
+// entries fold into the Folder: answered moves the questions of a session in
+// place, and ended empties them.
+func TestCopyAndSessionAreDeep(t *testing.T) {
 	v, s := uuid.NewV7(), uuid.NewV7()
 	q1, q2 := uuid.NewV7(), uuid.NewV7()
 	entry := func(body EventBody) LogEntry { return LogEntry{At: 1, Servo: &v, Session: &s, Body: body} }
@@ -59,6 +60,8 @@ func TestCopyIsDeep(t *testing.T) {
 	}
 	c := f.Copy()
 	before := encode(t, c)
+	got, _ := f.Session(s)
+	beforeSession := encode(t, got)
 	for _, e := range []LogEntry{
 		entry(Answered{Command: uuid.NewV7(), Question: q1}),
 		entry(AgentText{Text: "more"}),
@@ -68,6 +71,9 @@ func TestCopyIsDeep(t *testing.T) {
 	}
 	if after := encode(t, c); after != before {
 		t.Fatalf("the copy changed:\n%s\n%s", before, after)
+	}
+	if after := encode(t, got); after != beforeSession {
+		t.Fatalf("the session that Session gave changed:\n%s\n%s", beforeSession, after)
 	}
 }
 

@@ -51,7 +51,8 @@ The same measure on the branch of #16, in the same sitting as `main`:
 ## Decision
 
 We will send the overview of the sessions in the welcome to a client
-that asks for it.
+that asks for it. This adds to the hello, the welcome and the cursors of
+ADR 0003: a client that does not ask gets what ADR 0003 says.
 
 - `Hello.overview` asks for it. The core reads it only in the hello of a
   client; it then does not read the cursor, and `reset` is false.

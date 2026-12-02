@@ -252,12 +252,13 @@ The rules of both languages change in the same way:
   reason of the refusal changes: the tests of the answers say which.
 - The row uses `endedAt` only while the status is `done`, `failed`,
   `cancelled` or `lost`. How a resume clears it is for #14.
-- `title` and `lastStep` are one line: the text with every `\n` at its
-  start dropped, up to its next `\n`, at most 100 Unicode scalars. Both
-  languages work on Unicode scalars: Go on runes, Swift on
-  `unicodeScalars`, also for the search of `\n` (in a Swift `String`,
-  `"\r\n"` is one character, and `firstIndex(of: "\n")` does not find
-  it). So both cut at the same place, and a `\r` before the `\n` stays.
+- `title` and `lastStep` are one line: the text with every `\n` and `\r`
+  at its start dropped, up to its next `\n` or `\r`, at most 100 Unicode
+  scalars. A `\r` ends a line in a menu item and a notification too
+  (review of #16). Both languages work on Unicode scalars: Go on runes,
+  Swift on `unicodeScalars`, also for the search of the end (in a Swift
+  `String`, `"\r\n"` is one character, and `firstIndex(of: "\n")` does
+  not find it). So both cut at the same place.
   So the overview stays small: a prompt or a text of an agent can be
   many kilobytes.
 

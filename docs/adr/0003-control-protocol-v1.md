@@ -5,8 +5,6 @@
 
 ## Updates
 
-- 2026-12-02 #16: Decision, `hello` and `welcome`. Was: "Then the client reads from the first entry.", with no overview.
-- 2026-12-02 #16: Decision, the log and the cursors. Was: "The core sends a client each entry after its cursor, and then each new entry. So a client that connects again gets each entry once, with no gap."
 - 2026-12-02 #16: Consequences. Was: "The core folds its whole log at each start, and a client with no cursor reads the whole log. #16 measures when that gets slow."
 
 ## Context
@@ -81,9 +79,7 @@ v1.
   cursor: the id of the core and the number of its last entry. The
   welcome to it says `reset` when the cursor names another core or a
   number past the end of the log. Then the client reads from the first
-  entry. A client can ask for the overview of the sessions instead: then
-  the welcome carries it, and the client reads from the entry after it
-  (ADR 0008). A hello with the id of a connected Servo closes the older
+  entry. A hello with the id of a connected Servo closes the older
   connection of that Servo.
 - **The numbers and the acks.** The Servo numbers its events from the
   `stored` of the first welcome of its process. The core stores each
@@ -105,9 +101,8 @@ v1.
   holds the events of the Servos and the entries that the core makes:
   `dispatched`, `sent`, `answered`, `cancelRequested`,
   `servoConnected`, `servoLost` and `sessionLost`. The core sends a
-  client each entry after its cursor, or after its overview, and then
-  each new entry. So a client that connects again gets each entry once,
-  or each entry after its overview, with no gap.
+  client each entry after its cursor, and then each new entry. So a
+  client that connects again gets each entry once, with no gap.
 - **The command ids and their outcomes.** A client sends `dispatch`,
   `send`, `answer`, `cancel` and `fetch`, each with an id that the
   client makes. Each command gets one `result`, with one of these

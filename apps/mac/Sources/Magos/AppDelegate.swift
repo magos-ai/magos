@@ -7,7 +7,7 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
   let agents = Agents()
   let store = SessionStore()
-  private(set) lazy var link = CoreLink(store: store)
+  private(set) lazy var link = CoreLink(store: store, agents: agents)
   private(set) lazy var notifier = Notifier(store: store)
 
   func applicationDidFinishLaunching(_ notification: Notification) {

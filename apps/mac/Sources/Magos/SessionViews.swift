@@ -23,7 +23,7 @@ struct MainView: View {
         SessionRow(session: session)
       }
       .overlay {
-        if store.overview.sessions.isEmpty {
+        if store.loaded && store.overview.sessions.isEmpty {
           Text("No sessions yet.")
             .foregroundStyle(.secondary)
         }
@@ -50,7 +50,8 @@ struct SessionRow: View {
           .foregroundStyle(session.status == .waiting ? Color.orange : Color.secondary)
       }
       HStack(spacing: 8) {
-        Text([session.harness, session.model].compactMap { $0 }.joined(separator: " · "))
+        Text(
+          [session.harness, session.model ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
         time
         if !session.connected && !hasEnded(session.status) {
           Label("Its computer is not connected", systemImage: "bolt.horizontal.circle")
@@ -103,10 +104,11 @@ struct TrayLabel: View {
       }
     }
     // onReceive gives the current value at once, so a request made before
-    // the label appeared is not lost.
+    // the label appeared is not lost. @Published sends in willSet, so a reset
+    // inside the send would be overwritten: it waits for the next turn.
     .onReceive(store.$wantsWindow) { wants in
       guard wants else { return }
-      store.wantsWindow = false
+      DispatchQueue.main.async { store.wantsWindow = false }
       openWindow(id: "main")
       NSApp.activate()
     }

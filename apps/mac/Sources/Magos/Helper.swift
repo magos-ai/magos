@@ -66,16 +66,18 @@ enum Helper {
     return state
   }
 
-  /// Registers the app as a login item once, at its first start in a bundle,
-  /// and keeps a mark of it: a registration at each start would undo the
-  /// person's turn-off in System Settings, General, Login Items.
+  /// Registers the app as a login item once for each copy, and keeps the
+  /// path of the copy that it registered: a registration at each start would
+  /// undo the person's turn-off in System Settings, General, Login Items. As
+  /// with the agents, the copy that opened last starts at login (#12).
   static func registerAppOnce() {
     guard Bundle.main.bundleURL.pathExtension == "app" else { return }
-    let key = "loginItemRegistered"
-    guard !UserDefaults.standard.bool(forKey: key) else { return }
-    // A failed register leaves no mark, so the next start tries again.
+    let key = "loginItemPath"
+    let path = Bundle.main.bundlePath
+    guard UserDefaults.standard.string(forKey: key) != path else { return }
+    // A failed register keeps no path, so the next start tries again.
     if (try? SMAppService.mainApp.register()) != nil {
-      UserDefaults.standard.set(true, forKey: key)
+      UserDefaults.standard.set(path, forKey: key)
     }
   }
 

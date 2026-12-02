@@ -52,13 +52,16 @@ func (f *Folder) Add(e LogEntry) {
 	}
 }
 
-// Session finds a session by its id.
+// Session finds a session by its id, and gives a copy of it: Add moves its
+// questions in place.
 func (f *Folder) Session(id uuid.UUID) (Session, bool) {
 	i, ok := f.index[id]
 	if !ok {
 		return Session{}, false
 	}
-	return f.Overview.Sessions[i], true
+	s := f.Overview.Sessions[i]
+	s.Questions = slices.Clone(s.Questions)
+	return s, true
 }
 
 // Copy gives a deep copy of Overview: the list of sessions, and the list of
@@ -114,12 +117,15 @@ func foldSession(s *Session, body EventBody, at int64) {
 	}
 }
 
-// firstLine gives the text with each \n at its start dropped, up to its next
-// \n, cut to 100 runes. The Swift fold cuts at the same place: it counts
-// Unicode scalars, and a rune is one.
+// firstLine gives the text with each \n and \r at its start dropped, up to
+// its next \n or \r, cut to 100 runes: a \r ends a line in a menu item and a
+// notification too. The Swift fold cuts at the same place: it counts Unicode
+// scalars, and a rune is one.
 func firstLine(s string) string {
-	s = strings.TrimLeft(s, "\n")
-	s, _, _ = strings.Cut(s, "\n")
+	s = strings.TrimLeft(s, "\r\n")
+	if i := strings.IndexAny(s, "\r\n"); i >= 0 {
+		s = s[:i]
+	}
 	if r := []rune(s); len(r) > 100 {
 		s = string(r[:100])
 	}

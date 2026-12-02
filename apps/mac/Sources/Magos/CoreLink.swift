@@ -10,6 +10,7 @@ final class CoreLink {
   private static let folder = FileManager.default.homeDirectoryForCurrentUser
     .appending(path: "Library/Application Support/Magos/core")
   private let store: SessionStore
+  private let agents: Agents
   private let queue = DispatchQueue(label: "dev.kalinichenko.magos.core-link")
   private var connection: NWConnection?
   /// Grows at each connect and each end: a callback of an older connection
@@ -20,8 +21,9 @@ final class CoreLink {
   private var failures = 0
   private var registeredAgain = false
 
-  init(store: SessionStore) {
+  init(store: SessionStore, agents: Agents) {
     self.store = store
+    self.agents = agents
   }
 
   func start() {
@@ -137,20 +139,21 @@ final class CoreLink {
 
   /// The core speaks another version, or sends no overview: an older copy of
   /// the helper runs. The first time, the app registers its agents again, so
-  /// launchd runs the helper of this copy (#12); then it says so.
+  /// launchd runs the helper of this copy (#12); then it says so, and tries
+  /// again each minute, as only a new build or start changes the core.
   private func mismatch(_ reason: String) {
     drop()
     guard registeredAgain else {
       registeredAgain = true
       store.connection = "Starting the core of this copy of the app…"
       Task {
-        _ = await Helper.start(force: true)
+        agents.state = await Helper.start(force: true)
         connect()
       }
       return
     }
     store.connection = reason + " Build both with make app."
-    connectLater()
+    connectLater(after: 60)
   }
 
   private func ended(_ generation: Int, ready: Bool) {
@@ -179,9 +182,9 @@ final class CoreLink {
     generation += 1
   }
 
-  private func connectLater() {
+  private func connectLater(after seconds: Double = 1) {
     let generation = generation
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
       MainActor.assumeIsolated {
         if generation == self.generation {
           self.connect()

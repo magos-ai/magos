@@ -1,5 +1,5 @@
 /// Applies one entry of the log to an overview and returns the result.
-/// The Go function Fold has the same rules, in the same order; the case
+/// The Go method Folder.Add has the same rules, in the same order; the case
 /// files in packages/protocol/cases prove it.
 public func fold(_ overview: Overview, _ entry: LogEntry) -> Overview {
   var overview = overview
@@ -74,10 +74,11 @@ private func foldSession(_ session: inout Session, _ body: EventBody, at: Int) {
   }
 }
 
-/// The text with each `\n` at its start dropped, up to its next `\n`, cut to
-/// 100 Unicode scalars, as the Go fold cuts it. In a `String`, `"\r\n"` is
-/// one `Character`, so the search runs on the scalars.
+/// The text with each `\n` and `\r` at its start dropped, up to its next `\n`
+/// or `\r`, cut to 100 Unicode scalars, as the Go fold cuts it. In a
+/// `String`, `"\r\n"` is one `Character`, so the search runs on the scalars.
 func firstLine(_ text: String) -> String {
-  let line = text.unicodeScalars.drop { $0 == "\n" }.prefix { $0 != "\n" }.prefix(100)
+  let end: (Unicode.Scalar) -> Bool = { $0 == "\n" || $0 == "\r" }
+  let line = text.unicodeScalars.drop(while: end).prefix { !end($0) }.prefix(100)
   return String(String.UnicodeScalarView(line))
 }
