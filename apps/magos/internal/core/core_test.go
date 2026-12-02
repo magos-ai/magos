@@ -778,6 +778,118 @@ func TestClientCursor(t *testing.T) {
 	}
 }
 
+// overviewClient connects a client that asks for the overview, with cursor,
+// nil for none, and reads its welcome.
+func overviewClient(t *testing.T, sock string, cursor *protocol.Cursor) (*peer, protocol.Welcome) {
+	t.Helper()
+	p := dial(t, sock)
+	p.send(protocol.Hello{Role: protocol.RoleApp, Version: protocol.Version, Cursor: cursor, Overview: new(true)})
+	return p, p.welcome()
+}
+
+// The welcome carries the overview of every entry up to stored, the last of
+// the log, also an entry that changes no session; the stream goes on at the
+// next number, and the cursor of the hello is not read.
+func TestOverviewAtConnect(t *testing.T) {
+	dir := shortDir(t)
+	sock, stop := runCore(t, Config{Dir: dir})
+	_, sv, _, s := dispatchOne(t, sock)
+	sv.event(2, s, protocol.Started{Harness: "script", Model: "m"})
+	sv.event(3, s, ask(uuid.NewV7(), protocol.FreeText{}))
+	sv.event(4, s, protocol.ToolResult{CallID: "c", Output: "o"})
+
+	p, w := overviewClient(t, sock, &protocol.Cursor{Core: uuid.NewV7(), Seq: 2})
+	if w.Overview == nil || w.Reset {
+		t.Fatalf("welcome %+v, want an overview and no reset", w)
+	}
+	sv.conn.Close()
+	if m := p.next(); m.(protocol.LogEntry).Seq != w.Stored+1 {
+		t.Fatalf("got %#v, want entry %d", m, w.Stored+1)
+	}
+	if _, plain := client(t, sock, nil); plain.Overview != nil || plain.Stored != 0 {
+		t.Fatalf("welcome %+v of a client that does not ask, want no overview and stored 0", plain)
+	}
+
+	var f protocol.Folder
+	for _, e := range finalLog(t, dir, stop) {
+		if e.Seq == w.Stored {
+			if _, ok := e.Body.(protocol.ToolResult); !ok {
+				t.Fatalf("stored is %d, the entry %+v, want the toolResult", w.Stored, e)
+			}
+		}
+		if e.Seq <= w.Stored {
+			f.Add(e)
+		}
+	}
+	same(t, *w.Overview, f.Overview)
+}
+
+// Twenty clients ask for the overview while a Servo connects and drops 50
+// times. Each one gets the entries from stored+1 on, each number once, up to
+// the last entry of the log.
+func TestOverviewWhileEntriesCome(t *testing.T) {
+	dir := shortDir(t)
+	sock, stop := runCore(t, Config{Dir: dir})
+	type result struct {
+		last int64 // the number of the last entry read, or stored
+		err  error
+	}
+	results := make([]result, 20)
+	var wg sync.WaitGroup
+	for i := range results {
+		wg.Go(func() {
+			time.Sleep(time.Duration(i) * 5 * time.Millisecond)
+			results[i].last, results[i].err = readOverviewStream(sock)
+		})
+	}
+	v := uuid.NewV7()
+	for range 50 {
+		sv, _ := servo(t, sock, v, nil, 0)
+		sv.conn.Close()
+	}
+	wg.Wait()
+	log := finalLog(t, dir, stop)
+	for i, r := range results {
+		if r.err != nil || r.last != log[len(log)-1].Seq {
+			t.Errorf("client %d: read up to %d (%v), want up to %d", i, r.last, r.err, log[len(log)-1].Seq)
+		}
+	}
+}
+
+// readOverviewStream connects a client that asks for the overview, and reads
+// entries until none comes for 1 s. It gives the number of the last entry,
+// or stored with none, and an error for an entry out of order.
+func readOverviewStream(sock string) (int64, error) {
+	conn, err := net.Dial("unix", sock)
+	if err != nil {
+		return 0, err
+	}
+	defer conn.Close()
+	r := protocol.NewReader(conn)
+	h := protocol.Hello{Role: protocol.RoleApp, Version: protocol.Version, Overview: new(true)}
+	if err := protocol.NewWriter(conn).Write(h); err != nil {
+		return 0, err
+	}
+	m, err := r.Read()
+	w, ok := m.(protocol.Welcome)
+	if err != nil || !ok || w.Overview == nil {
+		return 0, fmt.Errorf("got %#v (%v), want a welcome with an overview", m, err)
+	}
+	last := w.Stored
+	for {
+		conn.SetReadDeadline(time.Now().Add(time.Second))
+		m, err := r.Read()
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			return last, nil
+		}
+		e, ok := m.(protocol.LogEntry)
+		if err != nil || !ok || e.Seq != last+1 {
+			return last, fmt.Errorf("got %#v (%v), want entry %d", m, err, last+1)
+		}
+		last = e.Seq
+	}
+}
+
 func TestSlowClientDoesNotStopTheCore(t *testing.T) {
 	dir := shortDir(t)
 	v, s := uuid.NewV7(), uuid.NewV7()
