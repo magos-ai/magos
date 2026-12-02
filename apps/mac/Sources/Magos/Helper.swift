@@ -21,8 +21,10 @@ enum Helper {
   /// since the app last registered an agent, registers it again: launchd may
   /// not run a changed executable until then (`SMAppService.h`). Each agent
   /// keeps its own stamp, so an agent that fails does not restart the other
-  /// one at each start.
-  static func start() async -> State {
+  /// one at each start. With force, it registers each enabled agent again:
+  /// the app does that when the core speaks another version, or sends no
+  /// overview.
+  static func start(force: Bool = false) async -> State {
     // Out of a bundle, as with swift run, register() fails with a code of
     // the signature, and the window would show only that code.
     guard Bundle.main.bundleURL.pathExtension == "app" else {
@@ -35,7 +37,7 @@ enum Helper {
       let key = "helperStamp " + plist
       let changed = UserDefaults.standard.string(forKey: key) != stamp
       let status = service.status
-      let again = status == .enabled && changed
+      let again = status == .enabled && (changed || force)
       do {
         // Before its first registration, an agent can give notFound too.
         if again || status == .notRegistered || status == .notFound {
@@ -74,22 +76,6 @@ enum Helper {
     // A failed register leaves no mark, so the next start tries again.
     if (try? SMAppService.mainApp.register()) != nil {
       UserDefaults.standard.set(true, forKey: key)
-    }
-  }
-
-  /// Unregisters and registers each agent again, and stamps it, so launchd
-  /// runs the helper of this copy. The app calls it when the core speaks
-  /// another version, or sends no overview. Out of a bundle it does nothing.
-  static func registerAgain() async {
-    guard Bundle.main.bundleURL.pathExtension == "app" else { return }
-    let stamp = currentStamp()
-    for (_, plist) in agents {
-      let service = SMAppService.agent(plistName: plist)
-      // An agent that is not registered throws here, and registers below.
-      try? await service.unregister()
-      if (try? service.register()) != nil {
-        UserDefaults.standard.set(stamp, forKey: "helperStamp " + plist)
-      }
     }
   }
 

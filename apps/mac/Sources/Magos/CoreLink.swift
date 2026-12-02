@@ -144,7 +144,7 @@ final class CoreLink {
       registeredAgain = true
       store.connection = "Starting the core of this copy of the app…"
       Task {
-        await Helper.registerAgain()
+        _ = await Helper.start(force: true)
         connect()
       }
       return
