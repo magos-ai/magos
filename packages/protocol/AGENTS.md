@@ -22,6 +22,10 @@ repository.
 - `swift format --in-place --recursive packages/protocol/Package.swift packages/protocol/Sources packages/protocol/Tests`
   formats the code.
 
+For Swift work here, load the agent skills that *Agent skills* in
+`apps/mac/AGENTS.md` names, as `swift-concurrency` for an error of
+strict concurrency.
+
 The tools are Go, at the version in `apps/magos/go.mod`; the Swift
 toolchain of the Xcode Command Line Tools, Swift 6.4 or later; and
 Xcode for `swift test`. `swift format` comes with the toolchain:

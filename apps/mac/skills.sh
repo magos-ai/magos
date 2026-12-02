@@ -69,7 +69,7 @@ done
 
 # github NAME REPOSITORY COMMIT FOLDER
 github() {
-  curl -fsSL --connect-timeout 10 --max-time 90 -o "$tmp/$1.tar.gz" "https://github.com/$2/archive/$3.tar.gz"
+  curl -fsSL --connect-timeout 10 --max-time 30 -o "$tmp/$1.tar.gz" "https://github.com/$2/archive/$3.tar.gz"
   tar -xzf "$tmp/$1.tar.gz" -C "$tmp"
   cp -R "$tmp/${2#*/}-$3/$4" "$tmp/$1"
   put "$1"

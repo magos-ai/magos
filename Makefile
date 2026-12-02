@@ -28,7 +28,7 @@ ifeq ($(shell uname -s),Darwin)
 	  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer; fi; \
 	swift test --package-path packages/protocol && swift test --package-path apps/mac
 else
-	@echo "Skipped apps/mac and packages/protocol: their check runs only on macOS."
+	@echo "Skipped make check-mac: the Swift check and the test of apps/mac/skills.sh run only on macOS."
 endif
 
 # A theme holds no script and no shader (I-9): no script or code element in

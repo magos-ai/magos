@@ -21,8 +21,8 @@ those too, and the file of a folder below its working directory only
 once it reads, writes or edits a file in that folder.
 
 - `apps/magos`: the Go program, the core and the Servo.
-- `apps/mac`: the Mac app, `make app`, and the LaunchAgents that run
-  the core and the Servo.
+- `apps/mac`: the Mac app, `make app`, the LaunchAgents that run
+  the core and the Servo, and the agent skills for Swift work.
 - `packages/protocol`: the schema of the control protocol, and the
   types that it generates in Go and in Swift.
 - `themes`: the built-in theme, and the Rive CLI.
@@ -30,12 +30,20 @@ once it reads, writes or edits a file in that folder.
 ## Commands
 
 - `make check`: the check of the whole repository, the same as CI. It
-  runs the check of each project. On Linux, it skips the check of
-  `apps/mac` and `packages/protocol`, and without the Rive CLI it skips
-  the test of the built-in theme; it says so each time.
+  runs the check of each project. On Linux, it skips `make check-mac`,
+  the Swift check and the test of `apps/mac/skills.sh`, and without
+  the Rive CLI it skips the test of the built-in theme; it says so each
+  time.
 - `make check-magos`, `make check-mac` or `make check-themes`: one part
   of the check. `make check-mac` checks `apps/mac` and
   `packages/protocol`.
+
+## The hook of Claude Code
+
+`.claude/settings.json` has one hook. On a Mac with Xcode, at the start
+of each new session of Claude Code at the root of a checkout, it
+installs the agent skills for Swift work, as *Agent skills* in
+`apps/mac/AGENTS.md` tells. It needs the ref `origin/main`.
 
 ## CI
 

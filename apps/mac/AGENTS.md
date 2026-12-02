@@ -42,18 +42,18 @@ macOS: install no other tool for the format and the lint.
 ## Agent skills
 
 `apps/mac/skills.sh` installs these skills for Claude Code and Codex,
-as `apps/mac/README.md` tells. On macOS, at the start of each new
-session of Claude Code, in any checkout, the hook in
+as `apps/mac/README.md` tells. On a Mac with Xcode, at the start of
+each new session of Claude Code at the root of a checkout, the hook in
 `.claude/settings.json` runs `apps/mac/skills-hook.sh`. That runs the
 `skills.sh` of the local `origin/main`, as the last `git fetch` left
 it, not the one of the branch, with `--if-changed`: it installs the
 skills when one of them is missing, after a change of that script, and
-after an Xcode update. It takes each of the three skills from GitHub at one
+after an update or a change of the selected Xcode. It takes each of the three skills from GitHub at one
 commit, which was read before it was pinned: to move a pin, read the
 diff from the pinned commit first. To try a moved pin before the merge,
 run `apps/mac/skills.sh` of the branch by hand; the next new session
-of Claude Code, in any checkout, installs the pins of `origin/main`
-again. Never commit a copy
+of Claude Code at the root of any checkout installs the pins of
+`origin/main` again. Never commit a copy
 of these skills: the skills from Xcode and the HIG pages of
 `apple-design` are Apple's text. Load each skill whose row fits the
 work:

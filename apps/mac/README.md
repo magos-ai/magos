@@ -9,15 +9,17 @@ Six agent skills, for Claude Code and Codex, help with the work on this
 app. The table in [`AGENTS.md`](AGENTS.md#agent-skills) tells what
 each one is for.
 
-On macOS, at the start of each new session in this repository, Claude
-Code runs `apps/mac/skills-hook.sh`: the hook in
-`.claude/settings.json`. It runs `apps/mac/skills.sh --if-changed` as
-the local `origin/main` has it after the last `git fetch`, not as the
-branch has it, so the pins of a branch install nothing before their
+On a Mac with Xcode, at the start of each new session of Claude Code at
+the root of a checkout, the hook in `.claude/settings.json` runs
+`apps/mac/skills-hook.sh`. That runs `apps/mac/skills.sh --if-changed`
+as the local `origin/main` has it after the last `git fetch`, not as
+the branch has it, so the pins of a branch install nothing before their
 merge. It installs the skills when one of them is missing, after a
-change of that script, and after an Xcode update; else it does
-nothing. Codex does not run this hook. With Codex only, run the script
-from the root of a checkout of `main` at these times:
+change of that script, and after an update or a change of the selected
+Xcode; else it does nothing. To try the pins of a branch, run the
+script of that branch by hand; the next new session installs the pins
+of `origin/main` again. Codex does not run this hook. With Codex only,
+run the script from the root of a checkout of `main` at these times:
 
 ```sh
 apps/mac/skills.sh
