@@ -32,11 +32,9 @@ done
 
 # github NAME REPOSITORY COMMIT FOLDER
 github() {
-  git init -q "$tmp/$1"
-  git -C "$tmp/$1" fetch -q --depth 1 "https://github.com/$2.git" "$3"
-  git -C "$tmp/$1" checkout -q FETCH_HEAD
-  rm -rf "$tmp/$1/.git" "${skills:?}/$1"
-  cp -R "$tmp/$1/$4" "$skills/$1"
+  curl -fsSL "https://github.com/$2/archive/$3.tar.gz" | tar -xz -C "$tmp"
+  rm -rf "${skills:?}/$1"
+  cp -R "$tmp/${2#*/}-$3/$4" "$skills/$1"
   link "$1"
 }
 github swiftui-expert-skill AvdLee/SwiftUI-Agent-Skill 62bd760f005093d1e2e4de5db156e456a5f96400 skills/swiftui-expert-skill
