@@ -10,10 +10,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private(set) lazy var link = CoreLink(store: store)
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    store.changed.append { [weak self] _ in self?.updateBadge() }
+    Helper.registerAppOnce()
+    // At login the app opens no window: the tray, the badge and the
+    // notifications work, and the tray or the Dock icon opens it.
+    if !Self.launchedAtLogin() {
+      store.show(nil)
+    }
     Task {
       agents.state = await Helper.start()
       link.start()
     }
+  }
+
+  /// The app runs on in the tray when its window closes.
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+    false
+  }
+
+  /// A click on the Dock icon with no window open opens the window.
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+    if !hasVisibleWindows {
+      store.show(nil)
+    }
+    return true
+  }
+
+  /// The Dock badge counts the open questions of the sessions that wait.
+  private func updateBadge() {
+    let count = store.openQuestionCount
+    NSApp.dockTile.badgeLabel = count > 0 ? String(count) : nil
+  }
+
+  /// Whether macOS opened the app at login: the Apple event that opens it
+  /// then says so. Apple does not document that SMAppService.mainApp sets
+  /// it; the hand check of #16 proves it at a real login.
+  private static func launchedAtLogin() -> Bool {
+    guard let event = NSAppleEventManager.shared().currentAppleEvent else { return false }
+    return event.eventID == kAEOpenApplication
+      && event.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue
+        == keyAELaunchedAsLogInItem
   }
 }
 

@@ -64,6 +64,19 @@ enum Helper {
     return state
   }
 
+  /// Registers the app as a login item once, at its first start in a bundle,
+  /// and keeps a mark of it: a registration at each start would undo the
+  /// person's turn-off in System Settings, General, Login Items.
+  static func registerAppOnce() {
+    guard Bundle.main.bundleURL.pathExtension == "app" else { return }
+    let key = "loginItemRegistered"
+    guard !UserDefaults.standard.bool(forKey: key) else { return }
+    // A failed register leaves no mark, so the next start tries again.
+    if (try? SMAppService.mainApp.register()) != nil {
+      UserDefaults.standard.set(true, forKey: key)
+    }
+  }
+
   /// Unregisters and registers each agent again, and stamps it, so launchd
   /// runs the helper of this copy. The app calls it when the core speaks
   /// another version, or sends no overview. Out of a bundle it does nothing.
