@@ -37,3 +37,17 @@ https://www.apple.com/certificateauthority/: without it,
 `security find-identity -v -p codesigning` finds no valid identity
 (#3). `swift format` and `plutil` come with the toolchain and with
 macOS: install no other tool for the format and the lint.
+
+## Agent skills
+
+`apps/mac/skills.sh` installs these skills for Claude Code and Codex;
+`README.md` tells how. Load the skill that fits the work:
+
+| Skill | From | Load it for |
+| --- | --- | --- |
+| `swiftui-specialist` | Apple, in Xcode | Each edit of SwiftUI code: data flow, `@Observable`, `Environment`, the identity of `ForEach` and `List` rows, the structure of views, localization in a package, soft-deprecated APIs. On the facts of an API, it wins over the other skills. |
+| `swiftui-whats-new-27` | Apple, in Xcode | The changes of SwiftUI 27: `@State` as a macro, toolbar overflow, `reorderable()`, swipe actions outside `List`, an `alert` from an optional item. |
+| `swiftui-expert-skill` | [AvdLee/SwiftUI-Agent-Skill](https://github.com/AvdLee/SwiftUI-Agent-Skill) | What only the Mac has: the scenes `Settings`, `MenuBarExtra`, `Window` and `UtilityWindow`, window styles and Mac views. Also a review of SwiftUI code, and an Instruments trace read by SwiftUI view. |
+| `swift-concurrency` | [AvdLee/Swift-Concurrency-Agent-Skill](https://github.com/AvdLee/Swift-Concurrency-Agent-Skill) | Errors of strict concurrency: `Sendable`, `@MainActor`, actors, data races. It reads the settings of `Package.swift` first. |
+| `xctrace` | Apple, in Xcode | An Instruments trace, recorded and read from the command line, when the app is slow, hangs or uses too much memory. |
+| `apple-design` | [dickwu/apple-design-skill](https://github.com/dickwu/apple-design-skill) | A review of a mockup, a screenshot or a screen against Apple's Human Interface Guidelines, with quotes from them. An approved mockup, an ADR or a PDR wins over its verdict. |
