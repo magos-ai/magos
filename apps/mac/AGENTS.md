@@ -5,9 +5,10 @@ root of the repository.
 
 - `make check-mac`, on macOS only: `swift format lint --strict`,
   `plutil -lint` of `Info.plist` and of the two LaunchAgents,
-  `swift build` of the app, and `swift test` of the app on the
-  toolchain of Xcode. It checks `packages/protocol` too. On
-  Linux, it skips this part and says so.
+  `skills-test.sh`, the test of `skills.sh` and `skills-hook.sh`,
+  `swift build` of the app,
+  and `swift test` of the app on the toolchain of Xcode. It checks
+  `packages/protocol` too. On Linux, it skips this part and says so.
 - `make app`: builds `apps/mac/.build/Magos.app`, with `magos` inside
   it, and signs it with the Apple Development certificate, or with the
   one that `make app IDENTITY=<name>` names. Open it with
@@ -37,3 +38,31 @@ https://www.apple.com/certificateauthority/: without it,
 `security find-identity -v -p codesigning` finds no valid identity
 (#3). `swift format` and `plutil` come with the toolchain and with
 macOS: install no other tool for the format and the lint.
+
+## Agent skills
+
+These skills are for Swift work in this repository.
+`apps/mac/skills.sh` installs them once for each computer and links
+them into each checkout and worktree, as `apps/mac/README.md` tells.
+Claude Code loads them when it first reads or edits a file in a Swift
+folder (a folder with a `Package.swift` or an `.xcodeproj`), and Codex
+in each session. With the skills of two folders loaded, Claude Code
+names each one with its folder, as `apps/mac:xctrace`. The hooks in
+`.claude/settings.json` run the script of the local `origin/main`, as
+the last `git fetch` left it, not the one of the branch. The script
+takes each of the three skills from GitHub at one commit, which was
+read before it was pinned: to move a pin, read the diff from the pinned
+commit first. To try a moved pin before the merge, run
+`apps/mac/skills.sh` of the branch by hand; the next run of a hook
+installs the pins of `origin/main` again. Never commit a copy of these
+skills: the skills from Xcode and the HIG pages of `apple-design` are
+Apple's text. Load each skill whose row fits the work:
+
+| Skill | From | Load it for |
+| --- | --- | --- |
+| `swiftui-specialist` | Apple, in Xcode | Each edit of SwiftUI code: data flow, `@Observable`, `Environment`, the identity of `ForEach` and `List` rows, the structure of views, localization in a package, soft-deprecated APIs. On the facts of an API, it wins over the other skills. |
+| `swiftui-whats-new-27` | Apple, in Xcode | The new APIs and changes of SwiftUI 27, as `@State` as a macro, ambiguous `@ViewBuilder` overloads after the SDK update, toolbar overflow, `reorderable()`, swipe actions outside `List`, `AsyncImage` with its own `URLSession`, and an `alert` from an optional item. |
+| `swiftui-expert-skill` | [AvdLee/SwiftUI-Agent-Skill](https://github.com/AvdLee/SwiftUI-Agent-Skill) | The Mac: the scenes `Settings`, `MenuBarExtra` and `UtilityWindow`, which only the Mac has, how `Window` and `WindowGroup` act there, window styles and Mac views. Also a review of SwiftUI code, and an Instruments trace read by SwiftUI view. |
+| `swift-concurrency` | [AvdLee/Swift-Concurrency-Agent-Skill](https://github.com/AvdLee/Swift-Concurrency-Agent-Skill) | Errors of strict concurrency: `Sendable`, `@MainActor`, actors, data races. It reads the settings of `Package.swift` first. |
+| `xctrace` | Apple, in Xcode | An Instruments trace, recorded and read from the command line, when the app is slow, hangs or uses too much memory. |
+| `apple-design` | [dickwu/apple-design-skill](https://github.com/dickwu/apple-design-skill) | A review of a mockup, a screenshot or a screen against Apple's Human Interface Guidelines, with quotes from them. An approved mockup, an ADR or a PDR wins over its verdict. |

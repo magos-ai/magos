@@ -20,6 +20,7 @@ check-mac:
 ifeq ($(shell uname -s),Darwin)
 	swift format lint --strict --recursive apps/mac/Package.swift apps/mac/Sources apps/mac/Tests packages/protocol/Package.swift packages/protocol/Sources packages/protocol/Tests
 	plutil -lint apps/mac/Info.plist apps/mac/LaunchAgents/*.plist
+	bash apps/mac/skills-test.sh
 	swift build --package-path apps/mac
 	@if [ "$$(xcode-select -p)" = /Library/Developer/CommandLineTools ]; then \
 	  if [ ! -d /Applications/Xcode.app ]; then \
@@ -27,7 +28,7 @@ ifeq ($(shell uname -s),Darwin)
 	  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer; fi; \
 	swift test --package-path packages/protocol && swift test --package-path apps/mac
 else
-	@echo "Skipped apps/mac and packages/protocol: the Swift check runs only on macOS."
+	@echo "Skipped make check-mac: the Swift check and the test of apps/mac/skills.sh run only on macOS."
 endif
 
 # A theme holds no script and no shader (I-9): no script or code element in

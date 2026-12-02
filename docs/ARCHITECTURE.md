@@ -48,7 +48,10 @@ too (ADR 0007); no app reads it yet.
     the badge and `Notifier.swift` read. `Notices.swift` decides which
     questions `Notifier.swift` posts and takes away, apart from the
     calls to macOS, so that `Tests/` can test it. It depends on
-    `MagosProtocol`.
+    `MagosProtocol`. `skills.sh` installs the agent skills for Swift
+    work and links them into each Swift folder, `skills-hook.sh` runs
+    it from the hooks in
+    `.claude/settings.json`, and `skills-test.sh` is their test.
 - `packages/`: code that two directories of `apps/` or more use.
   - `packages/protocol`: the schema of the control protocol,
     `schema.json`; sample messages, one a line, in `samples.jsonl`; the
