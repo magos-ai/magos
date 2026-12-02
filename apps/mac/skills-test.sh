@@ -57,12 +57,15 @@ EOF
 chmod +x "$tmp/bin/xcode-select" "$tmp/bin/curl"
 
 # A repository whose origin/main has the script, on a branch whose script fails.
-# Its Swift folders are apps/mac, packages/p and apps/ios; apps/magos is not one.
+# Its Swift folders are apps/mac, packages/p, apps/ios, tool and, not committed,
+# packages/q; apps/magos and apps/mac/Sources are not ones.
 repo="$tmp/repo"
-mkdir -p "$repo/apps/mac" "$repo/packages/p" "$repo/apps/ios/App.xcodeproj" "$repo/apps/magos"
+mkdir -p "$repo/apps/mac/Sources" "$repo/packages/p" "$repo/apps/ios/App.xcodeproj" "$repo/apps/magos" "$repo/tool"
 cp "$script" "$(dirname "$script")/skills-hook.sh" "$repo/apps/mac/"
+# Its .gitignore has no rule for the links, as on a branch from before them.
 cp "$(dirname "$script")/../../.gitignore" "$repo/"
-touch "$repo/apps/mac/Package.swift" "$repo/packages/p/Package.swift" "$repo/apps/ios/App.xcodeproj/project.pbxproj" "$repo/apps/magos/go.mod"
+touch "$repo/apps/mac/Package.swift" "$repo/packages/p/Package.swift" "$repo/apps/ios/App.xcodeproj/project.pbxproj" \
+	"$repo/tool/Package.swift" "$repo/apps/mac/Sources/MyPackage.swift" "$repo/apps/magos/go.mod"
 # Its first commit, HEAD~1, is a main from before the merge of skills.sh.
 commit() {
 	git -C "$repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q "$@"
@@ -73,7 +76,9 @@ git -C "$repo" add .
 commit -m main
 git -C "$repo" update-ref refs/remotes/origin/main HEAD
 echo 'exit 3' >"$repo/apps/mac/skills.sh"
-folders=".agents/skills apps/mac/.claude/skills packages/p/.claude/skills apps/ios/.claude/skills"
+mkdir -p "$repo/packages/q"
+touch "$repo/packages/q/Package.swift"
+folders=".agents/skills apps/mac/.claude/skills packages/p/.claude/skills apps/ios/.claude/skills tool/.claude/skills packages/q/.claude/skills"
 
 # run HOME_NAME [ARGUMENT]: runs the script in $repo with the home
 # $tmp/HOME_NAME, with the fakes first on PATH.
@@ -81,24 +86,27 @@ run() {
 	(cd "$repo" && HOME="$tmp/$1" PATH="$tmp/bin:$PATH" sh "$script" "${@:2}" >/dev/null)
 }
 
-# run_hook HOME_NAME: runs the hook of $repo with the home $tmp/HOME_NAME.
+# run_hook HOME_NAME [DIRECTORY]: runs the hook of $repo with the home
+# $tmp/HOME_NAME.
 run_hook() {
-	HOME="$tmp/$1" PATH="$tmp/bin:$PATH" TMPDIR="$tmp" sh "$repo/apps/mac/skills-hook.sh" >/dev/null 2> >(grep -v '^installed ' >&2)
+	HOME="$tmp/$1" PATH="$tmp/bin:$PATH" TMPDIR="$tmp" sh "$repo/apps/mac/skills-hook.sh" "${@:2}" >/dev/null 2> >(grep -v '^installed ' >&2)
 }
 
-# linked HOME_NAME CASE: each folder of $folders links each skill to the cache
-# of $tmp/HOME_NAME, and no other folder has links.
+# linked HOME_NAME CASE [CHECKOUT]: each folder of $folders in CHECKOUT, $repo
+# when none is given, links each skill to the cache of $tmp/HOME_NAME, and no
+# other folder has links.
 linked() {
-	local cache="$tmp/$1/.agents/magos-skills"
+	local cache="$tmp/$1/.agents/magos-skills" checkout="${3:-$repo}"
 	for folder in $folders; do
 		for name in $names; do
-			[ "$(readlink "$repo/$folder/$name")" = "$cache/$name" ] || fail "$2: $folder/$name is not a link to the cache"
+			[ "$(readlink "$checkout/$folder/$name")" = "$cache/$name" ] || fail "$2: $folder/$name is not a link to the cache"
 		done
 	done
-	[ ! -e "$repo/.claude/skills" ] || fail "$2: links at the root for Claude Code"
-	[ ! -e "$repo/apps/magos/.claude" ] || fail "$2: links in a folder with no Swift"
+	[ ! -e "$checkout/.claude/skills" ] || fail "$2: links at the root for Claude Code"
+	[ ! -e "$checkout/apps/magos/.claude" ] || fail "$2: links in a folder with no Swift"
+	[ ! -e "$checkout/apps/mac/Sources/.claude" ] || fail "$2: links for a file whose name only ends in Package.swift"
 	[ ! -e "$tmp/$1/.claude" ] && [ ! -e "$tmp/$1/.agents/skills" ] || fail "$2: links in the home"
-	[ -z "$(git -C "$repo" status --porcelain --untracked-files=all -- '*skills/*')" ] || fail "$2: git does not ignore the links"
+	[ -z "$(git -C "$checkout" status --porcelain --untracked-files=all -- '*skills/*')" ] || fail "$2: git does not ignore the links"
 }
 
 case_install() {
@@ -162,6 +170,33 @@ case_hook() {
 	done
 }
 
+# The hook after a change of the working directory: a worktree of the
+# repository gets its links, also on a branch from before the script, and
+# another repository gets none.
+case_hook_directory() {
+	git -C "$repo" worktree add -q --detach "$tmp/worktree" HEAD
+	mkdir -p "$tmp/worktree/packages/q"
+	touch "$tmp/worktree/packages/q/Package.swift"
+	run_hook moved "$tmp/worktree/apps/magos" || fail "hook in a worktree: the hook failed"
+	linked moved "hook in a worktree" "$tmp/worktree"
+	git -C "$repo" worktree add -q --detach "$tmp/old" HEAD~1
+	mkdir -p "$tmp/old/apps/mac"
+	touch "$tmp/old/apps/mac/Package.swift"
+	run_hook moved "$tmp/old" || fail "hook in a branch from before the script: the hook failed"
+	[ "$(readlink "$tmp/old/apps/mac/.claude/skills/xctrace")" = "$tmp/moved/.agents/magos-skills/xctrace" ] || fail "hook in a branch from before the script: no links"
+	git -C "$tmp" init -q other
+	mkdir -p "$tmp/other/apps/mac"
+	touch "$tmp/other/apps/mac/Package.swift"
+	run_hook moved "$tmp/other" || fail "hook in another repository: the hook failed"
+	[ ! -e "$tmp/other/.agents" ] && [ ! -e "$tmp/other/apps/mac/.claude" ] || fail "hook in another repository: it made links there"
+}
+
+# A run by hand outside a checkout of magos fails and makes no links.
+case_other_checkout() {
+	if (cd "$tmp/other" && HOME="$tmp/install" PATH="$tmp/bin:$PATH" sh "$script" 2>/dev/null); then fail "other checkout: the script succeeded"; fi
+	[ ! -e "$tmp/other/.agents" ] || fail "other checkout: it made links there"
+}
+
 # With no Xcode, a run by hand fails, and the hook mode does nothing.
 case_no_xcode() {
 	export SKILLS_TEST_DEVELOPER="$tmp/none/Contents/Developer"
@@ -179,12 +214,15 @@ case_failed_download_keeps_the_skill() {
 	if SKILLS_TEST_FAIL=dickwu run failed 2>/dev/null; then fail "failed download: the script succeeded"; fi
 	grep -qx old "$home/.agents/magos-skills/apple-design/SKILL.md" || fail "failed download: the installed skill is gone"
 	grep -qx old "$home/.agents/.magos-skills" || fail "failed download: the stamp changed"
+	[ "$(readlink "$repo/.agents/skills/apple-design")" = "$home/.agents/magos-skills/apple-design" ] || fail "failed download: no link to the installed skill"
 }
 
 case_install
 case_if_changed
 case_hook_before_merge
 case_hook
+case_hook_directory
+case_other_checkout
 case_no_xcode
 case_failed_download_keeps_the_skill
 echo "ok: apps/mac/skills.sh and apps/mac/skills-hook.sh"

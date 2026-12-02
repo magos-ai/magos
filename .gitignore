@@ -2,6 +2,3 @@
 .swiftpm/
 /apps/magos/magos
 themes/*/build/
-# The links of apps/mac/skills.sh to the agent skills for Swift work.
-/.agents/skills/
-**/.claude/skills/

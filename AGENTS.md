@@ -38,14 +38,15 @@ once it reads, writes or edits a file in that folder.
   of the check. `make check-mac` checks `apps/mac` and
   `packages/protocol`.
 
-## The hook of Claude Code
+## The hooks of Claude Code
 
-`.claude/settings.json` has one hook. On a Mac with Xcode, at the start
-of each new session of Claude Code at the root of a checkout, it
-installs the agent skills for Swift work and links them into each
-Swift folder, as *Agent skills* in `apps/mac/AGENTS.md` tells. Claude
-Code loads them only when it reads or edits a file in such a folder. It
-needs the ref `origin/main`.
+`.claude/settings.json` has hooks for one job. On a Mac with Xcode, at
+the start of a session or a subagent, after a change of the session's
+folder and after `EnterWorktree`, they install the agent skills for
+Swift work and link them into each Swift folder of that checkout, as
+*Agent skills* in `apps/mac/AGENTS.md` tells. Claude Code loads them
+only when it reads or edits a file in such a folder. The hooks need the
+ref `origin/main`.
 
 ## CI
 

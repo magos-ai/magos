@@ -1,8 +1,9 @@
 #!/bin/sh
 # Installs the agent skills for Swift work: three that Apple ships in Xcode,
 # and three from GitHub at the commits that were read before they were
-# pinned. Run it from the checkout. The skills go into ~/.agents/magos-skills,
-# which no harness reads, and the checkout gets links to them:
+# pinned. Run it in a checkout. The skills go into ~/.agents/magos-skills,
+# which no harness reads, and the checkout gets links to them, which git
+# ignores through info/exclude:
 # - in .claude/skills/ of each Swift folder, as one with a Package.swift or an
 #   .xcodeproj, so that Claude Code loads them when it first reads or edits a
 #   file in that folder;
@@ -29,6 +30,12 @@ if [ ! -d "$resources" ]; then
   exit 1
 fi
 checkout="$(git rev-parse --show-toplevel)"
+# A run by hand links the checkout of the current folder, so it must be one of
+# magos. The hook checks that itself, also for a branch from before this script.
+[ "${1:-}" = --if-changed ] || [ -f "$checkout/apps/mac/skills.sh" ] || {
+  echo "skills.sh links the checkout of the current folder: run it in a checkout of magos" >&2
+  exit 1
+}
 
 # One run at a time: a second run waits, and then finds the skills current.
 # With -k, lockf keeps the lock file, so each run locks the same file.
@@ -36,6 +43,38 @@ if [ -z "${MAGOS_SKILLS_LOCKED:-}" ]; then
   mkdir -p "$agents"
   MAGOS_SKILLS_LOCKED=1 exec lockf -k "$agents/.magos-skills.lock" sh "$0" "$@"
 fi
+
+# link FOLDER: links each skill into FOLDER, in place of anything of the same
+# name that is not the link to the cache.
+link() {
+  mkdir -p "$1"
+  for name in $names; do
+    if [ "$(readlink "$1/$name" || true)" != "$cache/$name" ]; then
+      rm -rf "${1:?}/$name"
+      ln -s "$cache/$name" "$1/$name"
+    fi
+  done
+}
+
+# The links come first, so that a failed install below leaves each checkout
+# linked to the install before it. Git ignores them in each checkout of this
+# clone, also on a branch from before them: the rules go into info/exclude,
+# which no branch holds.
+exclude="$(git -C "$checkout" rev-parse --path-format=absolute --git-common-dir)/info/exclude"
+mkdir -p "$(dirname "$exclude")"
+for name in $names; do
+  grep -qxF "**/skills/$name" "$exclude" 2>/dev/null || echo "**/skills/$name" >>"$exclude"
+done
+link "$checkout/.agents/skills"
+# The Swift folders, also ones not committed yet: a git failure stops the run.
+files="$(git -C "$checkout" -c core.quotePath=false ls-files --cached --others --exclude-standard -- \
+  Package.swift '*/Package.swift' '*.xcodeproj/project.pbxproj')"
+printf '%s\n' "$files" |
+  sed -e '/^$/d' -e 's|\.xcodeproj/project\.pbxproj$|.xcodeproj|' -e 's|^[^/]*$|./&|' -e 's|/[^/]*$||' |
+  sort -u |
+  while IFS= read -r folder; do
+    [ ! -d "$checkout/$folder" ] || link "$checkout/$folder/.claude/skills"
+  done
 
 stamp="$(cat "$0" "$xcode/Contents/version.plist" | shasum -a 256)"
 current() {
@@ -83,21 +122,3 @@ if [ "${1:-}" != --if-changed ] || ! current; then
   echo "$stamp" >"$agents/.magos-skills"
 fi
 
-# link FOLDER: links each skill into FOLDER, in place of anything of the same
-# name that is not the link to the cache.
-link() {
-  mkdir -p "$1"
-  for name in $names; do
-    if [ "$(readlink "$1/$name" || true)" != "$cache/$name" ]; then
-      rm -rf "${1:?}/$name"
-      ln -s "$cache/$name" "$1/$name"
-    fi
-  done
-}
-link "$checkout/.agents/skills"
-git -C "$checkout" ls-files -- '*Package.swift' '*.xcodeproj/project.pbxproj' |
-  sed -e 's|\.xcodeproj/project\.pbxproj$|.xcodeproj|' -e 's|/[^/]*$||' -e 's|^[^/]*$|.|' |
-  sort -u |
-  while IFS= read -r folder; do
-    link "$checkout/$folder/.claude/skills"
-  done
