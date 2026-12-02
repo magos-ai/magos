@@ -310,8 +310,8 @@ connects in a row, with the path of the core's log.
   `overview: true`. It reads one message a line, at most 16 MiB; a
   longer line closes the connection. The cut into lines is in
   `MagosProtocol`, as `line.go` is in Go, so `swift test` covers it: the
-  line readers of Foundation also cut at U+2028, U+0085 and a bare
-  `\r`, which Go writes raw inside a JSON string. When the connection
+  line readers of Foundation also cut at U+2028 and U+0085, which Go
+  writes raw inside a JSON string. When the connection
   ends, the app connects again after a short wait, and asks for the
   overview again: the app keeps no cursor. A message of an older
   connection is dropped: the Swift fold of an entry is not idempotent.
