@@ -224,11 +224,13 @@ case_failed_download_keeps_the_skill() {
 	[ "$(readlink "$repo/.agents/skills/apple-design")" = "$home/.agents/magos-skills/apple-design" ] || fail "failed download: no link to the installed skill"
 }
 
-# A failed first install makes no link to a skill that is not in the cache.
+# A failed first install links each skill that it installed, and makes no
+# link to a skill that is not in the cache.
 case_failed_first_install() {
 	if SKILLS_TEST_FAIL=dickwu run first 2>/dev/null; then fail "failed first install: the script succeeded"; fi
+	[ "$(readlink "$repo/.agents/skills/xctrace")" = "$tmp/first/.agents/magos-skills/xctrace" ] || fail "failed first install: no link to an installed skill"
 	for name in $names; do
-		[ -e "$repo/.agents/skills/$name" ] || fail "failed first install: a link to $name, which is not in the cache"
+		[ ! -L "$repo/.agents/skills/$name" ] || [ -e "$repo/.agents/skills/$name" ] || fail "failed first install: a link to $name, which is not in the cache"
 	done
 }
 

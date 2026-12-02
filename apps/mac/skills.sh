@@ -46,7 +46,7 @@ fi
 
 # link FOLDER: links each skill of the cache into FOLDER, in place of anything
 # of the same name that is not the link to the cache. A skill that is not in
-# the cache, as during the first install, gets no link.
+# the cache, as before its first install, gets no link.
 link() {
   mkdir -p "$1"
   for name in $names; do
@@ -99,7 +99,9 @@ current() {
 if [ "${1:-}" != --if-changed ] || ! current; then
   mkdir -p "$cache"
   tmp="$(mktemp -d)"
-  trap 'rm -rf "$tmp"' EXIT
+  # At the exit, also after a failed download, each skill that the cache holds
+  # gets its links.
+  trap 'rm -rf "$tmp"; link_all' EXIT
 
   # The new copy is complete in $tmp before the old one goes, so a failed
   # download, or a file missing from Xcode, leaves the installed skill as it was.
@@ -132,6 +134,5 @@ if [ "${1:-}" != --if-changed ] || ! current; then
   github apple-design dickwu/apple-design-skill ab027f02f51572fcf494cbc182dd26b888a1d2bd .
 
   echo "$stamp" >"$agents/.magos-skills"
-  link_all
 fi
 

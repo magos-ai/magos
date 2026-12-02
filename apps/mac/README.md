@@ -24,7 +24,7 @@ worktree gets links to them:
 - in `.agents/skills/` at the root, where Codex reads them in each of
   its sessions in this repository.
 
-Git does not show the links: the script adds a rule for each skill to
+Git does not show the links: the script adds rules for each skill to
 `.git/info/exclude`, which each branch and worktree of the clone uses.
 
 On a Mac with Xcode, the hooks in `.claude/settings.json` run
