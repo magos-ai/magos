@@ -64,6 +64,22 @@ enum Helper {
     return state
   }
 
+  /// Unregisters and registers each agent again, and stamps it, so launchd
+  /// runs the helper of this copy. The app calls it when the core speaks
+  /// another version, or sends no overview. Out of a bundle it does nothing.
+  static func registerAgain() async {
+    guard Bundle.main.bundleURL.pathExtension == "app" else { return }
+    let stamp = currentStamp()
+    for (_, plist) in agents {
+      let service = SMAppService.agent(plistName: plist)
+      // An agent that is not registered throws here, and registers below.
+      try? await service.unregister()
+      if (try? service.register()) != nil {
+        UserDefaults.standard.set(stamp, forKey: "helperStamp " + plist)
+      }
+    }
+  }
+
   /// The path of the helper and the date of its file: a rebuild, or another
   /// copy of the app, changes it.
   private static func currentStamp() -> String {

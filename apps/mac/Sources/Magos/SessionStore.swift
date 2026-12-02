@@ -1,0 +1,70 @@
+import Foundation
+import MagosProtocol
+
+/// The state of the sessions that the window, the tray, the badge and the
+/// notifications read: the overview of the last welcome, and each entry after
+/// it folded in.
+@MainActor
+final class SessionStore: ObservableObject {
+  @Published private(set) var overview = Overview(sessions: [])
+  /// The line about the connection that the window shows above the list.
+  @Published var connection = "Connecting to the core…"
+  @Published var selected: UUID?
+  /// True when code that is no view asks for the window: the tray label opens
+  /// it and sets this back to false.
+  @Published var wantsWindow = false
+  /// Each one runs after each welcome and each entry.
+  var changed: [(Overview) -> Void] = []
+
+  /// The number of the last entry in the overview.
+  private var last = 0
+
+  func replace(_ overview: Overview, stored: Int) {
+    self.overview = overview
+    last = stored
+    tell()
+  }
+
+  /// Folds an entry. It gives false, and folds nothing, when the number of the
+  /// entry is not the one after the last: the fold of an entry is not
+  /// idempotent, and a gap would lose a change.
+  func take(_ entry: LogEntry) -> Bool {
+    guard entry.seq == last + 1 else { return false }
+    overview = fold(overview, entry)
+    last = entry.seq
+    tell()
+    return true
+  }
+
+  private func tell() {
+    for hook in changed {
+      hook(overview)
+    }
+  }
+
+  /// Selects a session, or none, and asks for the window.
+  func show(_ session: UUID?) {
+    selected = session
+    wantsWindow = true
+  }
+
+  /// Every session, the newest first.
+  var newestFirst: [Session] {
+    overview.sessions.sorted { $0.startedAt > $1.startedAt }
+  }
+
+  /// The sessions that run: starting, working and waiting, the newest first.
+  var running: [Session] {
+    newestFirst.filter { [.starting, .working, .waiting].contains($0.status) }
+  }
+
+  /// The count of the sessions that wait for the person.
+  var waitingCount: Int {
+    overview.sessions.count { $0.status == .waiting }
+  }
+
+  /// The count of the open questions of the sessions that wait.
+  var openQuestionCount: Int {
+    overview.sessions.filter { $0.status == .waiting }.reduce(0) { $0 + $1.questions.count }
+  }
+}
