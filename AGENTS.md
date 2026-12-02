@@ -42,8 +42,10 @@ once it reads, writes or edits a file in that folder.
 
 `.claude/settings.json` has one hook. On a Mac with Xcode, at the start
 of each new session of Claude Code at the root of a checkout, it
-installs the agent skills for Swift work, as *Agent skills* in
-`apps/mac/AGENTS.md` tells. It needs the ref `origin/main`.
+installs the agent skills for Swift work and links them into each
+Swift folder, as *Agent skills* in `apps/mac/AGENTS.md` tells. Claude
+Code loads them only when it reads or edits a file in such a folder. It
+needs the ref `origin/main`.
 
 ## CI
 

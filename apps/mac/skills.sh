@@ -1,16 +1,20 @@
 #!/bin/sh
-# Installs the agent skills for work on the Mac app, for Claude Code and
-# Codex: three that Apple ships in Xcode, and three from GitHub at the
-# commits that were read before they were pinned. Each skill goes into
-# ~/.agents/skills, where Codex reads it, with a link in ~/.claude/skills.
-# With --if-changed, it installs nothing when each skill is installed and
-# this script and the build of Xcode are the same as at the last install:
-# skills-hook.sh runs it so.
+# Installs the agent skills for Swift work: three that Apple ships in Xcode,
+# and three from GitHub at the commits that were read before they were
+# pinned. Run it from the checkout. The skills go into ~/.agents/magos-skills,
+# which no harness reads, and the checkout gets links to them:
+# - in .claude/skills/ of each Swift folder, as one with a Package.swift or an
+#   .xcodeproj, so that Claude Code loads them when it first reads or edits a
+#   file in that folder;
+# - in .agents/skills/ at the root, where Codex reads them.
+# With --if-changed, it installs nothing when this script and the build of
+# Xcode are the same as at the last install, and only makes the links that
+# are missing: skills-hook.sh runs it so.
 set -eu
 
 agents="$HOME/.agents"
-skills="$agents/skills"
-claude="$HOME/.claude/skills"
+cache="$agents/magos-skills"
+names="swiftui-specialist swiftui-whats-new-27 xctrace swiftui-expert-skill swift-concurrency apple-design"
 
 developer="$(xcode-select -p 2>/dev/null)" || developer=/Library/Developer/CommandLineTools
 if [ "$developer" = /Library/Developer/CommandLineTools ]; then
@@ -24,58 +28,76 @@ if [ ! -d "$resources" ]; then
   echo "skills.sh needs Xcode: $resources is missing" >&2
   exit 1
 fi
+checkout="$(git rev-parse --show-toplevel)"
 
 # One run at a time: a second run waits, and then finds the skills current.
 # With -k, lockf keeps the lock file, so each run locks the same file.
 if [ -z "${MAGOS_SKILLS_LOCKED:-}" ]; then
   mkdir -p "$agents"
-  MAGOS_SKILLS_LOCKED=1 exec lockf -k "$agents/.magos-mac-skills.lock" sh "$0" "$@"
+  MAGOS_SKILLS_LOCKED=1 exec lockf -k "$agents/.magos-skills.lock" sh "$0" "$@"
 fi
 
 stamp="$(cat "$0" "$xcode/Contents/version.plist" | shasum -a 256)"
 current() {
-  [ "$(cat "$agents/.magos-mac-skills" 2>/dev/null)" = "$stamp" ] || return 1
-  for name in swiftui-specialist swiftui-whats-new-27 xctrace swiftui-expert-skill swift-concurrency apple-design; do
-    [ -f "$claude/$name/SKILL.md" ] || return 1
+  [ "$(cat "$agents/.magos-skills" 2>/dev/null)" = "$stamp" ] || return 1
+  for name in $names; do
+    [ -f "$cache/$name/SKILL.md" ] || return 1
   done
 }
-if [ "${1:-}" = --if-changed ] && current; then
-  exit 0
+
+if [ "${1:-}" != --if-changed ] || ! current; then
+  mkdir -p "$cache"
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"' EXIT
+
+  # The new copy is complete in $tmp before the old one goes, so a failed
+  # download, or a file missing from Xcode, leaves the installed skill as it was.
+  put() {
+    rm -rf "${cache:?}/$1"
+    mv "$tmp/$1" "$cache/$1"
+    echo "installed $1"
+  }
+
+  # Apple's text: the copies stay on this computer.
+  for name in swiftui-specialist swiftui-whats-new-27 xctrace; do
+    mkdir -p "$tmp/$name/references"
+    cp "$resources/$name.idechatprompttemplate" "$tmp/$name/SKILL.md"
+    for ref in "$resources/$name"-ref-*.md.packaged; do
+      topic="${ref##*/"$name"-ref-}"
+      cp "$ref" "$tmp/$name/references/${topic%.packaged}"
+    done
+    put "$name"
+  done
+
+  # github NAME REPOSITORY COMMIT FOLDER
+  github() {
+    curl -fsSL --connect-timeout 10 --max-time 30 -o "$tmp/$1.tar.gz" "https://github.com/$2/archive/$3.tar.gz"
+    tar -xzf "$tmp/$1.tar.gz" -C "$tmp"
+    cp -R "$tmp/${2#*/}-$3/$4" "$tmp/$1"
+    put "$1"
+  }
+  github swiftui-expert-skill AvdLee/SwiftUI-Agent-Skill 62bd760f005093d1e2e4de5db156e456a5f96400 skills/swiftui-expert-skill
+  github swift-concurrency AvdLee/Swift-Concurrency-Agent-Skill 3b1580d8398e0b5408b3bf0bada0e941a1cfc642 skills/swift-concurrency
+  github apple-design dickwu/apple-design-skill ab027f02f51572fcf494cbc182dd26b888a1d2bd .
+
+  echo "$stamp" >"$agents/.magos-skills"
 fi
 
-mkdir -p "$skills" "$claude"
-tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
-
-# The new copy is complete in $tmp before the old one goes, so a failed
-# download, or a file missing from Xcode, leaves the installed skill as it was.
-put() {
-  rm -rf "${skills:?}/$1" "${claude:?}/$1"
-  mv "$tmp/$1" "$skills/$1"
-  ln -s "$skills/$1" "$claude/$1"
-  echo "installed $1"
-}
-
-# Apple's text: the copies stay on this computer.
-for name in swiftui-specialist swiftui-whats-new-27 xctrace; do
-  mkdir -p "$tmp/$name/references"
-  cp "$resources/$name.idechatprompttemplate" "$tmp/$name/SKILL.md"
-  for ref in "$resources/$name"-ref-*.md.packaged; do
-    topic="${ref##*/"$name"-ref-}"
-    cp "$ref" "$tmp/$name/references/${topic%.packaged}"
+# link FOLDER: links each skill into FOLDER, in place of anything of the same
+# name that is not the link to the cache.
+link() {
+  mkdir -p "$1"
+  for name in $names; do
+    if [ "$(readlink "$1/$name" || true)" != "$cache/$name" ]; then
+      rm -rf "${1:?}/$name"
+      ln -s "$cache/$name" "$1/$name"
+    fi
   done
-  put "$name"
-done
-
-# github NAME REPOSITORY COMMIT FOLDER
-github() {
-  curl -fsSL --connect-timeout 10 --max-time 30 -o "$tmp/$1.tar.gz" "https://github.com/$2/archive/$3.tar.gz"
-  tar -xzf "$tmp/$1.tar.gz" -C "$tmp"
-  cp -R "$tmp/${2#*/}-$3/$4" "$tmp/$1"
-  put "$1"
 }
-github swiftui-expert-skill AvdLee/SwiftUI-Agent-Skill 62bd760f005093d1e2e4de5db156e456a5f96400 skills/swiftui-expert-skill
-github swift-concurrency AvdLee/Swift-Concurrency-Agent-Skill 3b1580d8398e0b5408b3bf0bada0e941a1cfc642 skills/swift-concurrency
-github apple-design dickwu/apple-design-skill ab027f02f51572fcf494cbc182dd26b888a1d2bd .
-
-echo "$stamp" >"$agents/.magos-mac-skills"
+link "$checkout/.agents/skills"
+git -C "$checkout" ls-files -- '*Package.swift' '*.xcodeproj/project.pbxproj' |
+  sed -e 's|\.xcodeproj/project\.pbxproj$|.xcodeproj|' -e 's|/[^/]*$||' -e 's|^[^/]*$|.|' |
+  sort -u |
+  while IFS= read -r folder; do
+    link "$checkout/$folder/.claude/skills"
+  done

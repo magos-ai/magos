@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The test of apps/mac/skills.sh and apps/mac/skills-hook.sh: it runs them in a
-# temporary home, with a fake Xcode and a curl that serves fake GitHub archives.
+# temporary home and a fixture repository, with a fake Xcode and a curl that
+# serves fake GitHub archives.
 # Run it from the root of the repository: bash apps/mac/skills-test.sh
 set -euo pipefail
 # The fixture repository below must not reach the repository that runs the test.
@@ -56,9 +57,12 @@ EOF
 chmod +x "$tmp/bin/xcode-select" "$tmp/bin/curl"
 
 # A repository whose origin/main has the script, on a branch whose script fails.
+# Its Swift folders are apps/mac, packages/p and apps/ios; apps/magos is not one.
 repo="$tmp/repo"
-mkdir -p "$repo/apps/mac"
+mkdir -p "$repo/apps/mac" "$repo/packages/p" "$repo/apps/ios/App.xcodeproj" "$repo/apps/magos"
 cp "$script" "$(dirname "$script")/skills-hook.sh" "$repo/apps/mac/"
+cp "$(dirname "$script")/../../.gitignore" "$repo/"
+touch "$repo/apps/mac/Package.swift" "$repo/packages/p/Package.swift" "$repo/apps/ios/App.xcodeproj/project.pbxproj" "$repo/apps/magos/go.mod"
 # Its first commit, HEAD~1, is a main from before the merge of skills.sh.
 commit() {
 	git -C "$repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q "$@"
@@ -69,48 +73,69 @@ git -C "$repo" add .
 commit -m main
 git -C "$repo" update-ref refs/remotes/origin/main HEAD
 echo 'exit 3' >"$repo/apps/mac/skills.sh"
+folders=".agents/skills apps/mac/.claude/skills packages/p/.claude/skills apps/ios/.claude/skills"
 
-# run HOME_NAME [ARGUMENT]: runs the script in $tmp/HOME_NAME, with the fakes
-# first on PATH.
+# run HOME_NAME [ARGUMENT]: runs the script in $repo with the home
+# $tmp/HOME_NAME, with the fakes first on PATH.
 run() {
-	HOME="$tmp/$1" PATH="$tmp/bin:$PATH" sh "$script" "${@:2}" >/dev/null
+	(cd "$repo" && HOME="$tmp/$1" PATH="$tmp/bin:$PATH" sh "$script" "${@:2}" >/dev/null)
 }
 
-# run_hook HOME_NAME: runs the hook of $repo in $tmp/HOME_NAME.
+# run_hook HOME_NAME: runs the hook of $repo with the home $tmp/HOME_NAME.
 run_hook() {
 	HOME="$tmp/$1" PATH="$tmp/bin:$PATH" TMPDIR="$tmp" sh "$repo/apps/mac/skills-hook.sh" >/dev/null 2> >(grep -v '^installed ' >&2)
 }
 
+# linked HOME_NAME CASE: each folder of $folders links each skill to the cache
+# of $tmp/HOME_NAME, and no other folder has links.
+linked() {
+	local cache="$tmp/$1/.agents/magos-skills"
+	for folder in $folders; do
+		for name in $names; do
+			[ "$(readlink "$repo/$folder/$name")" = "$cache/$name" ] || fail "$2: $folder/$name is not a link to the cache"
+		done
+	done
+	[ ! -e "$repo/.claude/skills" ] || fail "$2: links at the root for Claude Code"
+	[ ! -e "$repo/apps/magos/.claude" ] || fail "$2: links in a folder with no Swift"
+	[ ! -e "$tmp/$1/.claude" ] && [ ! -e "$tmp/$1/.agents/skills" ] || fail "$2: links in the home"
+	[ -z "$(git -C "$repo" status --porcelain --untracked-files=all -- '*skills/*')" ] || fail "$2: git does not ignore the links"
+}
+
 case_install() {
-	local home="$tmp/install"
-	mkdir -p "$home/.claude/skills/xctrace"
-	echo old >"$home/.claude/skills/xctrace/SKILL.md"
+	local cache="$tmp/install/.agents/magos-skills"
+	mkdir -p "$repo/apps/mac/.claude/skills/xctrace"
+	echo old >"$repo/apps/mac/.claude/skills/xctrace/SKILL.md"
 	run install || fail "install: the script failed"
+	linked install install
 	for name in $names; do
-		[ -L "$home/.claude/skills/$name" ] || fail "install: no link for $name"
-		grep -q '^new ' "$home/.claude/skills/$name/SKILL.md" || fail "install: $name has no new SKILL.md"
+		grep -q '^new ' "$cache/$name/SKILL.md" || fail "install: $name has no new SKILL.md"
 	done
 	for name in swiftui-specialist swiftui-whats-new-27 xctrace; do
-		[ -f "$home/.agents/skills/$name/references/x.md" ] || fail "install: $name has no references/x.md"
+		[ -f "$cache/$name/references/x.md" ] || fail "install: $name has no references/x.md"
 	done
 }
 
 # After case_install: --if-changed installs again only after an Xcode update, a
-# change of the script, or when a skill is missing.
+# change of the script, or when a skill is missing, and makes a missing link
+# with no install.
 case_if_changed() {
-	local marker="$tmp/install/.agents/skills/apple-design/marker"
+	local marker="$tmp/install/.agents/magos-skills/apple-design/marker"
 	touch "$marker"
 	run install --if-changed || fail "if-changed: the script failed"
 	[ -f "$marker" ] || fail "if-changed: it installed again with no change"
+	rm "$repo/packages/p/.claude/skills/xctrace"
+	run install --if-changed || fail "if-changed: the script failed with a link missing"
+	linked install "if-changed with a link missing"
+	[ -f "$marker" ] || fail "if-changed: it installed again for a missing link"
 	echo 27B1 >"$tmp/Xcode.app/Contents/version.plist"
 	run install --if-changed || fail "if-changed: the script failed after the Xcode update"
 	[ ! -f "$marker" ] || fail "if-changed: it did not install again after the Xcode update"
-	rm "$tmp/install/.claude/skills/xctrace"
+	rm -r "$tmp/install/.agents/magos-skills/xctrace"
 	run install --if-changed || fail "if-changed: the script failed with a skill missing"
-	[ -L "$tmp/install/.claude/skills/xctrace" ] || fail "if-changed: it did not install a missing skill"
+	[ -f "$tmp/install/.agents/magos-skills/xctrace/SKILL.md" ] || fail "if-changed: it did not install a missing skill"
 	touch "$marker"
 	{ cat "$script"; echo "# changed"; } >"$tmp/changed.sh"
-	HOME="$tmp/install" PATH="$tmp/bin:$PATH" sh "$tmp/changed.sh" --if-changed >/dev/null || fail "if-changed: the changed script failed"
+	(cd "$repo" && HOME="$tmp/install" PATH="$tmp/bin:$PATH" sh "$tmp/changed.sh" --if-changed >/dev/null) || fail "if-changed: the changed script failed"
 	[ ! -f "$marker" ] || fail "if-changed: it did not install again after a change of the script"
 }
 
@@ -119,10 +144,22 @@ case_if_changed() {
 case_hook_before_merge() {
 	git -C "$repo" update-ref refs/remotes/origin/main HEAD~1
 	run_hook before || fail "hook before merge: the hook failed"
-	[ ! -e "$tmp/before/.claude/skills" ] || fail "hook before merge: it installed skills"
+	[ ! -e "$tmp/before/.agents" ] || fail "hook before merge: it installed skills"
 	git -C "$repo" update-ref -d refs/remotes/origin/main
 	if run_hook before 2>/dev/null; then fail "hook with no origin/main: the hook succeeded"; fi
 	git -C "$repo" update-ref refs/remotes/origin/main HEAD
+}
+
+# The hook runs the script of origin/main: the script of the branch exits 3.
+# Two sessions that start at the same time both succeed, with no nested copy.
+case_hook() {
+	run_hook hook & local first=$!
+	run_hook hook || fail "hook: the second run failed"
+	wait "$first" || fail "hook: the first run failed"
+	linked hook hook
+	for name in $names; do
+		[ ! -e "$tmp/hook/.agents/magos-skills/$name/$name" ] || fail "hook: a nested copy of $name"
+	done
 }
 
 # With no Xcode, a run by hand fails, and the hook mode does nothing.
@@ -134,26 +171,14 @@ case_no_xcode() {
 	unset SKILLS_TEST_DEVELOPER
 }
 
-# The hook runs the script of origin/main: the script of the branch exits 3.
-# Two sessions that start at the same time both succeed, with no nested copy.
-case_hook() {
-	run_hook hook & local first=$!
-	run_hook hook || fail "hook: the second run failed"
-	wait "$first" || fail "hook: the first run failed"
-	for name in $names; do
-		[ -L "$tmp/hook/.claude/skills/$name" ] || fail "hook: no link for $name"
-		[ ! -e "$tmp/hook/.agents/skills/$name/$name" ] || fail "hook: a nested copy of $name"
-	done
-}
-
 case_failed_download_keeps_the_skill() {
 	local home="$tmp/failed"
-	mkdir -p "$home/.agents/skills/apple-design"
-	echo old >"$home/.agents/skills/apple-design/SKILL.md"
-	echo old >"$home/.agents/.magos-mac-skills"
-	if SKILLS_TEST_FAIL=dickwu run failed; then fail "failed download: the script succeeded"; fi
-	grep -qx old "$home/.agents/skills/apple-design/SKILL.md" || fail "failed download: the installed skill is gone"
-	grep -qx old "$home/.agents/.magos-mac-skills" || fail "failed download: the stamp changed"
+	mkdir -p "$home/.agents/magos-skills/apple-design"
+	echo old >"$home/.agents/magos-skills/apple-design/SKILL.md"
+	echo old >"$home/.agents/.magos-skills"
+	if SKILLS_TEST_FAIL=dickwu run failed 2>/dev/null; then fail "failed download: the script succeeded"; fi
+	grep -qx old "$home/.agents/magos-skills/apple-design/SKILL.md" || fail "failed download: the installed skill is gone"
+	grep -qx old "$home/.agents/.magos-skills" || fail "failed download: the stamp changed"
 }
 
 case_install
