@@ -16,7 +16,3 @@ func stateWords(_ status: Status) -> String {
   case .lost: "lost"
   }
 }
-
-func hasEnded(_ status: Status) -> Bool {
-  [.done, .failed, .cancelled, .lost].contains(status)
-}
