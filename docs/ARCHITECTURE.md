@@ -58,8 +58,8 @@ too (ADR 0007); no app reads it yet.
     recorded cases, entries in and state out, in `cases/`; and the
     Swift package `MagosProtocol`, with the Swift types generated from
     the schema (ADR 0004) and two files by hand: `Fold.swift`, the
-    same fold as `fold.go`, and `Lines.swift`, which cuts a stream into
-    lines as `line.go` reads them.
+    same fold as `fold.go`, and `LineCutter.swift`, which cuts a stream
+    into lines as `line.go` reads them.
 - `themes/`: the themes that this repository ships, as data (ADR 0007).
   `themes/flame/` is the built-in theme: its Rive source `scene.rml`,
   `manifest.json`, and the published `characters.riv` and
@@ -82,6 +82,13 @@ The API of the core and of the Servo is the exported names of its
 package. The two know each other only through the control protocol, so
 neither imports a package of the other (I-1, I-2). The protocol imports
 neither of them (I-8).
+
+A Swift package keeps the layout of SwiftPM: the code of a target in
+`Sources/<target>/`, its tests in `Tests/<target>Tests/`. Swift makes
+one module of each target, and a folder inside a target is no module.
+A new target or a new local package comes only for a gain that a folder
+cannot give: code that the iPhone app (#26) and the Mac app share, or a
+part that must build alone.
 
 ## Layers
 
@@ -107,6 +114,17 @@ that touches `core.db`, in SQLite (ADR 0005).
   versions. Ids are UUIDs, as strings, and the core makes UUIDv7. A
   time is milliseconds since the Unix epoch, by the clock of the
   process that made the event.
+- **The layout of Swift code**, by the Google Swift Style Guide and
+  Apple's sample app Backyard Birds. When a target gets folders, they
+  go by area, as the sessions or the tray, never by kind, as `Views/`
+  or `Models/`: what changes together stays together. A file holds one
+  main type, first, and has its name, as `SessionStore.swift`. The
+  subviews of a view and the small types that serve the main type stay
+  in its file, as `SessionRow` in `MainView.swift`. An extension that
+  adds a conformance goes into `<Type>+<Protocol>.swift`. A file of
+  free functions only has the name of what they do, as `Fold.swift`.
+  A test file has the name of what it tests and `Tests`, as
+  `NoticesTests.swift`.
 
 ## Invariants
 
