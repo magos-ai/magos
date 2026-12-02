@@ -43,7 +43,8 @@ macOS: install no other tool for the format and the lint.
 
 The rules hold for each Swift package of this repository, also
 `packages/protocol`. They follow the Google Swift Style Guide and
-Apple's sample app Backyard Birds.
+Apple's sample app Backyard Birds. The count of files that gives a
+target folders, and what stays at its root, are our own.
 
 - A package keeps the layout of SwiftPM: the code of a target in
   `Sources/<target>/`, its tests in `Tests/<target>Tests/`.
@@ -51,7 +52,9 @@ Apple's sample app Backyard Birds.
   by area, as `Sessions/` or `Tray/`, never by kind, as `Views/` or
   `Models/`: what changes together stays together. Then each file goes
   into the folder of its area, and only the entry of the app, the
-  `@main` type and its delegate, stays at the root of the target.
+  `@main` type and its delegate, stays at the root of the target. A
+  file that several areas use goes into the area that it is about, as
+  `SessionDisplay.swift` in `Sessions/`: there is no shared folder.
 - A file holds one main type, first, and has its name, as
   `SessionStore.swift`. The subviews of a view and the small types that
   serve the main type stay in its file, as `SessionRow` in
