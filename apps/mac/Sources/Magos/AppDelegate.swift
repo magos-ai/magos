@@ -8,9 +8,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   let agents = Agents()
   let store = SessionStore()
   private(set) lazy var link = CoreLink(store: store)
+  private(set) lazy var notifier = Notifier(store: store)
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     store.changed.append { [weak self] _ in self?.updateBadge() }
+    // Out of a bundle, UNUserNotificationCenter stops the process.
+    if Bundle.main.bundleURL.pathExtension == "app" {
+      notifier.start()
+    }
     Helper.registerAppOnce()
     // At login the app opens no window: the tray, the badge and the
     // notifications work, and the tray or the Dock icon opens it.

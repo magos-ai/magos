@@ -76,9 +76,11 @@ struct SessionRow: View {
     if !hasEnded(session.status) {
       Text(timerInterval: start...Date.distantFuture, countsDown: false)
     } else if let end = session.endedAt {
+      // The same form as the timer: 0:07 under an hour, 1:00:07 after.
+      let length = max(0, end - session.startedAt)
       Text(
-        Duration.milliseconds(max(0, end - session.startedAt))
-          .formatted(.time(pattern: .hourMinuteSecond)))
+        Duration.milliseconds(length)
+          .formatted(.time(pattern: length < 3_600_000 ? .minuteSecond : .hourMinuteSecond)))
     }
   }
 }
