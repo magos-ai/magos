@@ -1,0 +1,201 @@
+import Foundation
+import MagosProtocol
+import Network
+
+/// The one connection of the app to the core. At each connect it asks for the
+/// overview of the sessions, and then folds each entry into the store
+/// (ADR 0008). It keeps no cursor, and connects again after each end.
+@MainActor
+final class CoreLink {
+  private static let folder = FileManager.default.homeDirectoryForCurrentUser
+    .appending(path: "Library/Application Support/Magos/core")
+  private let store: SessionStore
+  private let agents: Agents
+  private let queue = DispatchQueue(label: "dev.kalinichenko.magos.core-link")
+  private var connection: NWConnection?
+  /// Grows at each connect and each end: a callback of an older connection
+  /// is dropped, as the fold of an entry is not idempotent.
+  private var generation = 0
+  private var welcomed = false
+  /// The count of the connections in a row that ended before their welcome.
+  private var failures = 0
+  private var registeredAgain = false
+
+  init(store: SessionStore, agents: Agents) {
+    self.store = store
+    self.agents = agents
+  }
+
+  func start() {
+    connect()
+  }
+
+  private func connect() {
+    generation += 1
+    welcomed = false
+    let generation = generation
+    let socket = Self.folder.appending(path: "magos.sock").path(percentEncoded: false)
+    let connection = NWConnection(to: .unix(path: socket), using: .tcp)
+    self.connection = connection
+    let reader = Reader()
+    // The handlers run on the queue, and hand their results to the main
+    // actor with DispatchQueue.main, which keeps their order.
+    connection.stateUpdateHandler = { [weak self] state in
+      switch state {
+      case .ready:
+        reader.ready = true
+        Self.sendHello(on: connection)
+        Self.receive(on: connection, reader) { [weak self] result in
+          DispatchQueue.main.async {
+            MainActor.assumeIsolated { self?.take(result, generation) }
+          }
+        }
+      case .waiting, .failed:
+        let ready = reader.ready
+        DispatchQueue.main.async {
+          MainActor.assumeIsolated { self?.ended(generation, ready: ready) }
+        }
+      default:
+        break
+      }
+    }
+    connection.start(queue: queue)
+  }
+
+  /// Sends the hello of the app: it asks for the overview and gives no cursor.
+  private nonisolated static func sendHello(on connection: NWConnection) {
+    let hello = Message.hello(
+      Hello(
+        role: .app, version: Constants.version, servo: nil, live: [], last: nil, cursor: nil,
+        overview: true))
+    guard var line = try? JSONEncoder().encode(hello) else { return }
+    line.append(0x0A)
+    connection.send(content: line, completion: .contentProcessed { _ in })
+  }
+
+  /// Reads the connection until it ends: each chunk gives the messages of the
+  /// lines that it ends, and the end gives nil.
+  private nonisolated static func receive(
+    on connection: NWConnection, _ reader: Reader,
+    _ deliver: @escaping @Sendable ([Message]?) -> Void
+  ) {
+    connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) {
+      data, _, isComplete, error in
+      if let data, !data.isEmpty {
+        do {
+          let messages = try reader.cutter.add(data).map {
+            try JSONDecoder().decode(Message.self, from: $0)
+          }
+          if !messages.isEmpty {
+            deliver(messages)
+          }
+        } catch {
+          // A line past the limit, or a line that is no message.
+          deliver(nil)
+          return
+        }
+      }
+      if isComplete || error != nil {
+        deliver(nil)
+        return
+      }
+      receive(on: connection, reader, deliver)
+    }
+  }
+
+  private func take(_ messages: [Message]?, _ generation: Int) {
+    guard generation == self.generation else { return }
+    guard let messages else {
+      ended(generation, ready: true)
+      return
+    }
+    for message in messages {
+      switch message {
+      case .welcome(let welcome):
+        guard let overview = welcome.overview else {
+          mismatch("The core is older than the app and sends no overview.")
+          return
+        }
+        welcomed = true
+        failures = 0
+        store.replace(overview, stored: welcome.stored)
+        store.connection = "Connected to the core."
+      case .versionMismatch(let mismatch):
+        self.mismatch(
+          "The core speaks protocol version \(mismatch.version), and the app \(Constants.version).")
+        return
+      case .entry(let entry):
+        guard store.take(entry) else {
+          // A gap: the fold would miss a change, so the app asks for the
+          // overview again.
+          ended(generation, ready: true)
+          return
+        }
+      default:
+        break
+      }
+    }
+  }
+
+  /// The core speaks another version, or sends no overview: an older copy of
+  /// the helper runs. The first time, the app registers its agents again, so
+  /// launchd runs the helper of this copy (#12); then it says so, and tries
+  /// again each minute, as only a new build or start changes the core.
+  private func mismatch(_ reason: String) {
+    drop()
+    guard registeredAgain else {
+      registeredAgain = true
+      store.connection = "Starting the core of this copy of the app…"
+      Task {
+        agents.state = await Helper.start(force: true)
+        connect()
+      }
+      return
+    }
+    store.connection = reason + " Build both with make app."
+    connectLater(after: 60)
+  }
+
+  private func ended(_ generation: Int, ready: Bool) {
+    guard generation == self.generation else { return }
+    let welcomed = welcomed
+    drop()
+    if !ready {
+      store.connection = "The core does not answer."
+    } else if welcomed {
+      store.connection = "Connecting to the core…"
+    } else {
+      failures += 1
+      if failures >= 3 {
+        store.connection =
+          "The core closed the connection \(failures) times in a row. Its log: "
+          + "~/Library/Application Support/Magos/core/log"
+      }
+    }
+    connectLater()
+  }
+
+  /// Cancels the connection, and drops each callback that is still to come.
+  private func drop() {
+    connection?.cancel()
+    connection = nil
+    generation += 1
+  }
+
+  private func connectLater(after seconds: Double = 1) {
+    let generation = generation
+    DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+      MainActor.assumeIsolated {
+        if generation == self.generation {
+          self.connect()
+        }
+      }
+    }
+  }
+}
+
+/// The state of one connection, used only on the queue of the link.
+private final class Reader: @unchecked Sendable {
+  var cutter = LineCutter()
+  var ready = false
+}

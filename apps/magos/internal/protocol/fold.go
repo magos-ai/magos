@@ -1,67 +1,101 @@
 package protocol
 
-import "slices"
+import (
+	"slices"
+	"strings"
+	"uuid"
+)
 
-// Fold applies one entry of the log to an overview and returns the result.
-// It does not change o. The Swift function fold has the same rules, in the
-// same order; the case files in packages/protocol/cases prove it.
-func Fold(o Overview, e LogEntry) Overview {
-	if d, ok := e.Body.(Dispatched); ok {
+// Folder folds the entries of the log into Overview, in place. Its zero
+// value is an empty overview. Callers read Overview, and change it only
+// through Add. The Swift function fold has the same rules, in the same
+// order; the case files in packages/protocol/cases prove it.
+type Folder struct {
+	Overview Overview
+	index    map[uuid.UUID]int // the place of each session in Overview.Sessions
+}
+
+// Add applies one entry of the log to the overview.
+func (f *Folder) Add(e LogEntry) {
+	switch b := e.Body.(type) {
+	case Dispatched:
 		if e.Session == nil {
-			return o
+			return
 		}
-		o.Sessions = append(slices.Clone(o.Sessions), Session{
-			ID: *e.Session, Servo: d.Servo, Harness: d.Harness,
+		if f.index == nil {
+			f.index = map[uuid.UUID]int{}
+		}
+		f.index[*e.Session] = len(f.Overview.Sessions)
+		f.Overview.Sessions = append(f.Overview.Sessions, Session{
+			ID: *e.Session, Servo: b.Servo, Harness: b.Harness,
 			Status: StatusStarting, Connected: true,
+			Title: firstLine(b.Prompt), StartedAt: e.At,
 		})
-		return o
-	}
-
-	o.Sessions = slices.Clone(o.Sessions)
-	switch e.Body.(type) {
 	case ServoLost, ServoConnected:
 		// Connected tells whether the Servo of the session is connected now,
 		// for each session of that Servo, also one that has ended.
 		_, connected := e.Body.(ServoConnected)
 		if e.Servo != nil {
-			for i := range o.Sessions {
-				if o.Sessions[i].Servo == *e.Servo {
-					o.Sessions[i].Connected = connected
+			for i := range f.Overview.Sessions {
+				if f.Overview.Sessions[i].Servo == *e.Servo {
+					f.Overview.Sessions[i].Connected = connected
 				}
 			}
 		}
 	default:
 		if e.Session == nil {
-			return o
+			return
 		}
-		i := slices.IndexFunc(o.Sessions, func(s Session) bool { return s.ID == *e.Session })
-		if i >= 0 {
-			foldSession(&o.Sessions[i], e.Body)
+		if i, ok := f.index[*e.Session]; ok {
+			foldSession(&f.Overview.Sessions[i], e.Body, e.At)
 		}
 	}
-	return o
 }
 
-// foldSession applies the body of an entry to one session.
-func foldSession(s *Session, body EventBody) {
+// Session finds a session by its id, and gives a copy of it: Add moves its
+// questions in place.
+func (f *Folder) Session(id uuid.UUID) (Session, bool) {
+	i, ok := f.index[id]
+	if !ok {
+		return Session{}, false
+	}
+	s := f.Overview.Sessions[i]
+	s.Questions = slices.Clone(s.Questions)
+	return s, true
+}
+
+// Copy gives a deep copy of Overview: the list of sessions, and the list of
+// questions of each. Add replaces the pointers of a session and never writes
+// through them, so they are shared.
+func (f *Folder) Copy() Overview {
+	sessions := slices.Clone(f.Overview.Sessions)
+	for i := range sessions {
+		sessions[i].Questions = slices.Clone(sessions[i].Questions)
+	}
+	return Overview{Sessions: sessions}
+}
+
+// foldSession applies the body of an entry, made at at, to one session.
+func foldSession(s *Session, body EventBody, at int64) {
 	switch b := body.(type) {
 	case Started:
 		s.Status = StatusWorking
+		s.Model = &b.Model
 	case AgentText:
-		s.LastStep = &b.Text
+		step := firstLine(b.Text)
+		s.LastStep = &step
 	case ToolCall:
 		step := b.Name
 		if b.Arg != "" {
 			step += " " + b.Arg
 		}
+		step = firstLine(step)
 		s.LastStep = &step
 	case Question:
-		s.Questions = append(slices.Clone(s.Questions), b)
+		s.Questions = append(s.Questions, b)
 		s.Status = StatusWaiting
 	case Answered:
-		s.Questions = slices.DeleteFunc(slices.Clone(s.Questions), func(q Question) bool {
-			return q.ID == b.Question
-		})
+		s.Questions = slices.DeleteFunc(s.Questions, func(q Question) bool { return q.ID == b.Question })
 		if len(s.Questions) == 0 {
 			s.Status = StatusWorking
 		}
@@ -72,8 +106,32 @@ func foldSession(s *Session, body EventBody) {
 			s.Status = StatusWorking
 		}
 	case Ended:
+		// An ended session takes no answer, so its questions close. A lost
+		// session keeps them: its run can resume and take the answer (#14).
 		s.Status = Status(b.Outcome)
+		s.Questions = nil
+		s.EndedAt = &at
 	case SessionLost:
 		s.Status = StatusLost
+		s.EndedAt = &at
 	}
+}
+
+// firstLine gives the text with each \n and \r at its start dropped, up to
+// its next \n or \r, cut to 100 runes: a \r ends a line in a menu item and a
+// notification too. The Swift fold cuts at the same place: it counts Unicode
+// scalars, and a rune is one.
+func firstLine(s string) string {
+	s = strings.TrimLeft(s, "\r\n")
+	if i := strings.IndexAny(s, "\r\n"); i >= 0 {
+		s = s[:i]
+	}
+	n := 0
+	for i := range s {
+		if n == 100 {
+			return s[:i]
+		}
+		n++
+	}
+	return s
 }

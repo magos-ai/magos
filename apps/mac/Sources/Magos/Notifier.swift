@@ -1,0 +1,107 @@
+import AppKit
+import MagosProtocol
+import UserNotifications
+
+/// Posts one notification for each question of a waiting session, and takes
+/// it away when the session no longer waits on it. `Notices` decides; this
+/// class makes the calls to macOS.
+@MainActor
+final class Notifier: NSObject, UNUserNotificationCenterDelegate {
+  private static let key = "notifiedQuestions"
+  private let store: SessionStore
+  private let center = UNUserNotificationCenter.current()
+  private var notices = Notices(
+    posted: Set(UserDefaults.standard.stringArray(forKey: Notifier.key) ?? []))
+
+  init(store: SessionStore) {
+    self.store = store
+  }
+
+  func start() {
+    center.delegate = self
+    store.changed.append { [weak self] overview in
+      guard let self else { return }
+      self.run(self.notices.update(overview))
+    }
+    // The Dock badge shows only when the person allows badges too.
+    Task {
+      _ = try? await center.requestAuthorization(options: [.alert, .badge])
+      await refresh()
+    }
+    NotificationCenter.default.addObserver(
+      forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated {
+        _ = Task { await self?.refresh() }
+      }
+    }
+  }
+
+  /// Reads whether the person allows notifications, and posts what waits.
+  private func refresh() async {
+    let status = await center.notificationSettings().authorizationStatus
+    run(notices.read(allowed: status == .authorized || status == .provisional))
+  }
+
+  private func run(_ actions: Notices.Actions) {
+    if actions.read {
+      Task { await refresh() }
+    }
+    for (question, session) in actions.post {
+      post(question, of: session)
+    }
+    remove(actions.remove)
+    save()
+  }
+
+  private func save() {
+    if Set(UserDefaults.standard.stringArray(forKey: Self.key) ?? []) != notices.posted {
+      UserDefaults.standard.set(Array(notices.posted), forKey: Self.key)
+    }
+  }
+
+  private func remove(_ ids: Set<String>) {
+    guard !ids.isEmpty else { return }
+    center.removePendingNotificationRequests(withIdentifiers: Array(ids))
+    center.removeDeliveredNotifications(withIdentifiers: Array(ids))
+  }
+
+  /// The text of a secret question is no secret: `secret` marks its answer.
+  private func post(_ question: Question, of session: Session) {
+    let content = UNMutableNotificationContent()
+    content.title = displayTitle(session)
+    content.body = question.text
+    content.userInfo = ["session": session.id.uuidString]
+    let id = question.id.uuidString
+    center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) {
+      [weak self] error in
+      let failed = error != nil
+      Task { @MainActor in
+        guard let self else { return }
+        if failed {
+          self.notices.failed(id)
+          self.save()
+        } else if !self.notices.waits(id) {
+          // The question closed while the add ran, and its remove came first.
+          self.remove([id])
+        }
+      }
+    }
+  }
+
+  /// A click on a notification opens the window with its session selected.
+  nonisolated func userNotificationCenter(
+    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
+  ) async {
+    let session = (response.notification.request.content.userInfo["session"] as? String)
+      .flatMap(UUID.init(uuidString:))
+    await MainActor.run { store.show(session) }
+  }
+
+  /// A notification shows while the app is in front too.
+  nonisolated func userNotificationCenter(
+    _ center: UNUserNotificationCenter, willPresent notification: UNNotification
+  ) async -> UNNotificationPresentationOptions {
+    [.banner, .list]
+  }
+}

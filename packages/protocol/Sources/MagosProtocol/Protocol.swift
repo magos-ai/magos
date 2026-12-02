@@ -44,14 +44,16 @@ public struct Hello: Codable, Sendable, Equatable {
   public var live: [UUID]
   public var last: Int?
   public var cursor: Cursor?
+  public var overview: Bool?
 
-  public init(role: Role, version: Int, servo: UUID?, live: [UUID], last: Int?, cursor: Cursor?) {
+  public init(role: Role, version: Int, servo: UUID?, live: [UUID], last: Int?, cursor: Cursor?, overview: Bool?) {
     self.role = role
     self.version = version
     self.servo = servo
     self.live = live
     self.last = last
     self.cursor = cursor
+    self.overview = overview
   }
 }
 
@@ -60,12 +62,14 @@ public struct Welcome: Codable, Sendable, Equatable {
   public var core: UUID
   public var stored: Int
   public var reset: Bool
+  public var overview: Overview?
 
-  public init(version: Int, core: UUID, stored: Int, reset: Bool) {
+  public init(version: Int, core: UUID, stored: Int, reset: Bool, overview: Overview?) {
     self.version = version
     self.core = core
     self.stored = stored
     self.reset = reset
+    self.overview = overview
   }
 }
 
@@ -473,8 +477,12 @@ public struct Session: Codable, Sendable, Equatable {
   public var connected: Bool
   public var questions: [Question]
   public var lastStep: String?
+  public var title: String
+  public var model: String?
+  public var startedAt: Int
+  public var endedAt: Int?
 
-  public init(id: UUID, servo: UUID, harness: String, status: Status, connected: Bool, questions: [Question], lastStep: String?) {
+  public init(id: UUID, servo: UUID, harness: String, status: Status, connected: Bool, questions: [Question], lastStep: String?, title: String, model: String?, startedAt: Int, endedAt: Int?) {
     self.id = id
     self.servo = servo
     self.harness = harness
@@ -482,6 +490,10 @@ public struct Session: Codable, Sendable, Equatable {
     self.connected = connected
     self.questions = questions
     self.lastStep = lastStep
+    self.title = title
+    self.model = model
+    self.startedAt = startedAt
+    self.endedAt = endedAt
   }
 }
 

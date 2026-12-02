@@ -159,7 +159,7 @@ func (c *core) pick(named *uuid.UUID) (uuid.UUID, string) {
 // toSession gives the entry of a command to session id, or the reason to
 // refuse it: the session does not exist, or it has ended.
 func (c *core) toSession(id uuid.UUID, body protocol.EventBody) (protocol.LogEntry, string) {
-	s, ok := c.session(id)
+	s, ok := c.fold.Session(id)
 	switch {
 	case !ok:
 		return protocol.LogEntry{}, "the session does not exist"
@@ -171,7 +171,7 @@ func (c *core) toSession(id uuid.UUID, body protocol.EventBody) (protocol.LogEnt
 
 // asking finds the session whose open questions hold question q.
 func (c *core) asking(q uuid.UUID) (uuid.UUID, protocol.Question, bool) {
-	for _, s := range c.overview.Sessions {
+	for _, s := range c.fold.Overview.Sessions {
 		if i := slices.IndexFunc(s.Questions, func(o protocol.Question) bool { return o.ID == q }); i >= 0 {
 			return s.ID, s.Questions[i], true
 		}

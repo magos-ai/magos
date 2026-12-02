@@ -21,8 +21,10 @@ enum Helper {
   /// since the app last registered an agent, registers it again: launchd may
   /// not run a changed executable until then (`SMAppService.h`). Each agent
   /// keeps its own stamp, so an agent that fails does not restart the other
-  /// one at each start.
-  static func start() async -> State {
+  /// one at each start. With force, it registers each enabled agent again:
+  /// the app does that when the core speaks another version, or sends no
+  /// overview.
+  static func start(force: Bool = false) async -> State {
     // Out of a bundle, as with swift run, register() fails with a code of
     // the signature, and the window would show only that code.
     guard Bundle.main.bundleURL.pathExtension == "app" else {
@@ -35,7 +37,7 @@ enum Helper {
       let key = "helperStamp " + plist
       let changed = UserDefaults.standard.string(forKey: key) != stamp
       let status = service.status
-      let again = status == .enabled && changed
+      let again = status == .enabled && (changed || force)
       do {
         // Before its first registration, an agent can give notFound too.
         if again || status == .notRegistered || status == .notFound {
@@ -62,6 +64,22 @@ enum Helper {
       }
     }
     return state
+  }
+
+  /// Registers the app as a login item when this copy is not the one that it
+  /// registered last, and keeps the path of this copy: a registration at
+  /// each start would undo the person's turn-off in System Settings,
+  /// General, Login Items, and a start of another copy does undo it. As with
+  /// the agents, the copy that opened last starts at login (#12).
+  static func registerLoginItem() {
+    guard Bundle.main.bundleURL.pathExtension == "app" else { return }
+    let key = "loginItemPath"
+    let path = Bundle.main.bundlePath
+    guard UserDefaults.standard.string(forKey: key) != path else { return }
+    // A failed register keeps no path, so the next start tries again.
+    if (try? SMAppService.mainApp.register()) != nil {
+      UserDefaults.standard.set(path, forKey: key)
+    }
   }
 
   /// The path of the helper and the date of its file: a rebuild, or another

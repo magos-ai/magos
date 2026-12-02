@@ -32,7 +32,7 @@ type client struct {
 	core     uuid.UUID
 	welcomes int
 	entries  []protocol.LogEntry
-	overview protocol.Overview
+	fold     protocol.Folder
 	waiting  []command // the commands with no result, in the order of their sends
 	results  map[uuid.UUID]protocol.CommandResult
 	parts    map[uuid.UUID][]byte // the data of the parts of the last send of each fetch
@@ -131,7 +131,7 @@ func (c *client) take(w *protocol.Writer, m protocol.Message) error {
 			return errors.New("an entry out of order")
 		}
 		c.entries = append(c.entries, m)
-		c.overview = protocol.Fold(c.overview, m)
+		c.fold.Add(m)
 	case protocol.CommandResult:
 		c.results[m.ID] = m
 		c.waiting = slices.DeleteFunc(c.waiting, func(cmd command) bool { return cmd.id == m.ID })
@@ -217,11 +217,9 @@ func (c *client) session(id uuid.UUID) uuid.UUID {
 func (c *client) status(id uuid.UUID, st protocol.Status) (s protocol.Session) {
 	c.t.Helper()
 	c.wait(fmt.Sprintf("session %v %s", id, st), func() bool {
-		i := slices.IndexFunc(c.overview.Sessions, func(x protocol.Session) bool { return x.ID == id })
-		if i >= 0 {
-			s = c.overview.Sessions[i]
-		}
-		return i >= 0 && s.Status == st
+		var ok bool
+		s, ok = c.fold.Session(id)
+		return ok && s.Status == st
 	})
 	return s
 }

@@ -81,7 +81,7 @@ func (c *core) helloServo(sc *servoConn, h protocol.Hello) error {
 	if _, _, err := c.addEntry(protocol.LogEntry{At: now(), Servo: &v, Body: protocol.ServoConnected{Live: h.Live}}, 0); err != nil {
 		return err
 	}
-	for _, s := range c.overview.Sessions {
+	for _, s := range c.fold.Overview.Sessions {
 		if s.Servo == sc.id {
 			sc.noted = append(sc.noted, s.ID)
 		}
@@ -156,6 +156,12 @@ func (c *core) refusal(servo uuid.UUID, ev protocol.Event) string {
 	case protocol.Dispatched, protocol.Sent, protocol.Answered, protocol.CancelRequested,
 		protocol.ServoConnected, protocol.ServoLost, protocol.SessionLost:
 		return "only the core makes a " + name(b)
+	case protocol.Ended:
+		// The fold makes the outcome the status of the session, and an app
+		// that does not know the status cannot read the overview.
+		if !slices.Contains([]protocol.Ending{protocol.EndingDone, protocol.EndingFailed, protocol.EndingCancelled}, b.Outcome) {
+			return "its outcome is not done, failed or cancelled"
+		}
 	case protocol.LinkRef:
 		if !web(b.URL) {
 			return "its link is not http or https"
@@ -167,7 +173,7 @@ func (c *core) refusal(servo uuid.UUID, ev protocol.Event) string {
 			}
 		}
 	}
-	if s, ok := c.session(ev.Session); !ok || s.Servo != servo {
+	if s, ok := c.fold.Session(ev.Session); !ok || s.Servo != servo {
 		return "its session is not a session of this Servo"
 	}
 	return ""
@@ -190,7 +196,7 @@ func (c *core) finishReplay(servo uuid.UUID) {
 	sc := c.servos[servo]
 	sc.replayed = true
 	for _, id := range sc.noted {
-		if s, _ := c.session(id); slices.Contains(sc.live, id) || ended(s.Status) {
+		if s, _ := c.fold.Session(id); slices.Contains(sc.live, id) || ended(s.Status) {
 			continue
 		}
 		v, s := servo, id

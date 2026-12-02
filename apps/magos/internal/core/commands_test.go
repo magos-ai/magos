@@ -276,7 +276,7 @@ func TestAnswerChecks(t *testing.T) {
 	sv.event(4, s, ask(comment, protocol.Choice{Options: twoOptions, FreeText: true}))
 	sv.event(5, s, ask(free, protocol.Choice{Options: twoOptions, FreeText: true}))
 	sv.event(6, s, ask(words, protocol.FreeText{}))
-	// Session S2 asks a question and ends, so the question stays open.
+	// Session S2 asks a question and ends: the end closes the question.
 	d := protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "[]"}
 	r := c.do(d)
 	if r.Session == nil {
@@ -305,7 +305,7 @@ func TestAnswerChecks(t *testing.T) {
 		{"send to a session that is cancelled", protocol.Send{ID: uuid.NewV7(), Session: s4, Text: "t"},
 			"refused: the session is cancelled"},
 		{"answer in a session that ended", protocol.Answer{ID: uuid.NewV7(), Question: late, Text: new("t")},
-			"refused: the session is done"},
+			"refused: the question is not open"},
 		{"answer to a question that no session asks", protocol.Answer{ID: uuid.NewV7(), Question: uuid.NewV7(), Text: new("t")},
 			"refused: the question is not open"},
 		{"choice: no option and no text", protocol.Answer{ID: uuid.NewV7(), Question: one},
@@ -537,10 +537,11 @@ func TestAnswerToALostSession(t *testing.T) {
 		"refused: the session is lost" {
 		t.Fatalf("answer: %s", got)
 	}
-	var o protocol.Overview
+	var f protocol.Folder
 	for _, e := range finalLog(t, dir, stop) {
-		o = protocol.Fold(o, e)
+		f.Add(e)
 	}
+	o := f.Overview
 	if len(o.Sessions) != 1 || o.Sessions[0].Status != protocol.StatusLost ||
 		len(o.Sessions[0].Questions) != 1 || o.Sessions[0].Questions[0].ID != q {
 		t.Fatalf("overview %+v, want the lost session with its question open", o)

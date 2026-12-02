@@ -38,7 +38,7 @@ func (c *core) startFetch(k *conn, m protocol.Fetch) {
 		}
 		servo = v
 	default:
-		s, ok := c.session(*m.Session)
+		s, ok := c.fold.Session(*m.Session)
 		if !ok {
 			refuse("the session does not exist")
 			return

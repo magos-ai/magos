@@ -1,41 +1,24 @@
-import ServiceManagement
 import SwiftUI
 
 /// The Mac app of Magos. At its start it registers the helper
-/// (`Helper.swift`), and its window shows the state of the two agents.
+/// (`Helper.swift`) and connects to the core (`CoreLink.swift`). Its window
+/// lists every session, and the tray the sessions that run. The window opens
+/// at a start by hand, and not at login (`AppDelegate.swift`).
 @main
 struct MagosApp: App {
-  // Not @State: on the Command Line Tools, Swift 6.4 has no plugin for the
-  // macro of @State.
-  @StateObject private var agents = Agents()
+  @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
   var body: some Scene {
-    WindowGroup {
-      VStack(alignment: .leading, spacing: 8) {
-        Text("Magos")
-          .font(.title)
-        ForEach(agents.state.lines, id: \.self) { line in
-          Text(line)
-        }
-        if agents.state.needsApproval {
-          Button("Open Login Items") {
-            SMAppService.openSystemSettingsLoginItems()
-          }
-        }
-      }
-      .padding()
+    Window("Magos", id: "main") {
+      MainView(agents: delegate.agents, store: delegate.store)
     }
-  }
-}
-
-/// The state of the agents that the window shows. The registration runs once
-/// for the app, in a task: it waits for an old agent to stop, and the window
-/// does not wait for it.
-@MainActor
-final class Agents: ObservableObject {
-  @Published var state = Helper.State()
-
-  init() {
-    Task { state = await Helper.start() }
+    .defaultLaunchBehavior(.suppressed)
+    // A restored window would open at login too.
+    .restorationBehavior(.disabled)
+    MenuBarExtra {
+      TrayMenu(store: delegate.store)
+    } label: {
+      TrayLabel(store: delegate.store)
+    }
   }
 }

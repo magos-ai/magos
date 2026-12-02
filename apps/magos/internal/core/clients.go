@@ -33,9 +33,12 @@ func (c *core) serveClient(k *conn, r *protocol.Reader, h protocol.Hello) {
 }
 
 // helloClient answers the hello of a client, and registers the wake channel
-// of its entry stream. The stream starts after the cursor. It starts at 1
-// with no cursor, and when the cursor names another core or a number past
-// the end of the log: then the welcome says reset.
+// of its entry stream. A client that asks for the overview gets a copy of it
+// in the welcome, with stored, the last number that it holds, and its stream
+// starts after stored: c.mu keeps each new entry out until both are read
+// (ADR 0008). Else the stream starts after the cursor. It starts at 1 with no
+// cursor, and when the cursor names another core or a number past the end of
+// the log: then the welcome says reset.
 func (c *core) helloClient(k *conn, h protocol.Hello) (from int64, wake chan struct{}, err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -43,16 +46,25 @@ func (c *core) helloClient(k *conn, h protocol.Hello) (from int64, wake chan str
 	if err != nil {
 		return 0, nil, err
 	}
-	reset := false
-	if cur := h.Cursor; cur != nil {
-		reset = cur.Core != c.store.coreID() || cur.Seq > last
-		if !reset {
+	welcome := protocol.Welcome{Version: protocol.Version, Core: c.store.coreID()}
+	switch cur := h.Cursor; {
+	case h.Overview != nil && *h.Overview:
+		// ponytail: the welcome holds every session and every open question,
+		// so it passes MaxMessageBytes near 15,000 sessions, or sooner with
+		// questions of megabytes (one can take MaxBodyBytes), and the writer
+		// then closes the connection at each connect; send only the sessions
+		// that have not ended, or pages, or the questions apart, then.
+		o := c.fold.Copy()
+		welcome.Overview, welcome.Stored, from = &o, last, last
+	case cur != nil:
+		welcome.Reset = cur.Core != c.store.coreID() || cur.Seq > last
+		if !welcome.Reset {
 			from = cur.Seq
 		}
 	}
 	wake = make(chan struct{}, 1)
 	c.clients[k] = wake
-	k.send(protocol.Welcome{Version: protocol.Version, Core: c.store.coreID(), Reset: reset})
+	k.send(welcome)
 	return from, wake, nil
 }
 

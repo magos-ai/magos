@@ -43,3 +43,6 @@ The UI of the thread is designed: the look may change then.
   fetch gets `unavailable`, and the thread from the core still opens.
   An answer to a choice carries the chosen options and a comment.
   `TestTwoProcesses` and the tests of the core and the Servo show it.
+- 2026-12-02 #16: the app posts one notification for each question of a
+  waiting session, and the Dock badge counts the open questions, while
+  the app runs.

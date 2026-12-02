@@ -3,6 +3,10 @@
 - Status: accepted
 - Date: 2026-11-28
 
+## Updates
+
+- 2026-12-02 #16: Consequences. Was: "The core folds its whole log at each start, and a client with no cursor reads the whole log. #16 measures when that gets slow."
+
 ## Context
 
 The core, the Servo and the apps talk through one versioned control
@@ -164,8 +168,9 @@ Bad:
 
 - The queue of the Servo is in memory. A stop of the Servo loses the
   events that have no ack, and its live sessions are lost (#14).
-- The core folds its whole log at each start, and a client with no
-  cursor reads the whole log. #16 measures when that gets slow.
+- The core folds its whole log at each start, in place, and a client
+  with no cursor and no overview reads the whole log. #16 measured it:
+  ADR 0008 gives the numbers and the overview at connect.
 - A dispatch with no connected Servo is refused, not kept for later.
   The routines of PDR 0010 look at this again.
 - The parts have no flow control. A fetch of more than 32 parts can
