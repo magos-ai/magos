@@ -60,3 +60,9 @@ agents apart at 18 px.
 ## Links
 
 ADR 0007, PDR 0005, PDR 0012, PDR 0015, PDR 0018, #18, #19, #51, #62
+
+## Got in the way
+
+- 2026-12-02 #16: the list shows the seven statuses of the protocol;
+  prOpen and merged are no status of a session, and #19 decides the map
+  of the eight states of a character.

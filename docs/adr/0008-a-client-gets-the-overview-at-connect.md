@@ -1,0 +1,98 @@
+# 0008 A client gets the overview of the sessions at connect
+
+- Status: accepted
+- Date: 2026-12-02
+
+## Context
+
+The Mac app connects to the core for the first time in #16. It shows
+the state of every session: in the window, the tray, the Dock badge and
+the notifications. Until #16, a client with no cursor read the whole
+log, and the core folded its whole log at each start, with a copy of
+the list of sessions at each entry (ADR 0003). The log only grows.
+
+The measure, on a copy of the module outside the repository, on
+2026-12-02, on the owner's Mac:
+
+| What | Entries | Sessions | Time |
+|---|---|---|---|
+| Go `Fold` | 10,000 | 100 | 31 ms |
+| Go `Fold` | 100,000 | 1,000 | 1.3 s |
+| Go `Fold` | 1,000,000 | 1,000 | 10.7 s |
+| The start of the core (`load`), tool results of 1 KiB | 100,000 | 1,000 | 2.2 s; the read of SQLite alone 0.36 s |
+| Go fold in place, with a map by id | 1,000,000 | 10,000 | 57 ms |
+| Swift `fold`, release | 100,000 | 1,000 | 2.4 s |
+| Swift decode of the lines (71 MB) | 100,000 | | 0.68 s |
+
+The cost is the copy of the list of sessions at each entry, not the
+read. In place, the fold costs about 5 % of the read.
+
+The same measure on the branch of #16, in the same sitting as `main`:
+
+| What | `main` | #16 |
+|---|---|---|
+| The start of the core, 100,000 entries and 1,000 sessions | 2.29 s | 0.37 s (the read alone 0.36 s) |
+| `BenchmarkFold`, 100,000 entries over 1,000 sessions | | 6.8 ms |
+| Swift, release: decode a welcome of 1,000 waiting sessions, each with one open question and a step of 100 scalars (0.8 MB) | | 12 ms |
+| Swift, release: decode and fold 1,000 entries into it | | 42 ms |
+
+## Options considered
+
+- The overview at connect: a client asks for it in its hello, and the
+  welcome carries the overview and the number of the last entry that it
+  holds. The stream starts after that number. Chosen.
+- The whole log at each connect, with a fast fold: about 1 to 1.5 s for
+  100,000 entries in the app, and 10 s and 700 MB for a million; the
+  app's start grows with the log.
+- A cursor and an overview on the app's disk: a fast start, but a second
+  copy of the state that can disagree with the core, and a reset path
+  for when it does.
+
+## Decision
+
+We will send the overview of the sessions in the welcome to a client
+that asks for it.
+
+- `Hello.overview` asks for it. The core reads it only in the hello of a
+  client; it then does not read the cursor, and `reset` is false.
+- `Welcome.overview` is a copy of the overview of the core, and
+  `Welcome.stored` is the number of the last entry that it holds. The
+  core reads both and registers the stream under one lock, so no entry
+  falls between them. The stream starts with entry `stored + 1`; the
+  client checks that each entry has the next number, and connects again
+  at a gap.
+- The core folds in place, with a map from a session to its place
+  (`protocol.Folder`), and copies the overview only for a welcome.
+- A `Session` carries what the list shows: its title, the first line
+  of the prompt, cut at 100 scalars; the model; the time of its start
+  and of its end. The Go fold and the Swift fold give the same overview
+  on each case file.
+
+## Consequences
+
+Good: the app starts at any size of the log with one message, and the
+start of the core costs about the read of SQLite.
+
+Bad:
+
+- The welcome holds every session and every open question. A welcome of
+  1,000 waiting sessions with one question each is 0.8 MB, so it passes
+  the limit of 16 MiB of a message near 15,000 to 20,000 sessions, and
+  the writer then closes the connection. The way past it: send only the
+  sessions that have not ended, or pages. `clients.go` marks it.
+- The overview carries the open questions whole and the first lines of
+  the prompts and of the steps. It is a second carrier of the text of a
+  thread, beside `entry`, so the filter of #61 covers it too
+  (ADR 0006).
+- A new field of `Session` is optional, or it raises the version of the
+  protocol: an app that is older than the core decodes the overview.
+
+## Invariants
+
+None.
+
+## Confirmation
+
+`TestOverviewAtConnect` and `TestOverviewWhileEntriesCome` in
+`apps/magos/internal/core/core_test.go`, and the case files in
+`packages/protocol/cases/`, which the Go and the Swift fold both pass.

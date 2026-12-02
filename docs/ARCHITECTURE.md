@@ -11,8 +11,8 @@ workspaces, the projects, the grants, the threads and the runs in
 SQLite. `magos servo` is a Servo: it will run the harness sessions, as
 Claude Code and Codex, and work with files. The Mac app shows the work
 to the person, and gives the macOS capabilities to the core as MCP
-tools. The core and the Servo talk through a small versioned control
-protocol (ADR 0003), and the app will too (#15).
+tools. The core, the Servo and the app talk through a small versioned
+control protocol (ADR 0003).
 
 So far the core and the Servo talk through protocol v1, over a socket
 in the data folder of the core. The core keeps the log of the sessions
@@ -20,10 +20,12 @@ in SQLite (ADR 0005), and the Servo runs scripted sessions for the
 tests: the harness adapters come with #10 and #11. The Mac app holds
 `magos` as its helper, and at its start registers the core and the
 Servo as two LaunchAgents, so launchd runs them also when the app is
-closed (#12). Its window shows the state of the two agents at its
-start; the app does not connect to the core yet (#15). The built-in
-theme of the agents' characters exists too (ADR 0007); no app reads it
-yet.
+closed (#12). The app connects to the core, gets the overview of the
+sessions in its welcome and each new entry after it (ADR 0008), and
+shows every session in its window, the running ones in the tray, the
+open questions on the Dock badge, and one notification for each
+question (#16). The built-in theme of the agents' characters exists
+too (ADR 0007); no app reads it yet.
 
 ## Codemap
 
@@ -35,18 +37,24 @@ yet.
     `internal/protocol/gen` generates `protocol.go` from the schema
     (ADR 0004). Two files of it are written by hand: `line.go` reads
     and writes one message a line, and gives `MaxBodyBytes`; `fold.go`
-    folds one entry of the log into the overview, and the core keeps
-    the state of its sessions with it.
+    folds one entry of the log into the overview, in place, with a map
+    from a session to its place (`Folder`), and the core keeps the
+    state of its sessions with it.
   - `apps/mac`: the Mac app, a Swift package of its own, with the
     `Info.plist` of `Magos.app`, and in `LaunchAgents/` the plists of
     the core and the Servo. `Helper.swift` registers them.
+    `CoreLink.swift` is its one connection to the core, and
+    `SessionStore.swift` the state of the sessions that its views,
+    the badge and `Notifier.swift` read. It depends on
+    `MagosProtocol`.
 - `packages/`: code that two directories of `apps/` or more use.
   - `packages/protocol`: the schema of the control protocol,
     `schema.json`; sample messages, one a line, in `samples.jsonl`; the
     recorded cases, entries in and state out, in `cases/`; and the
     Swift package `MagosProtocol`, with the Swift types generated from
-    the schema (ADR 0004) and, by hand in `Fold.swift`, the same fold
-    as `fold.go`.
+    the schema (ADR 0004) and two files by hand: `Fold.swift`, the
+    same fold as `fold.go`, and `Lines.swift`, which cuts a stream into
+    lines as `line.go` reads them.
 - `themes/`: the themes that this repository ships, as data (ADR 0007).
   `themes/flame/` is the built-in theme: its Rive source `scene.rml`,
   `manifest.json`, and the published `characters.riv` and
@@ -140,3 +148,4 @@ None yet: the code is too small to set them from its own sizes.
 - [0005 The core keeps its data in SQLite through modernc.org/sqlite](adr/0005-sqlite-through-modernc.md)
 - [0006 The core keeps the text of a thread as it is, on the Mac of its session](adr/0006-the-core-keeps-the-thread-as-it-is.md)
 - [0007 Themes: a data-only folder on a view model contract](adr/0007-themes.md)
+- [0008 A client gets the overview of the sessions at connect](adr/0008-a-client-gets-the-overview-at-connect.md)

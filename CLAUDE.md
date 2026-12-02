@@ -29,8 +29,11 @@ decision, load `craft:architecture`.
   when the helper changed, so the copy that opened last runs them
   (#12). They keep running after the app quits. They run with `--log`,
   so each one writes its log to the file `log` in its data folder,
-  `~/Library/Application Support/Magos/core` or `…/servo`. System
-  Settings, General, Login Items turns them off.
+  `~/Library/Application Support/Magos/core` or `…/servo`. At its
+  first start the app also registers itself as a login item; at login
+  it opens no window, only the tray. Then it connects to the core
+  (#16). System Settings, General, Login Items turns the app and the
+  agents off.
 - `go -C apps/magos run . serve --data /tmp/magos/core` runs the core, and
   `go -C apps/magos run . servo --data /tmp/magos/servo --core /tmp/magos/core/magos.sock`
   runs the Servo. Ctrl-C stops each one.
