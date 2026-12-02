@@ -15,4 +15,8 @@ The built-in theme needs the Rive CLI:
 version 1.11.0 and says so when another version runs it; its pixel
 checks can fail on another version. It reads the manifest with
 `python3`, which the Command Line Tools install. To build a `.riv`,
-`rive login` needs a paid Rive workspace (ADR 0007).
+`rive login` needs a paid Rive workspace (ADR 0007). On the owner's Mac
+it is the owner's personal workspace, never a team one: before each
+publish, `rive whoami` must name it. A commit that changes `scene.rml`
+changes `characters.riv` and `characters.rev` too. No check compares
+them with `scene.rml`: only the review does.

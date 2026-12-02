@@ -13,7 +13,9 @@ root of the repository.
   `open apps/mac/.build/Magos.app`. At each start, the app registers
   the core and the Servo as LaunchAgents, and registers them again
   when the helper changed, so the copy that opened last runs them
-  (#12). They keep running after the app quits. They run with `--log`,
+  (#12). When macOS wants the person to approve an agent, it does not
+  run, and the window says so: its button Open Login Items opens the
+  place to approve it. They keep running after the app quits. They run with `--log`,
   so each one writes its log to the file `log` in its data folder,
   `~/Library/Application Support/Magos/core` or `…/servo`. System
   Settings, General, Login Items turns them off.

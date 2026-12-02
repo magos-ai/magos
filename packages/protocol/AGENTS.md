@@ -16,8 +16,9 @@ repository.
   `swift test` with the toolchain of `/Applications/Xcode.app`.
 - `go -C apps/magos test -count=1 -run TestTwoProcesses . -record-cases`
   writes `cases/two-processes.json` again from a run of the core and
-  the Servo. No test compares that file with a new run: write it again
-  after a change of what the core and the Servo send.
+  the Servo: the entries of the log that a client reads, and their
+  overview. No test compares that file with a new run: write it again
+  after a change of the entries or of the fold.
 - `swift format --in-place --recursive packages/protocol/Package.swift packages/protocol/Sources packages/protocol/Tests`
   formats the code.
 
