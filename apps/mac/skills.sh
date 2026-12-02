@@ -5,7 +5,7 @@
 # ~/.agents/skills, where Codex reads it, with a link in ~/.claude/skills.
 # With --if-changed, it installs nothing when each skill is installed and
 # this script and the build of Xcode are the same as at the last install:
-# the SessionStart hook in .claude/settings.json runs it so.
+# skills-hook.sh runs it so.
 set -eu
 
 skills="$HOME/.agents/skills"

@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ \"$(uname -s)\" != Darwin ] || sh \"$CLAUDE_PROJECT_DIR/apps/mac/skills.sh\" --if-changed",
+            "command": "sh \"$CLAUDE_PROJECT_DIR/apps/mac/skills-hook.sh\"",
             "timeout": 120
           }
         ]
