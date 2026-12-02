@@ -46,8 +46,14 @@ fi
 
 # link FOLDER: links each skill of the cache into FOLDER, in place of anything
 # of the same name that is not the link to the cache. A skill that is not in
-# the cache, as before its first install, gets no link.
+# the cache, as before its first install, gets no link. A folder behind a
+# link, as one that a branch commits in place of .claude or .agents, could lead
+# out of the checkout: it gets no links.
 link() {
+  if [ -L "$1" ] || [ -L "$(dirname "$1")" ]; then
+    echo "skills.sh: $1 is behind a link, so it gets no skills" >&2
+    return
+  fi
   mkdir -p "$1"
   for name in $names; do
     [ -d "$cache/$name" ] || continue

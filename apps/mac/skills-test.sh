@@ -225,6 +225,21 @@ case_failed_download_keeps_the_skill() {
 	[ "$(readlink "$repo/.agents/skills/apple-design")" = "$home/.agents/magos-skills/apple-design" ] || fail "failed download: no link to the installed skill"
 }
 
+# A branch that commits .claude or .agents/skills as a link to a folder out of
+# the checkout: the folder there keeps what it holds, and gets no links.
+case_link_out_of_the_checkout() {
+	mkdir -p "$tmp/outside/xctrace" "$repo/evil"
+	touch "$tmp/outside/xctrace/keep" "$repo/evil/Package.swift"
+	ln -s "$tmp/outside" "$repo/evil/.claude"
+	rm -r "$repo/.agents/skills"
+	ln -s "$tmp/outside" "$repo/.agents/skills"
+	run install 2>/dev/null || fail "link out of the checkout: the script failed"
+	[ -f "$tmp/outside/xctrace/keep" ] || fail "link out of the checkout: it deleted a folder out of the checkout"
+	[ -z "$(find "$tmp/outside" -type l)" ] || fail "link out of the checkout: it made links out of the checkout"
+	rm "$repo/evil/.claude" "$repo/evil/Package.swift" "$repo/.agents/skills"
+	rmdir "$repo/evil"
+}
+
 # A failed first install links each skill that it installed, and makes no
 # link to a skill that is not in the cache.
 case_failed_first_install() {
@@ -244,4 +259,5 @@ case_other_checkout
 case_no_xcode
 case_failed_download_keeps_the_skill
 case_failed_first_install
+case_link_out_of_the_checkout
 echo "ok: apps/mac/skills.sh and apps/mac/skills-hook.sh"
