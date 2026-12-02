@@ -3,10 +3,33 @@
 # Codex: three that Apple ships in Xcode, and three from GitHub at the
 # commits that were read before they were pinned. Each skill goes into
 # ~/.agents/skills, where Codex reads it, with a link in ~/.claude/skills.
+# With --if-changed, it installs nothing when each skill is installed and
+# this script and the build of Xcode are the same as at the last install:
+# the SessionStart hook in .claude/settings.json runs it so.
 set -eu
 
 skills="$HOME/.agents/skills"
 claude="$HOME/.claude/skills"
+
+developer="$(xcode-select -p)"
+if [ "$developer" = /Library/Developer/CommandLineTools ]; then
+  developer=/Applications/Xcode.app/Contents/Developer
+fi
+xcode="${developer%/Contents/Developer}"
+resources="$xcode/Contents/PlugIns/IDEIntelligenceChat.framework/Versions/A/Resources"
+[ -d "$resources" ] || { echo "skills.sh needs Xcode: $resources is missing" >&2; exit 1; }
+
+stamp="$(cat "$0" "$xcode/Contents/version.plist" | shasum -a 256)"
+current() {
+  [ "$(cat "$skills/.magos-mac-skills" 2>/dev/null)" = "$stamp" ] || return 1
+  for name in swiftui-specialist swiftui-whats-new-27 xctrace swiftui-expert-skill swift-concurrency apple-design; do
+    [ -f "$claude/$name/SKILL.md" ] || return 1
+  done
+}
+if [ "${1:-}" = --if-changed ] && current; then
+  exit 0
+fi
+
 mkdir -p "$skills" "$claude"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -21,12 +44,6 @@ put() {
 }
 
 # Apple's text: the copies stay on this computer.
-developer="$(xcode-select -p)"
-if [ "$developer" = /Library/Developer/CommandLineTools ]; then
-  developer=/Applications/Xcode.app/Contents/Developer
-fi
-resources="${developer%/Contents/Developer}/Contents/PlugIns/IDEIntelligenceChat.framework/Versions/A/Resources"
-[ -d "$resources" ] || { echo "skills.sh needs Xcode: $resources is missing" >&2; exit 1; }
 for name in swiftui-specialist swiftui-whats-new-27 xctrace; do
   mkdir -p "$tmp/$name/references"
   cp "$resources/$name.idechatprompttemplate" "$tmp/$name/SKILL.md"
@@ -47,3 +64,5 @@ github() {
 github swiftui-expert-skill AvdLee/SwiftUI-Agent-Skill 62bd760f005093d1e2e4de5db156e456a5f96400 skills/swiftui-expert-skill
 github swift-concurrency AvdLee/Swift-Concurrency-Agent-Skill 3b1580d8398e0b5408b3bf0bada0e941a1cfc642 skills/swift-concurrency
 github apple-design dickwu/apple-design-skill ab027f02f51572fcf494cbc182dd26b888a1d2bd .
+
+echo "$stamp" >"$skills/.magos-mac-skills"

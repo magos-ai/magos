@@ -41,7 +41,9 @@ macOS: install no other tool for the format and the lint.
 ## Agent skills
 
 `apps/mac/skills.sh` installs these skills for Claude Code and Codex,
-as `apps/mac/README.md` tells. It takes each of the three skills from
+as `apps/mac/README.md` tells. The hook in `.claude/settings.json` runs
+it at the start of each session of Claude Code, and it installs them
+again after a change of the script. It takes each of the three skills from
 GitHub at one commit, which was read before it was pinned: to move a
 pin, read the diff from the pinned commit first. Never commit a copy
 of these skills: the skills from Xcode and the HIG pages of

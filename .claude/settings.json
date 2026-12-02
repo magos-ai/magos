@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ \"$(uname -s)\" != Darwin ] || sh \"$CLAUDE_PROJECT_DIR/apps/mac/skills.sh\" --if-changed",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -21,6 +21,7 @@ for name in swiftui-specialist swiftui-whats-new-27 xctrace; do
 	echo "new $name" >"$resources/$name.idechatprompttemplate"
 	echo "ref" >"$resources/$name-ref-x.md.packaged"
 done
+echo 27A1 >"$tmp/Xcode.app/Contents/version.plist"
 printf '#!/bin/sh\necho "%s/Xcode.app/Contents/Developer"\n' "$tmp" >"$tmp/bin/xcode-select"
 
 # curl -fsSL -o FILE URL: an archive of github.com/OWNER/REPO/archive/SHA.tar.gz,
@@ -45,9 +46,10 @@ tar -czf "$out" -C "$top/.." "$repo-$sha"
 EOF
 chmod +x "$tmp/bin/xcode-select" "$tmp/bin/curl"
 
-# run HOME_NAME: runs the script in $tmp/HOME_NAME, with the fakes first on PATH.
+# run HOME_NAME [ARGUMENT]: runs the script in $tmp/HOME_NAME, with the fakes
+# first on PATH.
 run() {
-	HOME="$tmp/$1" PATH="$tmp/bin:$PATH" sh "$script" >/dev/null
+	HOME="$tmp/$1" PATH="$tmp/bin:$PATH" sh "$script" "${@:2}" >/dev/null
 }
 
 case_install() {
@@ -64,14 +66,31 @@ case_install() {
 	done
 }
 
+# After case_install: --if-changed installs again only after an Xcode update,
+# or when a skill is missing.
+case_if_changed() {
+	local marker="$tmp/install/.agents/skills/apple-design/marker"
+	touch "$marker"
+	run install --if-changed || fail "if-changed: the script failed"
+	[ -f "$marker" ] || fail "if-changed: it installed again with no change"
+	echo 27B1 >"$tmp/Xcode.app/Contents/version.plist"
+	run install --if-changed || fail "if-changed: the script failed after the Xcode update"
+	[ ! -f "$marker" ] || fail "if-changed: it did not install again after the Xcode update"
+	rm "$tmp/install/.claude/skills/xctrace"
+	run install --if-changed || fail "if-changed: the script failed with a skill missing"
+	[ -L "$tmp/install/.claude/skills/xctrace" ] || fail "if-changed: it did not install a missing skill"
+}
+
 case_failed_download_keeps_the_skill() {
 	local home="$tmp/failed"
 	mkdir -p "$home/.agents/skills/apple-design"
 	echo old >"$home/.agents/skills/apple-design/SKILL.md"
 	if SKILLS_TEST_FAIL=dickwu run failed; then fail "failed download: the script succeeded"; fi
 	grep -qx old "$home/.agents/skills/apple-design/SKILL.md" || fail "failed download: the installed skill is gone"
+	[ ! -e "$home/.agents/skills/.magos-mac-skills" ] || fail "failed download: the stamp says that the install is complete"
 }
 
 case_install
+case_if_changed
 case_failed_download_keeps_the_skill
 echo "ok: apps/mac/skills.sh"
