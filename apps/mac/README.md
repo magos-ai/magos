@@ -5,25 +5,26 @@ holds its commands, its tools and its traps.
 
 ## Agent skills
 
-The work on this app uses six agent skills, for Claude Code and Codex.
-The table in [`AGENTS.md`](AGENTS.md#agent-skills) tells what each one
-is for. Install them from the root of the repository, and again after
-each Xcode update:
+Six agent skills, for Claude Code and Codex, help with the work on this
+app. The table in [`AGENTS.md`](AGENTS.md#agent-skills) tells what
+each one is for. Install them from the root of the repository, and
+again after each Xcode update:
 
 ```sh
 apps/mac/skills.sh
 ```
 
-The script puts each skill into `~/.agents/skills`, where Codex reads
-it, and links it into `~/.claude/skills` for Claude Code. It replaces
-an older copy of each skill.
+The script copies three skills from Xcode: from the one that
+`xcode-select -p` names, or from `/Applications/Xcode.app` when the
+Command Line Tools are selected. It takes the other three from GitHub,
+each at a pinned commit. It puts each skill into `~/.agents/skills`,
+where Codex reads it, and links it into `~/.claude/skills` for Claude
+Code. A skill of the same name in either folder is replaced.
 
-- Three skills come from Apple, in Xcode: the script copies them from
-  the Xcode that `xcode-select -p` names. They are Apple's text: never
-  commit them.
-- Three skills come from GitHub, each at one commit. Each commit was
-  read before it was pinned in the script. To move a skill to a newer
-  commit, read the diff from the pinned commit first, then change the
-  commit in the script. Do not install these skills with
-  `npx skills`: `npx skills update` takes the newest commit, which
-  nobody read.
+Do not install these skills with `npx skills`: `npx skills update`
+takes the newest commit, which nobody read. If you installed one of
+them that way, remove it before you run the script:
+
+```sh
+npx skills remove swiftui-expert-skill swift-concurrency apple-design -g
+```

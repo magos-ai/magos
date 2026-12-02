@@ -40,14 +40,17 @@ macOS: install no other tool for the format and the lint.
 
 ## Agent skills
 
-`apps/mac/skills.sh` installs these skills for Claude Code and Codex;
-`README.md` tells how. Load the skill that fits the work:
+`apps/mac/skills.sh` installs these skills for Claude Code and Codex,
+as `apps/mac/README.md` tells. It takes each skill from GitHub at one
+commit, which was read before it was pinned: to move a pin, read the
+diff from the pinned commit first. The skills from Xcode are Apple's
+text: never commit them. Load the skill that fits the work:
 
 | Skill | From | Load it for |
 | --- | --- | --- |
 | `swiftui-specialist` | Apple, in Xcode | Each edit of SwiftUI code: data flow, `@Observable`, `Environment`, the identity of `ForEach` and `List` rows, the structure of views, localization in a package, soft-deprecated APIs. On the facts of an API, it wins over the other skills. |
-| `swiftui-whats-new-27` | Apple, in Xcode | The changes of SwiftUI 27: `@State` as a macro, toolbar overflow, `reorderable()`, swipe actions outside `List`, an `alert` from an optional item. |
-| `swiftui-expert-skill` | [AvdLee/SwiftUI-Agent-Skill](https://github.com/AvdLee/SwiftUI-Agent-Skill) | What only the Mac has: the scenes `Settings`, `MenuBarExtra`, `Window` and `UtilityWindow`, window styles and Mac views. Also a review of SwiftUI code, and an Instruments trace read by SwiftUI view. |
+| `swiftui-whats-new-27` | Apple, in Xcode | The new APIs and changes of SwiftUI 27, as `@State` as a macro, ambiguous `@ViewBuilder` overloads after the SDK update, toolbar overflow, `reorderable()`, swipe actions outside `List`, `AsyncImage` with its own `URLSession`, and an `alert` from an optional item. |
+| `swiftui-expert-skill` | [AvdLee/SwiftUI-Agent-Skill](https://github.com/AvdLee/SwiftUI-Agent-Skill) | The Mac: the scenes `Settings`, `MenuBarExtra` and `UtilityWindow`, which only the Mac has, how `Window` and `WindowGroup` act there, window styles and Mac views. Also a review of SwiftUI code, and an Instruments trace read by SwiftUI view. |
 | `swift-concurrency` | [AvdLee/Swift-Concurrency-Agent-Skill](https://github.com/AvdLee/Swift-Concurrency-Agent-Skill) | Errors of strict concurrency: `Sendable`, `@MainActor`, actors, data races. It reads the settings of `Package.swift` first. |
 | `xctrace` | Apple, in Xcode | An Instruments trace, recorded and read from the command line, when the app is slow, hangs or uses too much memory. |
 | `apple-design` | [dickwu/apple-design-skill](https://github.com/dickwu/apple-design-skill) | A review of a mockup, a screenshot or a screen against Apple's Human Interface Guidelines, with quotes from them. An approved mockup, an ADR or a PDR wins over its verdict. |
