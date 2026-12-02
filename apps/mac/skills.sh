@@ -44,11 +44,13 @@ if [ -z "${MAGOS_SKILLS_LOCKED:-}" ]; then
   MAGOS_SKILLS_LOCKED=1 exec lockf -k "$agents/.magos-skills.lock" sh "$0" "$@"
 fi
 
-# link FOLDER: links each skill into FOLDER, in place of anything of the same
-# name that is not the link to the cache.
+# link FOLDER: links each skill of the cache into FOLDER, in place of anything
+# of the same name that is not the link to the cache. A skill that is not in
+# the cache, as during the first install, gets no link.
 link() {
   mkdir -p "$1"
   for name in $names; do
+    [ -d "$cache/$name" ] || continue
     if [ "$(readlink "$1/$name" || true)" != "$cache/$name" ]; then
       rm -rf "${1:?}/$name"
       ln -s "$cache/$name" "$1/$name"
@@ -56,25 +58,35 @@ link() {
   done
 }
 
-# The links come first, so that a failed install below leaves each checkout
-# linked to the install before it. Git ignores them in each checkout of this
-# clone, also on a branch from before them: the rules go into info/exclude,
-# which no branch holds.
+# link_all: links the skills into .agents/skills/ at the root and into
+# .claude/skills/ of each Swift folder, also of one not committed yet. A git
+# failure stops the run.
+link_all() {
+  link "$checkout/.agents/skills"
+  files="$(git -C "$checkout" -c core.quotePath=false ls-files --cached --others --exclude-standard -- \
+    Package.swift '*/Package.swift' '*.xcodeproj/project.pbxproj')"
+  printf '%s\n' "$files" |
+    sed -e '/^$/d' -e 's|\.xcodeproj/project\.pbxproj$|.xcodeproj|' -e 's|^[^/]*$|./&|' -e 's|/[^/]*$||' |
+    sort -u |
+    while IFS= read -r folder; do
+      [ ! -d "$checkout/$folder" ] || link "$checkout/$folder/.claude/skills"
+    done
+}
+
+# Git ignores the links in each checkout of this clone, also on a branch from
+# before them: the rules go into info/exclude, which no branch holds. A last
+# line with no newline gets one first, so that no rule joins it.
 exclude="$(git -C "$checkout" rev-parse --path-format=absolute --git-common-dir)/info/exclude"
 mkdir -p "$(dirname "$exclude")"
+[ ! -s "$exclude" ] || [ -z "$(tail -c 1 "$exclude")" ] || echo >>"$exclude"
 for name in $names; do
-  grep -qxF "**/skills/$name" "$exclude" 2>/dev/null || echo "**/skills/$name" >>"$exclude"
-done
-link "$checkout/.agents/skills"
-# The Swift folders, also ones not committed yet: a git failure stops the run.
-files="$(git -C "$checkout" -c core.quotePath=false ls-files --cached --others --exclude-standard -- \
-  Package.swift '*/Package.swift' '*.xcodeproj/project.pbxproj')"
-printf '%s\n' "$files" |
-  sed -e '/^$/d' -e 's|\.xcodeproj/project\.pbxproj$|.xcodeproj|' -e 's|^[^/]*$|./&|' -e 's|/[^/]*$||' |
-  sort -u |
-  while IFS= read -r folder; do
-    [ ! -d "$checkout/$folder" ] || link "$checkout/$folder/.claude/skills"
+  for rule in "/.agents/skills/$name" "**/.claude/skills/$name"; do
+    grep -qxF "$rule" "$exclude" 2>/dev/null || echo "$rule" >>"$exclude"
   done
+done
+# The links come before the install too, so that a failed install below
+# leaves each checkout linked to the install before it, when there is one.
+link_all
 
 stamp="$(cat "$0" "$xcode/Contents/version.plist" | shasum -a 256)"
 current() {
@@ -120,5 +132,6 @@ if [ "${1:-}" != --if-changed ] || ! current; then
   github apple-design dickwu/apple-design-skill ab027f02f51572fcf494cbc182dd26b888a1d2bd .
 
   echo "$stamp" >"$agents/.magos-skills"
+  link_all
 fi
 

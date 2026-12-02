@@ -76,6 +76,8 @@ git -C "$repo" add .
 commit -m main
 git -C "$repo" update-ref refs/remotes/origin/main HEAD
 echo 'exit 3' >"$repo/apps/mac/skills.sh"
+# A rule of the person's own, on a last line with no newline.
+printf '*.own' >>"$repo/.git/info/exclude"
 mkdir -p "$repo/packages/q"
 touch "$repo/packages/q/Package.swift"
 folders=".agents/skills apps/mac/.claude/skills packages/p/.claude/skills apps/ios/.claude/skills tool/.claude/skills packages/q/.claude/skills"
@@ -121,6 +123,11 @@ case_install() {
 	for name in swiftui-specialist swiftui-whats-new-27 xctrace; do
 		[ -f "$cache/$name/references/x.md" ] || fail "install: $name has no references/x.md"
 	done
+	grep -qxF '*.own' "$repo/.git/info/exclude" || fail "install: it broke the last rule of info/exclude"
+	mkdir -p "$repo/docs/skills/xctrace"
+	touch "$repo/docs/skills/xctrace/x"
+	[ -n "$(git -C "$repo" status --porcelain -- docs)" ] || fail "install: git ignores a skills folder that is not a link"
+	rm -r "$repo/docs"
 }
 
 # After case_install: --if-changed installs again only after an Xcode update, a
@@ -217,6 +224,14 @@ case_failed_download_keeps_the_skill() {
 	[ "$(readlink "$repo/.agents/skills/apple-design")" = "$home/.agents/magos-skills/apple-design" ] || fail "failed download: no link to the installed skill"
 }
 
+# A failed first install makes no link to a skill that is not in the cache.
+case_failed_first_install() {
+	if SKILLS_TEST_FAIL=dickwu run first 2>/dev/null; then fail "failed first install: the script succeeded"; fi
+	for name in $names; do
+		[ -e "$repo/.agents/skills/$name" ] || fail "failed first install: a link to $name, which is not in the cache"
+	done
+}
+
 case_install
 case_if_changed
 case_hook_before_merge
@@ -225,4 +240,5 @@ case_hook_directory
 case_other_checkout
 case_no_xcode
 case_failed_download_keeps_the_skill
+case_failed_first_install
 echo "ok: apps/mac/skills.sh and apps/mac/skills-hook.sh"
