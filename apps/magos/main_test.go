@@ -516,16 +516,15 @@ func TestTwoProcesses(t *testing.T) {
 		t.Errorf("the Servos got the starts %v, want those of S1, S2, S5 and S3, each once: %v", starts, want)
 	}
 
-	var folded protocol.Overview
+	var folded protocol.Folder
 	for _, e := range log {
-		folded = protocol.Fold(folded, e)
+		folded.Add(e)
 	}
 	for id, want := range map[uuid.UUID]protocol.Status{
 		s1: protocol.StatusDone, s2: protocol.StatusDone, s3: protocol.StatusDone,
 		s4: protocol.StatusLost, s5: protocol.StatusLost,
 	} {
-		i := slices.IndexFunc(folded.Sessions, func(x protocol.Session) bool { return x.ID == id })
-		if i < 0 || folded.Sessions[i].Status != want {
+		if s, ok := folded.Session(id); !ok || s.Status != want {
 			t.Errorf("session %v is not %s in the fold of core.db", id, want)
 		}
 	}
@@ -547,9 +546,9 @@ func TestTwoProcesses(t *testing.T) {
 		}
 	}
 
-	want := marshal(t, folded)
+	want := marshal(t, folded.Overview)
 	for _, cl := range []*client{a, b, c} {
-		if got := marshal(t, cl.overview); got != want {
+		if got := marshal(t, cl.fold.Overview); got != want {
 			t.Errorf("the overview of client %s is\n%s\nwant the fold of core.db\n%s", cl.name, got, want)
 		}
 	}
@@ -557,7 +556,7 @@ func TestTwoProcesses(t *testing.T) {
 		t.Errorf("client C read %d entries, and core.db holds %d", len(c.entries), len(log))
 	}
 	if *recordCases && !t.Failed() {
-		writeCase(t, c.entries, c.overview)
+		writeCase(t, c.entries, c.fold.Overview)
 	}
 }
 

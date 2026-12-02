@@ -617,10 +617,11 @@ func TestServoShownConnectedAtStartIsLost(t *testing.T) {
 	if gv, _ := ids(got[1]); got[1].Body != (protocol.ServoLost{}) || gv != v {
 		t.Fatalf("entry %+v, want servoLost of the Servo", got[1])
 	}
-	var o protocol.Overview
+	var f protocol.Folder
 	for _, e := range got {
-		o = protocol.Fold(o, e)
+		f.Add(e)
 	}
+	o := f.Overview
 	if len(o.Sessions) != 1 || o.Sessions[0].Connected {
 		t.Fatalf("overview %+v, want the session not connected", o)
 	}

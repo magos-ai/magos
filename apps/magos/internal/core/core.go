@@ -48,9 +48,9 @@ type core struct {
 	store *store
 	wg    sync.WaitGroup
 
-	mu       sync.Mutex
-	overview protocol.Overview
-	servos   map[uuid.UUID]*servoConn
+	mu     sync.Mutex
+	fold   protocol.Folder
+	servos map[uuid.UUID]*servoConn
 	// clients holds the wake channel of the entry stream of each client.
 	clients map[*conn]chan struct{}
 	// pending holds the entry of each send, answer and cancel whose forward
@@ -135,7 +135,7 @@ func (c *core) load() error {
 			return err
 		}
 		for _, e := range page {
-			c.overview = protocol.Fold(c.overview, e)
+			c.fold.Add(e)
 			c.track(e)
 			seq = e.Seq
 		}
@@ -144,7 +144,7 @@ func (c *core) load() error {
 		}
 	}
 	var lost []uuid.UUID
-	for _, s := range c.overview.Sessions {
+	for _, s := range c.fold.Overview.Sessions {
 		if s.Connected && !slices.Contains(lost, s.Servo) {
 			lost = append(lost, s.Servo)
 		}
@@ -169,7 +169,7 @@ func (c *core) addEntry(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry,
 	if err != nil || !added {
 		return e, added, err
 	}
-	c.overview = protocol.Fold(c.overview, e)
+	c.fold.Add(e)
 	c.track(e)
 	for _, wake := range c.clients {
 		select {
@@ -178,15 +178,6 @@ func (c *core) addEntry(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry,
 		}
 	}
 	return e, true, nil
-}
-
-// session finds a session in the overview. The caller holds c.mu.
-func (c *core) session(id uuid.UUID) (protocol.Session, bool) {
-	i := slices.IndexFunc(c.overview.Sessions, func(s protocol.Session) bool { return s.ID == id })
-	if i < 0 {
-		return protocol.Session{}, false
-	}
-	return c.overview.Sessions[i], true
 }
 
 // ended reports whether a session with this status has ended.

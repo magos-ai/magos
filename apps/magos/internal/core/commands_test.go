@@ -537,10 +537,11 @@ func TestAnswerToALostSession(t *testing.T) {
 		"refused: the session is lost" {
 		t.Fatalf("answer: %s", got)
 	}
-	var o protocol.Overview
+	var f protocol.Folder
 	for _, e := range finalLog(t, dir, stop) {
-		o = protocol.Fold(o, e)
+		f.Add(e)
 	}
+	o := f.Overview
 	if len(o.Sessions) != 1 || o.Sessions[0].Status != protocol.StatusLost ||
 		len(o.Sessions[0].Questions) != 1 || o.Sessions[0].Questions[0].ID != q {
 		t.Fatalf("overview %+v, want the lost session with its question open", o)
