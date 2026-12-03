@@ -15,9 +15,9 @@ struct MagosApp: App {
     }
     // The toolbar row holds the traffic lights, and no title.
     .windowToolbarStyle(.unified(showsTitle: false))
-    // The toolbar holds a custom view, not a label: Icon Only and Text Only
-    // change nothing, so its menu does not offer them.
-    .windowToolbarLabelStyle(fixed: .titleAndIcon)
+    // The toolbar holds a custom view, not a label, so its menu offers no
+    // display modes. Icon only keeps it 52 high: with text it is 66.
+    .windowToolbarLabelStyle(fixed: .iconOnly)
     .defaultLaunchBehavior(.suppressed)
     // A restored window would open at login too.
     .restorationBehavior(.disabled)
