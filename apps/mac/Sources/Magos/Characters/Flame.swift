@@ -8,17 +8,20 @@ struct Flame: View {
   let pose: FlamePose
   let size: CGFloat
 
-  private static let blue = Color(red: 0x3D / 255, green: 0x7B / 255, blue: 0xF0 / 255)
+  /// The colour of the agent, slot 1 of the theme.
+  static let blue = Color(red: 0x3D / 255, green: 0x7B / 255, blue: 0xF0 / 255)
   private static let off = Color(red: 0xA3 / 255, green: 0xA8 / 255, blue: 0xB4 / 255)
   private static let amber = Color(red: 0xF2 / 255, green: 0xA9 / 255, blue: 0x3B / 255)
 
   private var tint: Color { pose == .off ? Self.off : Self.blue }
+  /// One point of the artboard: the widths of the strokes scale with it.
+  private var unit: CGFloat { size / 144 }
 
   var body: some View {
     ZStack {
       if pose == .waiting {
         Part { $0.addEllipse(in: CGRect(x: 72 - 52, y: 78 - 52, width: 104, height: 104)) }
-          .stroke(tint, lineWidth: 3)
+          .stroke(tint, lineWidth: 3 * unit)
       }
       Part { p in
         p.move(to: CGPoint(x: 72, y: 20))
@@ -73,7 +76,7 @@ struct Flame: View {
           p.addQuadCurve(to: CGPoint(x: x + 6, y: 85), control: CGPoint(x: x, y: 91))
         }
       }
-      .stroke(.white, style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
+      .stroke(.white, style: StrokeStyle(lineWidth: 3.2 * unit, lineCap: .round))
     }
   }
 
@@ -95,7 +98,7 @@ struct Flame: View {
       Part { $0.addEllipse(in: CGRect(x: 110 - 8.5, y: 40 - 8.5, width: 17, height: 17)) }
         .fill(Self.amber)
       Part { $0.addEllipse(in: CGRect(x: 110 - 8.5, y: 40 - 8.5, width: 17, height: 17)) }
-        .stroke(.white, lineWidth: 3)
+        .stroke(.white, lineWidth: 3 * unit)
     case .off:
       Part { p in
         p.move(to: CGPoint(x: 100, y: 26))
@@ -103,7 +106,8 @@ struct Flame: View {
         p.addLine(to: CGPoint(x: 100, y: 35))
         p.addLine(to: CGPoint(x: 108, y: 35))
       }
-      .stroke(Self.off, style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
+      .stroke(
+        Self.off, style: StrokeStyle(lineWidth: 2.6 * unit, lineCap: .round, lineJoin: .round))
     case .idle, .working: EmptyView()
     }
   }

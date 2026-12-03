@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The floating rail of the window: a tile for each workspace, "+", and at
-/// the foot the runners button. It also holds the sheet of a new workspace.
+/// the foot the runners button.
 struct WorkspaceRail: View {
   @ObservedObject var workspaces: WorkspaceStore
   @ObservedObject var store: SessionStore
@@ -28,9 +28,6 @@ struct WorkspaceRail: View {
     .glassEffect(.regular, in: .rect(cornerRadius: 14))
     .accessibilityElement(children: .contain)
     .accessibilityAddTraits(.isTabBar)
-    .sheet(isPresented: $workspaces.composing) {
-      NewWorkspaceSheet(workspaces: workspaces)
-    }
   }
 
   private func tile(_ place: Place, index: Int, current: Bool) -> some View {
