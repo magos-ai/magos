@@ -15,10 +15,40 @@ struct MagosApp: App {
     .defaultLaunchBehavior(.suppressed)
     // A restored window would open at login too.
     .restorationBehavior(.disabled)
+    .commands {
+      WorkspaceCommands(workspaces: delegate.workspaces, store: delegate.store)
+    }
     MenuBarExtra {
       TrayMenu(store: delegate.store)
     } label: {
       TrayLabel(store: delegate.store)
+    }
+  }
+}
+
+/// File › New Workspace…, and View › one item for each workspace.
+private struct WorkspaceCommands: Commands {
+  @ObservedObject var workspaces: WorkspaceStore
+  @ObservedObject var store: SessionStore
+
+  var body: some Commands {
+    CommandGroup(after: .newItem) {
+      Button("New Workspace…") {
+        workspaces.composing = true
+        store.wantsWindow = true
+      }
+      .keyboardShortcut("n", modifiers: [.command, .shift])
+    }
+    CommandGroup(before: .toolbar) {
+      ForEach(Array(workspaces.workspaces.enumerated()), id: \.element.id) { index, workspace in
+        Button(workspace.name) {
+          workspaces.current = .workspace(workspace.id)
+        }
+        .keyboardShortcut(
+          index < 9
+            ? KeyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+            : nil)
+      }
     }
   }
 }
