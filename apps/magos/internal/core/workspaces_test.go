@@ -290,3 +290,54 @@ func TestDispatchAfterTheGrant(t *testing.T) {
 		t.Fatalf("log %s, want one dispatched", k)
 	}
 }
+
+func TestWorkspacesInTheWelcome(t *testing.T) {
+	dir := shortDir(t)
+	sock, _ := runCore(t, Config{Dir: dir})
+	_, w := overviewClient(t, sock, nil)
+	if w.Workspaces == nil || len(*w.Workspaces) != 0 {
+		t.Fatalf("on an empty core: %+v, want an empty list", w.Workspaces)
+	}
+	c, w := client(t, sock, &protocol.Cursor{Core: w.Core})
+	if w.Workspaces != nil {
+		t.Fatalf("with a cursor: %+v, want none", w.Workspaces)
+	}
+
+	l := newLayout(t, c)
+	g0, g1, gx := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	for _, a := range []protocol.AddGrant{
+		{ID: g0, Workspace: &l.w[0], Connector: "github", Resource: "magos-ai"},
+		{ID: g1, Project: &l.p[0][0], Connector: "github", Resource: "magos-ai/magos"},
+		{ID: gx, Workspace: &l.w[1], Connector: "github", Resource: "magos-ai"},
+	} {
+		if got := show(c.do(a)); got != "done" {
+			t.Fatalf("grant: %s", got)
+		}
+	}
+	if got := show(c.do(protocol.RemoveGrant{ID: uuid.NewV7(), Grant: gx})); got != "done" {
+		t.Fatalf("remove: %s", got)
+	}
+
+	_, w = overviewClient(t, sock, nil)
+	none := []protocol.Grant{}
+	same(t, w.Workspaces, &[]protocol.Workspace{
+		{ID: l.w[0], Name: "w",
+			Grants: []protocol.Grant{{ID: g0, Connector: "github", Resource: "magos-ai"}},
+			Projects: []protocol.Project{
+				{ID: l.p[0][0], Name: "p", Grants: []protocol.Grant{{ID: g1, Connector: "github", Resource: "magos-ai/magos"}}},
+				{ID: l.p[0][1], Name: "p", Grants: none},
+			}},
+		{ID: l.w[1], Name: "w", Grants: none, Projects: []protocol.Project{
+			{ID: l.p[1][0], Name: "p", Grants: none},
+			{ID: l.p[1][1], Name: "p", Grants: none},
+		}},
+	})
+
+	b, err := protocol.Marshal(protocol.Workspace{ID: l.w[0], Name: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"id":"` + l.w[0].String() + `","name":"a","grants":[],"projects":[]}`; string(b) != want {
+		t.Fatalf("got %s, want %s", b, want)
+	}
+}
