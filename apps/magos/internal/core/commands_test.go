@@ -43,6 +43,14 @@ func (p *peer) do(m protocol.Message) protocol.CommandResult {
 		id = m.ID
 	case protocol.Cancel:
 		id = m.ID
+	case protocol.AddWorkspace:
+		id = m.ID
+	case protocol.AddProject:
+		id = m.ID
+	case protocol.AddGrant:
+		id = m.ID
+	case protocol.RemoveGrant:
+		id = m.ID
 	}
 	p.send(m)
 	r := p.result()
