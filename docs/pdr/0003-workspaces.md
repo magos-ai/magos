@@ -6,7 +6,7 @@
 
 ## Updates
 
-- 2026-12-03 #81: Decision. Was: "Each area of one person's life is a workspace"; the Decision did not say that a workspace has a colour and a glyph.
+- 2026-12-03 #81: Decision. Added "A workspace has a name, a colour and a glyph, which the person picks. With none, the app makes "Personal" on its first run." Was: the Decision did not say what a workspace has.
 
 ## Decision
 

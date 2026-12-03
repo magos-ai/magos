@@ -54,10 +54,11 @@ SwiftUI flame in its place.
     makes a workspace, and `WorkspaceStore.swift`, the workspaces of
     the last welcome and the current one. `Characters/` draws the still
     flame and the row of agents in the toolbar; the agent of a
-    workspace is made from its sessions. `Sessions/` holds the list of
-    the sessions. `CoreLink.swift` is its one connection to the core, and
-    `SessionStore.swift` the state of the sessions and of the Servos
-    online that its views, the badge and `Notifier.swift` read. `Notices.swift` decides which
+    workspace is made from its sessions. `Sessions/` holds
+    `SessionStore.swift`, the state of the sessions and of the Servos
+    online that the views, the badge and `Notifier.swift` read, and the
+    list of the sessions. `CoreLink.swift` is its one connection to the
+    core. `Notices.swift` decides which
     questions `Notifier.swift` posts and takes away, apart from the
     calls to macOS, so that `Tests/` can test it. It depends on
     `MagosProtocol`. `skills.sh` installs the agent skills for Swift

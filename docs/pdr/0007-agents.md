@@ -6,7 +6,7 @@
 
 ## Updates
 
-- 2026-12-03 #81: Decision. Was: "A built-in agent is a base prompt, skills and tools, inside one workspace."; the Decision said nothing of the agent that the app shows in M1.
+- 2026-12-03 #81: Decision. Added "In M1 each workspace has one agent, Development, which the app shows". Was: the Decision said nothing of the agent that the app shows before #39.
 
 ## Decision
 

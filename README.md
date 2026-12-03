@@ -21,8 +21,9 @@ app holds `magos` and registers the core and the Servo as two
 LaunchAgents, so launchd keeps them running. It connects to the core,
 shows the workspaces and their sessions in its window and the
 running ones in the menu bar, and gives a notification for each
-question. The agents' characters are drawn too, as a Rive theme that no app shows yet. Code
-from outside is not taken yet; ideas and bugs are welcome in issues.
+question. The agents' characters are drawn too, as a Rive theme that no
+app shows yet. Code from outside is not taken yet; ideas and bugs are
+welcome in issues.
 
 ## Licence
 
