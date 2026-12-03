@@ -3,6 +3,10 @@
 - Status: accepted
 - Date: 2026-12-02
 
+## Updates
+
+- 2026-12-03 #8: Decision. Was: "`Hello.overview` asks for it.", before ADR 0009 added `Welcome.workspaces`.
+
 ## Context
 
 The Mac app connects to the core for the first time in #16. It shows
@@ -54,7 +58,8 @@ We will send the overview of the sessions in the welcome to a client
 that asks for it. This adds to the hello, the welcome and the cursors of
 ADR 0003: a client that does not ask gets what ADR 0003 says.
 
-- `Hello.overview` asks for it. The core reads it only in the hello of a
+- `Hello.overview` asks for it, and for the workspaces of ADR 0009 in
+  `Welcome.workspaces`. The core reads it only in the hello of a
   client; it then does not read the cursor, and `reset` is false.
 - `Welcome.overview` is a copy of the overview of the core, and
   `Welcome.stored` is the number of the last entry that it holds. The

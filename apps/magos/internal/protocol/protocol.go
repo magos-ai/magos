@@ -75,11 +75,12 @@ func (v Hello) MarshalJSONTo(enc *jsontext.Encoder) error {
 }
 
 type Welcome struct {
-	Version  int64     `json:"version"`
-	Core     uuid.UUID `json:"core"`
-	Stored   int64     `json:"stored"`
-	Reset    bool      `json:"reset"`
-	Overview *Overview `json:"overview,omitzero"`
+	Version    int64        `json:"version"`
+	Core       uuid.UUID    `json:"core"`
+	Stored     int64        `json:"stored"`
+	Reset      bool         `json:"reset"`
+	Overview   *Overview    `json:"overview,omitzero"`
+	Workspaces *[]Workspace `json:"workspaces,omitzero"`
 }
 
 func (Welcome) isMessage() {}
@@ -162,10 +163,13 @@ func (v LogEntry) MarshalJSONTo(enc *jsontext.Encoder) error {
 }
 
 type Dispatch struct {
-	ID      uuid.UUID  `json:"id"`
-	Harness string     `json:"harness"`
-	Prompt  string     `json:"prompt"`
-	Servo   *uuid.UUID `json:"servo,omitzero"`
+	ID         uuid.UUID  `json:"id"`
+	Harness    string     `json:"harness"`
+	Prompt     string     `json:"prompt"`
+	Servo      *uuid.UUID `json:"servo,omitzero"`
+	Workspace  *uuid.UUID `json:"workspace,omitzero"`
+	Project    *uuid.UUID `json:"project,omitzero"`
+	Repository *string    `json:"repository,omitzero"`
 }
 
 func (Dispatch) isMessage() {}
@@ -245,6 +249,75 @@ func (v Fetch) MarshalJSONTo(enc *jsontext.Encoder) error {
 		Tag string `json:"t"`
 		V   plain  `json:",embed"`
 	}{"fetch", plain(v)})
+}
+
+type AddWorkspace struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+}
+
+func (AddWorkspace) isMessage() {}
+
+// MarshalJSONTo writes the tag of AddWorkspace first, and then its fields.
+func (v AddWorkspace) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain AddWorkspace
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"addWorkspace", plain(v)})
+}
+
+type AddProject struct {
+	ID        uuid.UUID `json:"id"`
+	Workspace uuid.UUID `json:"workspace"`
+	Name      string    `json:"name"`
+}
+
+func (AddProject) isMessage() {}
+
+// MarshalJSONTo writes the tag of AddProject first, and then its fields.
+func (v AddProject) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain AddProject
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"addProject", plain(v)})
+}
+
+type AddGrant struct {
+	ID        uuid.UUID  `json:"id"`
+	Workspace *uuid.UUID `json:"workspace,omitzero"`
+	Project   *uuid.UUID `json:"project,omitzero"`
+	Connector string     `json:"connector"`
+	Resource  string     `json:"resource"`
+	Hint      string     `json:"hint"`
+}
+
+func (AddGrant) isMessage() {}
+
+// MarshalJSONTo writes the tag of AddGrant first, and then its fields.
+func (v AddGrant) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain AddGrant
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"addGrant", plain(v)})
+}
+
+type RemoveGrant struct {
+	ID    uuid.UUID `json:"id"`
+	Grant uuid.UUID `json:"grant"`
+}
+
+func (RemoveGrant) isMessage() {}
+
+// MarshalJSONTo writes the tag of RemoveGrant first, and then its fields.
+func (v RemoveGrant) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain RemoveGrant
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"removeGrant", plain(v)})
 }
 
 type CommandResult struct {
@@ -510,10 +583,13 @@ func (v Ended) MarshalJSONTo(enc *jsontext.Encoder) error {
 }
 
 type Dispatched struct {
-	Command uuid.UUID `json:"command"`
-	Servo   uuid.UUID `json:"servo"`
-	Harness string    `json:"harness"`
-	Prompt  string    `json:"prompt"`
+	Command    uuid.UUID  `json:"command"`
+	Servo      uuid.UUID  `json:"servo"`
+	Harness    string     `json:"harness"`
+	Prompt     string     `json:"prompt"`
+	Workspace  *uuid.UUID `json:"workspace,omitzero"`
+	Project    *uuid.UUID `json:"project,omitzero"`
+	Repository *string    `json:"repository,omitzero"`
 }
 
 func (Dispatched) isEventBody() {}
@@ -676,6 +752,26 @@ type Overview struct {
 	Sessions []Session `json:"sessions"`
 }
 
+type Workspace struct {
+	ID       uuid.UUID `json:"id"`
+	Name     string    `json:"name"`
+	Grants   []Grant   `json:"grants"`
+	Projects []Project `json:"projects"`
+}
+
+type Project struct {
+	ID     uuid.UUID `json:"id"`
+	Name   string    `json:"name"`
+	Grants []Grant   `json:"grants"`
+}
+
+type Grant struct {
+	ID        uuid.UUID `json:"id"`
+	Connector string    `json:"connector"`
+	Resource  string    `json:"resource"`
+	Hint      string    `json:"hint"`
+}
+
 // Message is a union by its tag.
 type Message interface{ isMessage() }
 
@@ -748,6 +844,22 @@ func unmarshalMessage(dec *jsontext.Decoder, v *Message) error {
 		*v = c
 	case "fetch":
 		var c Fetch
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "addWorkspace":
+		var c AddWorkspace
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "addProject":
+		var c AddProject
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "addGrant":
+		var c AddGrant
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "removeGrant":
+		var c RemoveGrant
 		err = json.Unmarshal(val, &c, options)
 		*v = c
 	case "result":

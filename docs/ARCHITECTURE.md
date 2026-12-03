@@ -6,21 +6,24 @@ rules that the code keeps. The ADRs in `docs/adr/` record why.
 ## Bird's-eye view
 
 Magos is one Go program, `magos`, and native apps (ADR 0001). The
-program has two roles. `magos serve` is the core: it will keep the
-workspaces, the projects, the grants, the threads and the runs in
-SQLite. `magos servo` is a Servo: it will run the harness sessions, as
-Claude Code and Codex, and work with files. The Mac app shows the work
-to the person, and gives the macOS capabilities to the core as MCP
-tools. The core, the Servo and the app talk through a small versioned
-control protocol (ADR 0003).
+program has two roles. `magos serve` is the core: it keeps the
+workspaces, the projects and the grants in SQLite, and the threads and
+the runs as the sessions of its log. `magos servo` is a Servo: it will
+run the harness sessions, as Claude Code and Codex, and work with
+files. The Mac app shows the work to the person, and gives the macOS
+capabilities to the core as MCP tools. The core, the Servo and the app
+talk through a small versioned control protocol (ADR 0003).
 
 So far the core and the Servo talk through protocol v1, over a socket
 in the data folder of the core. The core keeps the log of the sessions
-in SQLite (ADR 0005), and the Servo runs scripted sessions for the
-tests: the harness adapters come with #10 and #11. The Mac app holds
-`magos` as its helper, and at its start registers the core and the
-Servo as two LaunchAgents, so launchd runs them also when the app is
-closed (#12). The app connects to the core, gets the overview of the
+in SQLite (ADR 0005). Beside the log, it keeps the workspaces, their
+projects and the grants, which a client makes through commands. The
+core refuses a dispatch whose repository no grant of its project or of
+its workspace covers (ADR 0009). The Servo runs scripted sessions for
+the tests: the harness adapters come with #10 and #11. The Mac app
+holds `magos` as its helper, and at its start registers the core and
+the Servo as two LaunchAgents, so launchd runs them also when the app
+is closed (#12). The app connects to the core, gets the overview of the
 sessions in its welcome and each new entry after it (ADR 0008), and
 shows every session in its window, the running ones in the tray, the
 open questions on the Dock badge, and one notification for each
@@ -93,8 +96,8 @@ code inside a target is in `apps/mac/AGENTS.md`.
 
 In `apps/magos`, `main.go` is the edge: it reads the command and gives
 the output. The logic of each role is in its package under `internal/`.
-The data layer of the core is `internal/core/store.go`, the only code
-that touches `core.db`, in SQLite (ADR 0005).
+The data layer of the core is the type `store` in `internal/core`, the
+only code that touches `core.db`, in SQLite (ADR 0005).
 
 ## Cross-cutting concerns
 
@@ -160,3 +163,4 @@ None yet: the code is too small to set them from its own sizes.
 - [0006 The core keeps the text of a thread as it is, on the Mac of its session](adr/0006-the-core-keeps-the-thread-as-it-is.md)
 - [0007 Themes: a data-only folder on a view model contract](adr/0007-themes.md)
 - [0008 A client gets the overview of the sessions at connect](adr/0008-a-client-gets-the-overview-at-connect.md)
+- [0009 The core keeps workspaces, projects and grants in tables beside its log](adr/0009-where-the-core-keeps-workspaces-projects-and-grants.md)

@@ -248,3 +248,121 @@ func TestAfterReadsInOrder(t *testing.T) {
 	check(0, 1, 500)
 	check(1000, 1001, 200)
 }
+
+func TestVersionOneKeepsItsLog(t *testing.T) {
+	dir := t.TempDir()
+	db, err := sql.Open("sqlite", filepath.Join(dir, "core.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, err := migrationFiles.ReadFile("migrations/0001_log.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := uuid.NewV7()
+	for _, q := range []string{
+		string(text),
+		`INSERT INTO core (id) VALUES ('` + uuid.NewV7().String() + `')`,
+		`INSERT INTO log (at, kind, body) VALUES (1, 'servoLost', '{"kind":"servoLost"}')`,
+		`INSERT INTO log (at, kind, body, command) VALUES (2, 'dispatched', '{"kind":"dispatched","command":"` + cmd.String() + `"}', '` + cmd.String() + `')`,
+		`PRAGMA user_version = 1`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	db.Close()
+
+	s, err := openStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	names, err := migrationNames()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v int
+	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v != len(names) {
+		t.Fatalf("user_version = %d, %v; want %d", v, err, len(names))
+	}
+	got, err := s.after(0, 10)
+	if err != nil || len(got) != 2 || got[0].Seq != 1 || got[1].Seq != 2 {
+		t.Fatalf("after = %+v, %v", got, err)
+	}
+	if e, found, err := s.byCommand(cmd); err != nil || !found || e.Seq != 2 {
+		t.Fatalf("byCommand = %+v, %v, %v", e, found, err)
+	}
+	ws, err := s.workspaces()
+	if err != nil || ws == nil || len(ws) != 0 {
+		t.Fatalf("workspaces = %#v, %v; want empty non-nil", ws, err)
+	}
+}
+
+func TestForeignKeysHold(t *testing.T) {
+	s := newStore(t)
+	if err := s.insertProject(uuid.NewV7(), uuid.NewV7(), "p"); err == nil {
+		t.Fatal("a project of a missing workspace must fail")
+	}
+}
+
+func TestWorkspacesInOrder(t *testing.T) {
+	s := newStore(t)
+	// The ids increase, and each kind is added out of their order, so the list
+	// follows the adds and not the ids.
+	w1, w2 := uuid.NewV7(), uuid.NewV7()
+	p1, p2 := uuid.NewV7(), uuid.NewV7()
+	g0, g1, g2, g3 := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	for _, err := range []error{
+		s.insertWorkspace(w2, "W2"),
+		s.insertWorkspace(w1, "W1"),
+		s.insertProject(p2, w1, "P2"),
+		s.insertProject(p1, w1, "P1"),
+		s.insertGrant(g1, &w1, nil, "github", "a/b", "h1"),
+		s.insertGrant(g2, nil, &p2, "github", "c", "h2"),
+		s.insertGrant(g3, &w1, nil, "github", "gone", "h3"),
+		s.insertGrant(g0, &w1, nil, "github", "e", "h0"),
+		s.removeGrant(g3),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.workspaces()
+	if err != nil {
+		t.Fatal(err)
+	}
+	same(t, got, []protocol.Workspace{
+		{ID: w2, Name: "W2", Grants: []protocol.Grant{}, Projects: []protocol.Project{}},
+		{ID: w1, Name: "W1",
+			Grants: []protocol.Grant{
+				{ID: g1, Connector: "github", Resource: "a/b", Hint: "h1"},
+				{ID: g0, Connector: "github", Resource: "e", Hint: "h0"},
+			},
+			Projects: []protocol.Project{
+				{ID: p2, Name: "P2", Grants: []protocol.Grant{{ID: g2, Connector: "github", Resource: "c", Hint: "h2"}}},
+				{ID: p1, Name: "P1", Grants: []protocol.Grant{}},
+			}},
+	})
+}
+
+func TestLiveGrantIsUnique(t *testing.T) {
+	s := newStore(t)
+	w := uuid.NewV7()
+	if err := s.insertWorkspace(w, "W"); err != nil {
+		t.Fatal(err)
+	}
+	first := uuid.NewV7()
+	if err := s.insertGrant(first, &w, nil, "github", "a", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.insertGrant(uuid.NewV7(), &w, nil, "github", "a", ""); err == nil {
+		t.Fatal("a second live grant must fail")
+	}
+	if err := s.removeGrant(first); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.insertGrant(uuid.NewV7(), &w, nil, "github", "a", ""); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -20,9 +20,10 @@ import (
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
-// store is the log of the core in SQLite, and the only place that touches
-// the database. The caller holds one mutex around its calls that must not
-// interleave; the store needs none of its own, as it has one connection.
+// store keeps the data of the core in SQLite: the log, and the workspaces, the
+// projects and the grants. It is the only code that touches the database. The
+// caller holds one mutex around its calls that must not interleave; the store
+// needs none of its own, as it has one connection.
 type store struct {
 	db *sql.DB
 	id uuid.UUID
@@ -33,7 +34,7 @@ type store struct {
 func openStore(dir string) (*store, error) {
 	// The pragmas are in the DSN, so each new connection gets them.
 	dsn := "file:" + filepath.Join(dir, "core.db") +
-		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
+		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
