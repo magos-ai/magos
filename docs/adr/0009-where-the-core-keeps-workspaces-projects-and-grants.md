@@ -3,6 +3,11 @@
 - Status: accepted
 - Date: 2026-12-03
 
+## Updates
+
+- 2026-12-03 #81: Decision, *The tables*. Was: "The migration `0002_workspaces.sql` adds `workspaces`, `projects` and `grants`."; a workspace had a name only.
+- 2026-12-03 #81: Decision, *No live update*. Was: "In M1 one app makes the changes, and knows from its results which of them the core took."; the app did not read the list.
+
 ## Context
 
 A workspace holds one area of the person's life, and a project lives
@@ -55,7 +60,13 @@ the log.
   live grant of a resource for each workspace and each project. No
   column holds a kind of GitHub resource, so a later connector uses the
   same table. The rows have no time: a list is in the order of `rowid`,
-  the order of the adds. The DSN turns on `foreign_keys` (ADR 0005).
+  the order of the adds. The migration `0003_workspace_look.sql` adds
+  to `workspaces` the columns `color` and `glyph`, both NULL in an old
+  row. They hold a key that the person picks, as `green` or `sparkle`.
+  `addWorkspace` trims each, refuses one longer than 32 characters, and
+  stores an empty one as NULL. The core keeps no list of the keys: a
+  client shows a key that it does not know as its default. The DSN
+  turns on `foreign_keys` (ADR 0005).
 - **The runs and the threads.** A run is a session of the log, and in
   M1 a thread is one session. So they get no tables of their own. #14
   adds the harness session id that it needs, and a thread of several
@@ -123,12 +134,15 @@ the log.
   that one function, with no change of the tables.
 - **The list goes in the welcome.** A client that asks for the overview
   (ADR 0008) gets `Welcome.workspaces`: each workspace with its
-  projects, and the live grants of each, in the order of the adds. A
-  core with none sends `[]`. A client that does not ask for the
+  colour, its glyph, its projects, and the live grants of each, in the
+  order of the adds. A core with none sends `[]`. A client that does not ask for the
   overview gets no list. This adds to the welcome of ADR 0008.
 - **No live update.** A second client sees a change at its next
   connect. In M1 one app makes the changes, and knows from its results
-  which of them the core took. A result gives no stored value: the
+  which of them the core took. The Mac app (#81) reads the list of the
+  welcome, and appends a workspace that it adds from its own result, with
+  the trimmed name and the two keys, until the next welcome gives the
+  stored form. A result gives no stored value: the
   core trims a name and a hint and writes a resource in lower case, and
   the app sees that form in the list of its next welcome. A live update
   comes with the iPhone app (#26): the whole list to each client after

@@ -24,11 +24,14 @@ the tests: the harness adapters come with #10 and #11. The Mac app
 holds `magos` as its helper, and at its start registers the core and
 the Servo as two LaunchAgents, so launchd runs them also when the app
 is closed (#12). The app connects to the core, gets the overview of the
-sessions in its welcome and each new entry after it (ADR 0008), and
-shows every session in its window, the running ones in the tray, the
-open questions on the Dock badge, and one notification for each
-question (#16). The built-in theme of the agents' characters exists
-too (ADR 0007); no app reads it yet.
+sessions in its welcome and each new entry after it (ADR 0008). Its
+window shows the workspaces of the core on a rail, the agent of the
+current workspace in the toolbar, the sessions of that workspace, and
+how many runners are online (#81). The running sessions are in the
+tray, the open questions on the Dock badge, and each question has a
+notification (#16). The built-in theme of the agents' characters exists
+too (ADR 0007); no app reads it yet, and the window draws a still
+SwiftUI flame in its place.
 
 ## Codemap
 
@@ -46,9 +49,15 @@ too (ADR 0007); no app reads it yet.
   - `apps/mac`: the Mac app, a Swift package of its own, with the
     `Info.plist` of `Magos.app`, and in `LaunchAgents/` the plists of
     the core and the Servo. `Helper.swift` registers them.
-    `CoreLink.swift` is its one connection to the core, and
-    `SessionStore.swift` the state of the sessions that its views,
-    the badge and `Notifier.swift` read. `Notices.swift` decides which
+    `Window/MainView.swift` is the window: the toolbar, the content and
+    the runners button. `Workspaces/` holds the rail, the sheet that
+    makes a workspace, and `WorkspaceStore.swift`, the workspaces of
+    the last welcome and the current one. `Characters/` draws the still
+    flame and the row of agents in the toolbar; the agent of a
+    workspace is made from its sessions. `Sessions/` holds the list of
+    the sessions. `CoreLink.swift` is its one connection to the core, and
+    `SessionStore.swift` the state of the sessions and of the Servos
+    online that its views, the badge and `Notifier.swift` read. `Notices.swift` decides which
     questions `Notifier.swift` posts and takes away, apart from the
     calls to macOS, so that `Tests/` can test it. It depends on
     `MagosProtocol`. `skills.sh` installs the agent skills for Swift

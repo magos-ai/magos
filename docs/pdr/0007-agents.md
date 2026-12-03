@@ -4,11 +4,17 @@
 - Level: project
 - Date: 2026-11-27
 
+## Updates
+
+- 2026-12-03 #81: Decision. Was: "A built-in agent is a base prompt, skills and tools, inside one workspace."; the Decision said nothing of the agent that the app shows in M1.
+
 ## Decision
 
 - A built-in agent is a base prompt, skills and tools, inside one
   workspace. Each of its connectors has a level: reads, writes with
   consent, or writes by itself.
+- In M1 each workspace has one agent, Development, which the app shows
+  from the sessions of the workspace. The core has no agent until #39.
 - A person's own agents are connectors plus data. Only the connectors
   can be public; the prompts, the skills and the data stay private.
 - An agent outside Magos, as a harness with plain craft on another
