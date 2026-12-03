@@ -53,7 +53,7 @@ struct RunnersButton: View {
       Text(store.connection)
     }
     .font(.callout)
-    .padding(6)
+    .padding(14)
     .frame(width: 340, alignment: .leading)
   }
 }

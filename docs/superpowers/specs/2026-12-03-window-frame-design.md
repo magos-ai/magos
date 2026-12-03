@@ -336,7 +336,7 @@ compares the build with the mockup at the walk of the review.
   grey while the app has no link to the core. Under it, the number
   online, 11 semibold, with tabular figures; with no link, no number,
   and its place stays. Its popover opens to the
-  right of the rail, with its arrow to the button: 340 wide, padding 6,
+  right of the rail, with its arrow to the button: 340 wide, padding 14,
   corner radius 12. Its header: "Runners", 13 semibold, and on the
   right its line, 12 secondary ("1 online", "None online", "No link to
   the core"). Under a separator: the lines of the helper, and "Open
@@ -369,7 +369,7 @@ compares the build with the mockup at the walk of the review.
   - "Glyph": six buttons of 34, corner radius 9, a gap of 6; the chosen
     one is the primary label colour with the glyph in the background
     colour;
-  - "Cancel", and "Create" while the name is not empty.
+  - "Cancel", and "Create", off while the name is empty.
   It starts with `red` and `heart`. While the core answers, a spinner
   takes a place that is kept for it, and "Create" keeps its width.
 - **The colours** (the keys of the theme's palette): `red` #EF4560,

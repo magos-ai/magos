@@ -92,12 +92,9 @@ struct NewWorkspaceSheet: View {
           workspaces.composing = false
         }
         .keyboardShortcut(.cancelAction)
-        // Always in its slot, so "Cancel" does not move.
         Button("Create", action: create)
           .keyboardShortcut(.defaultAction)
           .disabled(trimmed.isEmpty || waiting)
-          .opacity(trimmed.isEmpty ? 0 : 1)
-          .accessibilityHidden(trimmed.isEmpty)
       }
     }
     .padding(20)
