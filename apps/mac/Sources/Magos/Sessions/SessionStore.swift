@@ -11,6 +11,10 @@ final class SessionStore: ObservableObject {
   @Published private(set) var loaded = false
   /// The line about the connection that the window shows above the list.
   @Published var connection = "Connecting to the core…"
+  /// True from a welcome to the end of its connection.
+  @Published var linked = false
+  /// The Servos that are connected to the core now.
+  @Published private(set) var online: Set<UUID> = []
   @Published var selected: UUID?
   /// True when code that is no view asks for the window: the tray label opens
   /// it and sets this back to false.
@@ -21,9 +25,10 @@ final class SessionStore: ObservableObject {
   /// The number of the last entry in the overview.
   private var last = 0
 
-  func replace(_ overview: Overview, stored: Int) {
+  func replace(_ overview: Overview, stored: Int, servos: [UUID]) {
     self.overview = overview
     last = stored
+    online = Set(servos)
     loaded = true
     tell()
   }
@@ -35,6 +40,13 @@ final class SessionStore: ObservableObject {
     guard entry.seq == last + 1 else { return false }
     overview = fold(overview, entry)
     last = entry.seq
+    if let servo = entry.servo {
+      switch entry.body {
+      case .servoConnected: online.insert(servo)
+      case .servoLost: online.remove(servo)
+      default: break
+      }
+    }
     tell()
     return true
   }
@@ -68,10 +80,15 @@ final class SessionStore: ObservableObject {
 
   /// The count of the open questions of the sessions that wait.
   var openQuestionCount: Int {
-    overview.sessions.filter { $0.status == .waiting }.reduce(0) { $0 + $1.questions.count }
+    countOpenQuestions(overview.sessions)
   }
 }
 
 func hasEnded(_ status: Status) -> Bool {
   [.done, .failed, .cancelled, .lost].contains(status)
+}
+
+/// The count of the open questions of the sessions that wait.
+func countOpenQuestions(_ sessions: [Session]) -> Int {
+  sessions.filter { $0.status == .waiting }.reduce(0) { $0 + $1.questions.count }
 }
