@@ -21,7 +21,7 @@ struct MainView: View {
       sessions, linked: store.linked, runnersOnline: store.online.count)
     let name = self.name(of: shown)
     let ready = store.loaded && shown != nil
-    let selected = store.overview.sessions.first { $0.id == store.selected }
+    let selected = store.selectedSession
     // The content spans the window under the rail, so the edge of the
     // toolbar is the same over the list and over the empty state; what it
     // shows starts 84 from the left edge, right of the rail.
@@ -31,21 +31,24 @@ struct MainView: View {
           SessionList(sessions: sessions, selection: $store.selected, leading: Self.leading)
         } else if ready {
           EmptyWorkspace(name: name, agent: agent).padding(.leading, Self.leading)
-        } else if store.loaded {
-          // A welcome with no place: "Personal" waits for its result, or
-          // the core refused it.
+        } else if store.loaded && workspaces.waiting.isEmpty {
+          // A welcome with no place, and no add that waits: the core
+          // refused "Personal".
           Text("No workspaces yet.")
             .font(.system(size: 13))
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.leading, Self.leading)
         } else {
-          // Before the first welcome: the lines of the helper say why the
-          // core may not answer.
+          // Before the first welcome, and while the first add waits. Before
+          // the first welcome, the lines of the helper say why the core may
+          // not answer; after it, the bar shows them.
           VStack(spacing: 8) {
             ProgressView()
-            Text(store.connection).foregroundStyle(.secondary)
-            HelperNotice(state: agents.state)
+            if !store.loaded {
+              Text(store.connection).foregroundStyle(.secondary)
+              HelperNotice(state: agents.state)
+            }
           }
           .multilineTextAlignment(.center)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -109,11 +112,11 @@ struct MainView: View {
       }
     }
     // A selection that the window no longer shows would switch it back when
-    // it opens again. The first welcome gives the first place, and clears
-    // nothing.
+    // it opens again. `choose` clears it for the rail and the View menu, also
+    // with the window closed; this clears it when an add selects its
+    // workspace. The first welcome gives the first place, and clears nothing.
     .onChange(of: shown) { old, place in
-      if old != nil,
-        let session = store.overview.sessions.first(where: { $0.id == store.selected }),
+      if old != nil, let session = store.selectedSession,
         workspaces.place(of: session) != place
       {
         store.selected = nil

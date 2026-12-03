@@ -17,8 +17,9 @@ struct AgentCard: View {
         Text(agent.line).lineLimit(4)
       }
       if let ended = agent.ended {
-        // "2 minutes ago" moves on while the card is open.
-        TimelineView(.everyMinute) { _ in
+        // "12 seconds ago" moves on while the card is open, only while the
+        // pointer or the focus is on the flame.
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
           Text(ended.formatted(.relative(presentation: .named)))
         }
         .foregroundStyle(.secondary)

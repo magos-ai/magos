@@ -16,6 +16,10 @@ final class SessionStore: ObservableObject {
   /// The Servos that are connected to the core now.
   @Published private(set) var online: Set<UUID> = []
   @Published var selected: UUID?
+  /// The selected session, while the overview holds it.
+  var selectedSession: Session? {
+    overview.sessions.first { $0.id == selected }
+  }
   /// True when code that is no view asks for the window: the tray label opens
   /// it and sets this back to false.
   @Published var wantsWindow = false

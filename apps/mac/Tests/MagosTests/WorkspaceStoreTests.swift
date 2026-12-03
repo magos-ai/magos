@@ -129,6 +129,43 @@ final class WorkspaceStoreTests {
     #expect(core.sent.count == 1)
   }
 
+  /// A session opened from outside while "Personal" waits keeps its place:
+  /// the result of the add no longer selects "Personal".
+  @Test func followBeatsTheFirstRunSelect() async {
+    store.replace([])
+    store.follow(session(nil))
+    core.answer(.done)
+    await store.adding?.value
+    #expect(store.workspaces.map(\.id) == [WorkspaceStore.personal])
+    #expect(store.current == .other)
+  }
+
+  /// A place that the person picks becomes current, beats an add that
+  /// waits to select, and clears a selection of another place.
+  @Test func aChoiceBeatsTheSelectAndClearsAnotherPlace() async {
+    let work = workspace("Work")
+    let home = workspace("Home")
+    store.replace([work, home])
+    store.add(name: "New", color: "blue", glyph: "book", select: true)
+    let selected = session(work.id)
+    #expect(store.choose(.workspace(home.id), selected: selected))
+    #expect(store.current == .workspace(home.id))
+    core.answer(.done)
+    await store.adding?.value
+    #expect(store.current == .workspace(home.id))
+    #expect(!store.choose(.workspace(work.id), selected: selected))
+    #expect(!store.choose(.workspace(home.id), selected: nil))
+  }
+
+  /// A cancel with the id of another add keeps the select of "Personal".
+  @Test func cancelOfAnotherAddKeepsTheSelect() async {
+    store.replace([])
+    store.cancelSelect(UUID())
+    core.answer(.done)
+    await store.adding?.value
+    #expect(store.current == .workspace(WorkspaceStore.personal))
+  }
+
   /// Two apps on one empty core add "Personal" with one id, so the core
   /// makes it once and answers `alreadyDone` to the second.
   @Test func firstRunAddsOneIdOnEachMac() async {

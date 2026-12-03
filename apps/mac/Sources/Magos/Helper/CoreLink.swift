@@ -165,8 +165,11 @@ final class CoreLink {
       case .entry(let entry):
         guard store.take(entry) else {
           // A gap: the fold would miss a change, so the app asks for the
-          // overview again.
-          ended(generation, ready: true)
+          // overview again. The app ends this connection, not the core, so
+          // it counts as no failure.
+          drop()
+          store.connection = "Connecting to the core…"
+          connectLater()
           return
         }
       default:

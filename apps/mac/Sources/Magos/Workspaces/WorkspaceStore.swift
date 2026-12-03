@@ -31,7 +31,7 @@ final class WorkspaceStore: ObservableObject {
   private let defaults: UserDefaults
   private let send: @MainActor (Message, UUID) async -> CommandResult
   /// The ids of the adds that wait for their result.
-  private var waiting: Set<UUID> = []
+  @Published private(set) var waiting: Set<UUID> = []
   /// The add that selects its workspace when it is made.
   private var selecting: UUID?
 
@@ -107,9 +107,21 @@ final class WorkspaceStore: ObservableObject {
   }
 
   /// Switches to the place of a session that the tray or a notification
-  /// opens.
+  /// opens. As each choice of the person, it beats an add that waits to
+  /// select its workspace.
   func follow(_ session: Session) {
+    selecting = nil
     current = place(of: session)
+  }
+
+  /// Switches to a place that the person picks, on the rail or in the View
+  /// menu, also while the window is closed. Gives true when the selected
+  /// session is in another place: the caller clears the selection, or it
+  /// would switch the window back when it opens.
+  func choose(_ place: Place, selected: Session?) -> Bool {
+    selecting = nil
+    current = place
+    return selected.map { self.place(of: $0) != place } ?? false
   }
 
   /// The workspace of a session, or "Other" when it has none or one that the

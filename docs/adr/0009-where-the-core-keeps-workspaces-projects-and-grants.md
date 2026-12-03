@@ -9,6 +9,8 @@
 - 2026-12-03 #81: Decision, *The list goes in the welcome*. Was: "A client that asks for the overview (ADR 0008) gets `Welcome.workspaces`: each workspace with its projects, and the live grants of each, in the order of the adds."
 - 2026-12-03 #81: Decision, *No live update*. Was: "In M1 one app makes the changes, and knows from its results which of them the core took. A result gives no stored value: the core trims a name and a hint and writes a resource in lower case, and the app sees that form in the list of its next welcome."
 - 2026-12-03 #81: Decision, *The scope of a dispatch*. Was: "The fold does not read the three fields."
+- 2026-12-03 #81: Decision, *The id of a row is the id of its command*. Was: "So a resend is safe with no table of commands."
+- 2026-12-03 #81: Decision, *No live update*. Was: "In M1 one app makes the changes, and knows from its results which of them the core took."
 
 ## Context
 
@@ -110,8 +112,10 @@ the log.
   a unique index, and give `alreadyDone` for a refusal. The id of
   `removeGrant` is its own, and the core does not store it: a grant
   that is removed already gets `alreadyDone`. So a resend is safe with
-  no table of commands. This adds to the meaning of `alreadyDone` and
-  `done` in ADR 0003.
+  no table of commands. The Mac app gives its first-run "Personal" one
+  fixed id, so two copies of the app on one empty core make one
+  workspace: the second add gets `alreadyDone`. This adds to the
+  meaning of `alreadyDone` and `done` in ADR 0003.
 - **A removed grant stays a row.** The removal sets `removed` on the
   row. So a late resend of its add finds the row, and does not give
   the access back. An add of the same resource with a new id makes a
@@ -150,8 +154,9 @@ the log.
   ask for the overview gets no list. This adds to the welcome of ADR
   0008.
 - **No live update.** A second client sees a change at its next
-  connect. In M1 one app makes the changes, and knows from its results
-  which of them the core took. The Mac app (#81) reads the list of the
+  connect. In M1 the Mac app makes the changes, and knows from its
+  results which of them the core took; two copies of it can run on one
+  core. The Mac app (#81) reads the list of the
   welcome, and appends a workspace that it adds from its own result,
   with the trimmed name and the two keys, until the next welcome gives
   the stored form. A result gives no stored value: the core trims a name

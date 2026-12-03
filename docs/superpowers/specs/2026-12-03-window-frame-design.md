@@ -208,6 +208,9 @@ The flame is a SwiftUI shape, drawn from the outline of the theme's
   current workspace and the add of a workspace. The current workspace
   is UI state: the app keeps its id in `UserDefaults`, and takes the
   first workspace when the id is not in the list.
+- A place that the person picks (the rail, the View menu, a session
+  from the tray or a notification) beats an add that waits to select its
+  workspace, also while the window is closed.
 - `SessionStore` keeps the set of the Servos online: the welcome sets
   it, an entry with `ServoConnected` adds its Servo, and one with
   `ServoLost` takes it away.
@@ -373,9 +376,10 @@ compares the build with the mockup at the walk of the review.
   the panels, the cards, the popover and the sheet take the system's
   materials and label colours; the colours of the tiles and of the
   flame stay.
-- **The menus.** File › "New Workspace…" ⇧⌘N. View › one item for each
-  workspace, ⌘1 to ⌘9, in the order of the rail (Apple's HIG: each
-  toolbar item has a command in the menu bar).
+- **The menus.** File › "New Workspace…" ⇧⌘N, disabled while the app
+  has no link to the core, as "+". View › one item for each workspace,
+  ⌘1 to ⌘9, in the order of the rail (Apple's HIG: each toolbar item
+  has a command in the menu bar).
 - **Accessibility.** Each tile, flame and button has a label: the name
   and the count, or the agent and its caption. The rail is a list of
   tabs for VoiceOver.
