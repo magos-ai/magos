@@ -63,13 +63,15 @@ public struct Welcome: Codable, Sendable, Equatable {
   public var stored: Int
   public var reset: Bool
   public var overview: Overview?
+  public var workspaces: [Workspace]?
 
-  public init(version: Int, core: UUID, stored: Int, reset: Bool, overview: Overview?) {
+  public init(version: Int, core: UUID, stored: Int, reset: Bool, overview: Overview?, workspaces: [Workspace]?) {
     self.version = version
     self.core = core
     self.stored = stored
     self.reset = reset
     self.overview = overview
+    self.workspaces = workspaces
   }
 }
 
@@ -126,12 +128,18 @@ public struct Dispatch: Codable, Sendable, Equatable {
   public var harness: String
   public var prompt: String
   public var servo: UUID?
+  public var workspace: UUID?
+  public var project: UUID?
+  public var repository: String?
 
-  public init(id: UUID, harness: String, prompt: String, servo: UUID?) {
+  public init(id: UUID, harness: String, prompt: String, servo: UUID?, workspace: UUID?, project: UUID?, repository: String?) {
     self.id = id
     self.harness = harness
     self.prompt = prompt
     self.servo = servo
+    self.workspace = workspace
+    self.project = project
+    self.repository = repository
   }
 }
 
@@ -180,6 +188,56 @@ public struct Fetch: Codable, Sendable, Equatable {
     self.id = id
     self.file = file
     self.session = session
+  }
+}
+
+public struct AddWorkspace: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var name: String
+
+  public init(id: UUID, name: String) {
+    self.id = id
+    self.name = name
+  }
+}
+
+public struct AddProject: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var workspace: UUID
+  public var name: String
+
+  public init(id: UUID, workspace: UUID, name: String) {
+    self.id = id
+    self.workspace = workspace
+    self.name = name
+  }
+}
+
+public struct AddGrant: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var workspace: UUID?
+  public var project: UUID?
+  public var connector: String
+  public var resource: String
+  public var hint: String
+
+  public init(id: UUID, workspace: UUID?, project: UUID?, connector: String, resource: String, hint: String) {
+    self.id = id
+    self.workspace = workspace
+    self.project = project
+    self.connector = connector
+    self.resource = resource
+    self.hint = hint
+  }
+}
+
+public struct RemoveGrant: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var grant: UUID
+
+  public init(id: UUID, grant: UUID) {
+    self.id = id
+    self.grant = grant
   }
 }
 
@@ -374,12 +432,18 @@ public struct Dispatched: Codable, Sendable, Equatable {
   public var servo: UUID
   public var harness: String
   public var prompt: String
+  public var workspace: UUID?
+  public var project: UUID?
+  public var repository: String?
 
-  public init(command: UUID, servo: UUID, harness: String, prompt: String) {
+  public init(command: UUID, servo: UUID, harness: String, prompt: String, workspace: UUID?, project: UUID?, repository: String?) {
     self.command = command
     self.servo = servo
     self.harness = harness
     self.prompt = prompt
+    self.workspace = workspace
+    self.project = project
+    self.repository = repository
   }
 }
 
@@ -505,6 +569,46 @@ public struct Overview: Codable, Sendable, Equatable {
   }
 }
 
+public struct Workspace: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var name: String
+  public var grants: [Grant]
+  public var projects: [Project]
+
+  public init(id: UUID, name: String, grants: [Grant], projects: [Project]) {
+    self.id = id
+    self.name = name
+    self.grants = grants
+    self.projects = projects
+  }
+}
+
+public struct Project: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var name: String
+  public var grants: [Grant]
+
+  public init(id: UUID, name: String, grants: [Grant]) {
+    self.id = id
+    self.name = name
+    self.grants = grants
+  }
+}
+
+public struct Grant: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var connector: String
+  public var resource: String
+  public var hint: String
+
+  public init(id: UUID, connector: String, resource: String, hint: String) {
+    self.id = id
+    self.connector = connector
+    self.resource = resource
+    self.hint = hint
+  }
+}
+
 public enum Message: Codable, Sendable, Equatable {
   case hello(Hello)
   case welcome(Welcome)
@@ -517,6 +621,10 @@ public enum Message: Codable, Sendable, Equatable {
   case answer(Answer)
   case cancel(Cancel)
   case fetch(Fetch)
+  case addWorkspace(AddWorkspace)
+  case addProject(AddProject)
+  case addGrant(AddGrant)
+  case removeGrant(RemoveGrant)
   case result(CommandResult)
   case start(Start)
   case reply(Reply)
@@ -545,6 +653,10 @@ public enum Message: Codable, Sendable, Equatable {
     case "answer": self = try .answer(Answer(from: decoder))
     case "cancel": self = try .cancel(Cancel(from: decoder))
     case "fetch": self = try .fetch(Fetch(from: decoder))
+    case "addWorkspace": self = try .addWorkspace(AddWorkspace(from: decoder))
+    case "addProject": self = try .addProject(AddProject(from: decoder))
+    case "addGrant": self = try .addGrant(AddGrant(from: decoder))
+    case "removeGrant": self = try .removeGrant(RemoveGrant(from: decoder))
     case "result": self = try .result(CommandResult(from: decoder))
     case "start": self = try .start(Start(from: decoder))
     case "reply": self = try .reply(Reply(from: decoder))
@@ -590,6 +702,18 @@ public enum Message: Codable, Sendable, Equatable {
       try value.encode(to: encoder)
     case .fetch(let value):
       try container.encode("fetch", forKey: .tag)
+      try value.encode(to: encoder)
+    case .addWorkspace(let value):
+      try container.encode("addWorkspace", forKey: .tag)
+      try value.encode(to: encoder)
+    case .addProject(let value):
+      try container.encode("addProject", forKey: .tag)
+      try value.encode(to: encoder)
+    case .addGrant(let value):
+      try container.encode("addGrant", forKey: .tag)
+      try value.encode(to: encoder)
+    case .removeGrant(let value):
+      try container.encode("removeGrant", forKey: .tag)
       try value.encode(to: encoder)
     case .result(let value):
       try container.encode("result", forKey: .tag)
