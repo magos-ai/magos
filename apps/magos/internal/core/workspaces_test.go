@@ -71,6 +71,8 @@ func TestWorkspaceCommands(t *testing.T) {
 	const already = "refused: the workspace or the project has a grant of this resource already"
 	expect(protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Connector: "github", Resource: "magos-ai"}, already)
 	expect(protocol.AddGrant{ID: uuid.NewV7(), Project: &l.p[0][0], Connector: "github", Resource: "magos-ai"}, "done")
+	// A managed user of GitHub Enterprise has an underscore in its name.
+	expect(protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[1], Connector: "github", Resource: "Octocat_Acme/tools"}, "done")
 
 	one := "refused: a grant names one workspace or one project"
 	expect(protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Project: &l.p[0][0], Connector: "github", Resource: "a"}, one)

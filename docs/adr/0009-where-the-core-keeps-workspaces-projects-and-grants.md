@@ -116,9 +116,8 @@ the log.
   same id starts its session after the person adds the grant.
   `Dispatched` records the workspace and the project, and the
   repository in lower case. When the dispatch names only the project,
-  `Dispatched`
-  records the workspace of the project. The fold does not read the
-  three fields.
+  `Dispatched` records the workspace of the project. The fold does not
+  read the three fields.
 - **The refusal is narrow** (PDR 0009). It is in `scope` only. So it
   can become a question to the person, or more freedom for an agent, in
   that one function, with no change of the tables.
@@ -128,9 +127,12 @@ the log.
   core with none sends `[]`. A client that does not ask for the
   overview gets no list. This adds to the welcome of ADR 0008.
 - **No live update.** A second client sees a change at its next
-  connect. In M1 one app makes the changes, and knows them from its own
-  results. A live update comes with the iPhone app (#26): the whole list
-  to each client after each command, under `c.mu`.
+  connect. In M1 one app makes the changes, and knows from its results
+  which of them the core took. A result gives no stored value: the
+  core trims a name and a hint and writes a resource in lower case, and
+  the app sees that form in the list of its next welcome. A live update
+  comes with the iPhone app (#26): the whole list to each client after
+  each command, under `c.mu`.
 - **The checkout folder is not in `grants`.** An `owner` grant covers
   many repositories, and each Servo has its own folder. #37 and #10
   keep the folder by Servo and repository, in a table of its own or in
@@ -154,13 +156,16 @@ Bad:
 
 - The welcome holds every workspace, project and live grant, beside the
   sessions of ADR 0008, in one message of at most 16 MiB. A grant with
-  a hint of 1000 characters of four bytes each is about 4 KB of JSON,
-  so about 4,000 such grants fill the message. The count of rows has no
+  a hint of 1000 control characters, which JSON writes in six bytes
+  each, is about 6 KB of JSON, so about 2,700 such grants fill the
+  message. The count of rows has no
   limit. Past the limit, the writer closes the connection at each
   connect, as in ADR 0008. The way past it: send the list apart, or in
   pages. `clients.go` marks it.
 - A second client does not see a change until it connects again (#26).
 - A removed grant never leaves its table.
+- The core checks a grant only at the dispatch. A removed grant does
+  not stop a session that started under it.
 - An id is looked up only in the table of its own kind, so the core
   makes no rule for an id that a client uses twice across kinds.
 - In M1 the wall between workspaces is in Magos's data only (PDR 0003).

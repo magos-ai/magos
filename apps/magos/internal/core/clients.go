@@ -56,7 +56,7 @@ func (c *core) helloClient(k *conn, h protocol.Hello) (from int64, wake chan str
 		// that have not ended, or pages, or the questions apart, then.
 		o := c.fold.Copy()
 		// ponytail: the welcome holds every workspace, project and live grant;
-		// about 4,000 grants at their longest fill MaxMessageBytes; send them
+		// about 2,700 grants at their longest fill MaxMessageBytes; send them
 		// apart, or in pages, then.
 		ws, err := c.store.workspaces()
 		if err != nil {

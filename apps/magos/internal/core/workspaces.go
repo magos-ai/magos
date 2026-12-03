@@ -11,8 +11,9 @@ import (
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
-// githubPattern is a GitHub owner or owner/name, in lower case.
-var githubPattern = regexp.MustCompile(`^[a-z0-9-]{1,39}(/[a-z0-9._-]{1,100})?$`)
+// githubPattern is a GitHub owner or owner/name, in lower case. A managed user
+// of GitHub Enterprise has an underscore in its name, as octocat_acme.
+var githubPattern = regexp.MustCompile(`^[a-z0-9_-]{1,39}(/[a-z0-9._-]{1,100})?$`)
 
 // manage runs a command that keeps workspaces, projects or grants: an add of
 // one of the three, or a remove of a grant. It reports false for a message
