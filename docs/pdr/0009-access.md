@@ -4,25 +4,62 @@
 - Level: project
 - Date: 2026-11-27
 
+## Updates
+
+- 2026-12-03 #8: Decision. Was: "A grant goes to a workspace or to one of its projects. In M1 a resource is a GitHub repository or a GitHub organization, which covers all of its repositories, and the person connects them in the app (#8, #37). Other connectors join the same place later."
+
 ## Decision
 
 - Access is granted per resource, never to a whole app: one
   repository, one mailbox, one calendar. Each grant has a hint for the
   model on what it is. One workspace can hold two accounts of one
   service.
-- A grant goes to a workspace or to one of its projects. In M1 a
-  resource is a GitHub repository or a GitHub organization, which
-  covers all of its repositories, and the person connects them in the
-  app (#8, #37). Other connectors join the same place later.
+- A grant names its connector, its resource and its hint, and goes to
+  a workspace or to one of its projects. A grant of a workspace covers
+  all of its projects. A grant of a project adds to that project only.
+- In M1 the only connector is GitHub, and the person connects its
+  resources in the app (#37). A resource is a GitHub owner, an
+  organization or a user, which covers all of its repositories, or one
+  repository. A workspace may have no GitHub at all. Other connectors,
+  as mail or a calendar, join the same place later.
+- A session may run with no repository: then no grant is checked.
+  Magos refuses only a session that names a repository that no grant
+  of its project or of its workspace covers. Later this refusal can
+  become a question to the person, or more freedom for an agent.
+- In M1 the wall between workspaces is in Magos's data only (PDR
+  0003): Magos checks the repository that a session names, and does
+  not keep the session out of another repository.
 
 ## Rests on
 
-- The owner's choice on 2026-11-26 (#40).
+- The owner's choice on 2026-11-26 (#40), and for the scope of a grant
+  and the refusal on 2026-12-03 (#8).
+- Magos is broad from the start: hard rules now would make it hard to
+  give agents freedom later (#8).
+- Most agents do not write code, and a session may run with no
+  repository (#39).
 
 ## Revisit when
 
 A connector's service cannot grant access to one resource only.
 
+## Options considered
+
+- A grant of a workspace that covers all of its projects, and a grant
+  of a project that adds to that project: chosen on 2026-12-03 (#8).
+- A choice of repositories in each project, or a switch that keeps the
+  grants of the workspace from a project: later, as a column, with no
+  new model (#8).
+- A grant tied to GitHub, with the kinds of GitHub as its fields:
+  dropped, because a workspace may have no GitHub, and mail or a
+  calendar must go in the same place (#8).
+- A session must name a repository that a grant covers: dropped,
+  because a session may run with no repository, and hard rules now
+  would make it hard to give agents freedom later (#8).
+- A GitHub organization as the only owner that a grant covers: dropped,
+  because a GitHub user owns repositories too, with a name of the same
+  form (#8).
+
 ## Links
 
-PDR 0003, #8, #37
+ADR 0009, PDR 0003, #8, #37

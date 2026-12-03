@@ -6,6 +6,7 @@
 ## Updates
 
 - 2026-12-02 #16: Consequences. Was: "The core folds its whole log at each start, and a client with no cursor reads the whole log. #16 measures when that gets slow."
+- 2026-12-03 #8: Decision. Was: "A client sends `dispatch`, `send`, `answer`, `cancel` and `fetch`, each with an id that the client makes. Each command gets one `result`, with one of these outcomes:", "`alreadyDone`: the log holds the id. A dispatch gets its session again." and "`done`: the core stored the entry of the command, with its id, or a fetch got its last part. It does not say that the Servo has the command.", before the commands of ADR 0009.
 
 ## Context
 
@@ -104,17 +105,20 @@ v1.
   client each entry after its cursor, and then each new entry. So a
   client that connects again gets each entry once, with no gap.
 - **The command ids and their outcomes.** A client sends `dispatch`,
-  `send`, `answer`, `cancel` and `fetch`, each with an id that the
-  client makes. Each command gets one `result`, with one of these
-  outcomes:
+  `send`, `answer`, `cancel` and `fetch`, and the commands of ADR 0009:
+  `addWorkspace`, `addProject`, `addGrant` and `removeGrant`. Each
+  command has an id that the client makes. Each command gets one
+  `result`, with one of these outcomes:
   - `alreadyDone`: the log holds the id. A dispatch gets its session
-    again.
+    again. For an add of ADR 0009, the table of its kind holds the id.
+    For `removeGrant`, the grant is removed already.
   - `alreadyAnswered`: the question has an answer.
   - `refused`: the core cannot take the command now. It stores nothing,
     and the result gives the reason. So the same id can be done later.
   - `done`: the core stored the entry of the command, with its id, or
     a fetch got its last part. It does not say that the Servo has the
-    command.
+    command. For an add of ADR 0009, the core stored its row. For
+    `removeGrant`, the core removed the grant.
   - `unavailable`: a fetch did not get all its bytes (below).
 
   A client sends again each command that has no result, with the same

@@ -3,6 +3,10 @@
 - Status: accepted
 - Date: 2026-11-28
 
+## Updates
+
+- 2026-12-03 #8: Decision. Was: "The pragmas `busy_timeout` and `journal_mode` are in the DSN, so each new connection gets them."
+
 ## Context
 
 The core keeps an event log that the clients read from their own
@@ -37,8 +41,9 @@ mode, through modernc.org/sqlite v1.63.0.
   connection. A query made while rows or a transaction are open waits
   for good, so the store closes its rows before the next query, and
   inside a transaction it uses only the transaction.
-- The pragmas `busy_timeout` and `journal_mode` are in the DSN, so each
-  new connection gets them.
+- The pragmas `busy_timeout`, `journal_mode` and `foreign_keys` are in
+  the DSN, so each new connection gets them. SQLite checks foreign keys
+  only on a connection that turns `foreign_keys` on (ADR 0009).
 - The build for darwin/arm64 has FTS5, which the search of PDR 0008
   needs.
 - The licence of the driver is BSD 3-clause. I-7 allows it as a
