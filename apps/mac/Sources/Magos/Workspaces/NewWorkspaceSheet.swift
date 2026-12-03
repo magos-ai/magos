@@ -29,6 +29,7 @@ struct NewWorkspaceSheet: View {
           .frame(height: 30)
           .background(.quaternary, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
           .onSubmit(create)
+          .disabled(waiting)
         if let refusal {
           Text(refusal).font(.caption).foregroundStyle(.red)
         }
@@ -53,6 +54,7 @@ struct NewWorkspaceSheet: View {
           }
         }
         .padding(4)
+        .disabled(waiting)
       }
       VStack(alignment: .leading, spacing: 6) {
         Text("Glyph").font(.caption).foregroundStyle(.secondary)
@@ -77,24 +79,28 @@ struct NewWorkspaceSheet: View {
             .accessibilityAddTraits(glyph == key ? .isSelected : [])
           }
         }
+        .disabled(waiting)
       }
       HStack {
         Spacer()
         ProgressView().controlSize(.small).opacity(waiting ? 1 : 0)
+          .accessibilityHidden(!waiting)
         Button("Cancel") {
           workspaces.cancelSelect()
           workspaces.composing = false
         }
         .keyboardShortcut(.cancelAction)
-        if !trimmed.isEmpty {
-          Button("Create", action: create)
-            .keyboardShortcut(.defaultAction)
-            .disabled(waiting)
-        }
+        // Always in its slot, so "Cancel" does not move.
+        Button("Create", action: create)
+          .keyboardShortcut(.defaultAction)
+          .disabled(trimmed.isEmpty || waiting)
+          .opacity(trimmed.isEmpty ? 0 : 1)
+          .accessibilityHidden(trimmed.isEmpty)
       }
     }
     .padding(20)
     .frame(width: 440)
+    .presentationCornerRadius(18)
     .onChange(of: workspaces.workspaces) {
       if let adding, workspaces.workspaces.contains(where: { $0.id == adding }) {
         workspaces.composing = false

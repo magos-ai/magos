@@ -1,4 +1,3 @@
-import ServiceManagement
 import SwiftUI
 
 /// The foot of the rail: the number of runners online, and a popover with
@@ -49,17 +48,11 @@ struct RunnersButton: View {
         Text(line).font(.system(size: 12)).foregroundStyle(.secondary)
       }
       Divider()
-      ForEach(agents.state.lines, id: \.self) { Text($0) }
-      if agents.state.needsApproval {
-        Button("Open Login Items") {
-          SMAppService.openSystemSettingsLoginItems()
-        }
-      }
+      HelperNotice(state: agents.state)
       Text(store.connection)
     }
     .font(.callout)
     .padding(6)
     .frame(width: 340, alignment: .leading)
-    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
   }
 }

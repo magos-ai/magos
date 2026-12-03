@@ -77,8 +77,12 @@ private struct WorkspaceTile: View {
   var body: some View {
     Button(action: action) {
       WorkspaceTileFace(name: name, color: color, glyph: glyph, radius: current ? 13 : 11)
-        .scaleEffect(hovering ? 1.06 : 1)
+        // The ring of the badge is cut out of the tile, so the rail shows
+        // through it.
+        .overlay(alignment: .topTrailing) { ring }
+        .compositingGroup()
         .overlay(alignment: .topTrailing) { badge }
+        .scaleEffect(hovering ? 1.06 : 1)
         .frame(width: 68, height: 48)
         .overlay(alignment: .leading) {
           UnevenRoundedRectangle(bottomTrailingRadius: 3, topTrailingRadius: 3)
@@ -95,16 +99,26 @@ private struct WorkspaceTile: View {
     .accessibilityAddTraits(current ? .isSelected : [])
   }
 
+  private var badgeLabel: some View {
+    Text("\(count)")
+      .font(.system(size: 10, weight: .bold))
+      .foregroundStyle(.white)
+      .padding(.horizontal, 4)
+      .frame(minWidth: 16, minHeight: 16)
+      .background(Color.accentColor, in: Capsule())
+  }
+
   @ViewBuilder private var badge: some View {
     if count > 0 {
-      Text("\(count)")
-        .font(.system(size: 10, weight: .bold))
-        .foregroundStyle(.white)
-        .padding(.horizontal, 4)
-        .frame(minWidth: 16, minHeight: 16)
-        .background(Color.accentColor, in: Capsule())
-        .padding(2)
-        .background(Color(nsColor: .windowBackgroundColor), in: Capsule())
+      badgeLabel.offset(x: 7, y: -7)
+    }
+  }
+
+  /// The badge with a gap of 2 around it, erased from what is under it.
+  @ViewBuilder private var ring: some View {
+    if count > 0 {
+      badgeLabel.opacity(0).padding(2)
+        .background(Capsule().blendMode(.destinationOut))
         .offset(x: 7, y: -7)
     }
   }

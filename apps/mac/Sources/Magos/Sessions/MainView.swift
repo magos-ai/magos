@@ -1,5 +1,4 @@
 import MagosProtocol
-import ServiceManagement
 import SwiftUI
 
 /// The window: the state of the agents and of the connection, and every
@@ -10,14 +9,7 @@ struct MainView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      ForEach(agents.state.lines, id: \.self) { line in
-        Text(line)
-      }
-      if agents.state.needsApproval {
-        Button("Open Login Items") {
-          SMAppService.openSystemSettingsLoginItems()
-        }
-      }
+      HelperNotice(state: agents.state)
       Text(store.connection)
       List(store.newestFirst, id: \.id, selection: $store.selected) { session in
         SessionRow(session: session)
