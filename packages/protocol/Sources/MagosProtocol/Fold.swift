@@ -11,7 +11,7 @@ public func fold(_ overview: Overview, _ entry: LogEntry) -> Overview {
         Session(
           id: id, servo: body.servo, harness: body.harness, status: .starting,
           connected: true, questions: [], lastStep: nil, title: firstLine(body.prompt),
-          model: nil, startedAt: entry.at, endedAt: nil))
+          model: nil, startedAt: entry.at, endedAt: nil, workspace: body.workspace))
     }
 
   case .servoLost, .servoConnected:

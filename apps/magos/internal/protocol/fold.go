@@ -29,7 +29,7 @@ func (f *Folder) Add(e LogEntry) {
 		f.Overview.Sessions = append(f.Overview.Sessions, Session{
 			ID: *e.Session, Servo: b.Servo, Harness: b.Harness,
 			Status: StatusStarting, Connected: true,
-			Title: firstLine(b.Prompt), StartedAt: e.At,
+			Title: firstLine(b.Prompt), StartedAt: e.At, Workspace: b.Workspace,
 		})
 	case ServoLost, ServoConnected:
 		// Connected tells whether the Servo of the session is connected now,
