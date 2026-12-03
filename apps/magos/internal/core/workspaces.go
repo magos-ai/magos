@@ -97,6 +97,54 @@ func githubResource(r string) (string, bool) {
 	return r, name != "." && name != ".."
 }
 
+// scope checks the workspace, the project and the repository of a dispatch.
+// It gives the workspace of the dispatch (the project's, when it names a
+// project), the repository in lower case, and the reason to refuse the
+// dispatch, or "". The caller holds c.mu.
+func (c *core) scope(d protocol.Dispatch) (*uuid.UUID, *string, string, error) {
+	workspace := d.Workspace
+	switch {
+	case d.Project != nil:
+		w, found, err := c.store.projectWorkspace(*d.Project)
+		if err != nil {
+			return nil, nil, "", err
+		}
+		if !found {
+			return nil, nil, "the project does not exist", nil
+		}
+		if workspace != nil && *workspace != w {
+			return nil, nil, "the project is in another workspace", nil
+		}
+		workspace = &w
+	case workspace != nil:
+		found, err := c.store.workspaceExists(*workspace)
+		if err != nil {
+			return nil, nil, "", err
+		}
+		if !found {
+			return nil, nil, "the workspace does not exist", nil
+		}
+	}
+	if d.Repository == nil {
+		return workspace, nil, "", nil
+	}
+	repository, ok := githubResource(*d.Repository)
+	owner, _, slash := strings.Cut(repository, "/")
+	if !ok || !slash {
+		return nil, nil, "the repository is not owner/name", nil
+	}
+	if workspace != nil {
+		covered, err := c.store.covers(*workspace, d.Project, owner, repository)
+		if err != nil {
+			return nil, nil, "", err
+		}
+		if covered {
+			return workspace, &repository, "", nil
+		}
+	}
+	return nil, nil, "no grant of the project or of its workspace covers " + repository, nil
+}
+
 // addWorkspace makes a workspace, unless one has the id of m.
 func (c *core) addWorkspace(m protocol.AddWorkspace) (protocol.Outcome, string, error) {
 	found, err := c.store.workspaceExists(m.ID)

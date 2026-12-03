@@ -61,7 +61,10 @@ func (c *core) run(k *conn, id uuid.UUID, m protocol.Message) error {
 			return nil
 		}
 	}
-	e, why := c.check(m)
+	e, why, err := c.check(m)
+	if err != nil {
+		return err
+	}
 	if why == "" {
 		// The checks above ran under c.mu, so a unique index drops e only when
 		// another writer stored a conflicting entry in the log first. Then the
@@ -103,38 +106,45 @@ func result(id uuid.UUID, o protocol.Outcome, e protocol.LogEntry) protocol.Comm
 }
 
 // check checks a command, and gives the entry that records it, or the reason
-// to refuse it. The caller holds c.mu.
-func (c *core) check(m protocol.Message) (protocol.LogEntry, string) {
+// to refuse it, or an error of the store. The caller holds c.mu.
+func (c *core) check(m protocol.Message) (protocol.LogEntry, string, error) {
 	switch m := m.(type) {
 	case protocol.Dispatch:
+		w, repository, why, err := c.scope(m)
+		if err != nil || why != "" {
+			return protocol.LogEntry{}, why, err
+		}
 		v, why := c.pick(m.Servo)
 		if why != "" {
-			return protocol.LogEntry{}, why
+			return protocol.LogEntry{}, why, nil
 		}
 		s := uuid.NewV7()
 		return protocol.LogEntry{At: now(), Servo: &v, Session: &s, Body: protocol.Dispatched{
 			Command: m.ID, Servo: v, Harness: m.Harness, Prompt: m.Prompt,
-		}}, ""
+			Workspace: w, Project: m.Project, Repository: repository,
+		}}, "", nil
 	case protocol.Send:
-		return c.toSession(m.Session, protocol.Sent{Command: m.ID, Text: m.Text})
+		e, why := c.toSession(m.Session, protocol.Sent{Command: m.ID, Text: m.Text})
+		return e, why, nil
 	case protocol.Cancel:
-		return c.toSession(m.Session, protocol.CancelRequested{Command: m.ID})
+		e, why := c.toSession(m.Session, protocol.CancelRequested{Command: m.ID})
+		return e, why, nil
 	case protocol.Answer:
 		// An answer names only its question, so its session is the session
 		// that asks that question.
 		s, q, ok := c.asking(m.Question)
 		if !ok {
-			return protocol.LogEntry{}, "the question is not open"
+			return protocol.LogEntry{}, "the question is not open", nil
 		}
 		e, why := c.toSession(s, protocol.Answered{
 			Command: m.ID, Question: m.Question, Options: m.Options, Text: m.Text,
 		})
 		if why != "" {
-			return e, why
+			return e, why, nil
 		}
-		return e, unfit(q.Form, m.Options, m.Text)
+		return e, unfit(q.Form, m.Options, m.Text), nil
 	}
-	return protocol.LogEntry{}, "the core does not know this command"
+	return protocol.LogEntry{}, "the core does not know this command", nil
 }
 
 // pick gives the Servo of a dispatch: the Servo that it names, or else the

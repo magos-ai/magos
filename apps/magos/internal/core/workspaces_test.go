@@ -130,3 +130,163 @@ func TestWorkspaceCommands(t *testing.T) {
 	expect(proj, "alreadyDone")
 	expect(grant, "alreadyDone")
 }
+
+// ref gives the workspace or the project that a name of a layout stands for:
+// "W0" is l.w[0], and "P01" is l.p[0][1].
+func (l layout) ref(name string) *uuid.UUID {
+	i := int(name[1] - '0')
+	if name[0] == 'W' {
+		return &l.w[i]
+	}
+	return &l.p[i][int(name[2]-'0')]
+}
+
+// grantRow is a grant that a row of TestDispatchScope adds to name, and
+// removes again when removed is true.
+type grantRow struct {
+	name, resource string
+	removed        bool
+}
+
+func (g grantRow) add(l layout, id uuid.UUID) protocol.AddGrant {
+	a := protocol.AddGrant{ID: id, Connector: "github", Resource: g.resource}
+	if g.name[0] == 'W' {
+		a.Workspace = l.ref(g.name)
+	} else {
+		a.Project = l.ref(g.name)
+	}
+	return a
+}
+
+func TestDispatchScope(t *testing.T) {
+	const (
+		repo     = "magos-ai/magos"
+		noGrant  = "refused: no grant of the project or of its workspace covers "
+		notOwner = "refused: the repository is not owner/name"
+	)
+	str := func(s string) *string { return &s }
+	p00 := func(r *string) func(layout) protocol.Dispatch {
+		return func(l layout) protocol.Dispatch { return protocol.Dispatch{Project: l.ref("P00"), Repository: r} }
+	}
+	w0 := func(r *string) func(layout) protocol.Dispatch {
+		return func(l layout) protocol.Dispatch { return protocol.Dispatch{Workspace: l.ref("W0"), Repository: r} }
+	}
+	for _, row := range []struct {
+		name    string
+		grants  []grantRow
+		dispat  func(layout) protocol.Dispatch
+		wantW   string // the workspace in Dispatched, for a done row
+		refused string // the result of a refused row
+	}{
+		{"repository on the workspace", []grantRow{{"W0", repo, false}}, p00(str(repo)), "W0", ""},
+		{"owner on the workspace", []grantRow{{"W0", "magos-ai", false}}, p00(str(repo)), "W0", ""},
+		{"repository on the project", []grantRow{{"P00", repo, false}}, p00(str(repo)), "W0", ""},
+		{"owner on the project", []grantRow{{"P00", "magos-ai", false}}, p00(str(repo)), "W0", ""},
+		{"other case", []grantRow{{"W0", "magos-ai", false}}, p00(str("Magos-AI/Magos")), "W0", ""},
+		{"workspace only", []grantRow{{"W0", "magos-ai", false}}, w0(str(repo)), "W0", ""},
+		{"workspace, no repository", nil, w0(nil), "W0", ""},
+		{"no repository", nil, p00(nil), "W0", ""},
+		{"nothing", nil, func(layout) protocol.Dispatch { return protocol.Dispatch{} }, "", ""},
+		{"sibling project", []grantRow{{"P01", "magos-ai", false}}, p00(str(repo)), "", noGrant + repo},
+		{"other workspace", []grantRow{{"W1", "magos-ai", false}}, p00(str(repo)), "", noGrant + repo},
+		{"removed grant", []grantRow{{"W0", "magos-ai", true}}, p00(str(repo)), "", noGrant + repo},
+		{"no grant", nil, p00(str(repo)), "", noGrant + repo},
+		{"other owner", []grantRow{{"W0", "magos-ai", false}}, p00(str("other/magos")), "", noGrant + "other/magos"},
+		{"no workspace", []grantRow{{"W0", "magos-ai", false}}, func(layout) protocol.Dispatch {
+			return protocol.Dispatch{Repository: str(repo)}
+		}, "", noGrant + repo},
+		{"empty repository", []grantRow{{"W0", "magos-ai", false}}, p00(str("")), "", notOwner},
+		{"owner as repository", []grantRow{{"W0", "magos-ai", false}}, p00(str("magos-ai")), "", notOwner},
+		{"project of the other workspace", nil, func(l layout) protocol.Dispatch {
+			return protocol.Dispatch{Workspace: l.ref("W0"), Project: &l.p[1][0]}
+		}, "", "refused: the project is in another workspace"},
+		{"unknown project", nil, func(layout) protocol.Dispatch {
+			u := uuid.NewV7()
+			return protocol.Dispatch{Project: &u}
+		}, "", "refused: the project does not exist"},
+		{"unknown workspace", nil, func(layout) protocol.Dispatch {
+			u := uuid.NewV7()
+			return protocol.Dispatch{Workspace: &u}
+		}, "", "refused: the workspace does not exist"},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			dir := shortDir(t)
+			sock, stop := runCore(t, Config{Dir: dir})
+			c, _ := client(t, sock, nil)
+			l := newLayout(t, c)
+			v := uuid.NewV7()
+			sv, _ := servo(t, sock, v, nil, 0)
+			for _, g := range row.grants {
+				a := g.add(l, uuid.NewV7())
+				if got := show(c.do(a)); got != "done" {
+					t.Fatalf("grant %+v: %s", g, got)
+				}
+				if g.removed {
+					if got := show(c.do(protocol.RemoveGrant{ID: uuid.NewV7(), Grant: a.ID})); got != "done" {
+						t.Fatalf("remove: %s", got)
+					}
+					if got := show(c.do(a)); got != "alreadyDone" {
+						t.Fatalf("add again: %s", got)
+					}
+				}
+			}
+
+			d := row.dispat(l)
+			d.ID, d.Harness, d.Prompt = uuid.NewV7(), "script", "[]"
+			r := c.do(d)
+			if row.refused != "" {
+				if got := show(r); got != row.refused {
+					t.Fatalf("got %q, want %q", got, row.refused)
+				}
+				// The probe starts next, so the refused dispatch started nothing.
+				d = protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "[]"}
+				r = c.do(d)
+			}
+			if r.Outcome != protocol.OutcomeDone || r.Session == nil {
+				t.Fatalf("result %+v, want done with a session", r)
+			}
+			same(t, sv.next(), protocol.Start{ID: d.ID, Session: *r.Session, Harness: "script", Prompt: "[]"})
+
+			es := finalLog(t, dir, stop)
+			if k := kinds(es); k != "ServoConnected Dispatched" {
+				t.Fatalf("log %s, want one dispatched", k)
+			}
+			want := protocol.Dispatched{Command: d.ID, Servo: v, Harness: "script", Prompt: "[]",
+				Project: d.Project, Workspace: d.Workspace, Repository: d.Repository}
+			if row.wantW != "" {
+				want.Workspace = l.ref(row.wantW)
+			}
+			if d.Repository != nil {
+				want.Repository = str(strings.ToLower(*d.Repository))
+			}
+			same(t, es[1].Body, want)
+		})
+	}
+}
+
+func TestDispatchAfterTheGrant(t *testing.T) {
+	dir := shortDir(t)
+	sock, stop := runCore(t, Config{Dir: dir})
+	c, _ := client(t, sock, nil)
+	l := newLayout(t, c)
+	v := uuid.NewV7()
+	sv, _ := servo(t, sock, v, nil, 0)
+
+	repo := "magos-ai/magos"
+	d := protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "[]", Project: &l.p[0][0], Repository: &repo}
+	if got := show(c.do(d)); got != "refused: no grant of the project or of its workspace covers "+repo {
+		t.Fatalf("with no grant: %s", got)
+	}
+	grant := protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Connector: "github", Resource: "magos-ai"}
+	if got := show(c.do(grant)); got != "done" {
+		t.Fatalf("grant: %s", got)
+	}
+	r := c.do(d)
+	if r.Outcome != protocol.OutcomeDone || r.Session == nil {
+		t.Fatalf("after the grant: %+v, want done with a session", r)
+	}
+	same(t, sv.next(), protocol.Start{ID: d.ID, Session: *r.Session, Harness: "script", Prompt: "[]"})
+	if k := kinds(finalLog(t, dir, stop)); k != "ServoConnected Dispatched" {
+		t.Fatalf("log %s, want one dispatched", k)
+	}
+}
