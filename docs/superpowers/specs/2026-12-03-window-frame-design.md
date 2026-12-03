@@ -3,7 +3,7 @@
 - Date: 2026-12-03
 - Issue: #81 Build the window frame: a workspace rail, the agents in
   the toolbar and the runners menu
-- Status: draft
+- Status: approved
 
 ## The start of the feature
 
@@ -284,7 +284,7 @@ compares the build with the mockup at the walk of the review.
   the colour of slot 1 of the theme (`blue`, #3D7BF0), with its two
   eyes in the `on` colour. The pose shows the state, from the still
   poses of that mockup: `working`, eyes at 72 % height; `waiting`, an
-  amber dot and a ring; `off`, a grey body (#A3A8B4) and closed eyes;
+  amber dot (#F2A93B, the theme's) and a ring; `off`, a grey body (#A3A8B4) and closed eyes;
   `idle`, open eyes. Under Reduce Motion nothing changes: it has no
   motion.
 - **The hover card.** It opens 6 under a flame, 0.3 s after the
