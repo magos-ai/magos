@@ -7,14 +7,13 @@ struct RunnersButton: View {
   @ObservedObject var agents: Agents
   @State private var shown = false
 
-  private var line: String {
-    if !store.linked { return "No link to the core" }
-    return store.online.isEmpty ? "None online" : "\(store.online.count) online"
-  }
-
-  private var dot: Color {
-    if !store.linked { return .gray }
-    return store.online.isEmpty ? .red : .green
+  private var status: (line: String, dot: Color) {
+    let online = store.online.count
+    switch (store.linked, online) {
+    case (false, _): return ("No link to the core", .gray)
+    case (_, 0): return ("None online", .red)
+    default: return ("\(online) online", .green)
+    }
   }
 
   var body: some View {
@@ -25,7 +24,7 @@ struct RunnersButton: View {
         Image(systemName: "desktopcomputer")
           .font(.system(size: 20))
           .overlay(alignment: .topTrailing) {
-            Circle().fill(dot).frame(width: 8, height: 8).offset(x: 3, y: -2)
+            Circle().fill(status.dot).frame(width: 8, height: 8).offset(x: 3, y: -2)
           }
         Text("\(store.online.count)")
           .font(.system(size: 11, weight: .semibold))
@@ -38,7 +37,7 @@ struct RunnersButton: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityLabel("Runners, \(line)")
+    .accessibilityLabel("Runners, \(status.line)")
     .popover(isPresented: $shown, arrowEdge: .trailing) { popover }
   }
 
@@ -47,7 +46,7 @@ struct RunnersButton: View {
       HStack {
         Text("Runners").font(.system(size: 13, weight: .semibold))
         Spacer()
-        Text(line).font(.system(size: 12)).foregroundStyle(.secondary)
+        Text(status.line).font(.system(size: 12)).foregroundStyle(.secondary)
       }
       Divider()
       HelperNotice(state: agents.state)

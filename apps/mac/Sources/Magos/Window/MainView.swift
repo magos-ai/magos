@@ -20,25 +20,22 @@ struct MainView: View {
     let agent = WorkspaceAgent.of(
       sessions, linked: store.linked, runnersOnline: store.online.count)
     let name = self.name(of: shown)
+    let ready = store.loaded && shown != nil
     // The content spans the window under the rail, so the edge of the
     // toolbar is the same over the list and over the empty state; what it
     // shows starts 84 from the left edge, right of the rail.
     ZStack(alignment: .leading) {
       Group {
-        if store.loaded, shown != nil, !sessions.isEmpty {
+        if ready, !sessions.isEmpty {
           SessionList(sessions: sessions, selection: $store.selected, leading: Self.leading)
+        } else if ready {
+          EmptyWorkspace(name: name, agent: agent).padding(.leading, Self.leading)
         } else {
-          Group {
-            if store.loaded, shown != nil {
-              EmptyWorkspace(name: name, agent: agent)
-            } else {
-              VStack(spacing: 8) {
-                ProgressView()
-                Text(store.connection).foregroundStyle(.secondary)
-              }
-              .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+          VStack(spacing: 8) {
+            ProgressView()
+            Text(store.connection).foregroundStyle(.secondary)
           }
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
           .padding(.leading, Self.leading)
         }
       }

@@ -1,3 +1,4 @@
+import MagosProtocol
 import SwiftUI
 
 /// The floating rail of the window: a tile for each workspace, "+", and at
@@ -33,21 +34,15 @@ struct WorkspaceRail: View {
   }
 
   private func tile(_ place: Place, index: Int, current: Bool) -> some View {
-    var name = "Other"
-    var color: String?
-    var glyph: String? = "tray"
-    var shortcut: String?
-    if case .workspace(let id) = place,
-      let workspace = workspaces.workspaces.first(where: { $0.id == id })
-    {
-      name = workspace.name
-      color = workspace.color
-      glyph = workspace.glyph
-      shortcut = index < 9 ? "⌘\(index + 1)" : nil
-    }
+    let workspace: Workspace? = {
+      guard case .workspace(let id) = place else { return nil }
+      return workspaces.workspaces.first { $0.id == id }
+    }()
     return WorkspaceTile(
-      name: name, color: color, glyph: glyph,
-      count: workspaces.openQuestions(at: place, in: store.overview), shortcut: shortcut,
+      name: workspace?.name ?? "Other", color: workspace?.color,
+      glyph: workspace == nil ? "tray" : workspace?.glyph,
+      count: workspaces.openQuestions(at: place, in: store.overview),
+      shortcut: workspace != nil && index < 9 ? "⌘\(index + 1)" : nil,
       current: current
     ) {
       workspaces.current = place
