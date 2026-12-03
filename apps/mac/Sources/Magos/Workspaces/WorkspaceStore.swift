@@ -6,10 +6,12 @@ import MagosProtocol
 @MainActor
 final class WorkspaceStore: ObservableObject {
   private static let currentKey = "currentWorkspace"
+  /// The id of the first-run "Personal", the same in each copy of the app:
+  /// when two apps add it on one empty core, the core makes it once and
+  /// answers the second add `alreadyDone` (ADR 0009).
+  static let personal = UUID(uuidString: "B3E9754C-587A-4215-BCB2-009203716C31")!
 
   @Published private(set) var workspaces: [Workspace] = []
-  /// False until the first welcome: an empty list before it says nothing.
-  @Published private(set) var loaded = false
   /// The workspace of the window, as the person picked it last. `shown`
   /// gives the one to show.
   @Published var current: Place? {
@@ -42,13 +44,18 @@ final class WorkspaceStore: ObservableObject {
     current = defaults.string(forKey: Self.currentKey).flatMap(UUID.init).map(Place.workspace)
   }
 
-  /// Takes the list of a welcome. With no workspace and no add that waits,
-  /// it adds "Personal" and selects it.
+  /// Takes the list of a welcome.
   func replace(_ list: [Workspace]) {
     workspaces = list
-    loaded = true
-    if list.isEmpty && waiting.isEmpty {
-      add(name: "Personal", color: "green", glyph: "sparkle", select: true)
+    addPersonalIfNone()
+  }
+
+  /// With no workspace and no add that waits, adds "Personal" and selects
+  /// it: at a welcome, and when an add ends. A refused "Personal" is not
+  /// sent again, as the core would refuse it again.
+  private func addPersonalIfNone() {
+    if workspaces.isEmpty && waiting.isEmpty && refusals[Self.personal] == nil {
+      add(id: Self.personal, name: "Personal", color: "green", glyph: "sparkle", select: true)
     }
   }
 
@@ -56,9 +63,9 @@ final class WorkspaceStore: ObservableObject {
   /// workspace is appended, and selected when `select` is true and no
   /// `cancelSelect` came; the next welcome gives its stored form.
   @discardableResult
-  func add(name: String, color: String, glyph: String, select: Bool) -> UUID {
+  func add(id: UUID = UUID(), name: String, color: String, glyph: String, select: Bool) -> UUID {
     let workspace = Workspace(
-      id: UUID(), name: name.trimmingCharacters(in: .whitespacesAndNewlines), color: color,
+      id: id, name: name.trimmingCharacters(in: .whitespacesAndNewlines), color: color,
       glyph: glyph, grants: [], projects: [])
     waiting.insert(workspace.id)
     if select {
@@ -72,9 +79,12 @@ final class WorkspaceStore: ObservableObject {
     return workspace.id
   }
 
-  /// The add of the sheet goes on, but no longer selects its workspace.
-  func cancelSelect() {
-    selecting = nil
+  /// The add of the sheet goes on, but no longer selects its workspace. An
+  /// id of another add changes nothing.
+  func cancelSelect(_ id: UUID) {
+    if selecting == id {
+      selecting = nil
+    }
   }
 
   private func finish(_ result: CommandResult, _ workspace: Workspace) {
@@ -93,6 +103,7 @@ final class WorkspaceStore: ObservableObject {
     if selecting == workspace.id {
       selecting = nil
     }
+    addPersonalIfNone()
   }
 
   /// Switches to the place of a session that the tray or a notification

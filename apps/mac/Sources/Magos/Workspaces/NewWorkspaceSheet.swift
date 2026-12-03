@@ -86,7 +86,9 @@ struct NewWorkspaceSheet: View {
         ProgressView().controlSize(.small).opacity(waiting ? 1 : 0)
           .accessibilityHidden(!waiting)
         Button("Cancel") {
-          workspaces.cancelSelect()
+          if let adding {
+            workspaces.cancelSelect(adding)
+          }
           workspaces.composing = false
         }
         .keyboardShortcut(.cancelAction)

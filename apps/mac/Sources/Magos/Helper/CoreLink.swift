@@ -20,8 +20,6 @@ final class CoreLink {
   /// is dropped, as the fold of an entry is not idempotent.
   private var generation = 0
   private var welcomed = false
-  /// The count of the connections in a row that ended before their welcome.
-  private var failures = 0
   private var registeredAgain = false
   private var pending = PendingCommands()
 
@@ -148,7 +146,7 @@ final class CoreLink {
           return
         }
         welcomed = true
-        failures = 0
+        pending.welcomed()
         store.replace(overview, stored: welcome.stored, servos: servos)
         store.connection = "Connected to the core."
         store.linked = true
@@ -202,14 +200,14 @@ final class CoreLink {
     drop()
     if !ready {
       store.connection = "The core does not answer."
-    } else if welcomed {
-      store.connection = "Connecting to the core…"
     } else {
-      failures += 1
-      if failures >= 3 {
+      pending.ended(welcomed: welcomed)
+      if pending.failures >= 3 {
         store.connection =
-          "The core closed the connection \(failures) times in a row. Its log: "
+          "The core closed the connection \(pending.failures) times in a row. Its log: "
           + "~/Library/Application Support/Magos/core/log"
+      } else if welcomed {
+        store.connection = "Connecting to the core…"
       }
     }
     connectLater()
@@ -241,9 +239,14 @@ private final class Reader: @unchecked Sendable {
   var ready = false
 }
 
-/// The commands that wait for their result, in the order of their sends.
+/// The commands that wait for their result, in the order of their sends, and
+/// the count of the connections in a row that ended with no progress.
 struct PendingCommands {
   private var waiting: [(id: UUID, message: Message, done: (CommandResult) -> Void)] = []
+  /// The connections in a row that ended before their welcome, or while a
+  /// command waited: a core with a lasting error of its store closes the
+  /// connection with no result (#79), and each connect sends it again.
+  private(set) var failures = 0
 
   /// The messages of the commands that wait: a new connection writes them
   /// again.
@@ -260,5 +263,23 @@ struct PendingCommands {
   mutating func finish(_ result: CommandResult) {
     guard let index = waiting.firstIndex(where: { $0.id == result.id }) else { return }
     waiting.remove(at: index).done(result)
+    if waiting.isEmpty {
+      failures = 0
+    }
+  }
+
+  /// A welcome ends the row of failures when no command waits.
+  mutating func welcomed() {
+    if waiting.isEmpty {
+      failures = 0
+    }
+  }
+
+  /// Counts the end of a connection that was ready, unless it had its
+  /// welcome and no command waited.
+  mutating func ended(welcomed: Bool) {
+    if !welcomed || !waiting.isEmpty {
+      failures += 1
+    }
   }
 }

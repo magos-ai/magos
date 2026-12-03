@@ -113,6 +113,8 @@ struct Flame: View {
   }
 }
 
+enum FlamePose { case idle, working, waiting, off }
+
 /// A path drawn in 144-point coordinates, scaled to the size it gets.
 private struct Part: Shape {
   let draw: @Sendable (inout Path) -> Void

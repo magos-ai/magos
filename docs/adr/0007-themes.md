@@ -3,12 +3,18 @@
 - Status: accepted
 - Date: 2026-11-28
 
+## Updates
+
+- 2026-12-03 #81: Context. Until #19, the Mac app draws a still SwiftUI flame (`Characters/Flame.swift`) as a stand-in; the Rive view of #19 replaces it. Was: "The characters are drawn in Rive and played by its runtime."
+
 ## Context
 
 Each agent shows as a small live character (PDR 0023). The app shows it
 in the thread, the session list, the tray and a status line, and the
 person can install other themes and remove them (#19). The characters
-are drawn in Rive and played by its runtime. Rive's paid plan, which
+are drawn in Rive and played by its runtime. Until #19, the Mac app
+draws a still SwiftUI flame (`Characters/Flame.swift`) as a stand-in,
+and the Rive view of #19 replaces it. Rive's paid plan, which
 exports a `.riv` with no splash screen, is paid until 2027-01-20 (#18).
 The built-in theme is the first theme, and the format must also hold the
 themes that live outside this repository.

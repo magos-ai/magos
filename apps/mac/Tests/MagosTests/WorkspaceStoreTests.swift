@@ -90,11 +90,62 @@ final class WorkspaceStoreTests {
       Issue.record("no addWorkspace was sent")
       return
     }
+    #expect(add.id == WorkspaceStore.personal)
     #expect(add.name == "Personal")
     #expect(add.color == "green")
     #expect(add.glyph == "sparkle")
     #expect(store.workspaces.map(\.name) == ["Personal"])
     #expect(store.current == .workspace(add.id))
+  }
+
+  /// A welcome with no workspace while an add of the sheet waits adds
+  /// nothing; when that add is refused, the store adds "Personal".
+  @Test func aRefusedAddOnAnEmptyCoreAddsPersonal() async {
+    store.add(name: "Work", color: "blue", glyph: "briefcase", select: true)
+    store.replace([])
+    core.answer(.refused, reason: "the name is empty")
+    await store.adding?.value
+    core.answer(.done)
+    await store.adding?.value
+    #expect(core.sent.count == 2)
+    guard case .addWorkspace(let add) = core.sent.last else {
+      Issue.record("no addWorkspace was sent")
+      return
+    }
+    #expect(add.name == "Personal")
+    #expect(store.workspaces.map(\.name) == ["Personal"])
+  }
+
+  /// A refused "Personal" is not sent again, at the end of the add or at a
+  /// later welcome: the core would refuse it again.
+  @Test func aRefusedPersonalIsNotSentAgain() async {
+    store.replace([])
+    core.answer(.refused, reason: "the name is empty")
+    await store.adding?.value
+    store.replace([])
+    // An answer for a wrong second add, so that the test does not wait.
+    core.answer(.done)
+    await store.adding?.value
+    #expect(core.sent.count == 1)
+  }
+
+  /// Two apps on one empty core add "Personal" with one id, so the core
+  /// makes it once and answers `alreadyDone` to the second.
+  @Test func firstRunAddsOneIdOnEachMac() async {
+    let other = WorkspaceStore(defaults: MemoryDefaults()) { [core] in await core.send($0, $1) }
+    store.replace([])
+    other.replace([])
+    core.answer(.done)
+    core.answer(.alreadyDone)
+    await store.adding?.value
+    await other.adding?.value
+    let ids = core.sent.compactMap { message -> UUID? in
+      guard case .addWorkspace(let add) = message else { return nil }
+      return add.id
+    }
+    #expect(ids.count == 2)
+    #expect(Set(ids).count == 1)
+    #expect(other.workspaces.map(\.id) == store.workspaces.map(\.id))
   }
 
   /// An add answered `alreadyDone` appends its workspace once, and selects
@@ -128,7 +179,7 @@ final class WorkspaceStoreTests {
     store.replace([personal])
     store.current = .workspace(personal.id)
     let id = store.add(name: "Work", color: "blue", glyph: "briefcase", select: true)
-    store.cancelSelect()
+    store.cancelSelect(id)
     core.answer(.done)
     await store.adding?.value
     #expect(store.workspaces.map(\.id) == [personal.id, id])

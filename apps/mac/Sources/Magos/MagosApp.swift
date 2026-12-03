@@ -41,6 +41,8 @@ private struct WorkspaceCommands: Commands {
         store.wantsWindow = true
       }
       .keyboardShortcut("n", modifiers: [.command, .shift])
+      // As "+" on the rail: with no link to the core, no add.
+      .disabled(!store.linked)
     }
     CommandGroup(before: .toolbar) {
       ForEach(Array(workspaces.workspaces.enumerated()), id: \.element.id) { index, workspace in

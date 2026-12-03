@@ -52,6 +52,11 @@ The same measure on the branch of #16, in the same sitting as `main`:
 - A cursor and an overview on the app's disk: a fast start, but a second
   copy of the state that can disagree with the core, and a reset path
   for when it does.
+- For the Servos online (#81), the app reads only the entries
+  `servoConnected` and `servoLost`, with no list in the welcome.
+  Dropped for `Welcome.servos`: the overview does not say which Servos
+  are connected, and the stream starts after the welcome, so at connect
+  the app cannot tell an idle runner from no runner.
 
 ## Decision
 
@@ -110,6 +115,7 @@ None.
 
 ## Confirmation
 
-`TestOverviewAtConnect` and `TestOverviewWhileEntriesCome` in
-`apps/magos/internal/core/core_test.go`, and the case files in
-`packages/protocol/cases/`, which the Go and the Swift fold both pass.
+`TestOverviewAtConnect`, `TestOverviewWhileEntriesCome` and
+`TestServosInTheWelcome` in `apps/magos/internal/core/core_test.go`,
+and the case files in `packages/protocol/cases/`, which the Go and the
+Swift fold both pass.

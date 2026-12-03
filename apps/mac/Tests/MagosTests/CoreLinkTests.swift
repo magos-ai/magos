@@ -47,3 +47,30 @@ import Testing
   #expect(done == [result])
   #expect(pending.messages == [second])
 }
+
+/// A core with a lasting error of its store closes the connection with no
+/// result, after its welcome (#79). Each such end counts, so the line with
+/// the log shows; a welcome with no command that waits, or the result of
+/// the last one, ends the row.
+@Test func anEndWhileACommandWaitsCounts() {
+  let id = UUID()
+  var pending = PendingCommands()
+  pending.add(.cancel(Cancel(id: id, session: UUID())), id: id) { _ in }
+  for _ in 0..<3 {
+    pending.welcomed()
+    pending.ended(welcomed: true)
+  }
+  #expect(pending.failures == 3)
+
+  pending.welcomed()
+  pending.finish(CommandResult(id: id, outcome: .done, reason: nil, session: nil))
+  #expect(pending.failures == 0)
+  pending.ended(welcomed: true)
+  #expect(pending.failures == 0)
+
+  pending.ended(welcomed: false)
+  pending.ended(welcomed: false)
+  #expect(pending.failures == 2)
+  pending.welcomed()
+  #expect(pending.failures == 0)
+}

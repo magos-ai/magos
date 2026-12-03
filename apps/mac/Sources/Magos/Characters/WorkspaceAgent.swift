@@ -1,8 +1,6 @@
 import Foundation
 import MagosProtocol
 
-enum FlamePose { case idle, working, waiting, off }
-
 /// The one agent that each workspace shows, made from its sessions.
 struct WorkspaceAgent: Equatable {
   static let name = "Development"

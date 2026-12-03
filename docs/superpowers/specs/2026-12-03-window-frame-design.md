@@ -227,10 +227,13 @@ The flame is a SwiftUI shape, drawn from the outline of the theme's
   one, so it never makes "Personal" or shows "None online" from it.
 - **The first run.** When a welcome gives `workspaces: []` and no add
   waits for its result, the app sends one `addWorkspace` with the name
-  "Personal", the colour `green` and the glyph `sparkle`. A later
-  welcome with `[]` sends nothing new while that add waits: the add is
-  sent again with its id instead. When it is refused, the rail shows
-  only "+".
+  "Personal", the colour `green` and the glyph `sparkle`, and the same
+  fixed id in each copy of the app, so two apps on one empty core make
+  one "Personal". The app checks the same again when an add ends. A
+  later welcome with `[]` sends nothing new while that add waits: the
+  add is sent again with its id instead. When it is refused, the rail
+  shows only "+", the content "No workspaces yet.", and the app does
+  not send it again.
 - **Cancel.** "Cancel" in the sheet always closes it, also while the
   spinner shows. The add stays with the store: on its result the
   workspace is appended, and not selected. With no link to the core,
@@ -333,14 +336,17 @@ compares the build with the mockup at the walk of the review.
   session, in the centre with a gap of 8: the flame at 112,
   "Development" in 20 semibold, the caption in 13 secondary, and "No
   sessions in “<workspace>” yet." in 13 tertiary, at most 440 wide.
-- **The bar over the content.** While macOS waits for the approval of
-  the helper, a bar over the content says so, with "Open Login Items".
+- **The bar over the content.** After the first welcome, while macOS
+  waits for the approval of the helper, a bar over the content says so,
+  with "Open Login Items".
   While the app has no link to the core after a welcome, the bar shows
   the line of the connection (`store.connection`): the version
   mismatch, the closed connections and the path of the log stay
   visible, as `MainView` shows them today.
 - **Before the first welcome.** The rail shows no tile, the row no
-  flame, and the content a spinner with the line of the connection.
+  flame, and the content a spinner with the line of the connection and
+  the lines of the helper, with "Open Login Items" while macOS waits
+  for its approval.
 - **The sheet "New Workspace".** 440 wide, padding 20, corner radius
   18, a gap of 14 between its parts:
   - a preview: the tile and the name, 15 semibold ("New Workspace"

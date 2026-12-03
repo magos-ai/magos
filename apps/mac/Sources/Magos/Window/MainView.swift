@@ -21,6 +21,7 @@ struct MainView: View {
       sessions, linked: store.linked, runnersOnline: store.online.count)
     let name = self.name(of: shown)
     let ready = store.loaded && shown != nil
+    let selected = store.overview.sessions.first { $0.id == store.selected }
     // The content spans the window under the rail, so the edge of the
     // toolbar is the same over the list and over the empty state; what it
     // shows starts 84 from the left edge, right of the rail.
@@ -30,20 +31,33 @@ struct MainView: View {
           SessionList(sessions: sessions, selection: $store.selected, leading: Self.leading)
         } else if ready {
           EmptyWorkspace(name: name, agent: agent).padding(.leading, Self.leading)
+        } else if store.loaded {
+          // A welcome with no place: "Personal" waits for its result, or
+          // the core refused it.
+          Text("No workspaces yet.")
+            .font(.system(size: 13))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.leading, Self.leading)
         } else {
+          // Before the first welcome: the lines of the helper say why the
+          // core may not answer.
           VStack(spacing: 8) {
             ProgressView()
             Text(store.connection).foregroundStyle(.secondary)
+            HelperNotice(state: agents.state)
           }
+          .multilineTextAlignment(.center)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
           .padding(.leading, Self.leading)
         }
       }
       .safeAreaInset(edge: .top, spacing: 0) {
-        ContentBar(
-          helper: agents.state, connection: store.loaded && !store.linked ? store.connection : nil
-        )
-        .padding(.leading, Self.leading)
+        // Before the first welcome the content shows these lines.
+        if store.loaded {
+          ContentBar(helper: agents.state, connection: store.linked ? nil : store.connection)
+            .padding(.leading, Self.leading)
+        }
       }
       WorkspaceRail(workspaces: workspaces, store: store, agents: agents)
         .padding(8)
@@ -86,16 +100,20 @@ struct MainView: View {
       NewWorkspaceSheet(workspaces: workspaces)
     }
     // The tray and a notification set the selection, also before they open
-    // a closed window: the window switches to the workspace of the session.
-    .onChange(of: store.selected, initial: true) { _, id in
+    // a closed window, and at a cold start before the first welcome: the
+    // window switches to the workspace of the session once the overview
+    // holds it.
+    .onChange(of: selected?.id, initial: true) { _, id in
       if let session = store.overview.sessions.first(where: { $0.id == id }) {
         workspaces.follow(session)
       }
     }
     // A selection that the window no longer shows would switch it back when
-    // it opens again.
-    .onChange(of: shown) { _, place in
-      if let session = store.overview.sessions.first(where: { $0.id == store.selected }),
+    // it opens again. The first welcome gives the first place, and clears
+    // nothing.
+    .onChange(of: shown) { old, place in
+      if old != nil,
+        let session = store.overview.sessions.first(where: { $0.id == store.selected }),
         workspaces.place(of: session) != place
       {
         store.selected = nil
@@ -128,8 +146,8 @@ private struct EmptyWorkspace: View {
   }
 }
 
-/// The bar over the content: while macOS waits for the approval of the
-/// helper, and while the app has no link to the core after a welcome.
+/// The bar over the content after the first welcome: while macOS waits for
+/// the approval of the helper, and while the app has no link to the core.
 private struct ContentBar: View {
   let helper: Helper.State
   let connection: String?

@@ -5,8 +5,10 @@
 
 ## Updates
 
-- 2026-12-03 #81: Decision, *The tables*. Added the migration `0003_workspace_look.sql` with the columns `color` and `glyph`. Was: a workspace had a name only.
-- 2026-12-03 #81: Decision, *The list goes in the welcome* and *No live update*. Added the colour and the glyph to the list, and the Mac app that reads it. Was: no app read the list.
+- 2026-12-03 #81: Decision, *The tables*. Was: "The rows have no time: a list is in the order of `rowid`, the order of the adds. The DSN turns on `foreign_keys` (ADR 0005)."
+- 2026-12-03 #81: Decision, *The list goes in the welcome*. Was: "A client that asks for the overview (ADR 0008) gets `Welcome.workspaces`: each workspace with its projects, and the live grants of each, in the order of the adds."
+- 2026-12-03 #81: Decision, *No live update*. Was: "In M1 one app makes the changes, and knows from its results which of them the core took. A result gives no stored value: the core trims a name and a hint and writes a resource in lower case, and the app sees that form in the list of its next welcome."
+- 2026-12-03 #81: Decision, *The scope of a dispatch*. Was: "The fold does not read the three fields."
 
 ## Context
 
@@ -45,6 +47,15 @@ rules of access that the person sees are in PDR 0009.
   reads or skips, a removal as an event, and a state that the core
   builds again from the log at each start, for state that changes
   rarely.
+- A workspace with a name only, as #8 made it: dropped in #81, as the
+  rail of the Mac app shows each workspace as a tile with a colour and
+  a glyph that the person picks.
+- The colour and the glyph as hex values and SF Symbol names: dropped
+  for keys, as `green` and `sparkle`, as the iPhone app (#26) maps the
+  same keys.
+- The colour and the glyph kept on each Mac, not in the core: dropped.
+  A second Mac and the iPhone app would show other ones; the core
+  keeps them beside the name.
 
 ## Decision
 
@@ -127,8 +138,8 @@ the log.
   same id starts its session after the person adds the grant.
   `Dispatched` records the workspace and the project, and the
   repository in lower case. When the dispatch names only the project,
-  `Dispatched` records the workspace of the project. The fold does not
-  read the three fields.
+  `Dispatched` records the workspace of the project. The Go fold and the
+  Swift fold read only the workspace, into the session (ADR 0008).
 - **The refusal is narrow** (PDR 0009). It is in `scope` only. So it
   can become a question to the person, or more freedom for an agent, in
   that one function, with no change of the tables.
@@ -197,10 +208,11 @@ None.
 ## Confirmation
 
 `TestWorkspaceCommands`, `TestDispatchScope`,
-`TestDispatchAfterTheGrant` and `TestWorkspacesInTheWelcome` in
-`apps/magos/internal/core/workspaces_test.go`;
-`TestVersionOneKeepsItsLog`, `TestForeignKeysHold`,
-`TestWorkspacesInOrder` and `TestLiveGrantIsUnique` in
-`apps/magos/internal/core/store_test.go`; and a line of each new
-message kind in `packages/protocol/samples.jsonl`, which the Go and the
-Swift tests decode and encode back.
+`TestDispatchAfterTheGrant`, `TestWorkspacesInTheWelcome` and
+`TestWorkspaceLook` in `apps/magos/internal/core/workspaces_test.go`;
+`TestVersionOneKeepsItsLog`, `TestVersionTwoKeepsItsWorkspaces`,
+`TestForeignKeysHold`, `TestWorkspacesInOrder` and
+`TestLiveGrantIsUnique` in `apps/magos/internal/core/store_test.go`;
+and a line of each new message kind in
+`packages/protocol/samples.jsonl`, which the Go and the Swift tests
+decode and encode back.
