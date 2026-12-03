@@ -24,11 +24,14 @@ the tests: the harness adapters come with #10 and #11. The Mac app
 holds `magos` as its helper, and at its start registers the core and
 the Servo as two LaunchAgents, so launchd runs them also when the app
 is closed (#12). The app connects to the core, gets the overview of the
-sessions in its welcome and each new entry after it (ADR 0008), and
-shows every session in its window, the running ones in the tray, the
-open questions on the Dock badge, and one notification for each
-question (#16). The built-in theme of the agents' characters exists
-too (ADR 0007); no app reads it yet.
+sessions in its welcome and each new entry after it (ADR 0008). Its
+window shows the workspaces of the core on a rail, the agent of the
+current workspace in the toolbar, the sessions of that workspace, and
+how many runners are online (#81). The running sessions are in the
+tray, the open questions on the Dock badge, and each question has a
+notification (#16). The built-in theme of the agents' characters exists
+too (ADR 0007); no app reads it yet, and the window draws a still
+SwiftUI flame in its place.
 
 ## Codemap
 
@@ -46,11 +49,22 @@ too (ADR 0007); no app reads it yet.
   - `apps/mac`: the Mac app, a Swift package of its own, with the
     `Info.plist` of `Magos.app`, and in `LaunchAgents/` the plists of
     the core and the Servo. `Helper.swift` registers them.
-    `CoreLink.swift` is its one connection to the core, and
-    `SessionStore.swift` the state of the sessions that its views,
-    the badge and `Notifier.swift` read. `Notices.swift` decides which
-    questions `Notifier.swift` posts and takes away, apart from the
-    calls to macOS, so that `Tests/` can test it. It depends on
+    `Window/MainView.swift` holds the toolbar and the content of the
+    window, and `Window/RunnersButton.swift` is the runners button,
+    which the rail draws. `Workspaces/` holds the rail, the face of a
+    tile (`WorkspaceTileFace.swift`), which the rail and the sheet
+    draw, the sheet that makes a workspace, and `WorkspaceStore.swift`,
+    the workspaces of the last welcome and the current one.
+    `Characters/` draws the still flame and its poses (`Flame.swift`),
+    the row of agents in the toolbar (`AgentStrip.swift`) and the card
+    of an agent (`AgentCard.swift`); the agent of a workspace is made
+    from its sessions (`WorkspaceAgent.swift`). `Sessions/` holds
+    `SessionStore.swift`, the state of the sessions and of the Servos
+    online that the views, the badge and `Notifier.swift` read, and the
+    list of the sessions. `CoreLink.swift` is its one connection to the
+    core. `Notices.swift` decides which questions `Notifier.swift` posts
+    and takes away, apart from the calls to macOS, so that `Tests/` can
+    test it. It depends on
     `MagosProtocol`. `skills.sh` installs the agent skills for Swift
     work and links them into each Swift folder, `skills-hook.sh` runs
     it from the hooks in
@@ -110,12 +124,13 @@ only code that touches `core.db`, in SQLite (ADR 0005).
   the connection on one. The two sides of a connection must have the
   same version. A side skips a field, a message kind or a body kind
   that it does not know. The core and the Servo log each message kind
-  and body kind that they skip, and skip a field with no log line, as
-  in v1 equal versions send no unknown field. The iPhone app (#26) and
-  a remote core (#21) look at this again, with the rule of equal
-  versions. Ids are UUIDs, as strings, and the core makes UUIDv7. A
-  time is milliseconds since the Unix epoch, by the clock of the
-  process that made the event.
+  and body kind that they skip, and skip a field with no log line. A
+  new field is added within v1 as an optional one, and a peer of an
+  older build skips a field that it does not know (ADR 0008). The
+  iPhone app (#26) and a remote core (#21) look at this again, with the
+  rule of equal versions. Ids are UUIDs, as strings, and the core makes
+  UUIDv7. A time is milliseconds since the Unix epoch, by the clock of
+  the process that made the event.
 
 ## Invariants
 

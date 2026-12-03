@@ -66,3 +66,6 @@ ADR 0007, PDR 0005, PDR 0012, PDR 0015, PDR 0018, #18, #19, #51, #62
 - 2026-12-02 #16: the list shows the seven statuses of the protocol;
   prOpen and merged are no status of a session, and #19 decides the map
   of the eight states of a character.
+- 2026-12-03 #81: the frame draws a still SwiftUI flame, ahead of the
+  rule of #19: "The flame flickers" does not hold there until the Rive
+  view replaces it.

@@ -4,6 +4,10 @@
 - Level: project
 - Date: 2026-11-27
 
+## Updates
+
+- 2026-12-03 #81: Decision. Added "A workspace has a name, a colour and a glyph, which the person picks. With none, the app makes "Personal" on its first run." Was: the Decision did not say what a workspace has.
+
 ## Decision
 
 Each area of one person's life is a workspace: work, family and home,
@@ -11,6 +15,9 @@ personal projects, career. A workspace has its own agents, connectors,
 memory and data. Nothing goes from one workspace into another, and no
 agent sees across workspaces. Above them stand only the router, Home
 and the search over threads (PDR 0008).
+
+A workspace has a name, a colour and a glyph, which the person picks.
+With none, the app makes "Personal" on its first run.
 
 A project lives inside a workspace.
 

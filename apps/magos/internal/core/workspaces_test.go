@@ -385,3 +385,29 @@ func TestWorkspacesInTheWelcome(t *testing.T) {
 		t.Fatalf("got %s, want %s", b, want)
 	}
 }
+
+func TestWorkspaceLook(t *testing.T) {
+	sock := startCore(t, Config{Dir: shortDir(t)})
+	c, _ := client(t, sock, nil)
+	a, b := uuid.NewV7(), uuid.NewV7()
+	if got := show(c.do(protocol.AddWorkspace{ID: a, Name: "w", Color: new("  indigo "), Glyph: new("briefcase")})); got != "done" {
+		t.Fatal(got)
+	}
+	if got := show(c.do(protocol.AddWorkspace{ID: b, Name: "w", Color: new("   ")})); got != "done" {
+		t.Fatal(got)
+	}
+	_, w := overviewClient(t, sock, nil)
+	ws := *w.Workspaces
+	if len(ws) != 2 || ws[0].Color == nil || *ws[0].Color != "indigo" || ws[0].Glyph == nil || *ws[0].Glyph != "briefcase" || ws[1].Color != nil || ws[1].Glyph != nil {
+		t.Fatalf("workspaces %+v", ws)
+	}
+	if got := show(c.do(protocol.AddWorkspace{ID: uuid.NewV7(), Name: "w", Glyph: new(strings.Repeat("я", 33))})); got != "refused: the glyph is longer than 32 characters" {
+		t.Fatal(got)
+	}
+	if got := show(c.do(protocol.AddWorkspace{ID: uuid.NewV7(), Name: "w", Color: new(strings.Repeat("я", 33))})); got != "refused: the color is longer than 32 characters" {
+		t.Fatal(got)
+	}
+	if got := show(c.do(protocol.AddWorkspace{ID: uuid.NewV7(), Name: "w", Glyph: new(strings.Repeat("я", 32))})); got != "done" {
+		t.Fatal(got)
+	}
+}

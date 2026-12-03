@@ -81,6 +81,7 @@ type Welcome struct {
 	Reset      bool         `json:"reset"`
 	Overview   *Overview    `json:"overview,omitzero"`
 	Workspaces *[]Workspace `json:"workspaces,omitzero"`
+	Servos     *[]uuid.UUID `json:"servos,omitzero"`
 }
 
 func (Welcome) isMessage() {}
@@ -252,8 +253,10 @@ func (v Fetch) MarshalJSONTo(enc *jsontext.Encoder) error {
 }
 
 type AddWorkspace struct {
-	ID   uuid.UUID `json:"id"`
-	Name string    `json:"name"`
+	ID    uuid.UUID `json:"id"`
+	Name  string    `json:"name"`
+	Color *string   `json:"color,omitzero"`
+	Glyph *string   `json:"glyph,omitzero"`
 }
 
 func (AddWorkspace) isMessage() {}
@@ -746,6 +749,7 @@ type Session struct {
 	Model     *string    `json:"model,omitzero"`
 	StartedAt int64      `json:"startedAt"`
 	EndedAt   *int64     `json:"endedAt,omitzero"`
+	Workspace *uuid.UUID `json:"workspace,omitzero"`
 }
 
 type Overview struct {
@@ -755,6 +759,8 @@ type Overview struct {
 type Workspace struct {
 	ID       uuid.UUID `json:"id"`
 	Name     string    `json:"name"`
+	Color    *string   `json:"color,omitzero"`
+	Glyph    *string   `json:"glyph,omitzero"`
 	Grants   []Grant   `json:"grants"`
 	Projects []Project `json:"projects"`
 }

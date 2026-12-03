@@ -13,7 +13,8 @@ private func overview(_ status: Status) -> Overview {
     Session(
       id: UUID(uuidString: "01a23626-0000-7000-8000-000000000001")!, servo: UUID(),
       harness: "claude", status: status, connected: true, questions: [question],
-      lastStep: nil, title: "Fix the login bug", model: nil, startedAt: 0, endedAt: nil)
+      lastStep: nil, title: "Fix the login bug", model: nil, startedAt: 0, endedAt: nil,
+      workspace: nil)
   ])
 }
 

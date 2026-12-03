@@ -64,14 +64,16 @@ public struct Welcome: Codable, Sendable, Equatable {
   public var reset: Bool
   public var overview: Overview?
   public var workspaces: [Workspace]?
+  public var servos: [UUID]?
 
-  public init(version: Int, core: UUID, stored: Int, reset: Bool, overview: Overview?, workspaces: [Workspace]?) {
+  public init(version: Int, core: UUID, stored: Int, reset: Bool, overview: Overview?, workspaces: [Workspace]?, servos: [UUID]?) {
     self.version = version
     self.core = core
     self.stored = stored
     self.reset = reset
     self.overview = overview
     self.workspaces = workspaces
+    self.servos = servos
   }
 }
 
@@ -194,10 +196,14 @@ public struct Fetch: Codable, Sendable, Equatable {
 public struct AddWorkspace: Codable, Sendable, Equatable {
   public var id: UUID
   public var name: String
+  public var color: String?
+  public var glyph: String?
 
-  public init(id: UUID, name: String) {
+  public init(id: UUID, name: String, color: String?, glyph: String?) {
     self.id = id
     self.name = name
+    self.color = color
+    self.glyph = glyph
   }
 }
 
@@ -545,8 +551,9 @@ public struct Session: Codable, Sendable, Equatable {
   public var model: String?
   public var startedAt: Int
   public var endedAt: Int?
+  public var workspace: UUID?
 
-  public init(id: UUID, servo: UUID, harness: String, status: Status, connected: Bool, questions: [Question], lastStep: String?, title: String, model: String?, startedAt: Int, endedAt: Int?) {
+  public init(id: UUID, servo: UUID, harness: String, status: Status, connected: Bool, questions: [Question], lastStep: String?, title: String, model: String?, startedAt: Int, endedAt: Int?, workspace: UUID?) {
     self.id = id
     self.servo = servo
     self.harness = harness
@@ -558,6 +565,7 @@ public struct Session: Codable, Sendable, Equatable {
     self.model = model
     self.startedAt = startedAt
     self.endedAt = endedAt
+    self.workspace = workspace
   }
 }
 
@@ -572,12 +580,16 @@ public struct Overview: Codable, Sendable, Equatable {
 public struct Workspace: Codable, Sendable, Equatable {
   public var id: UUID
   public var name: String
+  public var color: String?
+  public var glyph: String?
   public var grants: [Grant]
   public var projects: [Project]
 
-  public init(id: UUID, name: String, grants: [Grant], projects: [Project]) {
+  public init(id: UUID, name: String, color: String?, glyph: String?, grants: [Grant], projects: [Project]) {
     self.id = id
     self.name = name
+    self.color = color
+    self.glyph = glyph
     self.grants = grants
     self.projects = projects
   }

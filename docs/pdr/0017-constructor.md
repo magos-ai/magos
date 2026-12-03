@@ -20,3 +20,8 @@ M6 gets its `Done when`.
 ## Links
 
 PDR 0007, PDR 0013
+
+## Got in the way
+
+- 2026-12-03 #81: the approved mockup's first run opens the Constructor;
+  M1 makes "Personal" itself, with no Constructor.

@@ -1,37 +1,19 @@
 import MagosProtocol
-import ServiceManagement
 import SwiftUI
 
-/// The window: the state of the agents and of the connection, and every
-/// session, the newest first.
-struct MainView: View {
-  @ObservedObject var agents: Agents
-  @ObservedObject var store: SessionStore
+/// A list of sessions, in the order given, with the selection of the window.
+/// Its rows start `leading` in, as the rail of the window floats over it.
+struct SessionList: View {
+  let sessions: [Session]
+  @Binding var selection: UUID?
+  let leading: CGFloat
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      ForEach(agents.state.lines, id: \.self) { line in
-        Text(line)
-      }
-      if agents.state.needsApproval {
-        Button("Open Login Items") {
-          SMAppService.openSystemSettingsLoginItems()
-        }
-      }
-      Text(store.connection)
-      List(store.newestFirst, id: \.id, selection: $store.selected) { session in
-        SessionRow(session: session)
-      }
-      .overlay {
-        if store.loaded && store.overview.sessions.isEmpty {
-          Text("No sessions yet.")
-            .foregroundStyle(.secondary)
-        }
-      }
+    List(sessions, id: \.id, selection: $selection) { session in
+      SessionRow(session: session)
+        .listRowInsets(.leading, leading)
     }
     .font(.callout)
-    .padding()
-    .frame(minWidth: 520, minHeight: 320)
   }
 }
 

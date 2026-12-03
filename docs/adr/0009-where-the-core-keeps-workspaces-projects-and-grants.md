@@ -3,6 +3,14 @@
 - Status: accepted
 - Date: 2026-12-03
 
+## Updates
+
+- 2026-12-03 #81: Decision, *The tables*. Was: "The rows have no time: a list is in the order of `rowid`, the order of the adds. The DSN turns on `foreign_keys` (ADR 0005)."
+- 2026-12-03 #81: Decision, *The list goes in the welcome*. Was: "A client that asks for the overview (ADR 0008) gets `Welcome.workspaces`: each workspace with its projects, and the live grants of each, in the order of the adds."
+- 2026-12-03 #81: Decision, *No live update*. Was: "In M1 one app makes the changes, and knows from its results which of them the core took. A result gives no stored value: the core trims a name and a hint and writes a resource in lower case, and the app sees that form in the list of its next welcome."
+- 2026-12-03 #81: Decision, *The scope of a dispatch*. Was: "The fold does not read the three fields."
+- 2026-12-03 #81: Decision, *The id of a row is the id of its command*. Was: "So a resend is safe with no table of commands."
+
 ## Context
 
 A workspace holds one area of the person's life, and a project lives
@@ -40,6 +48,15 @@ rules of access that the person sees are in PDR 0009.
   reads or skips, a removal as an event, and a state that the core
   builds again from the log at each start, for state that changes
   rarely.
+- A workspace with a name only, as #8 made it: dropped in #81, as the
+  rail of the Mac app shows each workspace as a tile with a colour and
+  a glyph that the person picks.
+- The colour and the glyph as hex values and SF Symbol names: dropped
+  for keys, as `green` and `sparkle`, as the iPhone app (#26) maps the
+  same keys.
+- The colour and the glyph kept on each Mac, not in the core: dropped.
+  A second Mac and the iPhone app would show other ones; the core
+  keeps them beside the name.
 
 ## Decision
 
@@ -55,7 +72,13 @@ the log.
   live grant of a resource for each workspace and each project. No
   column holds a kind of GitHub resource, so a later connector uses the
   same table. The rows have no time: a list is in the order of `rowid`,
-  the order of the adds. The DSN turns on `foreign_keys` (ADR 0005).
+  the order of the adds. The migration `0003_workspace_look.sql` adds
+  to `workspaces` the columns `color` and `glyph`, both NULL in an old
+  row. They hold a key that the person picks, as `green` or `sparkle`.
+  `addWorkspace` trims each, refuses one longer than 32 characters, and
+  stores an empty one as NULL. The core keeps no list of the keys: a
+  client shows a key that it does not know as its default. The DSN
+  turns on `foreign_keys` (ADR 0005).
 - **The runs and the threads.** A run is a session of the log, and in
   M1 a thread is one session. So they get no tables of their own. #14
   adds the harness session id that it needs, and a thread of several
@@ -88,8 +111,10 @@ the log.
   a unique index, and give `alreadyDone` for a refusal. The id of
   `removeGrant` is its own, and the core does not store it: a grant
   that is removed already gets `alreadyDone`. So a resend is safe with
-  no table of commands. This adds to the meaning of `alreadyDone` and
-  `done` in ADR 0003.
+  no table of commands. The Mac app gives its first-run "Personal" one
+  fixed id, so two copies of the app on one empty core make one
+  workspace: the second add gets `alreadyDone`. This adds to the
+  meaning of `alreadyDone` and `done` in ADR 0003.
 - **A removed grant stays a row.** The removal sets `removed` on the
   row. So a late resend of its add finds the row, and does not give
   the access back. An add of the same resource with a new id makes a
@@ -116,21 +141,26 @@ the log.
   same id starts its session after the person adds the grant.
   `Dispatched` records the workspace and the project, and the
   repository in lower case. When the dispatch names only the project,
-  `Dispatched` records the workspace of the project. The fold does not
-  read the three fields.
+  `Dispatched` records the workspace of the project. The Go fold and the
+  Swift fold read only the workspace, into the session (ADR 0008).
 - **The refusal is narrow** (PDR 0009). It is in `scope` only. So it
   can become a question to the person, or more freedom for an agent, in
   that one function, with no change of the tables.
 - **The list goes in the welcome.** A client that asks for the overview
   (ADR 0008) gets `Welcome.workspaces`: each workspace with its
-  projects, and the live grants of each, in the order of the adds. A
-  core with none sends `[]`. A client that does not ask for the
-  overview gets no list. This adds to the welcome of ADR 0008.
+  colour, its glyph, its projects, and the live grants of each, in the
+  order of the adds. A core with none sends `[]`. A client that does not
+  ask for the overview gets no list. This adds to the welcome of ADR
+  0008.
 - **No live update.** A second client sees a change at its next
-  connect. In M1 one app makes the changes, and knows from its results
-  which of them the core took. A result gives no stored value: the
-  core trims a name and a hint and writes a resource in lower case, and
-  the app sees that form in the list of its next welcome. A live update
+  connect. In M1 the Mac app makes the changes, and knows from its
+  results which of them the core took; two copies of it can run on one
+  core. The Mac app (#81) reads the list of the
+  welcome, and appends a workspace that it adds from its own result,
+  with the trimmed name and the two keys, until the next welcome gives
+  the stored form. A result gives no stored value: the core trims a name
+  and a hint and writes a resource in lower case, and the app sees that
+  form in the list of its next welcome. A live update
   comes with the iPhone app (#26): the whole list to each client after
   each command, under `c.mu`.
 - **The checkout folder is not in `grants`.** An `owner` grant covers
@@ -182,10 +212,11 @@ None.
 ## Confirmation
 
 `TestWorkspaceCommands`, `TestDispatchScope`,
-`TestDispatchAfterTheGrant` and `TestWorkspacesInTheWelcome` in
-`apps/magos/internal/core/workspaces_test.go`;
-`TestVersionOneKeepsItsLog`, `TestForeignKeysHold`,
-`TestWorkspacesInOrder` and `TestLiveGrantIsUnique` in
-`apps/magos/internal/core/store_test.go`; and a line of each new
-message kind in `packages/protocol/samples.jsonl`, which the Go and the
-Swift tests decode and encode back.
+`TestDispatchAfterTheGrant`, `TestWorkspacesInTheWelcome` and
+`TestWorkspaceLook` in `apps/magos/internal/core/workspaces_test.go`;
+`TestVersionOneKeepsItsLog`, `TestVersionTwoKeepsItsWorkspaces`,
+`TestForeignKeysHold`, `TestWorkspacesInOrder` and
+`TestLiveGrantIsUnique` in `apps/magos/internal/core/store_test.go`;
+and a line of each new message kind in
+`packages/protocol/samples.jsonl`, which the Go and the Swift tests
+decode and encode back.

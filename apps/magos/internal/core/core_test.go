@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -1006,5 +1007,40 @@ func TestUnknownMessageIsSkipped(t *testing.T) {
 		if n := logs.count(line); n != 1 {
 			t.Errorf("%d lines %q in the log, want 1", n, line)
 		}
+	}
+}
+
+func TestServosInTheWelcome(t *testing.T) {
+	sock := startCore(t, Config{Dir: shortDir(t)})
+	c, w := overviewClient(t, sock, nil)
+	if !reflect.DeepEqual(w.Servos, &[]uuid.UUID{}) {
+		t.Fatalf("on an empty core: %+v, want []", w.Servos)
+	}
+	u, v := uuid.MustParse("00000000-0000-7000-8000-000000000001"), uuid.MustParse("00000000-0000-7000-8000-000000000002")
+	sv, _ := servo(t, sock, v, nil, 0)
+	c.read(1) // its servoConnected
+	_, w = overviewClient(t, sock, nil)
+	if !reflect.DeepEqual(w.Servos, &[]uuid.UUID{v}) {
+		t.Fatalf("with a Servo: %+v, want [V]", w.Servos)
+	}
+	su, _ := servo(t, sock, u, nil, 0)
+	c.read(1)
+	_, w = overviewClient(t, sock, nil)
+	if !reflect.DeepEqual(w.Servos, &[]uuid.UUID{u, v}) {
+		t.Fatalf("with two Servos: %+v, want [U V], in the order of their ids", w.Servos)
+	}
+	su.conn.Close()
+	c.read(1) // its servoLost
+	_, w = client(t, sock, &protocol.Cursor{Core: w.Core})
+	if w.Servos != nil {
+		t.Fatalf("with a cursor: %+v, want none", w.Servos)
+	}
+	sv.conn.Close()
+	if e := c.read(1)[0]; e.Body != (protocol.ServoLost{}) {
+		t.Fatalf("entry %+v, want servoLost", e)
+	}
+	_, w = overviewClient(t, sock, nil)
+	if !reflect.DeepEqual(w.Servos, &[]uuid.UUID{}) {
+		t.Fatalf("after the loss: %+v, want []", w.Servos)
 	}
 }

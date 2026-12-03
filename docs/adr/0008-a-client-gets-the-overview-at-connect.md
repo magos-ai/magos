@@ -6,6 +6,7 @@
 ## Updates
 
 - 2026-12-03 #8: Decision. Was: "`Hello.overview` asks for it.", before ADR 0009 added `Welcome.workspaces`.
+- 2026-12-03 #81: Decision. Was: "A `Session` carries what the list shows: its title, the first line of the prompt, cut at 100 scalars; the model; the time of its start and of its end."; the welcome had no list of the Servos.
 
 ## Context
 
@@ -51,6 +52,11 @@ The same measure on the branch of #16, in the same sitting as `main`:
 - A cursor and an overview on the app's disk: a fast start, but a second
   copy of the state that can disagree with the core, and a reset path
   for when it does.
+- For the Servos online (#81), the app reads only the entries
+  `servoConnected` and `servoLost`, with no list in the welcome.
+  Dropped for `Welcome.servos`: the overview does not say which Servos
+  are connected, and the stream starts after the welcome, so at connect
+  the app cannot tell an idle runner from no runner.
 
 ## Decision
 
@@ -71,8 +77,14 @@ ADR 0003: a client that does not ask gets what ADR 0003 says.
   (`protocol.Folder`), and copies the overview only for a welcome.
 - A `Session` carries what the list shows: its title, the first line
   of the prompt, cut at 100 scalars; the model; the time of its start
-  and of its end. The Go fold and the Swift fold give the same overview
-  on each case file.
+  and of its end, and its workspace, which both folds take from
+  `Dispatched.workspace` (a session of a dispatch with none has none).
+  The Go fold and the Swift fold give the same overview on each case
+  file.
+- `Welcome.servos` is the list of the Servos that are connected now, in
+  the order of their ids. The core sends it with the overview, and a
+  core with none sends `[]`. So an app can tell an idle runner from no
+  runner at connect. Like each new field, it is optional.
 
 ## Consequences
 
@@ -103,6 +115,7 @@ None.
 
 ## Confirmation
 
-`TestOverviewAtConnect` and `TestOverviewWhileEntriesCome` in
-`apps/magos/internal/core/core_test.go`, and the case files in
-`packages/protocol/cases/`, which the Go and the Swift fold both pass.
+`TestOverviewAtConnect`, `TestOverviewWhileEntriesCome` and
+`TestServosInTheWelcome` in `apps/magos/internal/core/core_test.go`,
+and the case files in `packages/protocol/cases/`, which the Go and the
+Swift fold both pass.

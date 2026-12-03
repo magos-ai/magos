@@ -4,12 +4,15 @@ import Network
 
 /// The one connection of the app to the core. At each connect it asks for the
 /// overview of the sessions, and then folds each entry into the store
-/// (ADR 0008). It keeps no cursor, and connects again after each end.
+/// (ADR 0008). It keeps no cursor, and connects again after each end. It
+/// sends the commands of the app, and writes each one again after each
+/// welcome until its result comes (ADR 0003).
 @MainActor
 final class CoreLink {
   private static let folder = FileManager.default.homeDirectoryForCurrentUser
     .appending(path: "Library/Application Support/Magos/core")
   private let store: SessionStore
+  private let workspaces: WorkspaceStore
   private let agents: Agents
   private let queue = DispatchQueue(label: "dev.kalinichenko.magos.core-link")
   private var connection: NWConnection?
@@ -17,13 +20,33 @@ final class CoreLink {
   /// is dropped, as the fold of an entry is not idempotent.
   private var generation = 0
   private var welcomed = false
-  /// The count of the connections in a row that ended before their welcome.
-  private var failures = 0
   private var registeredAgain = false
+  private var pending = PendingCommands()
 
-  init(store: SessionStore, agents: Agents) {
+  init(store: SessionStore, workspaces: WorkspaceStore, agents: Agents) {
     self.store = store
+    self.workspaces = workspaces
     self.agents = agents
+  }
+
+  /// Sends a command, and gives its result. While the link is down, the
+  /// command waits for the next welcome: it never fails on its own.
+  func send(_ message: Message, id: UUID) async -> CommandResult {
+    await withCheckedContinuation { continuation in
+      pending.add(message, id: id) { continuation.resume(returning: $0) }
+      if welcomed, let connection {
+        Self.write(message, on: connection)
+      }
+    }
+  }
+
+  /// The overview, the workspaces and the Servos online of a welcome, or nil
+  /// when one of them is missing: an older core sent it.
+  nonisolated static func lists(of welcome: Welcome) -> (Overview, [Workspace], [UUID])? {
+    guard let overview = welcome.overview, let list = welcome.workspaces,
+      let servos = welcome.servos
+    else { return nil }
+    return (overview, list, servos)
   }
 
   func start() {
@@ -64,11 +87,17 @@ final class CoreLink {
 
   /// Sends the hello of the app: it asks for the overview and gives no cursor.
   private nonisolated static func sendHello(on connection: NWConnection) {
-    let hello = Message.hello(
-      Hello(
-        role: .app, version: Constants.version, servo: nil, live: [], last: nil, cursor: nil,
-        overview: true))
-    guard var line = try? JSONEncoder().encode(hello) else { return }
+    write(
+      .hello(
+        Hello(
+          role: .app, version: Constants.version, servo: nil, live: [], last: nil, cursor: nil,
+          overview: true)),
+      on: connection)
+  }
+
+  /// Writes a message as one line.
+  private nonisolated static func write(_ message: Message, on connection: NWConnection) {
+    guard var line = try? JSONEncoder().encode(message) else { return }
     line.append(0x0A)
     connection.send(content: line, completion: .contentProcessed { _ in })
   }
@@ -112,14 +141,23 @@ final class CoreLink {
     for message in messages {
       switch message {
       case .welcome(let welcome):
-        guard let overview = welcome.overview else {
-          mismatch("The core is older than the app and sends no overview.")
+        guard case (let overview, let list, let servos)? = Self.lists(of: welcome) else {
+          mismatch("The core is older than the app.")
           return
         }
         welcomed = true
-        failures = 0
-        store.replace(overview, stored: welcome.stored)
+        pending.welcomed()
+        store.replace(overview, stored: welcome.stored, servos: servos)
         store.connection = "Connected to the core."
+        store.linked = true
+        workspaces.replace(list)
+        if let connection {
+          for message in pending.messages {
+            Self.write(message, on: connection)
+          }
+        }
+      case .result(let result):
+        pending.finish(result)
       case .versionMismatch(let mismatch):
         self.mismatch(
           "The core speaks protocol version \(mismatch.version), and the app \(Constants.version).")
@@ -127,8 +165,11 @@ final class CoreLink {
       case .entry(let entry):
         guard store.take(entry) else {
           // A gap: the fold would miss a change, so the app asks for the
-          // overview again.
-          ended(generation, ready: true)
+          // overview again. The app ends this connection, not the core, so
+          // it counts as no failure.
+          drop()
+          store.connection = "Connecting to the core…"
+          connectLater()
           return
         }
       default:
@@ -137,10 +178,10 @@ final class CoreLink {
     }
   }
 
-  /// The core speaks another version, or sends no overview: an older copy of
-  /// the helper runs. The first time, the app registers its agents again, so
-  /// launchd runs the helper of this copy (#12); then it says so, and tries
-  /// again each minute, as only a new build or start changes the core.
+  /// The core speaks another version, or its welcome misses a list: an older
+  /// copy of the helper runs. The first time, the app registers its agents
+  /// again, so launchd runs the helper of this copy (#12); then it says so, and
+  /// tries again each minute, as only a new build or start changes the core.
   private func mismatch(_ reason: String) {
     drop()
     guard registeredAgain else {
@@ -160,19 +201,23 @@ final class CoreLink {
     guard generation == self.generation else { return }
     let welcomed = welcomed
     drop()
+    var delay = 1.0
     if !ready {
       store.connection = "The core does not answer."
-    } else if welcomed {
-      store.connection = "Connecting to the core…"
     } else {
-      failures += 1
-      if failures >= 3 {
+      pending.ended(welcomed: welcomed)
+      if pending.failures >= 3 {
         store.connection =
-          "The core closed the connection \(failures) times in a row. Its log: "
+          "The core closed the connection \(pending.failures) times in a row. Its log: "
           + "~/Library/Application Support/Magos/core/log"
+        // The core fails at each connect: wait longer each time, up to a
+        // minute, as after a mismatch.
+        delay = min(60, pow(2, Double(pending.failures - 2)))
+      } else if welcomed {
+        store.connection = "Connecting to the core…"
       }
     }
-    connectLater()
+    connectLater(after: delay)
   }
 
   /// Cancels the connection, and drops each callback that is still to come.
@@ -180,6 +225,7 @@ final class CoreLink {
     connection?.cancel()
     connection = nil
     generation += 1
+    store.linked = false
   }
 
   private func connectLater(after seconds: Double = 1) {
@@ -198,4 +244,49 @@ final class CoreLink {
 private final class Reader: @unchecked Sendable {
   var cutter = LineCutter()
   var ready = false
+}
+
+/// The commands that wait for their result, in the order of their sends, and
+/// the count of the connections in a row that ended with no progress.
+struct PendingCommands {
+  private var waiting: [(id: UUID, message: Message, done: (CommandResult) -> Void)] = []
+  /// The connections in a row that ended before their welcome, or while a
+  /// command waited: a core with a lasting error of its store closes the
+  /// connection with no result (#79), and each connect sends it again.
+  private(set) var failures = 0
+
+  /// The messages of the commands that wait: a new connection writes them
+  /// again.
+  var messages: [Message] {
+    waiting.map(\.message)
+  }
+
+  mutating func add(_ message: Message, id: UUID, done: @escaping (CommandResult) -> Void) {
+    waiting.append((id, message, done))
+  }
+
+  /// Gives the result to its command, which then waits no more. A result of
+  /// no command that waits changes nothing.
+  mutating func finish(_ result: CommandResult) {
+    guard let index = waiting.firstIndex(where: { $0.id == result.id }) else { return }
+    waiting.remove(at: index).done(result)
+    if waiting.isEmpty {
+      failures = 0
+    }
+  }
+
+  /// A welcome ends the row of failures when no command waits.
+  mutating func welcomed() {
+    if waiting.isEmpty {
+      failures = 0
+    }
+  }
+
+  /// Counts the end of a connection that was ready, unless it had its
+  /// welcome and no command waited.
+  mutating func ended(welcomed: Bool) {
+    if !welcomed || !waiting.isEmpty {
+      failures += 1
+    }
+  }
 }

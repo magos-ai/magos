@@ -82,6 +82,19 @@ func cleanName(s string) (string, string) {
 	return name, why
 }
 
+// cleanLook is cleanText for a colour or a glyph of 32 characters at most: it
+// gives nil for none or for an empty one.
+func cleanLook(s *string, what string) (*string, string) {
+	if s == nil {
+		return nil, ""
+	}
+	v, why := cleanText(*s, 32, what)
+	if why != "" || v == "" {
+		return nil, why
+	}
+	return &v, ""
+}
+
 // githubResource gives r in lower case, and whether it is a GitHub owner or
 // owner/name. It checks r before it lowers it: ToLower makes the Kelvin sign
 // an ASCII k.
@@ -155,7 +168,15 @@ func (c *core) addWorkspace(m protocol.AddWorkspace) (protocol.Outcome, string, 
 	if why != "" {
 		return refuse(why)
 	}
-	if err := c.store.insertWorkspace(m.ID, name); err != nil {
+	color, why := cleanLook(m.Color, "color")
+	if why != "" {
+		return refuse(why)
+	}
+	glyph, why := cleanLook(m.Glyph, "glyph")
+	if why != "" {
+		return refuse(why)
+	}
+	if err := c.store.insertWorkspace(m.ID, name, color, glyph); err != nil {
 		return "", "", err
 	}
 	return protocol.OutcomeDone, "", nil

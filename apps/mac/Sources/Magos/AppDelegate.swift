@@ -7,7 +7,11 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
   let agents = Agents()
   let store = SessionStore()
-  private(set) lazy var link = CoreLink(store: store, agents: agents)
+  /// Its commands go through the link, which is made after it.
+  private(set) lazy var workspaces: WorkspaceStore = WorkspaceStore { [unowned self] in
+    await self.link.send($0, id: $1)
+  }
+  private(set) lazy var link = CoreLink(store: store, workspaces: workspaces, agents: agents)
   private(set) lazy var notifier = Notifier(store: store)
 
   /// The delegate of the notifications is set before the launch ends, so

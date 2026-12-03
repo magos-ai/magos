@@ -58,7 +58,7 @@ target folders, and what stays at its root, are our own.
 - A file holds one main type, first, and has its name, as
   `SessionStore.swift`. The subviews of a view and the small types that
   serve the main type stay in its file, as `SessionRow` in
-  `MainView.swift`.
+  `SessionList.swift`.
 - An extension that adds a conformance goes into
   `<Type>+<Protocol>.swift`.
 - A file of free functions only has the name of what they do, as
