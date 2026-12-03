@@ -282,8 +282,9 @@ A refused command gets `refused` with its reason:
 
 Names may repeat: two workspaces, or two projects of one workspace, may
 have the same name. The limits of length keep each row small: a grant
-at its longest is about 4 KB of JSON, so about 4,000 of them fill the
-16 MiB of a welcome. The count of rows has no limit, as the count of
+at its longest is about 6 KB of JSON (a hint of control characters,
+six bytes each), so about 2,700 of them fill the 16 MiB of a welcome
+(corrected in review). The count of rows has no limit, as the count of
 sessions in ADR 0008 has none; a `ponytail:` comment at the welcome
 names that ceiling.
 
@@ -389,7 +390,8 @@ case files do not change.
   list (three queries, or one).
 - The exact text of each reason.
 - The regular expression of a GitHub name, from GitHub's rules: an
-  owner of letters, digits and hyphens, up to 39; a repository of
+  owner of letters, digits, hyphens and `_` (a managed user of GitHub
+  Enterprise, added in review), up to 39; a repository of
   letters, digits, `.`, `-` and `_`, up to 100.
 
 ## How we know it works

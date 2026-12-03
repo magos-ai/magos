@@ -175,7 +175,7 @@ git commit -m "feat: keep workspaces, projects and grants in core.db"
   - `func (c *core) manage(k *conn, m protocol.Message) bool`: runs `addWorkspace`, `addProject`, `addGrant` or `removeGrant` under `c.mu` and sends the client one `CommandResult` with the command's id. It reports false for any other message. On a store error it does what `command` does (`commands.go:33-37`).
   - `func (c *core) addWorkspace(m protocol.AddWorkspace) (protocol.Outcome, string, error)`, and the same shape for `addProject`, `addGrant` and `removeGrant`: the outcome, the reason of a refusal (`""` otherwise), or an error of the store.
   - `func cleanText(s string, limit int, what string) (string, string)`: the trimmed text, and the reason when it is too long: `"the " + what + " is longer than <limit> characters"`. `addWorkspace` and `addProject` also refuse an empty name.
-  - `func githubResource(r string) (string, bool)`: `r` in lower case, and whether it is `owner` or `owner/name`. The pattern is `^[a-z0-9-]{1,39}(/[a-z0-9._-]{1,100})?$` on the lower-cased text. The name part may not be `.` or `..`.
+  - `func githubResource(r string) (string, bool)`: `r` in lower case, and whether it is `owner` or `owner/name`. The pattern is `^[a-z0-9_-]{1,39}(/[a-z0-9._-]{1,100})?$` on the lower-cased text. The name part may not be `.` or `..`.
 - In `serveClient`: `else if !c.command(k, m) && !c.manage(k, m) { skipped… }`.
 
 The reasons, word for word (the tests assert them):
@@ -340,7 +340,7 @@ git commit -m "feat: refuse a dispatch whose repository no grant of its project 
 
 **Interfaces:**
 - Consumes: `store.workspaces()` (Task 2); `overviewClient` (`core_test.go:784`), `client`, `layout`, `newLayout`.
-- Produces: `Welcome.Workspaces` is set in the `h.Overview` branch of `helloClient`, under the same `c.mu`. The branch reads it before it sends the welcome. A store error returns from `helloClient` as the error of `last` does. Next to it goes a comment: `// ponytail: the welcome holds every workspace, project and live grant; about 4,000 grants at their longest fill MaxMessageBytes; send them apart, or in pages, then.`
+- Produces: `Welcome.Workspaces` is set in the `h.Overview` branch of `helloClient`, under the same `c.mu`. The branch reads it before it sends the welcome. A store error returns from `helloClient` as the error of `last` does. Next to it goes a comment: `// ponytail: the welcome holds every workspace, project and live grant; about 2,700 grants at their longest fill MaxMessageBytes; send them apart, or in pages, then.`
 
 - [ ] **Step 1: Write the failing test**
 

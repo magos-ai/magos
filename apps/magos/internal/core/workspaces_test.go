@@ -184,6 +184,7 @@ func TestDispatchScope(t *testing.T) {
 		{"repository on the project", []grantRow{{"P00", repo, false}}, p00(new(repo)), "W0", ""},
 		{"owner on the project", []grantRow{{"P00", "magos-ai", false}}, p00(new(repo)), "W0", ""},
 		{"other case", []grantRow{{"W0", "magos-ai", false}}, p00(new("Magos-AI/Magos")), "W0", ""},
+		{"managed user", []grantRow{{"W0", "octocat_acme", false}}, p00(new("octocat_acme/tools")), "W0", ""},
 		{"workspace only", []grantRow{{"W0", "magos-ai", false}}, w0(new(repo)), "W0", ""},
 		{"workspace and project", []grantRow{{"W0", "magos-ai", false}}, func(l layout) protocol.Dispatch {
 			return protocol.Dispatch{Workspace: l.ref("W0"), Project: l.ref("P00"), Repository: new(repo)}
@@ -262,7 +263,7 @@ func TestDispatchScope(t *testing.T) {
 				want.Workspace = l.ref(row.wantW)
 			}
 			if d.Repository != nil {
-				want.Repository = new(repo)
+				want.Repository = new(strings.ToLower(*d.Repository))
 			}
 			same(t, es[1].Body, want)
 		})

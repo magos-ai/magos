@@ -156,12 +156,12 @@ Bad:
 
 - The welcome holds every workspace, project and live grant, beside the
   sessions of ADR 0008, in one message of at most 16 MiB. A grant with
-  a hint of 1000 control characters, which JSON writes in six bytes
-  each, is about 6 KB of JSON, so about 2,700 such grants fill the
-  message. The count of rows has no
-  limit. Past the limit, the writer closes the connection at each
-  connect, as in ADR 0008. The way past it: send the list apart, or in
-  pages. `clients.go` marks it.
+  a hint of 1000 control characters as U+0001, which JSON writes as
+  `\u0001` in six bytes each, is about 6 KB of JSON, so about 2,700
+  such grants fill the message. The count of rows has no limit. Past
+  the limit, the writer closes the connection at each connect, as in
+  ADR 0008. The way past it: send the list apart, or in pages.
+  `clients.go` marks it.
 - A second client does not see a change until it connects again (#26).
 - A removed grant never leaves its table.
 - The core checks a grant only at the dispatch. A removed grant does
