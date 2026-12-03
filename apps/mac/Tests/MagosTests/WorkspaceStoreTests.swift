@@ -90,6 +90,8 @@ final class WorkspaceStoreTests {
       Issue.record("no addWorkspace was sent")
       return
     }
+    // One id in each copy of the app: two apps on one empty core make one
+    // "Personal", as the core answers the second add `alreadyDone` (ADR 0009).
     #expect(add.id == WorkspaceStore.personal)
     #expect(add.name == "Personal")
     #expect(add.color == "green")
@@ -181,25 +183,6 @@ final class WorkspaceStoreTests {
     core.answer(.done)
     await store.adding?.value
     #expect(store.current == .workspace(WorkspaceStore.personal))
-  }
-
-  /// Two apps on one empty core add "Personal" with one id, so the core
-  /// makes it once and answers `alreadyDone` to the second.
-  @Test func firstRunAddsOneIdOnEachMac() async {
-    let other = WorkspaceStore(defaults: MemoryDefaults()) { [core] in await core.send($0, $1) }
-    store.replace([])
-    other.replace([])
-    core.answer(.done)
-    core.answer(.alreadyDone)
-    await store.adding?.value
-    await other.adding?.value
-    let ids = core.sent.compactMap { message -> UUID? in
-      guard case .addWorkspace(let add) = message else { return nil }
-      return add.id
-    }
-    #expect(ids.count == 2)
-    #expect(Set(ids).count == 1)
-    #expect(other.workspaces.map(\.id) == store.workspaces.map(\.id))
   }
 
   /// An add answered `alreadyDone` appends its workspace once, and selects

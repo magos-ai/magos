@@ -9,7 +9,9 @@ final class SessionStore: ObservableObject {
   @Published private(set) var overview = Overview(sessions: [])
   /// False until the first welcome: an empty overview before it says nothing.
   @Published private(set) var loaded = false
-  /// The line about the connection that the window shows above the list.
+  /// The line about the connection: under the spinner before the first
+  /// welcome, in the bar over the content while there is no link, and in the
+  /// runners popover.
   @Published var connection = "Connecting to the core…"
   /// True from a welcome to the end of its connection.
   @Published var linked = false

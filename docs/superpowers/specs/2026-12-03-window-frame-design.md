@@ -259,10 +259,12 @@ The flame is a SwiftUI shape, drawn from the outline of the theme's
   1. `off`, when the app has no link to the core: the caption is "No
      link to the core". The window keeps the last state it got, and
      nothing in it is current.
-  2. `waiting`, when a session of the workspace waits. With open
-     questions, the caption is "1 question" or "N questions", and the
-     line is the text of the first one. With none, as after `turnEnded`,
-     the caption is "Your turn", and the line is the last step of that
+  2. `waiting`, when a session of the workspace waits. The caption
+     counts the open questions of all its waiting sessions, as the tile
+     and the Dock badge: "1 question" or "N questions", and the line is
+     the text of the first question of the newest waiting session that
+     has one. With none, as after `turnEnded`, the caption is "Your
+     turn", and the line is the last step of the newest waiting
      session, or its title.
   3. `working`, when a session starts or works: the caption is
      "Working", and the line is the last step of the newest such
@@ -481,9 +483,10 @@ window.
   tile; the sessions of "Other"; the set of Servos online from a
   welcome and entries; the first run sends one add for each welcome
   with `[]` while no add waits, and none for a welcome with no list; a
-  session from the tray switches the workspace; an add with no result
-  is sent again with its id after a new connect, and `alreadyDone`
-  appends it once.
+  session from the tray switches the workspace; the list of the
+  commands that wait, and the result that ends each one (`CoreLink`
+  writes them again after a new connect, and has no seam for a test
+  without a socket); and `alreadyDone` appends an add once.
 - By hand, with `make app`: on an empty core the rail shows
   "Personal"; a second workspace from the sheet; a scripted session in
   each, and each content shows only its own; a question gives the

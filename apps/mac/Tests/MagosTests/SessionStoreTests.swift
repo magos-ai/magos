@@ -11,6 +11,7 @@ import Testing
   let b = UUID()
   let store = SessionStore()
   store.replace(Overview(sessions: []), stored: 4, servos: [a])
+  #expect(store.online == [a])
   #expect(
     store.take(
       LogEntry(
@@ -19,4 +20,7 @@ import Testing
   #expect(
     store.take(LogEntry(seq: 6, at: 0, servo: a, session: nil, body: .servoLost(ServoLost()))))
   #expect(store.online == [b])
+  // The next welcome gives the whole set again.
+  store.replace(Overview(sessions: []), stored: 6, servos: [a])
+  #expect(store.online == [a])
 }

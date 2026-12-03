@@ -78,3 +78,31 @@ private func agent(_ sessions: [Session], linked: Bool = true, online: Int = 1) 
   #expect(result.line == "No sessions yet")
   #expect(result.ended == nil)
 }
+
+/// The card counts the open questions of every waiting session, as the tile
+/// and the badge do, and shows the question of the newest one that has one.
+@Test func waitingCountsTheQuestionsOfEachWaitingSession() {
+  let older = session(.waiting, questions: [question("Merge it?")])
+  let newest = agent([session(.waiting, step: "Ran the tests"), older])
+  #expect(newest.caption == "1 question")
+  #expect(newest.line == "Merge it?")
+  let two = agent([session(.waiting, questions: [question("Now?")]), older])
+  #expect(two.caption == "2 questions")
+  #expect(two.line == "Now?")
+}
+
+/// The newest session gives the line: of the ended ones, and of the working
+/// ones.
+@Test func theNewestSessionGivesTheLine() {
+  let ended = agent([
+    session(.done, title: "Newest", endedAt: 2000), session(.done, title: "Older", endedAt: 1000),
+  ])
+  #expect(ended.line == "Newest")
+  let working = agent([session(.working, step: "Newest"), session(.working, step: "Older")])
+  #expect(working.line == "Newest")
+}
+
+/// A working session shows `working` also with no runner online.
+@Test func workingBeatsAnOfflineRunner() {
+  #expect(agent([session(.working)], online: 0).pose == .working)
+}

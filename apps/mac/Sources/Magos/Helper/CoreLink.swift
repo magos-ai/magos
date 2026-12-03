@@ -201,6 +201,7 @@ final class CoreLink {
     guard generation == self.generation else { return }
     let welcomed = welcomed
     drop()
+    var delay = 1.0
     if !ready {
       store.connection = "The core does not answer."
     } else {
@@ -209,11 +210,14 @@ final class CoreLink {
         store.connection =
           "The core closed the connection \(pending.failures) times in a row. Its log: "
           + "~/Library/Application Support/Magos/core/log"
+        // The core fails at each connect: wait longer each time, up to a
+        // minute, as after a mismatch.
+        delay = min(60, pow(2, Double(pending.failures - 2)))
       } else if welcomed {
         store.connection = "Connecting to the core…"
       }
     }
-    connectLater()
+    connectLater(after: delay)
   }
 
   /// Cancels the connection, and drops each callback that is still to come.

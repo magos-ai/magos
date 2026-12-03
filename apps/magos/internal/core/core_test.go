@@ -1016,13 +1016,21 @@ func TestServosInTheWelcome(t *testing.T) {
 	if !reflect.DeepEqual(w.Servos, &[]uuid.UUID{}) {
 		t.Fatalf("on an empty core: %+v, want []", w.Servos)
 	}
-	v := uuid.NewV7()
+	u, v := uuid.MustParse("00000000-0000-7000-8000-000000000001"), uuid.MustParse("00000000-0000-7000-8000-000000000002")
 	sv, _ := servo(t, sock, v, nil, 0)
 	c.read(1) // its servoConnected
 	_, w = overviewClient(t, sock, nil)
 	if !reflect.DeepEqual(w.Servos, &[]uuid.UUID{v}) {
 		t.Fatalf("with a Servo: %+v, want [V]", w.Servos)
 	}
+	su, _ := servo(t, sock, u, nil, 0)
+	c.read(1)
+	_, w = overviewClient(t, sock, nil)
+	if !reflect.DeepEqual(w.Servos, &[]uuid.UUID{u, v}) {
+		t.Fatalf("with two Servos: %+v, want [U V], in the order of their ids", w.Servos)
+	}
+	su.conn.Close()
+	c.read(1) // its servoLost
 	_, w = client(t, sock, &protocol.Cursor{Core: w.Core})
 	if w.Servos != nil {
 		t.Fatalf("with a cursor: %+v, want none", w.Servos)

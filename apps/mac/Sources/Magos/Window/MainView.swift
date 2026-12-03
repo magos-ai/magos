@@ -42,7 +42,8 @@ struct MainView: View {
         } else {
           // Before the first welcome, and while the first add waits. Before
           // the first welcome, the lines of the helper say why the core may
-          // not answer; after it, the bar shows them.
+          // not answer; after it, the runners popover shows them, and the bar
+          // the approval.
           VStack(spacing: 8) {
             ProgressView()
             if !store.loaded {

@@ -19,11 +19,14 @@ struct WorkspaceAgent: Equatable {
     if !linked {
       return WorkspaceAgent(pose: .off, caption: "No link to the core", line: "", ended: nil)
     }
-    if let waiting = sessions.first(where: { $0.status == .waiting }) {
-      let count = waiting.questions.count
+    let waiting = sessions.filter { $0.status == .waiting }
+    if let newest = waiting.first {
+      // The count of the tile and of the Dock badge.
+      let count = countOpenQuestions(waiting)
       let caption =
         count == 0 ? "Your turn" : count == 1 ? "1 question" : "\(count) questions"
-      let line = waiting.questions.first?.text ?? step(waiting)
+      let question = waiting.first { !$0.questions.isEmpty }?.questions.first
+      let line = question?.text ?? step(newest)
       return WorkspaceAgent(pose: .waiting, caption: caption, line: line, ended: nil)
     }
     if let working = sessions.first(where: { $0.status == .working || $0.status == .starting }) {
