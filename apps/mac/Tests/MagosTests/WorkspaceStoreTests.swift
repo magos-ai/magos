@@ -50,27 +50,33 @@ private func session(
     workspace: workspace)
 }
 
-/// The tests share one domain of defaults, which each one empties before and
-/// after it, so they run one at a time.
+/// Defaults kept in memory: a test writes no file, and no other process reads
+/// them. A file that `removePersistentDomain` empties stays, and cfprefsd
+/// writes it again after a delete.
+private final class MemoryDefaults: UserDefaults {
+  private var values: [String: Any] = [:]
+
+  override func object(forKey key: String) -> Any? {
+    values[key]
+  }
+
+  override func set(_ value: Any?, forKey key: String) {
+    values[key] = value
+  }
+}
+
 @MainActor
-@Suite(.serialized)
 final class WorkspaceStoreTests {
-  private static let suite = "MagosTests"
-  private let defaults = UserDefaults(suiteName: WorkspaceStoreTests.suite)!
+  private let defaults = MemoryDefaults()
   private let core = FakeCore()
   private let store: WorkspaceStore
 
   init() {
-    defaults.removePersistentDomain(forName: Self.suite)
     store = WorkspaceStore(defaults: defaults) { [core] in await core.send($0, $1) }
   }
 
-  isolated deinit {
-    defaults.removePersistentDomain(forName: Self.suite)
-  }
-
-  /// With no workspace, the store adds "Personal" once, also when a second
-  /// welcome with none comes while the add waits.
+  /// With no workspace, the store adds "Personal" once and selects it, also
+  /// when a second welcome with none comes while the add waits.
   @Test func firstRunAddsPersonalOnce() async {
     store.replace([])
     store.replace([])
@@ -88,6 +94,7 @@ final class WorkspaceStoreTests {
     #expect(add.color == "green")
     #expect(add.glyph == "sparkle")
     #expect(store.workspaces.map(\.name) == ["Personal"])
+    #expect(store.current == .workspace(add.id))
   }
 
   /// An add answered `alreadyDone` appends its workspace once, and selects

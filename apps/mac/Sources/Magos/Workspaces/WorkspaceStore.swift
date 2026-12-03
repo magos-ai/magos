@@ -43,12 +43,12 @@ final class WorkspaceStore: ObservableObject {
   }
 
   /// Takes the list of a welcome. With no workspace and no add that waits,
-  /// it adds "Personal".
+  /// it adds "Personal" and selects it.
   func replace(_ list: [Workspace]) {
     workspaces = list
     loaded = true
     if list.isEmpty && waiting.isEmpty {
-      add(name: "Personal", color: "green", glyph: "sparkle", select: false)
+      add(name: "Personal", color: "green", glyph: "sparkle", select: true)
     }
   }
 
