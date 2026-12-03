@@ -47,9 +47,7 @@ private struct WorkspaceCommands: Commands {
     CommandGroup(before: .toolbar) {
       ForEach(Array(workspaces.workspaces.enumerated()), id: \.element.id) { index, workspace in
         Button(workspace.name) {
-          if workspaces.choose(.workspace(workspace.id), selected: store.selectedSession) {
-            store.selected = nil
-          }
+          store.choose(.workspace(workspace.id), in: workspaces)
         }
         .keyboardShortcut(
           index < 9

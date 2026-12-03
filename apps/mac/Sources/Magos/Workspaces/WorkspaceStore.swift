@@ -116,8 +116,8 @@ final class WorkspaceStore: ObservableObject {
 
   /// Switches to a place that the person picks, on the rail or in the View
   /// menu, also while the window is closed. Gives true when the selected
-  /// session is in another place: the caller clears the selection, or it
-  /// would switch the window back when it opens.
+  /// session is in another place: `SessionStore.choose` clears the
+  /// selection, or it would switch the window back when it opens.
   func choose(_ place: Place, selected: Session?) -> Bool {
     selecting = nil
     current = place

@@ -61,6 +61,15 @@ final class SessionStore: ObservableObject {
     }
   }
 
+  /// Switches to a place that the person picks, on the rail or in the View
+  /// menu (`WorkspaceStore.choose`), and clears a selection of another
+  /// place.
+  func choose(_ place: Place, in workspaces: WorkspaceStore) {
+    if workspaces.choose(place, selected: selectedSession) {
+      selected = nil
+    }
+  }
+
   /// Selects a session, or none, and asks for the window.
   func show(_ session: UUID?) {
     selected = session

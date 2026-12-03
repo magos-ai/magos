@@ -48,6 +48,13 @@ struct MainView: View {
             if !store.loaded {
               Text(store.connection).foregroundStyle(.secondary)
               HelperNotice(state: agents.state)
+            } else {
+              Text(
+                workspaces.waiting.contains(WorkspaceStore.personal)
+                  ? "Making “Personal”…" : "Making the workspace…"
+              )
+              .font(.system(size: 13))
+              .foregroundStyle(.secondary)
             }
           }
           .multilineTextAlignment(.center)

@@ -45,9 +45,7 @@ struct WorkspaceRail: View {
       shortcut: workspace != nil && index < 9 ? "⌘\(index + 1)" : nil,
       current: current
     ) {
-      if workspaces.choose(place, selected: store.selectedSession) {
-        store.selected = nil
-      }
+      store.choose(place, in: workspaces)
     }
   }
 }

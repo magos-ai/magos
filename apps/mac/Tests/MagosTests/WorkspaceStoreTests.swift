@@ -157,6 +157,23 @@ final class WorkspaceStoreTests {
     #expect(!store.choose(.workspace(home.id), selected: nil))
   }
 
+  /// The rail and the View menu choose through the session store, which
+  /// clears a selection of another place, and keeps one of the same place.
+  @Test func aChoiceThroughTheSessionStoreClearsAnotherPlace() {
+    let work = workspace("Work")
+    let home = workspace("Home")
+    store.replace([work, home])
+    let mine = session(work.id)
+    let sessions = SessionStore()
+    sessions.replace(Overview(sessions: [mine]), stored: 0, servos: [])
+    sessions.selected = mine.id
+    sessions.choose(.workspace(work.id), in: store)
+    #expect(sessions.selected == mine.id)
+    sessions.choose(.workspace(home.id), in: store)
+    #expect(sessions.selected == nil)
+    #expect(store.current == .workspace(home.id))
+  }
+
   /// A cancel with the id of another add keeps the select of "Personal".
   @Test func cancelOfAnotherAddKeepsTheSelect() async {
     store.replace([])

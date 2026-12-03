@@ -209,8 +209,10 @@ The flame is a SwiftUI shape, drawn from the outline of the theme's
   is UI state: the app keeps its id in `UserDefaults`, and takes the
   first workspace when the id is not in the list.
 - A place that the person picks (the rail, the View menu, a session
-  from the tray or a notification) beats an add that waits to select its
-  workspace, also while the window is closed.
+  from the tray or a notification, a click or an arrow key in the list
+  of sessions) beats an add that waits to select its workspace, also
+  while the window is closed: the window stays where the person chose,
+  and the workspace of the add is still made.
 - `SessionStore` keeps the set of the Servos online: the welcome sets
   it, an entry with `ServoConnected` adds its Servo, and one with
   `ServoLost` takes it away.
@@ -232,11 +234,13 @@ The flame is a SwiftUI shape, drawn from the outline of the theme's
   waits for its result, the app sends one `addWorkspace` with the name
   "Personal", the colour `green` and the glyph `sparkle`, and the same
   fixed id in each copy of the app, so two apps on one empty core make
-  one "Personal". The app checks the same again when an add ends. A
-  later welcome with `[]` sends nothing new while that add waits: the
-  add is sent again with its id instead. When it is refused, the rail
-  shows only "+", the content "No workspaces yet.", and the app does
-  not send it again.
+  one "Personal". The app checks the same again when an add ends. While
+  the list is empty and an add waits, the content shows a spinner with
+  "Making “Personal”…", or "Making the workspace…" for an add of the
+  sheet, in 13 secondary. A later welcome with `[]` sends nothing new
+  while that add waits: the add is sent again with its id instead.
+  When it is refused, the rail shows only "+", the content "No
+  workspaces yet.", and the app does not send it again.
 - **Cancel.** "Cancel" in the sheet always closes it, also while the
   spinner shows. The add stays with the store: on its result the
   workspace is appended, and not selected. With no link to the core,
@@ -299,7 +303,9 @@ compares the build with the mockup at the walk of the review.
   and it takes no click. Width 200 to 300, padding 10
   14 11, corner radius 14, the window background, a shadow. First line:
   a flame of 18 and "Development", with a gap of 7; then the caption,
-  13 secondary (blue while `waiting`); then the line of the agent.
+  13 secondary (blue while `waiting`); then the line of the agent;
+  then when the last session ended, which moves on each second while
+  the card is open.
 - **The rail.** A floating panel, 68 wide, 8 from the left, top and
   bottom edges of the area under the toolbar, corner radius 14, with
   the glass of a macOS 27 sidebar. The content spans the window under
@@ -377,9 +383,9 @@ compares the build with the mockup at the walk of the review.
   materials and label colours; the colours of the tiles and of the
   flame stay.
 - **The menus.** File › "New Workspace…" ⇧⌘N, disabled while the app
-  has no link to the core, as "+". View › one item for each workspace,
-  ⌘1 to ⌘9, in the order of the rail (Apple's HIG: each toolbar item
-  has a command in the menu bar).
+  has no link to the core, when the rail hides "+". View › one item for
+  each workspace, ⌘1 to ⌘9, in the order of the rail (Apple's HIG: each
+  toolbar item has a command in the menu bar).
 - **Accessibility.** Each tile, flame and button has a label: the name
   and the count, or the agent and its caption. The rail is a list of
   tabs for VoiceOver.
