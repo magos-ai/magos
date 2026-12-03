@@ -11,11 +11,6 @@ import (
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
-const (
-	nameLimit = 100
-	hintLimit = 1000
-)
-
 // githubPattern is a GitHub owner or owner/name, in lower case.
 var githubPattern = regexp.MustCompile(`^[a-z0-9-]{1,39}(/[a-z0-9._-]{1,100})?$`)
 
@@ -79,7 +74,7 @@ func cleanText(s string, limit int, what string) (string, string) {
 
 // cleanName is cleanText for a name, which may not be empty.
 func cleanName(s string) (string, string) {
-	name, why := cleanText(s, nameLimit, "name")
+	name, why := cleanText(s, 100, "name")
 	if why == "" && name == "" {
 		why = "the name is empty"
 	}
@@ -227,7 +222,7 @@ func (c *core) addGrant(m protocol.AddGrant) (protocol.Outcome, string, error) {
 	if !ok {
 		return refuse("the resource is not a GitHub owner or owner/name")
 	}
-	hint, why := cleanText(m.Hint, hintLimit, "hint")
+	hint, why := cleanText(m.Hint, 1000, "hint")
 	if why != "" {
 		return refuse(why)
 	}

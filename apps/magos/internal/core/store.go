@@ -21,8 +21,9 @@ import (
 var migrationFiles embed.FS
 
 // store keeps the data of the core in SQLite: the log, and the workspaces, the
-// projects and the grants. It is the only code that touches the database. The caller holds one mutex around its calls that must not
-// interleave; the store needs none of its own, as it has one connection.
+// projects and the grants. It is the only code that touches the database. The
+// caller holds one mutex around its calls that must not interleave; the store
+// needs none of its own, as it has one connection.
 type store struct {
 	db *sql.DB
 	id uuid.UUID

@@ -164,7 +164,6 @@ func TestDispatchScope(t *testing.T) {
 		noGrant  = "refused: no grant of the project or of its workspace covers "
 		notOwner = "refused: the repository is not owner/name"
 	)
-	str := func(s string) *string { return &s }
 	p00 := func(r *string) func(layout) protocol.Dispatch {
 		return func(l layout) protocol.Dispatch { return protocol.Dispatch{Project: l.ref("P00"), Repository: r} }
 	}
@@ -172,31 +171,35 @@ func TestDispatchScope(t *testing.T) {
 		return func(l layout) protocol.Dispatch { return protocol.Dispatch{Workspace: l.ref("W0"), Repository: r} }
 	}
 	for _, row := range []struct {
-		name    string
-		grants  []grantRow
-		dispat  func(layout) protocol.Dispatch
-		wantW   string // the workspace in Dispatched, for a done row
-		refused string // the result of a refused row
+		name     string
+		grants   []grantRow
+		dispatch func(layout) protocol.Dispatch
+		wantW    string // the workspace in Dispatched, for a done row
+		refused  string // the result of a refused row
 	}{
-		{"repository on the workspace", []grantRow{{"W0", repo, false}}, p00(str(repo)), "W0", ""},
-		{"owner on the workspace", []grantRow{{"W0", "magos-ai", false}}, p00(str(repo)), "W0", ""},
-		{"repository on the project", []grantRow{{"P00", repo, false}}, p00(str(repo)), "W0", ""},
-		{"owner on the project", []grantRow{{"P00", "magos-ai", false}}, p00(str(repo)), "W0", ""},
-		{"other case", []grantRow{{"W0", "magos-ai", false}}, p00(str("Magos-AI/Magos")), "W0", ""},
-		{"workspace only", []grantRow{{"W0", "magos-ai", false}}, w0(str(repo)), "W0", ""},
+		{"repository on the workspace", []grantRow{{"W0", repo, false}}, p00(new(repo)), "W0", ""},
+		{"owner on the workspace", []grantRow{{"W0", "magos-ai", false}}, p00(new(repo)), "W0", ""},
+		{"repository on the project", []grantRow{{"P00", repo, false}}, p00(new(repo)), "W0", ""},
+		{"owner on the project", []grantRow{{"P00", "magos-ai", false}}, p00(new(repo)), "W0", ""},
+		{"other case", []grantRow{{"W0", "magos-ai", false}}, p00(new("Magos-AI/Magos")), "W0", ""},
+		{"workspace only", []grantRow{{"W0", "magos-ai", false}}, w0(new(repo)), "W0", ""},
+		{"workspace and project", []grantRow{{"W0", "magos-ai", false}}, func(l layout) protocol.Dispatch {
+			return protocol.Dispatch{Workspace: l.ref("W0"), Project: l.ref("P00"), Repository: new(repo)}
+		}, "W0", ""},
 		{"workspace, no repository", nil, w0(nil), "W0", ""},
 		{"no repository", nil, p00(nil), "W0", ""},
 		{"nothing", nil, func(layout) protocol.Dispatch { return protocol.Dispatch{} }, "", ""},
-		{"sibling project", []grantRow{{"P01", "magos-ai", false}}, p00(str(repo)), "", noGrant + repo},
-		{"other workspace", []grantRow{{"W1", "magos-ai", false}}, p00(str(repo)), "", noGrant + repo},
-		{"removed grant", []grantRow{{"W0", "magos-ai", true}}, p00(str(repo)), "", noGrant + repo},
-		{"no grant", nil, p00(str(repo)), "", noGrant + repo},
-		{"other owner", []grantRow{{"W0", "magos-ai", false}}, p00(str("other/magos")), "", noGrant + "other/magos"},
+		{"sibling project", []grantRow{{"P01", "magos-ai", false}}, p00(new(repo)), "", noGrant + repo},
+		{"project grant, workspace dispatch", []grantRow{{"P00", "magos-ai", false}}, w0(new(repo)), "", noGrant + repo},
+		{"other workspace", []grantRow{{"W1", "magos-ai", false}}, p00(new(repo)), "", noGrant + repo},
+		{"removed grant", []grantRow{{"W0", "magos-ai", true}}, p00(new(repo)), "", noGrant + repo},
+		{"no grant", nil, p00(new(repo)), "", noGrant + repo},
+		{"other owner", []grantRow{{"W0", "magos-ai", false}}, p00(new("other/magos")), "", noGrant + "other/magos"},
 		{"no workspace", []grantRow{{"W0", "magos-ai", false}}, func(layout) protocol.Dispatch {
-			return protocol.Dispatch{Repository: str(repo)}
+			return protocol.Dispatch{Repository: new(repo)}
 		}, "", noGrant + repo},
-		{"empty repository", []grantRow{{"W0", "magos-ai", false}}, p00(str("")), "", notOwner},
-		{"owner as repository", []grantRow{{"W0", "magos-ai", false}}, p00(str("magos-ai")), "", notOwner},
+		{"empty repository", []grantRow{{"W0", "magos-ai", false}}, p00(new("")), "", notOwner},
+		{"owner as repository", []grantRow{{"W0", "magos-ai", false}}, p00(new("magos-ai")), "", notOwner},
 		{"project of the other workspace", nil, func(l layout) protocol.Dispatch {
 			return protocol.Dispatch{Workspace: l.ref("W0"), Project: &l.p[1][0]}
 		}, "", "refused: the project is in another workspace"},
@@ -231,7 +234,7 @@ func TestDispatchScope(t *testing.T) {
 				}
 			}
 
-			d := row.dispat(l)
+			d := row.dispatch(l)
 			d.ID, d.Harness, d.Prompt = uuid.NewV7(), "script", "[]"
 			r := c.do(d)
 			if row.refused != "" {
@@ -257,7 +260,7 @@ func TestDispatchScope(t *testing.T) {
 				want.Workspace = l.ref(row.wantW)
 			}
 			if d.Repository != nil {
-				want.Repository = str(strings.ToLower(*d.Repository))
+				want.Repository = new(repo)
 			}
 			same(t, es[1].Body, want)
 		})
