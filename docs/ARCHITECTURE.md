@@ -58,9 +58,9 @@ SwiftUI flame in its place.
     `SessionStore.swift`, the state of the sessions and of the Servos
     online that the views, the badge and `Notifier.swift` read, and the
     list of the sessions. `CoreLink.swift` is its one connection to the
-    core. `Notices.swift` decides which
-    questions `Notifier.swift` posts and takes away, apart from the
-    calls to macOS, so that `Tests/` can test it. It depends on
+    core. `Notices.swift` decides which questions `Notifier.swift` posts
+    and takes away, apart from the calls to macOS, so that `Tests/` can
+    test it. It depends on
     `MagosProtocol`. `skills.sh` installs the agent skills for Swift
     work and links them into each Swift folder, `skills-hook.sh` runs
     it from the hooks in

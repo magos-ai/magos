@@ -136,14 +136,16 @@ the log.
   (ADR 0008) gets `Welcome.workspaces`: each workspace with its
   colour, its glyph, its projects, and the live grants of each, in the
   order of the adds. A core with none sends `[]`. A client that does not
-  ask for the overview gets no list. This adds to the welcome of ADR 0008.
+  ask for the overview gets no list. This adds to the welcome of ADR
+  0008.
 - **No live update.** A second client sees a change at its next
   connect. In M1 one app makes the changes, and knows from its results
   which of them the core took. The Mac app (#81) reads the list of the
   welcome, and appends a workspace that it adds from its own result,
   with the trimmed name and the two keys, until the next welcome gives
-  the stored form. A result gives no stored value: the core trims a name and a hint and writes a resource in lower case, and
-  the app sees that form in the list of its next welcome. A live update
+  the stored form. A result gives no stored value: the core trims a name
+  and a hint and writes a resource in lower case, and the app sees that
+  form in the list of its next welcome. A live update
   comes with the iPhone app (#26): the whole list to each client after
   each command, under `c.mu`.
 - **The checkout folder is not in `grants`.** An `owner` grant covers
