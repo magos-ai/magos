@@ -314,8 +314,8 @@ func TestWorkspacesInOrder(t *testing.T) {
 	p1, p2 := uuid.NewV7(), uuid.NewV7()
 	g0, g1, g2, g3 := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
 	for _, err := range []error{
-		s.insertWorkspace(w2, "W2"),
-		s.insertWorkspace(w1, "W1"),
+		s.insertWorkspace(w2, "W2", nil, nil),
+		s.insertWorkspace(w1, "W1", nil, nil),
 		s.insertProject(p2, w1, "P2"),
 		s.insertProject(p1, w1, "P1"),
 		s.insertGrant(g1, &w1, nil, "github", "a/b", "h1"),
@@ -349,7 +349,7 @@ func TestWorkspacesInOrder(t *testing.T) {
 func TestLiveGrantIsUnique(t *testing.T) {
 	s := newStore(t)
 	w := uuid.NewV7()
-	if err := s.insertWorkspace(w, "W"); err != nil {
+	if err := s.insertWorkspace(w, "W", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	first := uuid.NewV7()
@@ -364,5 +364,42 @@ func TestLiveGrantIsUnique(t *testing.T) {
 	}
 	if err := s.insertGrant(uuid.NewV7(), &w, nil, "github", "a", ""); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestVersionTwoKeepsItsWorkspaces(t *testing.T) {
+	dir := t.TempDir()
+	db, err := sql.Open("sqlite", filepath.Join(dir, "core.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	qs := []string{}
+	for _, f := range []string{"0001_log.sql", "0002_workspaces.sql"} {
+		text, err := migrationFiles.ReadFile("migrations/" + f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		qs = append(qs, string(text))
+	}
+	id := uuid.NewV7()
+	qs = append(qs,
+		`INSERT INTO core (id) VALUES ('`+uuid.NewV7().String()+`')`,
+		`INSERT INTO workspaces (id, name) VALUES ('`+id.String()+`', 'old')`,
+		`PRAGMA user_version = 2`)
+	for _, q := range qs {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	db.Close()
+
+	s, err := openStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	ws, err := s.workspaces()
+	if err != nil || len(ws) != 1 || ws[0].ID != id || ws[0].Name != "old" || ws[0].Color != nil || ws[0].Glyph != nil {
+		t.Fatalf("workspaces %+v, %v", ws, err)
 	}
 }

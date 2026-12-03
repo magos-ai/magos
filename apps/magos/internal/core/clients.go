@@ -2,6 +2,9 @@ package core
 
 import (
 	"fmt"
+	"slices"
+	"strings"
+	"uuid"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
@@ -63,7 +66,13 @@ func (c *core) helloClient(k *conn, h protocol.Hello) (from int64, wake chan str
 		if err != nil {
 			return 0, nil, err
 		}
+		servos := []uuid.UUID{}
+		for v := range c.servos {
+			servos = append(servos, v)
+		}
+		slices.SortFunc(servos, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
 		welcome.Overview, welcome.Stored, welcome.Workspaces, from = &o, last, &ws, last
+		welcome.Servos = &servos
 	case cur != nil:
 		welcome.Reset = cur.Core != c.store.coreID() || cur.Seq > last
 		if !welcome.Reset {

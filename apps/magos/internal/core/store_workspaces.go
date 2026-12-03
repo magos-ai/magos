@@ -43,9 +43,9 @@ func (s *store) grantState(id uuid.UUID) (found, removed bool, err error) {
 	return err == nil, removed, err
 }
 
-func (s *store) insertWorkspace(id uuid.UUID, name string) error {
-	_, err := s.db.Exec(`INSERT INTO workspaces (id, name) VALUES (?, ?)`,
-		id.String(), name)
+func (s *store) insertWorkspace(id uuid.UUID, name string, color, glyph *string) error {
+	_, err := s.db.Exec(`INSERT INTO workspaces (id, name, color, glyph) VALUES (?, ?, ?, ?)`,
+		id.String(), name, color, glyph)
 	return err
 }
 
@@ -98,17 +98,18 @@ func (s *store) covers(workspace uuid.UUID, project *uuid.UUID, owner, repositor
 func (s *store) workspaces() ([]protocol.Workspace, error) {
 	out := []protocol.Workspace{}
 	byID := map[uuid.UUID]int{}
-	rows, err := s.db.Query(`SELECT id, name FROM workspaces ORDER BY rowid`)
+	rows, err := s.db.Query(`SELECT id, name, color, glyph FROM workspaces ORDER BY rowid`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var id, name string
-		if err := rows.Scan(&id, &name); err != nil {
+		var color, glyph *string
+		if err := rows.Scan(&id, &name, &color, &glyph); err != nil {
 			return nil, err
 		}
-		w := protocol.Workspace{Name: name, Grants: []protocol.Grant{}, Projects: []protocol.Project{}}
+		w := protocol.Workspace{Name: name, Color: color, Glyph: glyph, Grants: []protocol.Grant{}, Projects: []protocol.Project{}}
 		if w.ID, err = uuid.Parse(id); err != nil {
 			return nil, err
 		}
