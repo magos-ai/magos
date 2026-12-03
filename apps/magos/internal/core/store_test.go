@@ -278,9 +278,13 @@ func TestVersionOneKeepsItsLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.close()
+	names, err := migrationNames()
+	if err != nil {
+		t.Fatal(err)
+	}
 	var v int
-	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v != 2 {
-		t.Fatalf("user_version = %d, %v; want 2", v, err)
+	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v != len(names) {
+		t.Fatalf("user_version = %d, %v; want %d", v, err, len(names))
 	}
 	got, err := s.after(0, 10)
 	if err != nil || len(got) != 2 || got[0].Seq != 1 || got[1].Seq != 2 {
@@ -304,9 +308,11 @@ func TestForeignKeysHold(t *testing.T) {
 
 func TestWorkspacesInOrder(t *testing.T) {
 	s := newStore(t)
-	w2, w1 := uuid.NewV7(), uuid.NewV7()
-	p2, p1 := uuid.NewV7(), uuid.NewV7()
-	g1, g2, g3 := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	// The ids increase, and each kind is added out of their order, so the list
+	// follows the adds and not the ids.
+	w1, w2 := uuid.NewV7(), uuid.NewV7()
+	p1, p2 := uuid.NewV7(), uuid.NewV7()
+	g0, g1, g2, g3 := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
 	for _, err := range []error{
 		s.insertWorkspace(w2, "W2"),
 		s.insertWorkspace(w1, "W1"),
@@ -315,6 +321,7 @@ func TestWorkspacesInOrder(t *testing.T) {
 		s.insertGrant(g1, &w1, nil, "github", "a/b", "h1"),
 		s.insertGrant(g2, nil, &p2, "github", "c", "h2"),
 		s.insertGrant(g3, &w1, nil, "github", "gone", "h3"),
+		s.insertGrant(g0, &w1, nil, "github", "e", "h0"),
 		s.removeGrant(g3),
 	} {
 		if err != nil {
@@ -328,7 +335,10 @@ func TestWorkspacesInOrder(t *testing.T) {
 	same(t, got, []protocol.Workspace{
 		{ID: w2, Name: "W2", Grants: []protocol.Grant{}, Projects: []protocol.Project{}},
 		{ID: w1, Name: "W1",
-			Grants: []protocol.Grant{{ID: g1, Connector: "github", Resource: "a/b", Hint: "h1"}},
+			Grants: []protocol.Grant{
+				{ID: g1, Connector: "github", Resource: "a/b", Hint: "h1"},
+				{ID: g0, Connector: "github", Resource: "e", Hint: "h0"},
+			},
 			Projects: []protocol.Project{
 				{ID: p2, Name: "P2", Grants: []protocol.Grant{{ID: g2, Connector: "github", Resource: "c", Hint: "h2"}}},
 				{ID: p1, Name: "P1", Grants: []protocol.Grant{}},

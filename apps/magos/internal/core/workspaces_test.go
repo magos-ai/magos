@@ -1,8 +1,11 @@
 package core
 
 import (
+	"errors"
+	"os"
 	"strings"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
@@ -71,6 +74,9 @@ func TestWorkspaceCommands(t *testing.T) {
 	const already = "refused: the workspace or the project has a grant of this resource already"
 	expect(protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Connector: "github", Resource: "magos-ai"}, already)
 	expect(protocol.AddGrant{ID: uuid.NewV7(), Project: &l.p[0][0], Connector: "github", Resource: "magos-ai"}, "done")
+	expect(protocol.AddGrant{ID: uuid.NewV7(), Project: &l.p[0][0], Connector: "github", Resource: "Magos-AI"}, already)
+	expect(protocol.AddGrant{ID: uuid.NewV7(), Project: &l.p[0][1], Connector: "github",
+		Resource: strings.Repeat("a", 39) + "/" + strings.Repeat("b", 100)}, "done")
 	// A managed user of GitHub Enterprise has an underscore in its name.
 	expect(protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[1], Connector: "github", Resource: "Octocat_Acme/tools"}, "done")
 
@@ -83,10 +89,12 @@ func TestWorkspaceCommands(t *testing.T) {
 	expect(protocol.AddGrant{ID: uuid.NewV7(), Project: &unknown, Connector: "github", Resource: "a"},
 		"refused: the project does not exist")
 	expect(protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Connector: "gitlab", Resource: "a"},
-		`refused: the core does not know the connector "gitlab"`)
+		"refused: the core does not know the connector")
 	expect(protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Connector: "github", Resource: "a",
 		Hint: strings.Repeat("я", 1001)}, "refused: the hint is longer than 1000 characters")
-	for _, r := range []string{"", "magos-ai/", "/magos", "a/b/c", "magos ai", "magos-ai/..", strings.Repeat("a", 40)} {
+	// "Kit" is "Kit" with the Kelvin sign, which ToLower makes the ASCII k.
+	for _, r := range []string{"", "magos-ai/", "/magos", "a/b/c", "magos ai", "magos-ai/..", "a/.",
+		strings.Repeat("a", 40), "a/" + strings.Repeat("b", 101), "Kit"} {
 		expect(protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Connector: "github", Resource: r},
 			"refused: the resource is not a GitHub owner or owner/name")
 	}
@@ -96,7 +104,7 @@ func TestWorkspaceCommands(t *testing.T) {
 	expect(protocol.RemoveGrant{ID: uuid.NewV7(), Grant: uuid.NewV7()}, "refused: the grant does not exist")
 	expect(grant, "alreadyDone")
 	g2 := uuid.NewV7()
-	expect(protocol.AddGrant{ID: g2, Workspace: &l.w[0], Connector: "github", Resource: "MAGOS-AI"}, "done")
+	expect(protocol.AddGrant{ID: g2, Workspace: &l.w[0], Connector: "github", Resource: "MAGOS-AI", Hint: "  h  "}, "done")
 
 	stop()
 	st, err := openStore(dir)
@@ -117,7 +125,7 @@ func TestWorkspaceCommands(t *testing.T) {
 			}
 		}
 		if x.ID == l.w[0] {
-			if len(x.Grants) != 1 || x.Grants[0].ID != g2 || x.Grants[0].Resource != "magos-ai" {
+			if len(x.Grants) != 1 || x.Grants[0].ID != g2 || x.Grants[0].Resource != "magos-ai" || x.Grants[0].Hint != "h" {
 				t.Fatalf("grants of the first workspace: %+v", x.Grants)
 			}
 		}
@@ -131,6 +139,34 @@ func TestWorkspaceCommands(t *testing.T) {
 	expect(add, "alreadyDone")
 	expect(proj, "alreadyDone")
 	expect(grant, "alreadyDone")
+}
+
+func TestStoreErrorClosesTheConnection(t *testing.T) {
+	dir := shortDir(t)
+	st, err := openStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = st.db.Exec(`CREATE TRIGGER fail BEFORE INSERT ON workspaces BEGIN SELECT RAISE(ABORT, 'x'); END`)
+	st.close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := client(t, startCore(t, Config{Dir: dir}), nil)
+	c.send(protocol.AddWorkspace{ID: uuid.NewV7(), Name: "Work"})
+	c.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	for {
+		m, err := c.r.Read()
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Fatal("the connection stays open")
+		}
+		if err != nil {
+			return
+		}
+		if r, ok := m.(protocol.CommandResult); ok {
+			t.Fatalf("the add got the result %s, want none", show(r))
+		}
+	}
 }
 
 // ref gives the workspace or the project that a name of a layout stands for:
@@ -203,6 +239,8 @@ func TestDispatchScope(t *testing.T) {
 		}, "", noGrant + repo},
 		{"empty repository", []grantRow{{"W0", "magos-ai", false}}, p00(new("")), "", notOwner},
 		{"owner as repository", []grantRow{{"W0", "magos-ai", false}}, p00(new("magos-ai")), "", notOwner},
+		{"dot name", []grantRow{{"W0", "magos-ai", false}}, p00(new("magos-ai/..")), "", notOwner},
+		{"Kelvin sign", []grantRow{{"W0", "kit", false}}, p00(new("Kit/x")), "", notOwner},
 		{"project of the other workspace", nil, func(l layout) protocol.Dispatch {
 			return protocol.Dispatch{Workspace: l.ref("W0"), Project: &l.p[1][0]}
 		}, "", "refused: the project is in another workspace"},

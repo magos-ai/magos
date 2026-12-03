@@ -175,7 +175,7 @@ git commit -m "feat: keep workspaces, projects and grants in core.db"
   - `func (c *core) manage(k *conn, m protocol.Message) bool`: runs `addWorkspace`, `addProject`, `addGrant` or `removeGrant` under `c.mu` and sends the client one `CommandResult` with the command's id. It reports false for any other message. On a store error it does what `command` does (`commands.go:33-37`).
   - `func (c *core) addWorkspace(m protocol.AddWorkspace) (protocol.Outcome, string, error)`, and the same shape for `addProject`, `addGrant` and `removeGrant`: the outcome, the reason of a refusal (`""` otherwise), or an error of the store.
   - `func cleanText(s string, limit int, what string) (string, string)`: the trimmed text, and the reason when it is too long: `"the " + what + " is longer than <limit> characters"`. `addWorkspace` and `addProject` also refuse an empty name.
-  - `func githubResource(r string) (string, bool)`: `r` in lower case, and whether it is `owner` or `owner/name`. The pattern is `^[a-z0-9_-]{1,39}(/[a-z0-9._-]{1,100})?$` on the lower-cased text. The name part may not be `.` or `..`.
+  - `func githubResource(r string) (string, bool)`: `r` in lower case, and whether it is `owner` or `owner/name`. The pattern is `^[A-Za-z0-9_-]{1,39}(/[A-Za-z0-9._-]{1,100})?$` on the text before it is lowered (ToLower makes the Kelvin sign an ASCII k; changed in review). The name part may not be `.` or `..`.
 - In `serveClient`: `else if !c.command(k, m) && !c.manage(k, m) { skipped… }`.
 
 The reasons, word for word (the tests assert them):
@@ -187,7 +187,7 @@ The reasons:
 - `the workspace does not exist`
 - `the project does not exist`
 - `a grant names one workspace or one project`
-- `the core does not know the connector "<connector>"` (`%q`)
+- `the core does not know the connector` (no echo: a long connector would make the result pass MaxMessageBytes; changed in review)
 - `the resource is not a GitHub owner or owner/name`
 - `the hint is longer than 1000 characters`
 - `the workspace or the project has a grant of this resource already`
@@ -229,7 +229,7 @@ Then add `TestWorkspaceCommands` on one core with a client `c` and `l := newLayo
 - A name of `"   "` → `refused: the name is empty`. `strings.Repeat("я", 100)` → `done`. `strings.Repeat("я", 101)` → `refused: the name is longer than 100 characters`.
 - An `AddProject` to an unknown workspace → `refused: the workspace does not exist`. An `AddProject` to `l.w[0]` with the name `"   "` → `refused: the name is empty`. With 101 `я` → `refused: the name is longer than 100 characters`. The resend of a done `AddProject` → `alreadyDone`. The fields are not compared, so any name will do.
 - `AddGrant{ID: g, Workspace: &l.w[0], Connector: "github", Resource: "Magos-AI"}` → `done`. Its resend → `alreadyDone`. A new id with `magos-ai` on `l.w[0]` → the "already" reason. The same resource on `l.p[0][0]` → `done`, because it is another target.
-- Both targets set, and no target → `refused: a grant names one workspace or one project`. An unknown workspace → `refused: the workspace does not exist`. An unknown project → `refused: the project does not exist`. Connector `gitlab` → `refused: the core does not know the connector "gitlab"`. A hint of 1001 `я` → `refused: the hint is longer than 1000 characters`.
+- Both targets set, and no target → `refused: a grant names one workspace or one project`. An unknown workspace → `refused: the workspace does not exist`. An unknown project → `refused: the project does not exist`. Connector `gitlab` → `refused: the core does not know the connector`. A hint of 1001 `я` → `refused: the hint is longer than 1000 characters`.
 - Each of `""`, `"magos-ai/"`, `"/magos"`, `"a/b/c"`, `"magos ai"`, `"magos-ai/.."`, `strings.Repeat("a", 40)` → `refused: the resource is not a GitHub owner or owner/name`.
 - `RemoveGrant{ID: r, Grant: g}` → `done`. `RemoveGrant{ID: uuid.NewV7(), Grant: g}` → `alreadyDone`. An unknown grant → `refused: the grant does not exist`.
 - The resend of the add of `g` → `alreadyDone`. A new `AddGrant` of `MAGOS-AI` on `l.w[0]` → `done`.

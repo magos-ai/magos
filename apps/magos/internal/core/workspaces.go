@@ -11,9 +11,9 @@ import (
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
-// githubPattern is a GitHub owner or owner/name, in lower case. A managed user
-// of GitHub Enterprise has an underscore in its name, as octocat_acme.
-var githubPattern = regexp.MustCompile(`^[a-z0-9_-]{1,39}(/[a-z0-9._-]{1,100})?$`)
+// githubPattern is a GitHub owner or owner/name, in ASCII. A managed user of
+// GitHub Enterprise has an underscore in its name, as octocat_acme.
+var githubPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,39}(/[A-Za-z0-9._-]{1,100})?$`)
 
 // manage runs a command that keeps workspaces, projects or grants: an add of
 // one of the three, or a remove of a grant. It reports false for a message
@@ -83,12 +83,13 @@ func cleanName(s string) (string, string) {
 }
 
 // githubResource gives r in lower case, and whether it is a GitHub owner or
-// owner/name.
+// owner/name. It checks r before it lowers it: ToLower makes the Kelvin sign
+// an ASCII k.
 func githubResource(r string) (string, bool) {
-	r = strings.ToLower(r)
 	if !githubPattern.MatchString(r) {
 		return r, false
 	}
+	r = strings.ToLower(r)
 	_, name, _ := strings.Cut(r, "/")
 	return r, name != "." && name != ".."
 }
@@ -217,7 +218,9 @@ func (c *core) addGrant(m protocol.AddGrant) (protocol.Outcome, string, error) {
 		}
 	}
 	if m.Connector != "github" {
-		return refuse(fmt.Sprintf("the core does not know the connector %q", m.Connector))
+		// The reason does not echo the connector: a long one would make the
+		// result longer than MaxMessageBytes.
+		return refuse("the core does not know the connector")
 	}
 	resource, ok := githubResource(m.Resource)
 	if !ok {

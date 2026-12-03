@@ -34,11 +34,12 @@ func (c *core) serveClient(k *conn, r *protocol.Reader, h protocol.Hello) {
 
 // helloClient answers the hello of a client, and registers the wake channel
 // of its entry stream. A client that asks for the overview gets a copy of it
-// in the welcome, with stored, the last number that it holds, and its stream
-// starts after stored: c.mu keeps each new entry out until both are read
-// (ADR 0008). Else the stream starts after the cursor. It starts at 1 with no
-// cursor, and when the cursor names another core or a number past the end of
-// the log: then the welcome says reset.
+// in the welcome, with the workspaces (ADR 0009) and stored, the last number
+// that it holds, and its stream starts after stored: c.mu keeps each new
+// entry out until all are read (ADR 0008). Else the stream starts after the
+// cursor. It starts at 1 with no cursor, and when the cursor names another
+// core or a number past the end of the log: then the welcome says reset. An
+// error of the store fails the hello.
 func (c *core) helloClient(k *conn, h protocol.Hello) (from int64, wake chan struct{}, err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

@@ -41,7 +41,7 @@ func (c *core) command(k *conn, m protocol.Message) bool {
 // run runs command m, whose id is id, and sends the client its result. A
 // command that the log holds is not run again. A refused command stores
 // nothing, so the same id can be done later. run returns an error of the
-// log, and then the client gets no result. The caller holds c.mu.
+// store, and then the client gets no result. The caller holds c.mu.
 func (c *core) run(k *conn, id uuid.UUID, m protocol.Message) error {
 	old, found, err := c.store.byCommand(id)
 	if err != nil {

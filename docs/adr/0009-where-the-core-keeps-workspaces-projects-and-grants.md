@@ -171,6 +171,9 @@ Bad:
 - In M1 the wall between workspaces is in Magos's data only (PDR 0003).
   The core checks the repository that a dispatch names, and does not
   keep the session out of another repository.
+- The check of a grant is only as strong as the access to the socket.
+  Each process of the person can connect as an app (ADR 0003, #13),
+  add a grant, and then dispatch under it.
 
 ## Invariants
 
