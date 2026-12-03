@@ -287,15 +287,19 @@ compares the build with the mockup at the walk of the review.
   amber dot (#F2A93B, the theme's) and a ring; `off`, a grey body (#A3A8B4) and closed eyes;
   `idle`, open eyes. Under Reduce Motion nothing changes: it has no
   motion.
-- **The hover card.** It opens 6 under a flame, 0.3 s after the
-  pointer comes, and at keyboard focus. Width 200 to 300, padding 10
+- **The hover card.** It opens 6 under a flame, centred on it but at
+  least 8 from the left edge of the window, 0.3 s after the pointer
+  comes, and at keyboard focus. The window draws it over its content,
+  and it takes no click. Width 200 to 300, padding 10
   14 11, corner radius 14, the window background, a shadow. First line:
   a flame of 18 and "Development", with a gap of 7; then the caption,
   13 secondary (blue while `waiting`); then the line of the agent.
 - **The rail.** A floating panel, 68 wide, 8 from the left, top and
   bottom edges of the area under the toolbar, corner radius 14, with
-  the glass of a macOS 27 sidebar. The content starts 84 from the left
-  edge of the window. From the top: the tiles, then "+", then, at the
+  the glass of a macOS 27 sidebar. The content spans the window under
+  the rail, so the edge of the toolbar is one line over the list and
+  over the empty state; what it shows starts 84 from the left edge of
+  the window. From the top: the tiles, then "+", then, at the
   foot, the runners button. Each place on the rail is 68 wide and 48
   high.
 - **A tile.** 38 square, corner radius 11 (13 when current), the
@@ -306,7 +310,9 @@ compares the build with the mockup at the walk of the review.
   colour, corners of 3 on its right side; under the pointer a tile
   that is not current shows it 10 high. The count is a badge at the top
   right: 16 high, at least 16 wide, 10 bold white on the accent colour,
-  with a ring of 2 in the colour of the rail; no badge at 0. Its
+  with no ring (under the glass a cut-out shows a dark halo, and a ring
+  of a colour shows where a selected row passes under the rail); no
+  badge at 0. Its
   tooltip: the name, "N wait for your answer" when N > 0, and its key,
   ⌘1 to ⌘9.
 - **"+"**: a tile with a plus, on 5.5 % black (9 % under the pointer);
@@ -314,7 +320,8 @@ compares the build with the mockup at the walk of the review.
 - **The runners button.** An icon of a computer of 20, with a dot of 8
   at its top right: green with 1 runner online or more, red with none,
   grey while the app has no link to the core. Under it, the number
-  online, 11 semibold, with tabular figures. Its popover opens to the
+  online, 11 semibold, with tabular figures; with no link, no number,
+  and its place stays. Its popover opens to the
   right of the rail, with its arrow to the button: 340 wide, padding 6,
   corner radius 12. Its header: "Runners", 13 semibold, and on the
   right its line, 12 secondary ("1 online", "None online", "No link to

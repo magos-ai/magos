@@ -2,9 +2,13 @@ import SwiftUI
 
 /// The toolbar row of a workspace: its name, then the row of flames. In M1
 /// the row holds one flame, the agent of the workspace, always open.
+/// The window draws the card of the flame (`AgentCard`) in its content: a
+/// toolbar item that changes its size after it shows moves out of the row.
 struct AgentStrip: View {
   let name: String
   let agent: WorkspaceAgent
+  /// The frame of the flame in the window while its card shows.
+  @Binding var card: CGRect?
 
   var body: some View {
     HStack(spacing: 10) {
@@ -14,7 +18,7 @@ struct AgentStrip: View {
         .truncationMode(.tail)
         // A long name is cut, so the row keeps its place.
         .frame(maxWidth: 240, alignment: .leading)
-      AgentButton(agent: agent)
+      AgentButton(agent: agent, card: $card)
     }
     // macOS 27 puts 18 between the traffic lights and the first item; the
     // design has 10.
@@ -27,8 +31,10 @@ struct AgentStrip: View {
 /// pause; at keyboard focus the card opens at once.
 private struct AgentButton: View {
   let agent: WorkspaceAgent
+  @Binding var card: CGRect?
   @State private var hovering = false
   @State private var cardOpen = false
+  @State private var frame = CGRect.zero
   @FocusState private var focused: Bool
 
   var body: some View {
@@ -55,20 +61,18 @@ private struct AgentButton: View {
       cardOpen = !Task.isCancelled
     }
     .accessibilityLabel("\(WorkspaceAgent.name), \(agent.caption)")
-    // The card draws over the content, 6 under the button.
-    .overlay(alignment: .top) {
-      if cardOpen || focused {
-        AgentCard(agent: agent)
-          .frame(width: 300)
-          .fixedSize(horizontal: false, vertical: true)
-          .alignmentGuide(.top) { $0[.top] - 52 }
-      }
+    .onGeometryChange(for: CGRect.self) {
+      $0.frame(in: .global)
+    } action: {
+      frame = $0
     }
+    .onChange(of: cardOpen || focused ? frame : nil, initial: true) { card = $1 }
+    .onDisappear { card = nil }
   }
 }
 
 /// The hover card of an agent: 200 to 300 wide, its text at most 4 lines.
-private struct AgentCard: View {
+struct AgentCard: View {
   let agent: WorkspaceAgent
 
   var body: some View {

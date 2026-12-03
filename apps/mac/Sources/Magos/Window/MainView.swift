@@ -4,9 +4,15 @@ import SwiftUI
 /// The window: the rail of workspaces, the name and the agent of the current
 /// one in the toolbar, and its sessions, the newest first.
 struct MainView: View {
+  /// The rail, 68 wide, with 8 on each side.
+  private static let leading: CGFloat = 84
+
   @ObservedObject var workspaces: WorkspaceStore
   @ObservedObject var store: SessionStore
   @ObservedObject var agents: Agents
+  /// The frame of the flame in the window while its card shows.
+  @State private var card: CGRect?
+  @State private var cardWidth: CGFloat = 300
 
   var body: some View {
     let shown = workspaces.shown(in: store.overview)
@@ -14,33 +20,61 @@ struct MainView: View {
     let agent = WorkspaceAgent.of(
       sessions, linked: store.linked, runnersOnline: store.online.count)
     let name = self.name(of: shown)
-    HStack(spacing: 8) {
-      WorkspaceRail(workspaces: workspaces, store: store, agents: agents)
-        .padding([.leading, .vertical], 8)
+    // The content spans the window under the rail, so the edge of the
+    // toolbar is the same over the list and over the empty state; what it
+    // shows starts 84 from the left edge, right of the rail.
+    ZStack(alignment: .leading) {
       Group {
-        if store.loaded, shown != nil {
-          if sessions.isEmpty {
-            EmptyWorkspace(name: name, agent: agent)
-          } else {
-            SessionList(sessions: sessions, selection: $store.selected)
-          }
+        if store.loaded, shown != nil, !sessions.isEmpty {
+          SessionList(sessions: sessions, selection: $store.selected, leading: Self.leading)
         } else {
-          VStack(spacing: 8) {
-            ProgressView()
-            Text(store.connection).foregroundStyle(.secondary)
+          Group {
+            if store.loaded, shown != nil {
+              EmptyWorkspace(name: name, agent: agent)
+            } else {
+              VStack(spacing: 8) {
+                ProgressView()
+                Text(store.connection).foregroundStyle(.secondary)
+              }
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
           }
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .padding(.leading, Self.leading)
         }
       }
       .safeAreaInset(edge: .top, spacing: 0) {
         ContentBar(
-          helper: agents.state, connection: store.loaded && !store.linked ? store.connection : nil)
+          helper: agents.state, connection: store.loaded && !store.linked ? store.connection : nil
+        )
+        .padding(.leading, Self.leading)
+      }
+      WorkspaceRail(workspaces: workspaces, store: store, agents: agents)
+        .padding(8)
+    }
+    // The card of the flame: 6 under it, centred on it, but at least 8 from
+    // the left edge of the window. It never takes a click.
+    .overlay(alignment: .topLeading) {
+      if let card {
+        GeometryReader { space in
+          let origin = space.frame(in: .global).origin
+          AgentCard(agent: agent)
+            .onGeometryChange(for: CGFloat.self) {
+              $0.size.width
+            } action: {
+              cardWidth = $0
+            }
+            .frame(width: 300, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .offset(
+              x: max(8, card.midX - cardWidth / 2) - origin.x, y: card.maxY + 6 - origin.y)
+        }
+        .allowsHitTesting(false)
       }
     }
     .toolbar {
       ToolbarItem(placement: .navigation) {
         if store.loaded, case .workspace = shown {
-          AgentStrip(name: name, agent: agent)
+          AgentStrip(name: name, agent: agent, card: $card)
         } else {
           // "Other" and the time before the first welcome show an empty
           // row, as high as the row of flames: the toolbar keeps its height.

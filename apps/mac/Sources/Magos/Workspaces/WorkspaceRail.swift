@@ -20,6 +20,8 @@ struct WorkspaceRail: View {
             AddTile { workspaces.composing = true }
           }
         }
+        // Room for the badge of the first tile, which stands out above it.
+        .padding(.top, 6)
       }
       .scrollIndicators(.hidden)
       RunnersButton(store: store, agents: agents)
@@ -74,10 +76,6 @@ private struct WorkspaceTile: View {
   var body: some View {
     Button(action: action) {
       WorkspaceTileFace(name: name, color: color, glyph: glyph, radius: current ? 13 : 11)
-        // The ring of the badge is cut out of the tile, so the rail shows
-        // through it.
-        .overlay(alignment: .topTrailing) { ring }
-        .compositingGroup()
         .overlay(alignment: .topTrailing) { badge }
         .scaleEffect(hovering ? 1.06 : 1)
         .frame(width: 68, height: 48)
@@ -96,26 +94,16 @@ private struct WorkspaceTile: View {
     .accessibilityAddTraits(current ? .isSelected : [])
   }
 
-  private var badgeLabel: some View {
-    Text("\(count)")
-      .font(.system(size: 10, weight: .bold))
-      .foregroundStyle(.white)
-      .padding(.horizontal, 4)
-      .frame(minWidth: 16, minHeight: 16)
-      .background(Color.accentColor, in: Capsule())
-  }
-
+  /// The count, with no ring: under the glass a cut-out shows a dark halo,
+  /// and a ring of a colour shows when a selected row passes under the rail.
   @ViewBuilder private var badge: some View {
     if count > 0 {
-      badgeLabel.offset(x: 7, y: -7)
-    }
-  }
-
-  /// The badge with a gap of 2 around it, erased from what is under it.
-  @ViewBuilder private var ring: some View {
-    if count > 0 {
-      badgeLabel.opacity(0).padding(2)
-        .background(Capsule().blendMode(.destinationOut))
+      Text("\(count)")
+        .font(.system(size: 10, weight: .bold))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 4)
+        .frame(minWidth: 16, minHeight: 16)
+        .background(Color.accentColor, in: Capsule())
         .offset(x: 7, y: -7)
     }
   }

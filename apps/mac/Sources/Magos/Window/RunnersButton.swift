@@ -30,6 +30,8 @@ struct RunnersButton: View {
         Text("\(store.online.count)")
           .font(.system(size: 11, weight: .semibold))
           .monospacedDigit()
+          // With no link the count is old: it keeps its place, unseen.
+          .opacity(store.linked ? 1 : 0)
       }
       .foregroundStyle(.secondary)
       .frame(width: 68, height: 48)
