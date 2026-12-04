@@ -39,7 +39,7 @@ once it reads, writes or edits a file in that folder.
   `packages/protocol`.
 - `make signoff`, on macOS only: `make check`, then `gh signoff mac`,
   which posts the status `signoff/mac` on `HEAD`. It needs a tree with
-  no changes and a pushed commit, and it stops when `HEAD` moves during
+  no changes on a pushed branch, and it stops when `HEAD` moves during
   the check. Run it after the last push of a pull request: a merge into
   `main` needs it. Off a Mac, the pull request waits for a signoff from
   a Mac. A pull request from a fork has no signoff path yet (#44). It
@@ -64,9 +64,9 @@ The `main` ruleset requires two statuses for a merge:
   `make check` on Linux (`ubuntu-latest`), on every pull request and on
   each push to `main`. It is pinned to GitHub Actions.
 - `signoff/mac`: `make signoff` on a Mac, for the Mac part. A job on
-  the runner `xcode-27` waited up to 7 minutes for a runner, or failed
-  with none after 15, so a pull request does not run it (ADR 0012). A
-  new push needs a new signoff.
+  the runner `xcode-27` waited up to 10 minutes for a runner, or
+  failed with none after 15, so a pull request does not run it
+  (ADR 0012). A new push needs a new signoff.
 
 The job `check-mac` runs `make check` on the runner `xcode-27`, on each
 push to `main` and by hand (`workflow_dispatch`). A red run on `main`
