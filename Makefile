@@ -1,8 +1,24 @@
-# make check is the check of the whole repository. CI runs it on every pull
-# request and on each push to main, on Linux and on macOS.
-.PHONY: check check-magos check-mac check-themes app lint-install
+# make check is the check of the whole repository. CI runs it on Linux on
+# every pull request, and on Linux and macOS on each push to main and by hand.
+# A pull request gets the Mac part from make signoff on a Mac (ADR 0014).
+.PHONY: check check-magos check-mac check-themes signoff app lint-install
 
 check: check-magos check-mac check-themes
+	bash signoff-test.sh
+
+# The status signoff/mac that the main ruleset requires, on HEAD. It stops on
+# a tree with changes before the check, and on a HEAD that moved during it:
+# make expands $(shell ...) before the first line runs. gh signoff has a line
+# of its own, because make -n runs each line that holds $(MAKE).
+signoff:
+ifeq ($(shell uname -s),Darwin)
+	@[ -z "$$(git status --porcelain)" ] || { echo "make signoff checks a commit: commit the changes first."; exit 1; }
+	$(MAKE) check
+	@[ "$$(git rev-parse HEAD)" = "$(shell git rev-parse HEAD)" ] || { echo "HEAD moved during the check: run make signoff again."; exit 1; }
+	gh signoff mac
+else
+	@echo "make signoff runs only on macOS: off a Mac, make check skips the Mac part."; exit 1
+endif
 
 # The release of golangci-lint that check-magos needs, the same in CI;
 # lint-install installs it (ADR 0010).

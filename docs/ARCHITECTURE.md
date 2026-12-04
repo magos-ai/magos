@@ -99,7 +99,8 @@ of an agent and an empty workspace (ADR 0013).
   holds the designs of features in `specs/`, and their plans in
   `plans/`.
 - `Makefile`: `make check`, the check of each directory in `apps/` and
-  `packages/`, and of the built-in theme, and `make app`.
+  `packages/`, and of the built-in theme, `make signoff` (ADR 0014),
+  and `make app`. `signoff-test.sh` is the test of `make signoff`.
 
 ## Modules
 
@@ -206,3 +207,4 @@ None yet: the code is too small to set them from its own sizes.
 - [0011 The Go program reads its flags with go-flags, logs through lgr, and tests with testify and moq](adr/0011-the-libraries-of-the-go-program.md)
 - [0012 The Servo starts the person's own harness CLI, isolated, in a folder that it chooses](adr/0012-how-the-servo-starts-a-harness-session.md)
 - [0013 How the Mac app plays the agents' Rive characters](adr/0013-how-the-mac-app-plays-the-agents-rive-characters.md)
+- [0014 The Mac part of a pull request is checked on a Mac and signed off](adr/0014-where-the-mac-part-is-checked.md)

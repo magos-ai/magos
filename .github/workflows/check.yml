@@ -7,17 +7,33 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  make-check:
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-latest, xcode-27]
-    runs-on: ${{ matrix.runner }}
+  # The required check of the main ruleset.
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/magos/go.mod
+          cache-dependency-path: apps/magos/go.sum
+      # setup-go puts $(go env GOPATH)/bin, where lint-install puts
+      # golangci-lint, on PATH.
+      - run: make lint-install
+      - run: make check
+
+  # A pull request gets the Mac part from make signoff on a Mac: a job on the
+  # hosted runner xcode-27 waited up to 10 minutes for a runner, or was
+  # cancelled with none after 15 (ADR 0014). This job is the backstop on main,
+  # and runs by hand.
+  check-mac:
+    if: github.event_name != 'pull_request'
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -25,23 +41,6 @@ jobs:
           go-version-file: apps/magos/go.mod
           cache-dependency-path: apps/magos/go.sum
       # The runner images change each week: the log shows which Swift ran.
-      - name: Show the Swift toolchain
-        if: runner.os == 'macOS'
-        run: swift --version
-      # setup-go puts $(go env GOPATH)/bin, where lint-install puts
-      # golangci-lint, on PATH.
+      - run: swift --version
       - run: make lint-install
       - run: make check
-
-  # The required check of the main ruleset. A job that is skipped after a
-  # failed job in its needs reports success, also as a required check. So
-  # this job runs always, and fails unless each run of make-check succeeded.
-  check:
-    if: always()
-    needs: make-check
-    runs-on: ubuntu-latest
-    steps:
-      - if: needs.make-check.result != 'success'
-        run: |
-          echo "make-check: ${{ needs.make-check.result }}"
-          exit 1
