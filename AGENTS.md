@@ -37,6 +37,11 @@ once it reads, writes or edits a file in that folder.
 - `make check-magos`, `make check-mac` or `make check-themes`: one part
   of the check. `make check-mac` checks `apps/mac` and
   `packages/protocol`.
+- `make signoff`, on macOS only: `make check`, then `gh signoff mac`,
+  which posts the status `signoff/mac` on the pushed `HEAD`. Run it
+  after the last push of a pull request: a merge into `main` needs it.
+  It needs the extension:
+  `gh extension install basecamp/gh-signoff --pin v0.4.1`.
 
 ## The hooks of Claude Code
 
@@ -50,14 +55,21 @@ ref `origin/main`.
 
 ## CI
 
-`.github/workflows/check.yml` runs `make check` on every pull request
-and on each push to `main`, on Linux (`ubuntu-latest`) and on macOS
-(`xcode-27`). Its job `check` is the required check of the `main`
-ruleset. That job runs always, and it fails unless both runs of
-`make check` succeeded: a job that is skipped after a failed job in
-its `needs` reports success, also as a required check. The workflow
-has no `paths:` filter, because the required check of a workflow that
-does not run stays pending, and then the pull request cannot merge.
+The `main` ruleset requires two statuses for a merge:
+
+- `check`: the job of `.github/workflows/check.yml` that runs
+  `make check` on Linux (`ubuntu-latest`), on every pull request and on
+  each push to `main`. It is pinned to GitHub Actions.
+- `signoff/mac`: `make signoff` on a Mac, for the Mac part. The runner
+  `xcode-27` waited for longer than it worked, up to 15 minutes, so a
+  pull request does not wait for it (#98). A new push needs a new
+  signoff.
+
+The job `check-mac` runs `make check` on the runner `xcode-27`, on each
+push to `main` and by hand (`workflow_dispatch`). A red run on `main`
+shows a break that the signoff missed. The workflow has no `paths:`
+filter, because the required check of a workflow that does not run
+stays pending, and then the pull request cannot merge.
 
 ## The tracker
 
