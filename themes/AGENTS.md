@@ -12,7 +12,7 @@ of the repository.
 
 The built-in theme needs the Rive CLI:
 `brew install --cask rive-app/tap/rive-cli`. Its test was tuned on
-version 1.11.0 and says so when another version runs it; its pixel
+version 1.12.0 and says so when another version runs it; its pixel
 checks can fail on another version. It reads the manifest with
 `python3`, which the Command Line Tools install. To build a `.riv`,
 `rive login` needs a paid Rive workspace (ADR 0007). On the owner's Mac

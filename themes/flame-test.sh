@@ -10,7 +10,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 # The pixel limits below were tuned on this version of the Rive CLI.
 version=$(rive --version 2>/dev/null) || version=none
-[ "$version" = "rive 1.11.0" ] || echo "note: tuned on rive 1.11.0; this is $version" >&2
+[ "$version" = "rive 1.12.0" ] || echo "note: tuned on rive 1.12.0; this is $version" >&2
 
 fail() {
 	echo "FAIL: $*" >&2
@@ -187,11 +187,16 @@ case_detail_change() {
 # The states. Each case runs every state and names it when it fails.
 states=(idle working waiting prOpen merged failed stuck off)
 
+# pose <state>: the path of its still pose with reduce motion, settled, made once.
+pose() {
+	[ -f "$tmp/still-$1.png" ] || shot "still-$1" --data=state="$1" --data=reduceMotion=true --advance=1s
+	echo "$tmp/still-$1.png"
+}
+
 case_still() {
 	local s n
 	for s in "${states[@]}"; do
-		shot "still-$s" --data=state="$s" --data=reduceMotion=true --advance=1s
-		n=$(differ "$tmp/still-$s.png" --data=state="$s" --data=reduceMotion=true --advance=2s)
+		n=$(differ "$(pose "$s")" --data=state="$s" --data=reduceMotion=true --advance=2s)
 		[ "$n" = 0 ] || fail "$s with reduce motion moves: $n pixels in one second"
 	done
 }
@@ -205,13 +210,74 @@ case_load() {
 	done
 }
 
-case_moves() {
-	local s n
+# It loads in its pose and holds it at rest: frames 1 and 2 and 1.5 s with
+# motion are the pose with reduce motion. After a change, case_once checks the rest.
+case_load_pose() {
+	local s a n
 	for s in "${states[@]}"; do
-		shot "moves-$s" --data=state="$s" --advance=1
-		n=$(differ "$tmp/moves-$s.png" --data=state="$s" --advance=1 --advance=0.3s)
-		[ "$n" -gt 0 ] || fail "$s does not move"
+		for a in 1 2 1.5s; do
+			n=$(differ "$(pose "$s")" --data=state="$s" --advance="$a")
+			[ "$n" = 0 ] || fail "$s is $n pixels away from its pose at $a"
+		done
 	done
+	# loaded under the pointer, it starts from its pose too: its mark shows at frame 1
+	probe FFF2A93B 110,40 --data=state=waiting --data=hovered=true --advance=1
+	probe FFFFFFFF 111,31 --data=state=working --data=hovered=true --advance=1
+}
+
+# A change plays one whole cycle, then holds the pose. Each state is entered
+# from the one before it, so a change leaves each state too. The samples come
+# after the blend of 150 ms. late: 90 % into each cycle (idle 6.4 s, working
+# 1 s, waiting 1.5 s, prOpen 2.4 s, merged 1.3 s, failed 2.8 s, stuck 2.4 s,
+# off 3 s), still away from the pose; 8.5 s and 9 s, 2 s after the longest, in it.
+late=(5.7s 0.9s 1.35s 2.16s 1.17s 2.52s 2.16s 2.7s)
+case_once() {
+	local i s from go t n
+	for ((i = 0; i < ${#states[@]}; i++)); do
+		s=${states[i]}
+		from=${states[(i + ${#states[@]} - 1) % ${#states[@]}]}
+		go=(--data=state="$from" --advance=1s --data=state="$s")
+		shot "once-$s" "${go[@]}" --advance=0.2s
+		n=$(differ "$tmp/once-$s.png" "${go[@]}" --advance=0.5s)
+		[ "$n" -gt 0 ] || fail "$s does not move after a change from $from"
+		n=$(differ "$(pose "$s")" "${go[@]}" --advance="${late[i]}")
+		[ "$n" -gt 0 ] || fail "$s is in its pose ${late[i]} after a change: its cycle is cut short"
+		for t in 8.5s 9s; do
+			n=$(differ "$(pose "$s")" "${go[@]}" --advance="$t")
+			[ "$n" = 0 ] || fail "$s is $n pixels from its pose $t after a change"
+		done
+	done
+	# a change back to a state that finished its cycle plays it again
+	go=(--data=state=idle --advance=1s --data=state=working --advance=3s --data=state=idle --advance=0.05s --data=state=working)
+	shot again "${go[@]}" --advance=0.2s
+	n=$(differ "$tmp/again.png" "${go[@]}" --advance=0.5s)
+	[ "$n" -gt 0 ] || fail "working does not play again after idle"
+	# two changes inside one cycle: the last state holds its pose after its cycle
+	n=$(differ "$(pose waiting)" --data=state=idle --advance=1s --data=state=working --advance=0.3s --data=state=waiting --advance=8.5s)
+	[ "$n" = 0 ] || fail "working then waiting ends $n pixels from waiting"
+}
+
+# Under the pointer each state but off loops; when the pointer leaves, or
+# reduce motion comes, the pose is back after the blends of 150 ms, the perk too.
+case_hover_loop() {
+	local s on n
+	for s in "${states[@]:0:7}"; do
+		on=(--data=state="$s" --data=hovered=true --advance=2.5s)
+		shot "loop-$s" "${on[@]}"
+		n=$(differ "$tmp/loop-$s.png" "${on[@]}" --advance=0.3s)
+		[ "$n" -gt 0 ] || fail "$s does not loop under the pointer"
+		n=$(differ "$(pose "$s")" "${on[@]}" --data=hovered=false --advance=0.2s)
+		[ "$n" = 0 ] || fail "$s is $n pixels from its pose 0.2 s after the pointer left"
+		n=$(differ "$(pose "$s")" "${on[@]}" --data=reduceMotion=true --advance=0.2s)
+		[ "$n" = 0 ] || fail "reduce motion leaves the loop of $s $n pixels from its pose"
+	done
+	# a change under the pointer loops the new state, and leaves to its pose
+	on=(--data=state=working --data=hovered=true --advance=1s --data=state=waiting --advance=2s)
+	shot loop-change "${on[@]}"
+	n=$(differ "$tmp/loop-change.png" "${on[@]}" --advance=0.3s)
+	[ "$n" -gt 0 ] || fail "waiting does not loop after a change under the pointer"
+	n=$(differ "$(pose waiting)" "${on[@]}" --data=hovered=false --advance=0.2s)
+	[ "$n" = 0 ] || fail "waiting is $n pixels from its pose after the pointer left"
 }
 
 case_pose() {
@@ -225,6 +291,11 @@ case_pose() {
 	probe FF6495F3 62,79 --data=state=working "${still[@]}"
 	probe FFF2A93B 110,40 --data=state=waiting "${still[@]}"
 	probe FFFFFFFF 111,37 --data=state=prOpen "${still[@]}"
+	# the typing mark of working: two dots in color, the white disc around them; none in idle
+	probe FF3D7BF0 111,38 --data=state=working --data=color=FF3D7BF0 "${still[@]}"
+	probe FFFFFFFF 111,31 --data=state=working "${still[@]}"
+	probe FFF5A623 116,38 --data=state=working --data=color=FFF5A623 "${still[@]}"
+	probe FF1D1D1D 111,38 --data=state=idle "${still[@]}"
 	probe FF2FB45A 72,10 --data=state=merged "${still[@]}"
 	probe FF7CC7FF 112,55 --data=state=failed "${still[@]}"
 }
@@ -258,11 +329,13 @@ case_state_chain() {
 	probe FFFFFFFF 62,81 --data=state=working --advance=1s --data=state=idle --advance=1s
 }
 
+# Reduce motion in the middle of a cycle, or of the blend into it: the pose at once.
 case_reduce_mid_run() {
-	local n
-	shot reduce-mid --data=state=working --advance=1s --data=reduceMotion=true --advance=0.2s
-	n=$(differ "$tmp/reduce-mid.png" --data=state=working --advance=1s --data=reduceMotion=true --advance=0.5s)
-	[ "$n" = 0 ] || fail "reduce motion in the middle of working leaves $n pixels moving"
+	local t n
+	for t in 0.5s 0.05s; do
+		n=$(differ "$(pose working)" --data=state=idle --advance=1 --data=state=working --advance="$t" --data=reduceMotion=true --advance=2)
+		[ "$n" = 0 ] || fail "reduce motion $t into working leaves it $n pixels from its pose"
+	done
 }
 
 # A trigger fires one second into a state. fired <trigger> <name> <state> <after> [flags]:
@@ -287,9 +360,9 @@ case_nudge() {
 	n=$(fired nudge reduced idle 0.15s --data=reduceMotion=true)
 	[ "$n" = 0 ] || fail "the nudge shows with reduce motion: $n pixels"
 	# 0.1 s in, the bounce is at its top: the spark centre is 4 px above (112, 22);
-	# in merged, its green sparks show at the same moment.
-	probe FFF5BE3C 112,18 --data=state=merged --advance=1.533s --data=nudge=1 --advance=0.1s
-	probe FF2FB45B 72,28 --data=state=merged --advance=1.533s --data=nudge=1 --advance=0.1s
+	# in merged, looping under the pointer, its green sparks show at the same moment.
+	probe FFF5BE3C 112,18 --data=state=merged --data=hovered=true --advance=1.533s --data=nudge=1 --advance=0.1s
+	probe FF2FB45B 72,28 --data=state=merged --data=hovered=true --advance=1.533s --data=nudge=1 --advance=0.1s
 }
 
 # The reaction to the pointer.
@@ -368,8 +441,10 @@ case_edges() {
 	done
 	edge "idle" --data=state=idle --data=detail=blaze --data=hovered=true --data=lookX=1 --advance=1.5s --data=nudge=1 --advance=0.1s
 	edge "working" --data=state=working --data=detail=ember --data=hovered=true --data=lookX=-1 --advance=1.25s --data=nudge=1 --advance=0.1s
+	# the typing mark leans with the look: dot C at the top of its hop
+	edge "working mark" --data=state=working --data=detail=blaze --data=hovered=true --data=lookX=1 --advance=1.67s
 	edge "failed" --data=state=failed --data=detail=curl --data=hovered=true --data=lookX=1 --advance=1.4s --data=nudge=1 --advance=0.1s
-	edge "off" --data=state=off --data=detail=one --advance=2.9s
+	edge "off" --data=state=idle --data=detail=one --advance=1 --data=state=off --advance=2.9s
 	# the swirl of stuck spins: check it through one turn, 1.2 s
 	local i=0
 	for t in 0.9s 1.1s 1.3s 1.5s 1.7s 1.9s 2.1s; do
@@ -379,14 +454,15 @@ case_edges() {
 	done
 }
 
-# The nudge lifts the flame only: at its top, the ring of waiting is where it
-# is with no nudge (a patch of its upper left, which the flame never covers).
+# The nudge lifts the flame only: at its top, in the loop of waiting under the
+# pointer, the ring is where it is with no nudge (a patch of its upper left,
+# which the flame never covers).
 case_marks_still() {
 	local probes=() x y calm nudged
 	for x in 30 32 34 36 38; do for y in 38 40 42; do probes+=(--probe="$x,$y"); done; done
-	calm=$(rive "$dir" --viewport=144x144 --fit=contain --screenshot="$tmp/ring.png" --data=state=waiting \
+	calm=$(rive "$dir" --viewport=144x144 --fit=contain --screenshot="$tmp/ring.png" --data=state=waiting --data=hovered=true \
 		--advance=2.15s --data=onColor=FFFFFFFF --advance=0.1s "${probes[@]}" 2>/dev/null | grep '^probe ') || fail "marks_still: rive failed"
-	nudged=$(rive "$dir" --viewport=144x144 --fit=contain --screenshot="$tmp/ring.png" --data=state=waiting \
+	nudged=$(rive "$dir" --viewport=144x144 --fit=contain --screenshot="$tmp/ring.png" --data=state=waiting --data=hovered=true \
 		--advance=2.15s --data=nudge=1 --advance=0.1s "${probes[@]}" 2>/dev/null | grep '^probe ') || fail "marks_still: rive failed"
 	grep -q -v FF1D1D1D <<<"$calm" || fail "marks_still: the probes miss the ring"
 	[ "$calm" = "$nudged" ] || fail "the nudge moves the ring of waiting"
@@ -421,7 +497,15 @@ case_triggers_stop() {
 	done
 }
 
-for test in $(grep -o '^case_[a-z0-9_]*' "$0"); do
+# With no argument, every case; else the cases it names.
+if [ $# -gt 0 ]; then
+	for test; do
+		[ "$(type -t "$test")" = function ] && [ "${test#case_}" != "$test" ] || fail "no case $test"
+	done
+else
+	set -- $(grep -o '^case_[a-z0-9_]*' "$0")
+fi
+for test in "$@"; do
 	"$test"
 	echo "ok ${test#case_}"
 done
