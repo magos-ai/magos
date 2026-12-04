@@ -3,6 +3,8 @@ import SwiftUI
 
 /// Where the pointer is in the window, for the look of the characters: in
 /// the space of SwiftUI's `.global` frames, `nil` while it is outside.
+/// `@Observable`, not the `ObservableObject` of the stores: at each move it
+/// updates only the views that read `location`, not the window that holds it.
 @MainActor @Observable
 final class Pointer {
   var location: CGPoint?

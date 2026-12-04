@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import MagosProtocol
 
@@ -27,10 +28,12 @@ final class SessionStore: ObservableObject {
   @Published var wantsWindow = false
   /// Each one runs after each welcome and each entry.
   var changed: [(Overview) -> Void] = []
-  /// The last entry that ended a session `done`: the agent's character
-  /// nudges for it. A welcome never sets it, so a session that ended while
-  /// the app had no link plays nothing.
-  @Published private(set) var finished: LogEntry?
+  /// Each entry that ends a session `done`, as it comes: the agent's
+  /// character nudges for it. A subject, not a value: the entries of one read
+  /// of the link fold in one turn, and a view sees only the last value of a
+  /// turn. A welcome sends none, so a session that ended while the app had
+  /// no link plays nothing.
+  let finished = PassthroughSubject<LogEntry, Never>()
 
   /// The number of the last entry in the overview.
   private var last = 0
@@ -51,7 +54,7 @@ final class SessionStore: ObservableObject {
     overview = fold(overview, entry)
     last = entry.seq
     if case .ended(let body) = entry.body, body.outcome == .done {
-      finished = entry
+      finished.send(entry)
     }
     if let servo = entry.servo {
       switch entry.body {

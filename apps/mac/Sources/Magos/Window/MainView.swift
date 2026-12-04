@@ -138,8 +138,8 @@ struct MainView: View {
     }
     // A finish nudges only the flame that shows it: a finish in another
     // workspace, or while the window is closed, plays nothing, also later.
-    .onChange(of: store.finished) { _, entry in
-      if let session = store.overview.sessions.first(where: { $0.id == entry?.session }),
+    .onReceive(store.finished) { entry in
+      if let session = store.overview.sessions.first(where: { $0.id == entry.session }),
         workspaces.place(of: session) == shown
       {
         nudge += 1

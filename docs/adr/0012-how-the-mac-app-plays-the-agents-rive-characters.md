@@ -90,6 +90,10 @@ Bad:
   a theme from outside with one. A move of the pin is also a read for
   security: read the release notes from the pinned version, walk the
   three places again, and commit `Package.resolved`.
+- RiveRuntime gives no signal of a frame. A settle that the runtime
+  posted just before a new value can pause the view before that value
+  plays; the next value or trigger plays it. The window of this race
+  is one frame, and the walk did not show it.
 - The first build fetches rive-ios and its framework from GitHub, so
   it needs the network.
 - `swift test` runs the three tests of the runtime only where there is
