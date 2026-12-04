@@ -205,25 +205,15 @@ case_load() {
 	done
 }
 
-# At rest the character does not move: loaded in each state, 1 s and 1.5 s
-# give the same frame. After a change, case_once checks the rest.
-case_rest() {
-	local s n
-	for s in "${states[@]}"; do
-		shot "rest-$s" --data=state="$s" --advance=1s
-		n=$(differ "$tmp/rest-$s.png" --data=state="$s" --advance=1.5s)
-		[ "$n" = 0 ] || fail "$s moves at rest: $n pixels"
-	done
-}
-
-# It loads in its pose: frames 1 and 2 with motion are the pose with reduce
-# motion, settled (case_still makes still-<state>.png).
+# It loads in its pose and holds it at rest: frames 1 and 2 and 1.5 s with
+# motion are the pose with reduce motion, settled (case_still makes
+# still-<state>.png). After a change, case_once checks the rest.
 case_load_pose() {
 	local s a n
 	for s in "${states[@]}"; do
-		for a in 1 2; do
+		for a in 1 2 1.5s; do
 			n=$(differ "$tmp/still-$s.png" --data=state="$s" --advance="$a")
-			[ "$n" = 0 ] || fail "$s loads $n pixels away from its pose at frame $a"
+			[ "$n" = 0 ] || fail "$s is $n pixels away from its pose at $a"
 		done
 	done
 }
