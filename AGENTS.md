@@ -29,8 +29,8 @@ once it reads, writes or edits a file in that folder.
 
 ## Commands
 
-- `make check`: the check of the whole repository, the same as CI. It
-  runs the check of each project. On Linux, it skips `make check-mac`,
+- `make check`: the check of the whole repository. It runs the check of
+  each project. On Linux, it skips `make check-mac`,
   the Swift check and the test of `apps/mac/skills.sh`, and without
   the Rive CLI it skips the test of the built-in theme; it says so each
   time.
@@ -38,8 +38,11 @@ once it reads, writes or edits a file in that folder.
   of the check. `make check-mac` checks `apps/mac` and
   `packages/protocol`.
 - `make signoff`, on macOS only: `make check`, then `gh signoff mac`,
-  which posts the status `signoff/mac` on the pushed `HEAD`. Run it
-  after the last push of a pull request: a merge into `main` needs it.
+  which posts the status `signoff/mac` on the commit that the check ran
+  on. It needs a tree with no changes, and a commit that is pushed. Run
+  it after the last push of a pull request: a merge into `main` needs
+  it. Off a Mac, the pull request waits for a signoff from a Mac; for a
+  pull request from a fork, the owner runs it after `gh pr checkout`.
   It needs the extension:
   `gh extension install basecamp/gh-signoff --pin v0.4.1`.
 
@@ -60,10 +63,10 @@ The `main` ruleset requires two statuses for a merge:
 - `check`: the job of `.github/workflows/check.yml` that runs
   `make check` on Linux (`ubuntu-latest`), on every pull request and on
   each push to `main`. It is pinned to GitHub Actions.
-- `signoff/mac`: `make signoff` on a Mac, for the Mac part. The runner
-  `xcode-27` waited for longer than it worked, up to 15 minutes, so a
-  pull request does not wait for it (#98). A new push needs a new
-  signoff.
+- `signoff/mac`: `make signoff` on a Mac, for the Mac part. A job on
+  the runner `xcode-27` waited 7 minutes for a runner, or failed with
+  none after 15, for 3 minutes of work, so a pull request does not run
+  it (ADR 0012). A new push needs a new signoff.
 
 The job `check-mac` runs `make check` on the runner `xcode-27`, on each
 push to `main` and by hand (`workflow_dispatch`). A red run on `main`

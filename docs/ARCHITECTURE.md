@@ -86,7 +86,8 @@ SwiftUI flame in its place.
   holds the designs of features in `specs/`, and their plans in
   `plans/`.
 - `Makefile`: `make check`, the check of each directory in `apps/` and
-  `packages/`, and of the built-in theme, and `make app`.
+  `packages/`, and of the built-in theme, `make signoff` (ADR 0012),
+  and `make app`.
 
 ## Modules
 
@@ -186,3 +187,4 @@ None yet: the code is too small to set them from its own sizes.
 - [0009 The core keeps workspaces, projects and grants in tables beside its log](adr/0009-where-the-core-keeps-workspaces-projects-and-grants.md)
 - [0010 The Go code passes golangci-lint, the race detector and a check of go generate](adr/0010-how-the-go-code-is-checked.md)
 - [0011 The Go program reads its flags with go-flags, logs through lgr, and tests with testify](adr/0011-the-libraries-of-the-go-program.md)
+- [0012 The Mac part of a pull request is checked on a Mac and signed off](adr/0012-where-the-mac-part-is-checked.md)
