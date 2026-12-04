@@ -633,10 +633,10 @@ func (s *scene) checkStarts(want map[string]int) {
 	starts := map[string]int{}
 	for _, p := range slices.Concat(s.cores, s.servos) {
 		for line := range strings.Lines(string(p.out)) {
-			if strings.HasPrefix(line, "copy:") || strings.Contains(line, "WARNING: DATA RACE") {
+			if strings.HasPrefix(logText(line), "copy:") || strings.Contains(line, "WARNING: DATA RACE") {
 				s.t.Errorf("%s printed %q", p.name, line)
 			}
-			if id, ok := strings.CutPrefix(line, "got start "); ok {
+			if id, ok := strings.CutPrefix(logText(line), "got start "); ok {
 				starts[strings.TrimSuffix(id, "\n")]++
 			}
 		}
@@ -718,12 +718,20 @@ func (p *proc) wait(t *testing.T) error {
 	return p.err
 }
 
+// logText gives the text of a line of the log, after the time and the level
+// that lgr writes before it, and "" for a line that is not of the log.
+func logText(line string) string {
+	_, text, _ := strings.Cut(line, "]  ")
+	return text
+}
+
 // stoppedAt checks that p exits with 3 after the line "stop: <point>".
 func (p *proc) stoppedAt(t *testing.T, point string) {
 	t.Helper()
 	err := p.wait(t)
 	var exit *exec.ExitError
-	if !errors.As(err, &exit) || exit.ExitCode() != 3 || !slices.Contains(strings.Split(string(p.out), "\n"), "stop: "+point) {
+	stopped := func(line string) bool { return logText(line) == "stop: "+point }
+	if !errors.As(err, &exit) || exit.ExitCode() != 3 || !slices.ContainsFunc(strings.Split(string(p.out), "\n"), stopped) {
 		t.Fatalf("%s ended with %v and printed %q, want exit 3 after the line stop: %s", p.name, err, p.out, point)
 	}
 }

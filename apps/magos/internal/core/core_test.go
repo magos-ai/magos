@@ -50,9 +50,6 @@ func startCore(t *testing.T, cfg Config) string {
 // for each of its goroutines, so the log is final after it.
 func runCore(t *testing.T, cfg Config) (sock string, stop func()) {
 	t.Helper()
-	if cfg.Log == nil {
-		cfg.Log = t.Output()
-	}
 	ctx, cancel := context.WithCancel(context.Background())
 	stopped := make(chan struct{})
 	var runErr error
@@ -278,6 +275,22 @@ type logBuf struct {
 	b  strings.Builder
 }
 
+// captureLog sends the standard log, with no time, to the output of the test
+// and to the buffer that it gives, until the test ends. A test calls it before
+// it starts a core, so the core stops before the log goes back.
+func captureLog(t *testing.T) *logBuf {
+	t.Helper()
+	logs := &logBuf{}
+	out, flags := log.Writer(), log.Flags()
+	log.SetOutput(io.MultiWriter(t.Output(), logs))
+	log.SetFlags(0)
+	t.Cleanup(func() {
+		log.SetOutput(out)
+		log.SetFlags(flags)
+	})
+	return logs
+}
+
 func (l *logBuf) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -308,9 +321,9 @@ func TestFullQueueClosesTheConnection(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		nc, other := net.Pipe()
 		defer other.Close()
-		logs := &logBuf{}
+		logs := captureLog(t)
 		// No writer runs, so no message leaves the queue.
-		k := newConn(nc, log.New(logs, "", 0))
+		k := newConn(nc)
 		defer k.close()
 		stopped := make(chan struct{})
 		go func() {
@@ -331,7 +344,7 @@ func TestFullQueueClosesTheConnection(t *testing.T) {
 			t.Fatal("send put a message in a full queue")
 		}
 		<-stopped
-		if n := logs.count("closed: a connection: it reads too slowly"); n != 1 {
+		if n := logs.count("[WARN] closed: a connection: it reads too slowly"); n != 1 {
 			t.Fatalf("%d lines of the close, want 1", n)
 		}
 	})
@@ -342,9 +355,9 @@ func TestFullQueueClosesTheConnection(t *testing.T) {
 // hello stays open after helloTimeout.
 func TestOnlyTheHelloHasADeadline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		logs := &logBuf{}
+		logs := captureLog(t)
 		c := &core{
-			log: log.New(logs, "", 0), store: newStore(t),
+			store:  newStore(t),
 			servos: map[uuid.UUID]*servoConn{}, clients: map[*conn]chan struct{}{},
 			pending: map[uuid.UUID]protocol.LogEntry{},
 			files:   map[uuid.UUID]uuid.UUID{}, fetches: map[uuid.UUID]*fetch{},
@@ -375,7 +388,7 @@ func TestOnlyTheHelloHasADeadline(t *testing.T) {
 		default:
 			t.Fatal("the connection that sends nothing stays open after helloTimeout")
 		}
-		if n := logs.count("closed: a connection: it sent no hello within 5 s\n"); n != 1 {
+		if n := logs.count("[WARN] closed: a connection: it sent no hello within 5 s\n"); n != 1 {
 			t.Errorf("%d closed lines of the connection that sends nothing, want 1", n)
 		}
 		if got := show(p.do(protocol.Send{ID: uuid.NewV7(), Session: uuid.NewV7(), Text: "t"})); got != "refused: the session does not exist" {
@@ -421,7 +434,7 @@ func TestSocketPathTooLong(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	err := Run(ctx, Config{Dir: dir, Log: io.Discard})
+	err := Run(ctx, Config{Dir: dir})
 	want := "the socket path " + sock + " is 104 bytes, and macOS allows 103: give a shorter data folder"
 	if err == nil || err.Error() != want {
 		t.Fatalf("Run: %v, want %q", err, want)
@@ -441,8 +454,8 @@ func TestEventIsStoredOnceAndAcked(t *testing.T) {
 	dir := shortDir(t)
 	v, s := uuid.NewV7(), uuid.NewV7()
 	seed(t, dir, dispatched(v, s))
-	logs := &logBuf{}
-	sock := startCore(t, Config{Dir: dir, Log: logs})
+	logs := captureLog(t)
+	sock := startCore(t, Config{Dir: dir})
 	c, _ := client(t, sock, nil)
 	sv, _ := servo(t, sock, v, resume{live: []uuid.UUID{s}, last: 0})
 
@@ -461,7 +474,7 @@ func TestEventIsStoredOnceAndAcked(t *testing.T) {
 	if e := c.read(1)[0]; e.Body != (protocol.AgentText{Text: "two"}) {
 		t.Fatalf("after the copy: %+v, want event 2", e)
 	}
-	copyLine := "copy: event 1 of Servo " + v.String() + " is stored already\n"
+	copyLine := "[INFO] copy: event 1 of Servo " + v.String() + " is stored already\n"
 	if n := logs.count(copyLine); n != 1 {
 		t.Fatalf("%d lines %q, want 1", n, copyLine)
 	}
@@ -471,8 +484,8 @@ func TestRefusedEventsAreAckedNotStored(t *testing.T) {
 	dir := shortDir(t)
 	v, w, s, ofW := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
 	seed(t, dir, dispatched(v, s), dispatched(w, ofW))
-	logs := &logBuf{}
-	sock := startCore(t, Config{Dir: dir, Log: logs})
+	logs := captureLog(t)
+	sock := startCore(t, Config{Dir: dir})
 	c, _ := client(t, sock, nil)
 	sv, _ := servo(t, sock, v, resume{live: []uuid.UUID{s}, last: 0})
 
@@ -519,10 +532,10 @@ func TestRefusedEventsAreAckedNotStored(t *testing.T) {
 	if got[5].Body != (protocol.AgentText{Text: "taken"}) {
 		t.Fatalf("last entry %+v, want event %d", got[5], unknown+1)
 	}
-	if n := logs.count("refused: event "); n != len(refused)+1 {
+	if n := logs.count("[WARN] refused: event "); n != len(refused)+1 {
 		t.Errorf("%d refused lines, want %d", n, len(refused)+1)
 	}
-	if n := logs.count(fmt.Sprintf("skipped: event %d ", unknown)); n != 1 {
+	if n := logs.count(fmt.Sprintf("[WARN] skipped: event %d ", unknown)); n != 1 {
 		t.Errorf("%d skipped lines of event %d, want 1", n, unknown)
 	}
 }
@@ -534,8 +547,8 @@ func TestBodyTheCoreCannotReadBackIsRefused(t *testing.T) {
 	dir := shortDir(t)
 	v, s := uuid.NewV7(), uuid.NewV7()
 	seed(t, dir, dispatched(v, s))
-	logs := &logBuf{}
-	sock, stop := runCore(t, Config{Dir: dir, Log: logs})
+	logs := captureLog(t)
+	sock, stop := runCore(t, Config{Dir: dir})
 	c, _ := client(t, sock, nil)
 	sv, _ := servo(t, sock, v, resume{live: []uuid.UUID{s}, last: 0})
 	c.read(3)
@@ -554,7 +567,7 @@ func TestBodyTheCoreCannotReadBackIsRefused(t *testing.T) {
 		`","at":7,"body":{"kind":"question","id":"` + uuid.NewV7().String() + `","header":"h","text":"q","form":{"kind":"later"}}}`)
 	sv.ack(4)
 	for _, n := range []int{1, 2, 4} {
-		line := fmt.Sprintf("refused: event %d of Servo %s: the core cannot read the body back: ", n, v)
+		line := fmt.Sprintf("[WARN] refused: event %d of Servo %s: the core cannot read the body back: ", n, v)
 		if logs.count(line) != 1 {
 			t.Errorf("no line %q in the log", line)
 		}
@@ -979,8 +992,8 @@ func TestBadLineClosesOnlyThatConnection(t *testing.T) {
 	dir := shortDir(t)
 	v, s := uuid.NewV7(), uuid.NewV7()
 	seed(t, dir, dispatched(v, s))
-	logs := &logBuf{}
-	sock := startCore(t, Config{Dir: dir, Log: logs})
+	logs := captureLog(t)
+	sock := startCore(t, Config{Dir: dir})
 	c, _ := client(t, sock, nil)
 
 	bad, _ := servo(t, sock, v, resume{live: []uuid.UUID{s}, last: 0})
@@ -997,24 +1010,24 @@ func TestBadLineClosesOnlyThatConnection(t *testing.T) {
 	if k := kinds(c.read(6)); k != want {
 		t.Fatalf("entries %s, want %s", k, want)
 	}
-	if n := logs.count("closed: Servo " + v.String() + ": "); n != 1 {
+	if n := logs.count("[WARN] closed: Servo " + v.String() + ": "); n != 1 {
 		t.Errorf("%d closed lines of the Servo, want 1", n)
 	}
-	if n := logs.count("closed: a client: "); n != 1 {
+	if n := logs.count("[WARN] closed: a client: "); n != 1 {
 		t.Errorf("%d closed lines of a client, want 1", n)
 	}
 }
 
 func TestServoHelloWithNoServoClosesOnlyThatConnection(t *testing.T) {
-	logs := &logBuf{}
-	sock := startCore(t, Config{Dir: shortDir(t), Log: logs})
+	logs := captureLog(t)
+	sock := startCore(t, Config{Dir: shortDir(t)})
 	p := dial(t, sock)
 	p.sendLine(`{"t":"hello","role":"servo","version":1,"live":[]}`)
 	if !p.closed() {
 		t.Fatal("the connection stays open")
 	}
 	client(t, sock, nil)
-	if n := logs.count("closed: a connection: the hello of a Servo has no servo\n"); n != 1 {
+	if n := logs.count("[WARN] closed: a connection: the hello of a Servo has no servo\n"); n != 1 {
 		t.Errorf("%d closed lines of the hello, want 1", n)
 	}
 }
@@ -1026,8 +1039,8 @@ func TestUnknownMessageIsSkipped(t *testing.T) {
 	dir := shortDir(t)
 	v, s := uuid.NewV7(), uuid.NewV7()
 	seed(t, dir, dispatched(v, s))
-	logs := &logBuf{}
-	sock := startCore(t, Config{Dir: dir, Log: logs})
+	logs := captureLog(t)
+	sock := startCore(t, Config{Dir: dir})
 	c, _ := client(t, sock, nil)
 	c.sendLine(`{"t":"later"}`)
 	if got := show(c.do(protocol.Send{ID: uuid.NewV7(), Session: uuid.NewV7(), Text: "t"})); got != "refused: the session does not exist" {
@@ -1037,8 +1050,8 @@ func TestUnknownMessageIsSkipped(t *testing.T) {
 	sv.sendLine(`{"t":"later"}`)
 	sv.event(1, s, protocol.AgentText{Text: "after"})
 	for _, line := range []string{
-		`skipped: a client sent the message "later"` + "\n",
-		`skipped: Servo ` + v.String() + ` sent the message "later"` + "\n",
+		`[WARN] skipped: a client sent the message "later"` + "\n",
+		`[WARN] skipped: Servo ` + v.String() + ` sent the message "later"` + "\n",
 	} {
 		if n := logs.count(line); n != 1 {
 			t.Errorf("%d lines %q in the log, want 1", n, line)

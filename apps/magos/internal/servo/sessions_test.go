@@ -173,8 +173,8 @@ func TestScriptRunsItsSteps(t *testing.T) {
 }
 
 func TestForwardIsTakenOnce(t *testing.T) {
-	logs := &logBuf{}
-	_, _, p := connected(t, Config{Script: true, Log: logs})
+	logs := captureLog(t)
+	_, _, p := connected(t, Config{Script: true})
 	m := p.start(Step{Step: "turn"}, Step{Step: "end", Outcome: protocol.EndingDone})
 	p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, scriptStarted, protocol.TurnEnded{})
 	p.send(m)
@@ -187,7 +187,7 @@ func TestForwardIsTakenOnce(t *testing.T) {
 	stop := protocol.Stop{ID: uuid.NewV7(), Session: m.Session}
 	p.send(stop)
 	p.bodies(6, m.Session, protocol.Taken{Command: stop.ID})
-	if n := logs.count("got start " + m.ID.String() + "\n"); n != 2 {
+	if n := logs.count("[INFO] got start " + m.ID.String() + "\n"); n != 2 {
 		t.Errorf("%d got start lines, want 2", n)
 	}
 }
@@ -195,23 +195,23 @@ func TestForwardIsTakenOnce(t *testing.T) {
 // A forward for a session that this Servo does not hold is skipped, with a
 // line in the log and no taken.
 func TestForwardOfASessionNotHeld(t *testing.T) {
-	logs := &logBuf{}
-	_, _, p := connected(t, Config{Script: true, Log: logs})
+	logs := captureLog(t)
+	_, _, p := connected(t, Config{Script: true})
 	send := protocol.Send{ID: uuid.NewV7(), Session: uuid.NewV7(), Text: "Hello."}
 	p.send(send)
 	// The Servo reads in order: the taken of this start is event 1, so the
 	// send gave no taken.
 	m := p.start(Step{Step: "end"})
 	p.bodies(1, m.Session, protocol.Taken{Command: m.ID})
-	line := fmt.Sprintf("skipped: send %v: this Servo holds no session %v\n", send.ID, send.Session)
+	line := fmt.Sprintf("[WARN] skipped: send %v: this Servo holds no session %v\n", send.ID, send.Session)
 	if n := logs.count(line); n != 1 {
 		t.Errorf("%d lines %q in the log, want 1", n, line)
 	}
 }
 
 func TestQuestionWaitsForItsReply(t *testing.T) {
-	logs := &logBuf{}
-	_, _, p := connected(t, Config{Script: true, Log: logs})
+	logs := captureLog(t)
+	_, _, p := connected(t, Config{Script: true})
 	choice := protocol.Choice{
 		Options:  []protocol.Option{{Label: "a", Description: "The first.", Recommended: true}, {Label: "b"}},
 		FreeText: true,
@@ -240,15 +240,15 @@ func TestQuestionWaitsForItsReply(t *testing.T) {
 	// The Servo reads in order: it logged the first two before it took the
 	// reply.
 	for _, line := range []string{"send " + send.ID.String(), "reply " + other.ID.String()} {
-		if n := logs.count(line + " changes nothing"); n != 1 {
+		if n := logs.count("[INFO] " + line + " changes nothing"); n != 1 {
 			t.Errorf("%d lines %q in the log, want 1", n, line+" changes nothing")
 		}
 	}
 }
 
 func TestTurnWaitsForAMessage(t *testing.T) {
-	logs := &logBuf{}
-	_, _, p := connected(t, Config{Script: true, Log: logs})
+	logs := captureLog(t)
+	_, _, p := connected(t, Config{Script: true})
 	m := p.start(Step{Step: "turn"}, Step{Step: "text", Text: "after"}, Step{Step: "end", Outcome: protocol.EndingDone})
 	p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, scriptStarted, protocol.TurnEnded{})
 	// A reply is taken and changes nothing: a turn waits for a send.
@@ -262,7 +262,7 @@ func TestTurnWaitsForAMessage(t *testing.T) {
 		protocol.AgentText{Text: "after"},
 		protocol.Ended{Outcome: protocol.EndingDone},
 	)
-	if n := logs.count("reply " + reply.ID.String() + " changes nothing"); n != 1 {
+	if n := logs.count("[INFO] reply " + reply.ID.String() + " changes nothing"); n != 1 {
 		t.Errorf("%d lines in the log for the reply that changes nothing, want 1", n)
 	}
 }
@@ -524,8 +524,8 @@ func TestFitCutsTheLongestText(t *testing.T) {
 // An event that does not fit, also after its cuts, is logged with no body, and
 // an Ended{failed} takes its place: emit reports false, so its session stops.
 func TestEventThatDoesNotFitEndsItsSession(t *testing.T) {
-	logs := &logBuf{}
-	s, _, p := connected(t, Config{Log: logs})
+	logs := captureLog(t)
+	s, _, p := connected(t, Config{})
 	sid := uuid.NewV7()
 	q := protocol.Question{ID: uuid.NewV7(), Form: protocol.Choice{Options: []protocol.Option{{Label: strings.Repeat("a", 17<<20)}}}}
 	raw, err := protocol.Marshal(q)
@@ -537,7 +537,7 @@ func TestEventThatDoesNotFitEndsItsSession(t *testing.T) {
 	}
 	text := fmt.Sprintf("an event of %d bytes does not fit in a message", len(raw))
 	p.bodies(1, sid, protocol.Ended{Outcome: protocol.EndingFailed, Text: text})
-	line := fmt.Sprintf("dropped: session %v: the Question of %d bytes does not fit in a message\n", sid, len(raw))
+	line := fmt.Sprintf("[WARN] dropped: session %v: the Question of %d bytes does not fit in a message\n", sid, len(raw))
 	if n := logs.count(line); n != 1 {
 		t.Errorf("%d lines %q in the log, want 1", n, line)
 	}
@@ -547,8 +547,8 @@ func TestEventThatDoesNotFitEndsItsSession(t *testing.T) {
 // session: an Ended{failed} with the error takes its place, and the log line
 // gives the same text.
 func TestEventThatDoesNotEncodeEndsItsSession(t *testing.T) {
-	logs := &logBuf{}
-	s, _, p := connected(t, Config{Log: logs})
+	logs := captureLog(t)
+	s, _, p := connected(t, Config{})
 	sid := uuid.NewV7()
 	text := protocol.AgentText{Text: "\xff"}
 	_, err := protocol.Marshal(text)
@@ -560,7 +560,7 @@ func TestEventThatDoesNotEncodeEndsItsSession(t *testing.T) {
 		t.Fatal("emit gave true for an event that does not encode")
 	}
 	p.bodies(1, sid, protocol.Ended{Outcome: protocol.EndingFailed, Text: why})
-	line := fmt.Sprintf("dropped: session %v: %s\n", sid, why)
+	line := fmt.Sprintf("[WARN] dropped: session %v: %s\n", sid, why)
 	if n := logs.count(line); n != 1 {
 		t.Errorf("%d lines %q in the log, want 1", n, line)
 	}

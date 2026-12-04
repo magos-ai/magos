@@ -9,11 +9,14 @@ import (
 	"testing"
 )
 
+// from is internal/protocol, where the paths of main go from, seen from
+// cmd/protocolgen, where the tests run.
+var from = filepath.Join("..", "..", "internal", "protocol")
+
 // The committed protocol.go and Protocol.swift are the output of the
-// generator on the committed schema. The test runs in gen, one folder below
-// internal/protocol, from where the paths of main go.
+// generator on the committed schema.
 func TestGeneratedFilesMatchSchema(t *testing.T) {
-	schema, err := os.ReadFile(filepath.Join("..", schemaPath))
+	schema, err := os.ReadFile(filepath.Join(from, schemaPath))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,8 +28,8 @@ func TestGeneratedFilesMatchSchema(t *testing.T) {
 		path string
 		want []byte
 	}{
-		{filepath.Join("..", goPath), goSrc},
-		{filepath.Join("..", swiftPath), swiftSrc},
+		{filepath.Join(from, goPath), goSrc},
+		{filepath.Join(from, swiftPath), swiftSrc},
 	} {
 		got, err := os.ReadFile(file.path)
 		if err != nil {
@@ -59,7 +62,7 @@ func TestSchemaErrors(t *testing.T) {
 // union, a list of one, or an optional one. The pair of a union and a tag is
 // the unit: the text of EventBody and the text of QuestionForm count apart.
 func TestSamplesCoverEveryCase(t *testing.T) {
-	schemaFile := filepath.Join("..", schemaPath)
+	schemaFile := filepath.Join(from, schemaPath)
 	data, err := os.ReadFile(schemaFile)
 	if err != nil {
 		t.Fatal(err)

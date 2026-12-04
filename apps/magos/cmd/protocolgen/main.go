@@ -1,5 +1,5 @@
-// Command gen writes the types of the control protocol, in Go and in Swift,
-// from one schema: packages/protocol/schema.json (docs/adr/0004). go
+// Command protocolgen writes the types of the control protocol, in Go and in
+// Swift, from one schema: packages/protocol/schema.json (docs/adr/0004). go
 // generate runs it in internal/protocol. It uses the standard library only.
 package main
 
@@ -9,7 +9,6 @@ import (
 	json "encoding/json/v2"
 	"fmt"
 	"go/format"
-	"log"
 	"os"
 	"strconv"
 	"strings"
@@ -24,22 +23,29 @@ const (
 )
 
 func main() {
-	log.SetFlags(0)
-	log.SetPrefix("gen: ")
+	if err := write(); err != nil {
+		fmt.Fprintf(os.Stderr, "protocolgen: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+// write writes protocol.go and Protocol.swift from the schema.
+func write() error {
 	schema, err := os.ReadFile(schemaPath)
 	if err != nil {
-		log.Fatal(err)
+		return fmt.Errorf("read the schema: %w", err)
 	}
 	goSrc, swiftSrc, err := generate(schema)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	if err := os.WriteFile(goPath, goSrc, 0o644); err != nil {
-		log.Fatal(err)
+		return fmt.Errorf("write the Go types: %w", err)
 	}
 	if err := os.WriteFile(swiftPath, swiftSrc, 0o644); err != nil {
-		log.Fatal(err)
+		return fmt.Errorf("write the Swift types: %w", err)
 	}
+	return nil
 }
 
 // schema is the schema of the protocol, in the order of its file.

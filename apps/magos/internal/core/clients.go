@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"log"
 	"maps"
 	"slices"
 	"uuid"
@@ -30,7 +31,7 @@ func (c *core) serveClient(k *conn, r *protocol.Reader, h protocol.Hello) {
 		if f, ok := m.(protocol.Fetch); ok {
 			c.startFetch(k, f)
 		} else if !c.command(k, m) && !c.manage(k, m) {
-			c.log.Printf("skipped: %s sent the message %s", k.who, name(m))
+			log.Printf("[WARN] skipped: %s sent the message %s", k.who, name(m))
 		}
 	}
 }

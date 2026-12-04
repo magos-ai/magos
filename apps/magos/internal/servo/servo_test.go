@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"os"
 	"path/filepath"
@@ -47,9 +48,6 @@ func startServo(t *testing.T, cfg Config) (*servo, func()) {
 	t.Helper()
 	if cfg.Dir == "" {
 		cfg.Dir = t.TempDir()
-	}
-	if cfg.Log == nil {
-		cfg.Log = t.Output()
 	}
 	s, err := newServo(cfg)
 	if err != nil {
@@ -214,6 +212,22 @@ type logBuf struct {
 	b  strings.Builder
 }
 
+// captureLog sends the standard log, with no time, to the output of the test
+// and to the buffer that it gives, until the test ends. A test calls it before
+// it starts a Servo, so the Servo stops before the log goes back.
+func captureLog(t *testing.T) *logBuf {
+	t.Helper()
+	logs := &logBuf{}
+	out, flags := log.Writer(), log.Flags()
+	log.SetOutput(io.MultiWriter(t.Output(), logs))
+	log.SetFlags(0)
+	t.Cleanup(func() {
+		log.SetOutput(out)
+		log.SetFlags(flags)
+	})
+	return logs
+}
+
 func (l *logBuf) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -241,15 +255,15 @@ func (l *logBuf) count(prefix string) int {
 // log, and the Servo dials again.
 func TestBadLineFromTheCore(t *testing.T) {
 	f := listen(t)
-	logs := &logBuf{}
-	startServo(t, Config{Core: f.sock, Log: logs})
+	logs := captureLog(t)
+	startServo(t, Config{Core: f.sock})
 	first, _ := f.accept()
 	first.sendLine(`{"t":`)
 	if !first.closed() {
 		t.Fatal("the connection stays open after a bad line")
 	}
 	f.accept()
-	if n := logs.count("closed: the core: "); n != 1 {
+	if n := logs.count("[WARN] closed: the core: "); n != 1 {
 		t.Errorf("%d closed lines in the log, want 1", n)
 	}
 }
@@ -280,7 +294,7 @@ func TestIDFileWithNoID(t *testing.T) {
 	if err := os.WriteFile(path, []byte("not an id\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := newServo(Config{Dir: dir, Log: io.Discard}); err == nil || !strings.Contains(err.Error(), path) {
+	if _, err := newServo(Config{Dir: dir}); err == nil || !strings.Contains(err.Error(), path) {
 		t.Fatalf("newServo: %v, want an error that names %s", err, path)
 	}
 	if b, err := os.ReadFile(path); err != nil || string(b) != "not an id\n" {
@@ -388,7 +402,7 @@ func TestConnectsWhenTheCoreComes(t *testing.T) {
 // A versionMismatch stops the Servo: run returns its error.
 func TestVersionMismatchStops(t *testing.T) {
 	f := listen(t)
-	s, err := newServo(Config{Dir: t.TempDir(), Core: f.sock, Log: t.Output()})
+	s, err := newServo(Config{Dir: t.TempDir(), Core: f.sock})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -481,14 +495,14 @@ func TestKeepsReadingWhileAFetchWrites(t *testing.T) {
 // log, and the connection stays.
 func TestUnknownMessageIsSkipped(t *testing.T) {
 	f := listen(t)
-	logs := &logBuf{}
-	s, _ := startServo(t, Config{Core: f.sock, Log: logs})
+	logs := captureLog(t)
+	s, _ := startServo(t, Config{Core: f.sock})
 	p, _ := f.accept()
 	p.sendLine(`{"t":"later"}`)
 	// The Servo reads in order, so it has read the message when it takes the
 	// welcome.
 	p.welcome(s, 0)
-	if n := logs.count(`skipped: the core sent the message "later"` + "\n"); n != 1 {
+	if n := logs.count(`[WARN] skipped: the core sent the message "later"` + "\n"); n != 1 {
 		t.Errorf("%d skipped lines, want 1", n)
 	}
 	s.emit(uuid.NewV7(), protocol.AgentText{Text: "on the same connection"})

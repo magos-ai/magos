@@ -29,7 +29,6 @@ const (
 type conn struct {
 	nc   net.Conn
 	w    *protocol.Writer
-	log  *log.Logger
 	done chan struct{}
 	once sync.Once
 	// welcomed is true after the welcome: no event goes before it.
@@ -81,7 +80,7 @@ func (s *servo) run(ctx context.Context) error {
 // with the connection. serve reports whether the welcome came, and returns an
 // error only for a versionMismatch.
 func (s *servo) serve(ctx context.Context, nc net.Conn) (bool, error) {
-	c := &conn{nc: nc, w: protocol.NewWriter(nc), log: s.log, done: make(chan struct{})}
+	c := &conn{nc: nc, w: protocol.NewWriter(nc), done: make(chan struct{})}
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	defer s.gone(c)
@@ -118,7 +117,7 @@ func (s *servo) serve(ctx context.Context, nc net.Conn) (bool, error) {
 		case protocol.Fetch:
 			wg.Go(func() { s.fetch(c, m) })
 		default:
-			s.log.Printf("skipped: the core sent the message %s", name(m))
+			log.Printf("[WARN] skipped: the core sent the message %s", name(m))
 		}
 	}
 }
@@ -218,11 +217,11 @@ func (s *servo) emit(session uuid.UUID, body protocol.EventBody) bool {
 	switch {
 	case err != nil:
 		why := err.Error()
-		s.log.Printf("dropped: session %v: %s", session, why)
+		log.Printf("[WARN] dropped: session %v: %s", session, why)
 		b = failed(why)
 	case !ok:
 		raw, _ := protocol.Marshal(body)
-		s.log.Printf("dropped: session %v: the %s of %d bytes does not fit in a message", session, name(body), len(raw))
+		log.Printf("[WARN] dropped: session %v: the %s of %d bytes does not fit in a message", session, name(body), len(raw))
 		b = failed(fmt.Sprintf("an event of %d bytes does not fit in a message", len(raw)))
 	}
 	s.mu.Lock()
@@ -278,7 +277,7 @@ func (s *servo) gone(c *conn) {
 func (c *conn) close(why error) {
 	c.once.Do(func() {
 		if why != nil {
-			c.log.Printf("closed: the core: %v", why)
+			log.Printf("[WARN] closed: the core: %v", why)
 		}
 		close(c.done)
 		c.nc.Close()

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"uuid"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
@@ -48,7 +49,7 @@ func (s *servo) forward(ctx context.Context, m protocol.Message) {
 	case protocol.Stop:
 		kind, id, sid = "stop", m.ID, m.Session
 	}
-	s.log.Printf("got %s %v", kind, id)
+	log.Printf("[INFO] got %s %v", kind, id)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.seen[id] {
@@ -57,7 +58,7 @@ func (s *servo) forward(ctx context.Context, m protocol.Message) {
 	s.seen[id] = true
 	ses := s.sessions[sid]
 	if _, start := m.(protocol.Start); !start && ses == nil {
-		s.log.Printf("skipped: %s %v: this Servo holds no session %v", kind, id, sid)
+		log.Printf("[WARN] skipped: %s %v: this Servo holds no session %v", kind, id, sid)
 		return
 	}
 	s.number(sid, protocol.Taken{Command: id})
@@ -74,7 +75,7 @@ func (s *servo) forward(ctx context.Context, m protocol.Message) {
 		ses.stop(errStopped)
 	default:
 		if !ses.awaits(m) {
-			s.log.Printf("%s %v changes nothing: the session %v does not wait for it", kind, id, sid)
+			log.Printf("[INFO] %s %v changes nothing: the session %v does not wait for it", kind, id, sid)
 			return
 		}
 		ses.waits = nil

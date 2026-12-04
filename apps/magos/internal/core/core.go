@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"log"
 	"net"
@@ -26,8 +25,6 @@ import (
 type Config struct {
 	// Dir is the data folder of the core. It exists, and main holds its lock.
 	Dir string
-	// Log receives the log lines of the core.
-	Log io.Writer
 	// TestStop is the value of MAGOS_TEST_STOP, a hook of the tests.
 	TestStop string
 }
@@ -44,7 +41,6 @@ const (
 // keeps the writes to the log in one order.
 type core struct {
 	cfg   Config
-	log   *log.Logger
 	store *store
 	wg    sync.WaitGroup
 
@@ -79,7 +75,7 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	defer st.Close()
 	c := &core{
-		cfg: cfg, log: log.New(cfg.Log, "", 0), store: st,
+		cfg: cfg, store: st,
 		servos: map[uuid.UUID]*servoConn{}, clients: map[*conn]chan struct{}{},
 		pending: map[uuid.UUID]protocol.LogEntry{},
 		files:   map[uuid.UUID]uuid.UUID{}, fetches: map[uuid.UUID]*fetch{},
@@ -192,7 +188,7 @@ func ended(s protocol.Status) bool {
 // the test of two processes stops the core there.
 func (c *core) stopAt(point string) {
 	if c.cfg.TestStop == point {
-		c.log.Printf("stop: %s", point)
+		log.Printf("[INFO] stop: %s", point)
 		os.Exit(3)
 	}
 }
