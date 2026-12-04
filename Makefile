@@ -40,8 +40,13 @@ ifeq ($(shell uname -s),Darwin)
 	swift format lint --strict --recursive apps/mac/Package.swift apps/mac/Sources apps/mac/Tests packages/protocol/Package.swift packages/protocol/Sources packages/protocol/Tests
 	plutil -lint apps/mac/Info.plist apps/mac/LaunchAgents/*.plist
 	bash apps/mac/skills-test.sh
-	swift build --package-path apps/mac
-	@if [ "$$(xcode-select -p)" = /Library/Developer/CommandLineTools ]; then \
+	swift build --package-path apps/mac --only-use-versions-from-resolved-file
+	@bin=$$(swift build --package-path apps/mac --show-bin-path); \
+	  rpaths=$$(otool -l "$$bin/Magos" | grep -A2 LC_RPATH); \
+	  for p in '@executable_path ' '@executable_path/../Frameworks '; do \
+	    echo "$$rpaths" | grep -qF "path $$p(offset" || \
+	      { echo "apps/mac: the executable lacks the rpath $$p(ADR 0012)"; exit 1; }; done
+	@if [ "$$(xcode-select -p)"= /Library/Developer/CommandLineTools ]; then \
 	  if [ ! -d /Applications/Xcode.app ]; then \
 	    echo "swift test needs Xcode. Install Xcode, and run make check again."; exit 1; fi; \
 	  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer; fi; \
