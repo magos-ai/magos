@@ -4,15 +4,22 @@ import SwiftUI
 struct AgentCard: View {
   let agent: WorkspaceAgent
 
+  /// The caption of `waiting` takes the agent's colour from the theme.
+  private var accent: AnyShapeStyle {
+    guard agent.state == .waiting, let pair = CharacterTheme.slot1 else {
+      return AnyShapeStyle(.secondary)
+    }
+    return AnyShapeStyle(WorkspaceLook.rgb(argb(pair.color)))
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 7) {
-        Flame(state: agent.state, size: 18)
+        // The card takes no hit: its character is never hovered nor poked.
+        AgentCharacter(state: agent.state, size: 18)
         Text(WorkspaceAgent.name).fontWeight(.semibold)
       }
-      Text(agent.caption)
-        .foregroundStyle(
-          agent.state == .waiting ? AnyShapeStyle(Flame.blue) : AnyShapeStyle(.secondary))
+      Text(agent.caption).foregroundStyle(accent)
       if !agent.line.isEmpty {
         Text(agent.line).lineLimit(4)
       }

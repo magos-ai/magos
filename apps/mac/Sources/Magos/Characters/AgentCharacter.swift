@@ -1,0 +1,101 @@
+import RiveRuntime
+import SwiftUI
+
+/// The Rive character of an agent, from the built-in theme (contract 1,
+/// ADR 0007): the still pose of its state, motion only on a trigger, and no
+/// CPU at rest. Its place stays empty at its size while it loads, and when
+/// the theme fails.
+struct AgentCharacter: View {
+  let state: AgentState
+  let size: CGFloat
+  /// With `false`, the character looks ahead: a place may leave out the
+  /// pointer.
+  var look = true
+  var hovered = false
+  /// Each change fires `poke` once.
+  var poke = 0
+  /// Each change fires `nudge` once.
+  var nudge = 0
+
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(Pointer.self) private var pointer: Pointer?
+  @State private var parts: CharacterParts?
+  /// The values that the parts hold now.
+  @State private var shown: CharacterValues?
+  @State private var paused = false
+  @State private var centre = CGPoint.zero
+
+  private var values: CharacterValues? {
+    CharacterTheme.slot1.map {
+      CharacterValues(
+        state: state, pair: $0, reduceMotion: reduceMotion,
+        look: look ? Pointer.look(pointer?.location, from: centre) : .zero, hovered: hovered)
+    }
+  }
+
+  var body: some View {
+    ZStack {
+      if let rive = parts?.rive {
+        // The view takes no hit: its button keeps its own hover and click.
+        RiveUIViewRepresentable(rive: rive, delegate: RiveErrors.shared)
+          .paused(paused)
+          .allowsHitTesting(false)
+      }
+    }
+    .frame(width: size, height: size)
+    .onGeometryChange(for: CGPoint.self) {
+      let frame = $0.frame(in: .global)
+      return CGPoint(x: frame.midX, y: frame.midY)
+    } action: {
+      centre = $0
+    }
+    .task { await load() }
+    .onChange(of: values) { _, new in
+      guard let parts, let new, new != shown else { return }
+      paused = false
+      parts.set(new, from: shown)
+      shown = new
+    }
+    .onChange(of: poke) { fire("poke") }
+    .onChange(of: nudge) { fire("nudge") }
+    .accessibilityHidden(true)
+  }
+
+  /// Makes the parts with the values of now, so that the character loads in
+  /// its pose, then pauses the view at each settle of its state machine.
+  private func load() async {
+    guard let theme = await CharacterTheme.shared.value, let made = values else { return }
+    let new: CharacterParts
+    do {
+      new = try await theme.character(made)
+    } catch {
+      CharacterTheme.log.error("A character did not load: \(error, privacy: .public)")
+      return
+    }
+    // A value that changed during the load plays as a change.
+    let now = values ?? made
+    new.set(now, from: made)
+    shown = now
+    parts = new
+    for await _ in new.stateMachine.settledStream() {
+      paused = true
+    }
+  }
+
+  private func fire(_ trigger: String) {
+    guard let parts else { return }
+    paused = false
+    parts.fire(trigger)
+  }
+}
+
+/// Writes each error of a Rive view to the unified log.
+@MainActor
+private final class RiveErrors: RiveUIViewDelegate {
+  static let shared = RiveErrors()
+
+  func view(_ view: RiveUIView, didReceiveError error: RiveUIViewError) {
+    CharacterTheme.log.error(
+      "A character view failed: \(String(describing: error), privacy: .public)")
+  }
+}

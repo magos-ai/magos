@@ -18,7 +18,8 @@ enum WorkspaceLook {
     return key == "chart" ? "chart.line.uptrend.xyaxis" : key
   }
 
-  private static func rgb(_ value: UInt32) -> Color {
+  /// The colour of `0xRRGGBB`; a higher byte is ignored.
+  static func rgb(_ value: UInt32) -> Color {
     Color(
       red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255,
       blue: Double(value & 0xFF) / 255)
