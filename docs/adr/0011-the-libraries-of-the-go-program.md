@@ -1,7 +1,13 @@
-# 0011 The Go program reads its flags with go-flags, logs through lgr, and tests with testify
+# 0011 The Go program reads its flags with go-flags, logs through lgr, and tests with testify and moq
 
 - Status: accepted
 - Date: 2026-12-04
+
+## Updates
+
+- 2026-12-04 #10: Title. Was: "The Go program reads its flags with go-flags, logs through lgr, and tests with testify".
+- 2026-12-04 #10: Decision. Was: "`github.com/stretchr/testify` in the tests: `require` where a failure ends the test, `assert` for values.", as the last line of the list.
+- 2026-12-04 #10: Consequences. Was: "Bad: three more dependencies in `go.mod`, testify only for the tests;".
 
 ## Context
 
@@ -20,6 +26,7 @@ mock from moq.
 - The libraries of the conventions: chosen, one way for each kind of work, as in the other Go code that craft reviews.
 - The standard library only, as before: dropped, as a review by the conventions flags each file.
 - A logger in `Config` of each role, an interface with the one method `Logf`: dropped, as the conventions give that form to a library, not to the roles of one daemon.
+- A fake written by hand for each interface that a test needs: dropped on 2026-12-04, as the owner chose moq on #10, and a fake by hand must follow each change of its interface by hand.
 
 ## Decision
 
@@ -40,19 +47,26 @@ We will use these libraries in the module `apps/magos`, each added with
   while its role runs.
 - `github.com/stretchr/testify` in the tests: `require` where a failure
   ends the test, `assert` for values.
+- `github.com/matryer/moq`, a tool of the module, added with
+  `go get -tool github.com/matryer/moq@latest`, writes the mock of an
+  interface that a test needs: a `//go:generate go tool moq` line beside
+  the interface, and the mock in a `*_moq_test.go` file.
 
 ## Consequences
 
 Good: each log line has its time and its level; a check in a test is
 one line, and testify prints what it got and what it wanted;
 testifylint, in the lint config of ADR 0010, checks the form of each
-assertion.
+assertion; a mock follows its interface at each `go generate`.
 
-Bad: three more dependencies in `go.mod`, testify only for the tests;
+Bad: four more dependencies in `go.mod`, testify only for the tests
+and moq as a tool;
 the log is one for the process, so a test that captures it can run in
 parallel with no other test of its package that starts a role; go-flags
 takes a long flag only with two dashes, `--data`, and a bool flag with
-no value, `--log`, where `flag` took `-data` and `--log=false` too.
+no value, `--log`, where `flag` took `-data` and `--log=false` too; the
+check of `go generate` in each `make check` builds and runs moq, which
+type-checks the package, and a new Go can need a new moq.
 
 ## Invariants
 
