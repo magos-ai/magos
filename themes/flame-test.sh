@@ -10,7 +10,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 # The pixel limits below were tuned on this version of the Rive CLI.
 version=$(rive --version 2>/dev/null) || version=none
-[ "$version" = "rive 1.11.0" ] || echo "note: tuned on rive 1.11.0; this is $version" >&2
+[ "$version" = "rive 1.12.0" ] || echo "note: tuned on rive 1.12.0; this is $version" >&2
 
 fail() {
 	echo "FAIL: $*" >&2

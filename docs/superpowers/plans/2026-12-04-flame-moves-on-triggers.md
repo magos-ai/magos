@@ -12,7 +12,7 @@ node, and three nodes a state (once, loop, still); the marks get a
 fourth badge, `Typing`. `themes/flame-test.sh` drives the Rive CLI and
 proves each rule. The docs that describe the motion change with it.
 
-**Tech Stack:** Rive CLI 1.11.0 (RML), bash, `python3` only for a
+**Tech Stack:** Rive CLI 1.12.0 (RML), bash, `python3` only for a
 throwaway generator in the scratchpad.
 
 **Spec:** `docs/superpowers/specs/2026-12-04-flame-moves-on-triggers-design.md`

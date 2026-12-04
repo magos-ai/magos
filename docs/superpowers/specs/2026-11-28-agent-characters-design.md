@@ -89,11 +89,11 @@ default is `false`). Its view model `Agent`:
 | `color` | Color | the agent's colour from the theme's palette | the body |
 | `onColor` | Color | that palette entry's `on` colour | the eyes, and a ring where a mark overlaps the body |
 | `detail` | enum `AgentDetail` | the agent's detail key | which shape (in another theme, which detail) |
-| `state` | enum `AgentState` | the session's state | the motion |
+| `state` | enum `AgentState` | the session's state | the still pose and the mark; one cycle on a change (#19) |
 | `reduceMotion` | Boolean | the system's Reduce Motion | stills instead of loops |
 | `nudge` | Trigger | when an agent finishes | one short motion |
 | `lookX`, `lookY` | Number, −1 to 1 | where the pointer is, from the character's centre, over the whole window: +x is the pointer to the right of the character's centre and +y the pointer below it (y grows down, as on the artboard); 0, 0 when the pointer is away | the flame leans (up to ±6°) and the eyes turn (4 px across, 3 px up and down) toward it |
-| `hovered` | Boolean | the row or the thread of this agent is under the pointer | the flame perks up |
+| `hovered` | Boolean | the row or the thread of this agent is under the pointer | the flame perks up and plays the loop of its state (#19) |
 | `poke` | Trigger | a click on the row, the thread or the character | a squash and a blink |
 
 The owner added `lookX`, `lookY`, `hovered` and `poke` on 2026-11-29, before
@@ -199,10 +199,16 @@ their tips, and shows the change to the owner with the screenshots.
 The mockup holds the poses, the marks and the timing; it plays them and
 shows reduce motion and a dark window.
 
+Since #19, a character moves only on a trigger
+(`docs/superpowers/specs/2026-12-04-flame-moves-on-triggers-design.md`):
+the loop of a state in the table plays once on a change into that state,
+and while `hovered` is true; at rest the character holds the still pose
+and the mark of its state.
+
 | State | Body | Eyes | Mark |
 | --- | --- | --- | --- |
 | idle | breathes (scale 1 → 1.035/0.975, 3.4 s); slow flicker (skew ±4°, 1.6 s) | drift left and right, blink every ~4 s | — |
-| working | quick nod (0.7 s); fast flicker (0.5 s) | narrowed to 72 %, read left to right | — |
+| working | quick nod (0.7 s); fast flicker (0.5 s) | narrowed to 72 %, read left to right | a typing badge: a white disc ringed in `color`, three dots in `color` that rise in turn (#19) |
 | waiting | hops 6 px up (1.5 s) | 21 high instead of 17 | a pulsing ring in `color`; an amber dot (#F2A93B) top right, ringed in `onColor` |
 | prOpen | sways ±5° | look up and to the side | a pull-request badge: a white disc, green mark |
 | merged | jumps 6 px up once a cycle (1.3 s) | happy arcs | green sparks |
@@ -214,8 +220,8 @@ Marks never depend on the window's background: they take `color`, a fixed
 mid-tone, or a ring in `onColor` where they overlap the body. Every mark is a
 path or a shape: no text, so no font.
 
-At 18 px the agent must read; the state reads through the motion and the
-text that the app shows beside the character. A mark may be lost at 18 px.
+At 18 px the agent must read; the state reads through its still pose, its
+mark and the text that the app shows beside the character. A mark may be lost at 18 px.
 
 Every shape, with its motion and marks, stays inside the 144 × 144
 artboard, also when a hop or a jump, the perk of `hovered` and a nudge meet
@@ -227,9 +233,9 @@ not the marks, by 1.03; `poke` squashes the body only, on a node of its own,
 so a click on a hovered row starts from the perk. The poke and the nudge
 stop at once when `reduceMotion` or `off` comes, and the perk eases back in
 150 ms. The marks sit beside the flame, so the nudge lifts the flame only.
-Under `reduceMotion`, a change of state is instant, also at load, so a
-character loads straight in its pose; with motion, every change of state,
-the first one at load from idle too, blends in 150 ms. The perk eases back
+A character loads straight in its pose. Under `reduceMotion`, a change of
+state is instant; with motion, it plays one cycle of the new state,
+blended in 150 ms, and then holds the still pose (#19). The perk eases back
 in 150 ms in both cases.
 
 `nudge`: one bounce 4 px up (0.6 s) and a gold four-point spark

@@ -6,6 +6,8 @@
 ## Updates
 
 - 2026-12-03 #81: Context. Until #19, the Mac app draws a still SwiftUI flame (`Characters/Flame.swift`) as a stand-in; the Rive view of #19 replaces it. Was: "The characters are drawn in Rive and played by its runtime."
+- 2026-12-04 #19: Decision, the contract. A theme of contract 1 moves only on a trigger, holds the still pose of its state at rest and at load, and the app sets the view model's values before a character's first frame. Was: no rule of motion.
+- 2026-12-04 #19: Decision, the binaries. Rebuilt with Rive CLI 1.12.0, and the test tuned on it. Was: "The binaries of this change were built with Rive CLI 1.11.0; the theme's test was tuned on it and notes another version."
 
 ## Context
 
@@ -63,6 +65,12 @@ contract.
   pointer is away), `hovered` (Boolean) and `poke` (Trigger). The app
   sets the pointer's properties, so the character reacts at any size and
   for a whole row.
+  A theme of contract 1 moves only on a trigger: a change of `state`
+  plays one cycle of the new state, `hovered` plays the loop of the
+  state while it is true, and `poke`, `nudge`, `lookX` and `lookY` play
+  their own motion. At rest, and at load, the character holds the still
+  pose of its state. So the app sets the view model's values before a
+  character's first frame.
   A theme of contract 1 declares all eight states. The enum
   `AgentDetail` lists exactly the detail keys of the manifest.
 - **The manifest.** `contract`, `id`, `name`, `version`, `author`,
@@ -84,9 +92,8 @@ contract.
 - **The binaries.** `characters.riv` and `characters.rev` are committed:
   building them needs a login to a paid Rive workspace, which anyone with
   one can do. Once they exist, a commit that changes `scene.rml` changes
-  both binaries too. The binaries of this change were built with Rive
-  CLI 1.11.0; the theme's test was tuned on it and notes another
-  version.
+  both binaries too. The binaries were last built with Rive CLI 1.12.0
+  (#19); the theme's test was tuned on it and notes another version.
 
 ## Consequences
 

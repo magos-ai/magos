@@ -4,24 +4,35 @@
 - Level: project
 - Date: 2026-11-28
 
+## Updates
+
+- 2026-12-04 #19: Decision. Was: "two capsule eyes. The flame flickers, and faster while the agent works."
+- 2026-12-04 #19: Decision. Was: "The motion shows what the agent does: idle, working, waiting for you, PR open, merged, failed, stuck and off, a short nudge when it finishes, and stills when the system's Reduce Motion is on."
+- 2026-12-04 #19: Decision. Was: "it perks up while its row or thread is under the pointer".
+
 ## Decision
 
 - Each agent is a small live character: a flame spirit, "Огонёк", with
-  two capsule eyes. The flame flickers, and faster while the agent works.
+  two capsule eyes. It stands in the pose of its state and moves only
+  when something happens.
 - The detail of an agent is the shape of its flame, one of six: one
   tongue, crown, twin, curl, with an ember, blaze. Its colour is one of
   nine: red, orange, amber, green, teal, blue, indigo, violet, pink. The
   pair of shape and colour names the agent. The main agent starts as
   crown and violet, Development as one tongue and blue, and each new
   agent gets the next free pair. The person can pick another pair.
-- The motion shows what the agent does: idle, working, waiting for you,
-  PR open, merged, failed, stuck and off, a short nudge when it finishes,
-  and stills when the system's Reduce Motion is on.
+- The pose and the mark of each state show what the agent does: idle,
+  working, waiting for you, PR open, merged, failed, stuck and off. A
+  change of state plays one cycle of the new state, a short nudge plays
+  when the agent finishes, and the character loads in its pose; at rest
+  it holds still. With the system's Reduce Motion, each change is
+  instant (2026-12-03).
 - The character turns toward the pointer: the flame leans and its eyes
-  look where the pointer is in the window, it perks up while its row or
-  thread is under the pointer, and a click squashes it and makes it
-  blink. The perk and the click show neither in off nor with Reduce
-  Motion; the turn always follows the pointer (2026-11-29).
+  look where the pointer is in the window, it perks up and plays its
+  state while its row or thread is under the pointer, and a click
+  squashes it and makes it blink. The perk and the click show neither in
+  off nor with Reduce Motion; the turn always follows the pointer
+  (2026-11-29).
 - There is no separate circle avatar: every agent is its flame, at every
   size from 18 px up.
 - Themes change the look: a theme is data only, a manifest, the
@@ -36,6 +47,8 @@
 
 - The owner's choice on 2026-11-28, on mockups of four directions and
   four variants (#18).
+- The owner's rule of 2026-12-03 in #19: a character moves only on a
+  trigger, because a row of flames that loop on their own reads as noise.
 - Rive's word that exported files keep working after a plan ends, "Your
   exports will keep working exactly as they do today — forever"
   (https://rive.app/blog/rive-s-new-9-mo-plan). Rive's terms do not say
@@ -56,6 +69,9 @@ agents apart at 18 px.
   colour tells the agents apart.
 - A theme as a plugin with code: dropped, because a theme from outside
   would run its code inside the app.
+- A character that loops its state all the time, the flame flickering
+  faster while the agent works: dropped on 2026-12-03 (#19), because a
+  row of agents in the toolbar then moves when nothing happens.
 
 ## Links
 
@@ -66,6 +82,3 @@ ADR 0007, PDR 0005, PDR 0012, PDR 0015, PDR 0018, #18, #19, #51, #62
 - 2026-12-02 #16: the list shows the seven statuses of the protocol;
   prOpen and merged are no status of a session, and #19 decides the map
   of the eight states of a character.
-- 2026-12-03 #81: the frame draws a still SwiftUI flame, ahead of the
-  rule of #19: "The flame flickers" does not hold there until the Rive
-  view replaces it.
