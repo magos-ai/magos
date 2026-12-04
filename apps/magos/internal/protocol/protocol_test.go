@@ -39,11 +39,13 @@ func unknownIn(v reflect.Value) string {
 		if name := v.Type().Name(); strings.HasPrefix(name, "Unknown") {
 			return name
 		}
-		for i := range v.NumField() {
-			if name := unknownIn(v.Field(i)); name != "" {
+		for _, field := range v.Fields() {
+			if name := unknownIn(field); name != "" {
 				return name
 			}
 		}
+	default:
+		// A scalar, a map or another kind holds no Unknown type.
 	}
 	return ""
 }
@@ -96,7 +98,7 @@ func TestThreeHardestMessages(t *testing.T) {
 	if choice, ok := question.Form.(Choice); !ok || len(choice.Options) != 2 || !choice.Options[0].Recommended || !choice.FreeText {
 		t.Errorf("line 3 has the form %#v, want a Choice of 2 options, the first one recommended, with a free text", question.Form)
 	}
-	var kinds []string
+	kinds := make([]string, 0, len(question.Attachments))
 	for _, a := range question.Attachments {
 		kinds = append(kinds, fmt.Sprintf("%T", a))
 	}

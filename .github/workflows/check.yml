@@ -28,6 +28,9 @@ jobs:
       - name: Show the Swift toolchain
         if: runner.os == 'macOS'
         run: swift --version
+      # setup-go puts $(go env GOPATH)/bin, where lint-install puts
+      # golangci-lint, on PATH.
+      - run: make lint-install
       - run: make check
 
   # The required check of the main ruleset. A job that is skipped after a

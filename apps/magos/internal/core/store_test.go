@@ -8,8 +8,9 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 	_ "modernc.org/sqlite"
+
+	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
 func newStore(t *testing.T) *store {
@@ -18,7 +19,7 @@ func newStore(t *testing.T) *store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { s.close() })
+	t.Cleanup(func() { s.Close() })
 	return s
 }
 
@@ -31,7 +32,7 @@ func TestMigrationsAreNumbered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := checkNumbers(names); err != nil {
+	if err = checkNumbers(names); err != nil {
 		t.Fatal(err)
 	}
 	err = checkNumbers([]string{"0001_a.sql", "0003_b.sql"})
@@ -49,7 +50,7 @@ func TestNewerDatabaseStops(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("PRAGMA user_version = 99"); err != nil {
+	if _, err = db.Exec("PRAGMA user_version = 99"); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -66,14 +67,14 @@ func TestCoreIDStays(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := a.coreID()
-	if err := a.close(); err != nil {
+	if err = a.Close(); err != nil {
 		t.Fatal(err)
 	}
 	b, err := openStore(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer b.close()
+	defer b.Close()
 	if id == uuid.Nil() || b.coreID() != id {
 		t.Fatalf("core id changed: %v then %v", id, b.coreID())
 	}
@@ -264,10 +265,11 @@ func TestVersionOneKeepsItsLog(t *testing.T) {
 		string(text),
 		`INSERT INTO core (id) VALUES ('` + uuid.NewV7().String() + `')`,
 		`INSERT INTO log (at, kind, body) VALUES (1, 'servoLost', '{"kind":"servoLost"}')`,
-		`INSERT INTO log (at, kind, body, command) VALUES (2, 'dispatched', '{"kind":"dispatched","command":"` + cmd.String() + `"}', '` + cmd.String() + `')`,
+		`INSERT INTO log (at, kind, body, command) VALUES (2, ` +
+			`'dispatched', '{"kind":"dispatched","command":"` + cmd.String() + `"}', '` + cmd.String() + `')`,
 		`PRAGMA user_version = 1`,
 	} {
-		if _, err := db.Exec(q); err != nil {
+		if _, err = db.Exec(q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
@@ -277,21 +279,21 @@ func TestVersionOneKeepsItsLog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.close()
+	defer s.Close()
 	names, err := migrationNames()
 	if err != nil {
 		t.Fatal(err)
 	}
 	var v int
-	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v != len(names) {
+	if err = s.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v != len(names) {
 		t.Fatalf("user_version = %d, %v; want %d", v, err, len(names))
 	}
 	got, err := s.after(0, 10)
 	if err != nil || len(got) != 2 || got[0].Seq != 1 || got[1].Seq != 2 {
 		t.Fatalf("after = %+v, %v", got, err)
 	}
-	if e, found, err := s.byCommand(cmd); err != nil || !found || e.Seq != 2 {
-		t.Fatalf("byCommand = %+v, %v, %v", e, found, err)
+	if e, found, cerr := s.byCommand(cmd); cerr != nil || !found || e.Seq != 2 {
+		t.Fatalf("byCommand = %+v, %v, %v", e, found, cerr)
 	}
 	ws, err := s.workspaces()
 	if err != nil || ws == nil || len(ws) != 0 {
@@ -318,10 +320,10 @@ func TestWorkspacesInOrder(t *testing.T) {
 		s.insertWorkspace(w1, "W1", nil, nil),
 		s.insertProject(p2, w1, "P2"),
 		s.insertProject(p1, w1, "P1"),
-		s.insertGrant(g1, &w1, nil, "github", "a/b", "h1"),
-		s.insertGrant(g2, nil, &p2, "github", "c", "h2"),
-		s.insertGrant(g3, &w1, nil, "github", "gone", "h3"),
-		s.insertGrant(g0, &w1, nil, "github", "e", "h0"),
+		s.insertGrant(protocol.Grant{ID: g1, Connector: "github", Resource: "a/b", Hint: "h1"}, &w1, nil),
+		s.insertGrant(protocol.Grant{ID: g2, Connector: "github", Resource: "c", Hint: "h2"}, nil, &p2),
+		s.insertGrant(protocol.Grant{ID: g3, Connector: "github", Resource: "gone", Hint: "h3"}, &w1, nil),
+		s.insertGrant(protocol.Grant{ID: g0, Connector: "github", Resource: "e", Hint: "h0"}, &w1, nil),
 		s.removeGrant(g3),
 	} {
 		if err != nil {
@@ -353,16 +355,16 @@ func TestLiveGrantIsUnique(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := uuid.NewV7()
-	if err := s.insertGrant(first, &w, nil, "github", "a", ""); err != nil {
+	if err := s.insertGrant(protocol.Grant{ID: first, Connector: "github", Resource: "a", Hint: ""}, &w, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.insertGrant(uuid.NewV7(), &w, nil, "github", "a", ""); err == nil {
+	if err := s.insertGrant(protocol.Grant{ID: uuid.NewV7(), Connector: "github", Resource: "a", Hint: ""}, &w, nil); err == nil {
 		t.Fatal("a second live grant must fail")
 	}
 	if err := s.removeGrant(first); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.insertGrant(uuid.NewV7(), &w, nil, "github", "a", ""); err != nil {
+	if err := s.insertGrant(protocol.Grant{ID: uuid.NewV7(), Connector: "github", Resource: "a", Hint: ""}, &w, nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -373,11 +375,11 @@ func TestVersionTwoKeepsItsWorkspaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	qs := []string{}
+	qs := make([]string, 0, 5)
 	for _, f := range []string{"0001_log.sql", "0002_workspaces.sql"} {
-		text, err := migrationFiles.ReadFile("migrations/" + f)
-		if err != nil {
-			t.Fatal(err)
+		text, rerr := migrationFiles.ReadFile("migrations/" + f)
+		if rerr != nil {
+			t.Fatal(rerr)
 		}
 		qs = append(qs, string(text))
 	}
@@ -387,7 +389,7 @@ func TestVersionTwoKeepsItsWorkspaces(t *testing.T) {
 		`INSERT INTO workspaces (id, name) VALUES ('`+id.String()+`', 'old')`,
 		`PRAGMA user_version = 2`)
 	for _, q := range qs {
-		if _, err := db.Exec(q); err != nil {
+		if _, err = db.Exec(q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
@@ -397,7 +399,7 @@ func TestVersionTwoKeepsItsWorkspaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.close()
+	defer s.Close()
 	ws, err := s.workspaces()
 	if err != nil || len(ws) != 1 || ws[0].ID != id || ws[0].Name != "old" || ws[0].Color != nil || ws[0].Glyph != nil {
 		t.Fatalf("workspaces %+v, %v", ws, err)

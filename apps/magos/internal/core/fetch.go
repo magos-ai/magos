@@ -66,7 +66,9 @@ func (c *core) part(sc *servoConn, p protocol.Part) {
 		c.log.Printf("skipped: %s sent a part of a fetch that the core does not wait for", sc.who)
 		return
 	}
-	// ponytail: a fetch of more than 32 parts can close a slow client, as its entry stream can hold the other 32 places of its queue; flow control in the protocol when large files come (#50).
+	// ponytail: a fetch of more than 32 parts can close a slow client, as its
+	// entry stream can hold the other 32 places of its queue; flow control in
+	// the protocol when large files come (#50).
 	f.client.send(protocol.Part{ID: f.clientID, Data: p.Data, Last: p.Last, Error: p.Error})
 	if !p.Last {
 		return

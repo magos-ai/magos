@@ -52,8 +52,8 @@ func (c *core) run(k *conn, id uuid.UUID, m protocol.Message) error {
 		return nil
 	}
 	if a, ok := m.(protocol.Answer); ok {
-		answered, err := c.store.answered(a.Question)
-		if err != nil {
+		var answered bool
+		if answered, err = c.store.answered(a.Question); err != nil {
 			return err
 		}
 		if answered {
@@ -110,7 +110,7 @@ func result(id uuid.UUID, o protocol.Outcome, e protocol.LogEntry) protocol.Comm
 func (c *core) check(m protocol.Message) (protocol.LogEntry, string, error) {
 	switch m := m.(type) {
 	case protocol.Dispatch:
-		w, repository, why, err := c.scope(m)
+		d, why, err := c.scope(m)
 		if err != nil || why != "" {
 			return protocol.LogEntry{}, why, err
 		}
@@ -121,7 +121,7 @@ func (c *core) check(m protocol.Message) (protocol.LogEntry, string, error) {
 		s := uuid.NewV7()
 		return protocol.LogEntry{At: now(), Servo: &v, Session: &s, Body: protocol.Dispatched{
 			Command: m.ID, Servo: v, Harness: m.Harness, Prompt: m.Prompt,
-			Workspace: w, Project: m.Project, Repository: repository,
+			Workspace: d.Workspace, Project: m.Project, Repository: d.Repository,
 		}}, "", nil
 	case protocol.Send:
 		e, why := c.toSession(m.Session, protocol.Sent{Command: m.ID, Text: m.Text})

@@ -40,7 +40,7 @@ var outcomes = []protocol.Ending{"", protocol.EndingDone, protocol.EndingFailed,
 func parseScript(prompt string) ([]Step, error) {
 	var steps []Step
 	if err := protocol.Unmarshal([]byte(prompt), &steps); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read the steps: %w", err)
 	}
 	for i, st := range steps {
 		switch {

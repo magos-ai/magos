@@ -50,7 +50,10 @@ func (c *core) serve(ctx context.Context, nc net.Conn) {
 	defer stop()
 
 	r := protocol.NewReader(nc)
-	nc.SetReadDeadline(time.Now().Add(helloTimeout))
+	if err := nc.SetReadDeadline(time.Now().Add(helloTimeout)); err != nil {
+		k.logClose(err)
+		return
+	}
 	m, err := r.Read()
 	if errors.Is(err, os.ErrDeadlineExceeded) {
 		err = errors.New("it sent no hello within 5 s")
@@ -59,15 +62,19 @@ func (c *core) serve(ctx context.Context, nc net.Conn) {
 		k.readFailed(err)
 		return
 	}
-	nc.SetReadDeadline(time.Time{})
+	if err := nc.SetReadDeadline(time.Time{}); err != nil {
+		k.logClose(err)
+		return
+	}
 	h, ok := m.(protocol.Hello)
 	if !ok {
 		c.log.Printf("closed: a connection: its first message is %s, not a hello", name(m))
 		return
 	}
 	if h.Version != protocol.Version {
-		// The writer does not run yet, so this message is the last one.
-		protocol.NewWriter(nc).Write(protocol.VersionMismatch{Version: protocol.Version, Theirs: h.Version})
+		// The writer does not run yet, so this message is the last one. A
+		// write that fails changes nothing: the connection closes next.
+		_ = protocol.NewWriter(nc).Write(protocol.VersionMismatch{Version: protocol.Version, Theirs: h.Version})
 		c.log.Printf("closed: a connection: it speaks version %d, and the core %d", h.Version, protocol.Version)
 		return
 	}
@@ -81,9 +88,9 @@ func (c *core) serve(ctx context.Context, nc net.Conn) {
 	}
 }
 
-func newConn(nc net.Conn, log *log.Logger) *conn {
+func newConn(nc net.Conn, logger *log.Logger) *conn {
 	return &conn{
-		nc: nc, log: log, who: "a connection",
+		nc: nc, log: logger, who: "a connection",
 		queue: make(chan protocol.Message, queueSize), taken: make(chan struct{}, 1), done: make(chan struct{}),
 	}
 }

@@ -79,17 +79,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	if *data == "" || (isServo && *coreSocket == "") {
-		base, err := os.UserConfigDir()
-		if err != nil {
-			return fail(stderr, "Magos cannot find the config folder: "+err.Error(), "Give the flags of \"magos "+args[0]+"\" with their folders.")
-		}
-		if *data == "" {
-			*data = filepath.Join(base, "Magos", folder)
-		}
-		if isServo && *coreSocket == "" {
-			*coreSocket = filepath.Join(base, "Magos", "core", "magos.sock")
-		}
+	if err := defaults(folder, data, coreSocket); err != nil {
+		return fail(stderr, "Magos cannot "+err.Error(), "Give the flags of \"magos "+args[0]+"\" with their folders.")
 	}
 
 	if err := os.MkdirAll(*data, 0o700); err != nil {
@@ -115,7 +106,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	// The open file holds the lock until the role stops.
 	defer lock.Close()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+	if err != nil {
 		if errors.Is(err, syscall.EWOULDBLOCK) {
 			fmt.Fprintf(stderr, "Another %s runs on %s.\nStop it, or give another --data.\n", name, *data)
 			return 1
@@ -144,6 +136,26 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stderr, "%s stopped.\n", title)
 	return 0
+}
+
+// defaults fills each empty path with its folder of Magos in the config folder
+// of the user: the data folder, and the socket of the core when coreSocket is
+// not nil.
+func defaults(folder string, data, coreSocket *string) error {
+	if *data != "" && (coreSocket == nil || *coreSocket != "") {
+		return nil
+	}
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return fmt.Errorf("find the config folder: %w", err)
+	}
+	if *data == "" {
+		*data = filepath.Join(base, "Magos", folder)
+	}
+	if coreSocket != nil && *coreSocket == "" {
+		*coreSocket = filepath.Join(base, "Magos", "core", "magos.sock")
+	}
+	return nil
 }
 
 // fail prints what went wrong and the next step, and returns the exit code 1.

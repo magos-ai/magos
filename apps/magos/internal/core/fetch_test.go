@@ -8,17 +8,25 @@ import (
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
+// fetchSetup is what fetched makes: the socket of the core, the ids of Servo V,
+// session S and file F, and the client C.
+type fetchSetup struct {
+	sock    string
+	v, s, f uuid.UUID
+	c       *peer
+}
+
 // fetched seeds a session S of Servo V with a file F in a fresh core, and
 // connects a client C. The Servo does not connect.
-func fetched(t *testing.T) (sock string, v, s, f uuid.UUID, c *peer) {
+func fetched(t *testing.T) fetchSetup {
 	t.Helper()
 	dir := shortDir(t)
-	v, s, f = uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
-	seed(t, dir, dispatched(v, s),
-		entryOf(v, s, protocol.FileRef{ID: f, Name: "a.txt", MediaType: "text/plain", Size: 3, SHA256: "x"}))
-	sock = startCore(t, Config{Dir: dir})
-	c, _ = client(t, sock, nil)
-	return sock, v, s, f, c
+	fx := fetchSetup{v: uuid.NewV7(), s: uuid.NewV7(), f: uuid.NewV7()}
+	seed(t, dir, dispatched(fx.v, fx.s),
+		entryOf(fx.v, fx.s, protocol.FileRef{ID: fx.f, Name: "a.txt", MediaType: "text/plain", Size: 3, SHA256: "x"}))
+	fx.sock = startCore(t, Config{Dir: dir})
+	fx.c, _ = client(t, fx.sock, nil)
+	return fx
 }
 
 // answer reads until the next part or result, and drops the entries before
@@ -45,68 +53,68 @@ func (p *peer) wantFetch() protocol.Fetch {
 }
 
 func TestFetchPassesParts(t *testing.T) {
-	sock, v, _, f, c := fetched(t)
-	sv, _ := servo(t, sock, v, nil, 0)
+	fx := fetched(t)
+	sv, _ := servo(t, fx.sock, fx.v, resume{})
 	id := uuid.NewV7()
-	c.send(protocol.Fetch{ID: id, File: &f})
+	fx.c.send(protocol.Fetch{ID: id, File: &fx.f})
 	got := sv.wantFetch()
-	if got.File == nil || *got.File != f || got.Session != nil {
-		t.Fatalf("fetch %+v, want file %v", got, f)
+	if got.File == nil || *got.File != fx.f || got.Session != nil {
+		t.Fatalf("fetch %+v, want file %v", got, fx.f)
 	}
 	sv.send(protocol.Part{ID: got.ID, Data: []byte("ab")})
 	sv.send(protocol.Part{ID: got.ID, Data: []byte("c"), Last: true})
-	same(t, c.answer(), protocol.Part{ID: id, Data: []byte("ab")})
-	same(t, c.answer(), protocol.Part{ID: id, Data: []byte("c"), Last: true})
-	same(t, c.answer(), protocol.CommandResult{ID: id, Outcome: protocol.OutcomeDone})
+	same(t, fx.c.answer(), protocol.Part{ID: id, Data: []byte("ab")})
+	same(t, fx.c.answer(), protocol.Part{ID: id, Data: []byte("c"), Last: true})
+	same(t, fx.c.answer(), protocol.CommandResult{ID: id, Outcome: protocol.OutcomeDone})
 }
 
 func TestFetchHarnessLog(t *testing.T) {
-	sock, v, s, _, c := fetched(t)
-	sv, _ := servo(t, sock, v, nil, 0)
-	c.send(protocol.Fetch{ID: uuid.NewV7(), Session: &s})
+	fx := fetched(t)
+	sv, _ := servo(t, fx.sock, fx.v, resume{})
+	fx.c.send(protocol.Fetch{ID: uuid.NewV7(), Session: &fx.s})
 	got := sv.wantFetch()
-	if got.Session == nil || *got.Session != s || got.File != nil {
-		t.Fatalf("fetch %+v, want session %v", got, s)
+	if got.Session == nil || *got.Session != fx.s || got.File != nil {
+		t.Fatalf("fetch %+v, want session %v", got, fx.s)
 	}
 }
 
 func TestFetchRefusedAndUnavailable(t *testing.T) {
-	_, v, s, f, c := fetched(t)
+	fx := fetched(t)
 	for name, m := range map[string]protocol.Fetch{
 		"unknown file":    {ID: uuid.NewV7(), File: &[]uuid.UUID{uuid.NewV7()}[0]},
 		"unknown session": {ID: uuid.NewV7(), Session: &[]uuid.UUID{uuid.NewV7()}[0]},
-		"both":            {ID: uuid.NewV7(), File: &f, Session: &s},
+		"both":            {ID: uuid.NewV7(), File: &fx.f, Session: &fx.s},
 		"neither":         {ID: uuid.NewV7()},
 	} {
-		c.send(m)
-		r, ok := c.answer().(protocol.CommandResult)
+		fx.c.send(m)
+		r, ok := fx.c.answer().(protocol.CommandResult)
 		if !ok || r.ID != m.ID || r.Outcome != protocol.OutcomeRefused || r.Reason == nil {
 			t.Fatalf("%s: got %+v, want refused with a reason", name, r)
 		}
 	}
 	for name, m := range map[string]protocol.Fetch{
-		"file":    {ID: uuid.NewV7(), File: &f},
-		"session": {ID: uuid.NewV7(), Session: &s},
+		"file":    {ID: uuid.NewV7(), File: &fx.f},
+		"session": {ID: uuid.NewV7(), Session: &fx.s},
 	} {
-		c.send(m)
-		r, ok := c.answer().(protocol.CommandResult)
+		fx.c.send(m)
+		r, ok := fx.c.answer().(protocol.CommandResult)
 		if !ok || r.ID != m.ID || r.Outcome != protocol.OutcomeUnavailable {
-			t.Fatalf("%s of %v away: got %+v, want unavailable", name, v, r)
+			t.Fatalf("%s of %v away: got %+v, want unavailable", name, fx.v, r)
 		}
 	}
 }
 
 func TestFetchServoGoesAwayMidway(t *testing.T) {
-	sock, v, _, f, c := fetched(t)
-	sv, _ := servo(t, sock, v, nil, 0)
+	fx := fetched(t)
+	sv, _ := servo(t, fx.sock, fx.v, resume{})
 	id := uuid.NewV7()
-	c.send(protocol.Fetch{ID: id, File: &f})
+	fx.c.send(protocol.Fetch{ID: id, File: &fx.f})
 	got := sv.wantFetch()
 	sv.send(protocol.Part{ID: got.ID, Data: []byte("a")})
-	same(t, c.answer(), protocol.Part{ID: id, Data: []byte("a")})
+	same(t, fx.c.answer(), protocol.Part{ID: id, Data: []byte("a")})
 	start := time.Now()
 	sv.conn.Close()
-	r, ok := c.answer().(protocol.CommandResult)
+	r, ok := fx.c.answer().(protocol.CommandResult)
 	why := "the Servo went away"
 	if !ok || r.ID != id || r.Outcome != protocol.OutcomeUnavailable || r.Reason == nil || *r.Reason != why {
 		t.Fatalf("got %+v, want unavailable: %s", r, why)
@@ -117,29 +125,29 @@ func TestFetchServoGoesAwayMidway(t *testing.T) {
 }
 
 func TestFetchErrorOfTheServo(t *testing.T) {
-	sock, v, _, f, c := fetched(t)
-	sv, _ := servo(t, sock, v, nil, 0)
+	fx := fetched(t)
+	sv, _ := servo(t, fx.sock, fx.v, resume{})
 	id := uuid.NewV7()
-	c.send(protocol.Fetch{ID: id, File: &f})
+	fx.c.send(protocol.Fetch{ID: id, File: &fx.f})
 	got := sv.wantFetch()
 	why := "no such file"
 	sv.send(protocol.Part{ID: got.ID, Last: true, Error: &why})
-	same(t, c.answer(), protocol.Part{ID: id, Last: true, Error: &why})
-	same(t, c.answer(), protocol.CommandResult{ID: id, Outcome: protocol.OutcomeUnavailable, Reason: &why})
+	same(t, fx.c.answer(), protocol.Part{ID: id, Last: true, Error: &why})
+	same(t, fx.c.answer(), protocol.CommandResult{ID: id, Outcome: protocol.OutcomeUnavailable, Reason: &why})
 }
 
 func TestFetchAgainAfterAReconnect(t *testing.T) {
-	sock, v, _, f, c := fetched(t)
-	sv, _ := servo(t, sock, v, nil, 0)
+	fx := fetched(t)
+	sv, _ := servo(t, fx.sock, fx.v, resume{})
 	id := uuid.NewV7()
-	c.send(protocol.Fetch{ID: id, File: &f})
+	fx.c.send(protocol.Fetch{ID: id, File: &fx.f})
 	first := sv.wantFetch()
 	sv.send(protocol.Part{ID: first.ID, Data: []byte("old")})
-	same(t, c.answer(), protocol.Part{ID: id, Data: []byte("old")})
-	c.conn.Close()
+	same(t, fx.c.answer(), protocol.Part{ID: id, Data: []byte("old")})
+	fx.c.conn.Close()
 
-	c2, _ := client(t, sock, nil)
-	c2.send(protocol.Fetch{ID: id, File: &f})
+	c2, _ := client(t, fx.sock, nil)
+	c2.send(protocol.Fetch{ID: id, File: &fx.f})
 	second := sv.wantFetch()
 	if second.ID == first.ID {
 		t.Fatalf("the second fetch has the id of the first")
@@ -161,7 +169,7 @@ func TestFetchFileOfAQuestion(t *testing.T) {
 	seed(t, dir, dispatched(v, s), entryOf(v, s, q))
 	sock := startCore(t, Config{Dir: dir})
 	c, _ := client(t, sock, nil)
-	sv, _ := servo(t, sock, v, nil, 0)
+	sv, _ := servo(t, sock, v, resume{})
 	c.send(protocol.Fetch{ID: uuid.NewV7(), File: &f})
 	sv.wantFetch()
 }

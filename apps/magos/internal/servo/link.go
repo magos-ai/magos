@@ -217,7 +217,7 @@ func (s *servo) emit(session uuid.UUID, body protocol.EventBody) bool {
 	b, ok, err := fit(body)
 	switch {
 	case err != nil:
-		why := "an event cannot be encoded: " + err.Error()
+		why := err.Error()
 		s.log.Printf("dropped: session %v: %s", session, why)
 		b = failed(why)
 	case !ok:

@@ -1,18 +1,37 @@
 # make check is the check of the whole repository. CI runs it on every pull
 # request and on each push to main, on Linux and on macOS.
-.PHONY: check check-magos check-mac check-themes app
+.PHONY: check check-magos check-mac check-themes app lint-install
 
 check: check-magos check-mac check-themes
 
-# gofmt -l names each file that is not formatted; a name fails the check.
+# The release of golangci-lint that check-magos needs, the same in CI;
+# lint-install installs it (ADR 0010).
+GOLANGCI_LINT_VERSION := v2.15.0
+# The folder that lint-install puts golangci-lint in; it must be first on PATH.
+GOLANGCI_LINT_DIR ?= $(shell go env GOPATH)/bin
+# The name and the checksum of each Go file, to see what go generate changes.
+GO_SUMS = find . -name '*.go' -type f -exec cksum {} + | sort
+
+# golangci-lint runs with the config apps/magos/.golangci.yml: its fmt
+# checks gofmt -s and goimports, and its run holds go vet.
 # go test runs with -count=1, with no cache: the tests read the schema, the
 # Swift file and the samples outside the Go module, and the cache does not
 # see a change of them.
 check-magos:
-	! gofmt -l apps/magos | grep .
-	go -C apps/magos vet ./...
-	go -C apps/magos test -count=1 ./...
+	@[ "$$(golangci-lint version --short 2>/dev/null)" = "$(GOLANGCI_LINT_VERSION:v%=%)" ] || \
+	  { echo "golangci-lint on PATH is not $(GOLANGCI_LINT_VERSION): run make lint-install, with $(GOLANGCI_LINT_DIR) first on PATH"; exit 1; }
+	cd apps/magos && golangci-lint fmt --diff
+	cd apps/magos && golangci-lint run --max-issues-per-linter=0 --max-same-issues=0
+	go -C apps/magos test -race -count=1 ./...
+	@cd apps/magos && before=$$($(GO_SUMS)); go generate ./... || exit 1; \
+	  [ "$$($(GO_SUMS))" = "$$before" ] || { echo "go generate changed files: commit what it writes"; exit 1; }
 	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go -C apps/magos build -o /dev/null .
+
+# The install script of the pinned tag, not the one of the site, which can
+# change. The script is read whole first, so a failed download fails here.
+lint-install:
+	script=$$(curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/$(GOLANGCI_LINT_VERSION)/install.sh) && \
+	  printf '%s\n' "$$script" | sh -s -- -b $(GOLANGCI_LINT_DIR) $(GOLANGCI_LINT_VERSION)
 
 # swift test runs on the toolchain of Xcode: the Command Line Tools have no
 # XCTest, and Swift Testing on them failed in 5 of 10 clean runs.

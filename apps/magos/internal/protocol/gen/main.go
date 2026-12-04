@@ -71,24 +71,26 @@ type member[T any] struct {
 func (o *ordered[T]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	tok, err := dec.ReadToken()
 	if err != nil {
-		return err
+		return fmt.Errorf("read an object: %w", err)
 	}
 	if tok.Kind() != '{' {
 		return fmt.Errorf("%s is not an object", dec.StackPointer())
 	}
 	for dec.PeekKind() != '}' {
-		name, err := dec.ReadToken()
-		if err != nil {
-			return err
+		var name jsontext.Token
+		if name, err = dec.ReadToken(); err != nil {
+			return fmt.Errorf("read a name of %s: %w", dec.StackPointer(), err)
 		}
 		m := member[T]{Name: name.String()}
-		if err := json.UnmarshalDecode(dec, &m.Value); err != nil {
-			return err
+		if err = json.UnmarshalDecode(dec, &m.Value); err != nil {
+			return fmt.Errorf("read %s: %w", m.Name, err)
 		}
 		*o = append(*o, m)
 	}
-	_, err = dec.ReadToken()
-	return err
+	if _, err = dec.ReadToken(); err != nil {
+		return fmt.Errorf("read the end of %s: %w", dec.StackPointer(), err)
+	}
+	return nil
 }
 
 // primitives gives the Go type and the Swift type of each field type that
@@ -107,8 +109,8 @@ type caseOf struct{ union, tagField, tag string }
 // generate gives the Go code and the Swift code of a schema.
 func generate(data []byte) (goSrc, swiftSrc []byte, err error) {
 	var s schema
-	if err := json.Unmarshal(data, &s, json.RejectUnknownMembers(true)); err != nil {
-		return nil, nil, err
+	if err = json.Unmarshal(data, &s, json.RejectUnknownMembers(true)); err != nil {
+		return nil, nil, fmt.Errorf("read the schema: %w", err)
 	}
 	cases, err := check(s)
 	if err != nil {
@@ -116,7 +118,7 @@ func generate(data []byte) (goSrc, swiftSrc []byte, err error) {
 	}
 	goSrc, err = format.Source(writeGo(s, cases))
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("format the Go code: %w", err)
 	}
 	return goSrc, writeSwift(s), nil
 }
@@ -153,7 +155,7 @@ func check(s schema) (map[string][]caseOf, error) {
 				return nil, fmt.Errorf("the case %s of %s: %s is not in types", c.Name, u.Name, c.Value)
 			}
 			this := caseOf{u.Name, u.Value.Tag, c.Name}
-			if prev := cases[c.Value]; prev != nil && (prev[0].tagField != this.tagField || prev[0].tag != this.tag) {
+			if prev := cases[c.Value]; len(prev) > 0 && (prev[0].tagField != this.tagField || prev[0].tag != this.tag) {
 				return nil, fmt.Errorf("the type %s has the tag %s %q in %s and %s %q in %s: a type has one tag in all its unions",
 					c.Value, prev[0].tagField, prev[0].tag, prev[0].union, this.tagField, this.tag, this.union)
 			}

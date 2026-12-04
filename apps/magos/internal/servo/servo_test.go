@@ -3,6 +3,7 @@ package servo
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -17,6 +18,11 @@ import (
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
+// waitLimit is how long a test waits for a thing to happen. Under the race
+// detector, a runner of CI can take more than 5 s for a step that takes a
+// second on a fast Mac. A test waits this long only when it fails.
+const waitLimit = 60 * time.Second
+
 // shortDir makes a folder with a short path, as a socket in it needs: a
 // socket in t.TempDir() on macOS can pass 103 bytes. It is a copy of the
 // helper of internal/core: a test package of its own for five lines is not
@@ -27,13 +33,15 @@ func shortDir(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	// A role that the test stops can still hold a file here for a moment, and
+	// a folder left in /tmp fails no test.
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	return dir
 }
 
 // startServo runs a Servo of cfg, in a new data folder when cfg has no Dir,
 // and with the log of the test when it has no Log. stop ends its ctx: run
-// must then return nil within 5 s, with no goroutine of the Servo left. The
+// must then return nil within waitLimit, with no goroutine of the Servo left. The
 // cleanup of the test calls stop.
 func startServo(t *testing.T, cfg Config) (*servo, func()) {
 	t.Helper()
@@ -57,12 +65,14 @@ func startServo(t *testing.T, cfg Config) (*servo, func()) {
 			if err != nil {
 				t.Errorf("run: %v, want nil when ctx ends", err)
 			}
-		case <-time.After(5 * time.Second):
-			t.Error("run still runs 5 s after its ctx ended")
+		case <-time.After(waitLimit):
+			t.Errorf("run still runs %v after its ctx ended", waitLimit)
 			return
 		}
 		var stacks strings.Builder
-		pprof.Lookup("goroutine").WriteTo(&stacks, 1)
+		if err := pprof.Lookup("goroutine").WriteTo(&stacks, 1); err != nil {
+			t.Errorf("write the goroutines: %v", err)
+		}
 		if strings.Contains(stacks.String(), "servo.(*servo).") {
 			t.Errorf("a goroutine of the Servo runs after run returned:\n%s", stacks.String())
 		}
@@ -96,10 +106,12 @@ func listenAt(t *testing.T, sock string) *fakeCore {
 }
 
 // accept takes the next connection of the Servo, and reads its hello. It
-// fails the test after 5 s.
+// fails the test after waitLimit.
 func (f *fakeCore) accept() (*peer, protocol.Hello) {
 	f.t.Helper()
-	f.ln.SetDeadline(time.Now().Add(5 * time.Second))
+	if err := f.ln.SetDeadline(time.Now().Add(waitLimit)); err != nil {
+		f.t.Fatal(err)
+	}
 	nc, err := f.ln.Accept()
 	if err != nil {
 		f.t.Fatalf("no connection of the Servo: %v", err)
@@ -137,10 +149,12 @@ func (p *peer) sendLine(line string) {
 	}
 }
 
-// next reads the next message, and fails the test after 5 s.
+// next reads the next message, and fails the test after waitLimit.
 func (p *peer) next() protocol.Message {
 	p.t.Helper()
-	p.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if err := p.conn.SetReadDeadline(time.Now().Add(waitLimit)); err != nil {
+		p.t.Fatal(err)
+	}
 	m, err := p.r.Read()
 	if err != nil {
 		p.t.Fatalf("no message: %v", err)
@@ -148,11 +162,13 @@ func (p *peer) next() protocol.Message {
 	return m
 }
 
-// closed reports whether the Servo closes the connection within 5 s. It
+// closed reports whether the Servo closes the connection within waitLimit. It
 // drops the messages that come before the close.
 func (p *peer) closed() bool {
 	p.t.Helper()
-	p.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if err := p.conn.SetReadDeadline(time.Now().Add(waitLimit)); err != nil {
+		p.t.Fatal(err)
+	}
 	for {
 		if _, err := p.r.Read(); err != nil {
 			return !errors.Is(err, os.ErrDeadlineExceeded)
@@ -165,7 +181,7 @@ func (p *peer) closed() bool {
 func (p *peer) welcome(s *servo, stored int64) {
 	p.t.Helper()
 	p.send(protocol.Welcome{Version: protocol.Version, Core: uuid.NewV7(), Stored: stored})
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(waitLimit)
 	for {
 		s.mu.Lock()
 		taken := s.conn != nil
@@ -174,7 +190,7 @@ func (p *peer) welcome(s *servo, stored int64) {
 			return
 		}
 		if time.Now().After(deadline) {
-			p.t.Fatal("the Servo takes no welcome within 5 s")
+			p.t.Fatalf("the Servo takes no welcome within %v", waitLimit)
 		}
 		time.Sleep(time.Millisecond)
 	}
@@ -201,7 +217,11 @@ type logBuf struct {
 func (l *logBuf) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.b.Write(p)
+	n, err := l.b.Write(p)
+	if err != nil {
+		return n, fmt.Errorf("write the log: %w", err)
+	}
+	return n, nil
 }
 
 // count gives the number of lines that start with prefix.
@@ -372,8 +392,7 @@ func TestVersionMismatchStops(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	done := make(chan error, 1)
 	go func() { done <- s.run(ctx) }()
 	p, _ := f.accept()
@@ -383,8 +402,8 @@ func TestVersionMismatchStops(t *testing.T) {
 		if want := "the core speaks version 2, and this Servo 1"; err == nil || err.Error() != want {
 			t.Fatalf("run: %v, want %q", err, want)
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("run still runs 5 s after the versionMismatch")
+	case <-time.After(waitLimit):
+		t.Fatalf("run still runs %v after the versionMismatch", waitLimit)
 	}
 }
 
@@ -417,7 +436,9 @@ func TestKeepsReadingWhileItSendsAgain(t *testing.T) {
 	second.welcome(s, 0)
 	for seq := range int64(2000) {
 		second.event(seq + 1)
-		second.conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
+		if err := second.conn.SetWriteDeadline(time.Now().Add(waitLimit)); err != nil {
+			t.Fatal(err)
+		}
 		if err := second.w.Write(protocol.Ack{Seq: seq + 1}); err != nil {
 			t.Fatalf("the ack of event %d: %v", seq+1, err)
 		}
@@ -444,7 +465,9 @@ func TestKeepsReadingWhileAFetchWrites(t *testing.T) {
 	fetch := protocol.Fetch{ID: uuid.NewV7(), File: &id}
 	p.send(fetch)
 	for seq := range int64(2000) {
-		p.conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
+		if err := p.conn.SetWriteDeadline(time.Now().Add(waitLimit)); err != nil {
+			t.Fatal(err)
+		}
 		if err := p.w.Write(protocol.Ack{Seq: seq + 1}); err != nil {
 			t.Fatalf("the ack %d: %v", seq+1, err)
 		}

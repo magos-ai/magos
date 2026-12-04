@@ -77,29 +77,30 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	defer st.close()
+	defer st.Close()
 	c := &core{
 		cfg: cfg, log: log.New(cfg.Log, "", 0), store: st,
 		servos: map[uuid.UUID]*servoConn{}, clients: map[*conn]chan struct{}{},
 		pending: map[uuid.UUID]protocol.LogEntry{},
 		files:   map[uuid.UUID]uuid.UUID{}, fetches: map[uuid.UUID]*fetch{},
 	}
-	if err := c.load(); err != nil {
+	err = c.load()
+	if err != nil {
 		return err
 	}
 
 	// The lock of main keeps a second core from this folder, so a socket
 	// file here is left by a core that stopped.
-	if err := os.Remove(sock); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+	if err = os.Remove(sock); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove the old socket: %w", err)
 	}
-	ln, err := net.Listen("unix", sock)
+	ln, err := new(net.ListenConfig).Listen(ctx, "unix", sock)
 	if err != nil {
-		return err
+		return fmt.Errorf("listen: %w", err)
 	}
 	defer ln.Close()
-	if err := os.Chmod(sock, 0o600); err != nil {
-		return err
+	if err = os.Chmod(sock, 0o600); err != nil {
+		return fmt.Errorf("make the socket private: %w", err)
 	}
 
 	// The connections close when ctx ends, and also after an error of
@@ -116,7 +117,7 @@ func Run(ctx context.Context, cfg Config) error {
 			if stopped {
 				return nil
 			}
-			return err
+			return fmt.Errorf("accept: %w", err)
 		}
 		c.wg.Go(func() { c.serve(ctx, nc) })
 	}

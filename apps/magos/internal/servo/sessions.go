@@ -63,12 +63,12 @@ func (s *servo) forward(ctx context.Context, m protocol.Message) {
 	s.number(sid, protocol.Taken{Command: id})
 	switch m := m.(type) {
 	case protocol.Start:
-		ctx, stop := context.WithCancelCause(ctx)
+		sctx, stop := context.WithCancelCause(ctx)
 		ses = &session{got: make(chan struct{}, 1), stop: stop}
 		s.sessions[sid] = ses
 		s.running.Go(func() {
 			defer stop(nil)
-			s.runHarness(ctx, sid, ses, m)
+			s.runHarness(sctx, sid, ses, m)
 		})
 	case protocol.Stop:
 		ses.stop(errStopped)

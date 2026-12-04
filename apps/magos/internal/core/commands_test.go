@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"strconv"
@@ -84,7 +85,7 @@ func same(t *testing.T, got, want any) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(g) != string(w) {
+	if !bytes.Equal(g, w) {
 		t.Fatalf("got %s, want %s", g, w)
 	}
 }
@@ -99,17 +100,20 @@ func entryOf(v, s uuid.UUID, body protocol.EventBody) protocol.LogEntry {
 	return protocol.LogEntry{At: 1, Servo: &v, Session: &s, Body: body}
 }
 
-// seedEvents stores events of Servo v for session s, numbered from 1, in the
+// session names a session s of a Servo v.
+type session struct{ v, s uuid.UUID }
+
+// seedEvents stores events of the session at, numbered from 1, in the
 // log of dir before the core starts.
-func seedEvents(t *testing.T, dir string, v, s uuid.UUID, bodies ...protocol.EventBody) {
+func seedEvents(t *testing.T, dir string, at session, bodies ...protocol.EventBody) {
 	t.Helper()
 	st, err := openStore(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.close()
+	defer st.Close()
 	for i, b := range bodies {
-		e := protocol.LogEntry{At: 7, Servo: &v, Session: &s, Body: b}
+		e := protocol.LogEntry{At: 7, Servo: &at.v, Session: &at.s, Body: b}
 		if _, ok, err := st.add(e, int64(i+1)); err != nil || !ok {
 			t.Fatalf("seed event %d: %v %v", i+1, ok, err)
 		}
@@ -124,7 +128,7 @@ func finalLog(t *testing.T, dir string, stop func()) []protocol.LogEntry {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.close()
+	defer st.Close()
 	es, err := st.after(0, pageSize)
 	if err != nil {
 		t.Fatal(err)
@@ -132,13 +136,19 @@ func finalLog(t *testing.T, dir string, stop func()) []protocol.LogEntry {
 	return es
 }
 
-// dispatchOne connects Servo V and client c to the core at sock, and lets c
-// dispatch session S on V. V takes the start: that is its event 1.
-func dispatchOne(t *testing.T, sock string) (c, sv *peer, v, s uuid.UUID) {
+// dispatchOne connects a new Servo and client c to the core at sock, and lets c
+// dispatch session S on the Servo. The Servo takes the start: that is its
+// event 1.
+func dispatchOne(t *testing.T, sock string) (c, sv *peer, s uuid.UUID) {
+	t.Helper()
+	return dispatchOn(t, sock, uuid.NewV7())
+}
+
+// dispatchOn is dispatchOne with the Servo v.
+func dispatchOn(t *testing.T, sock string, v uuid.UUID) (c, sv *peer, s uuid.UUID) {
 	t.Helper()
 	c, _ = client(t, sock, nil)
-	v = uuid.NewV7()
-	sv, _ = servo(t, sock, v, nil, 0)
+	sv, _ = servo(t, sock, v, resume{})
 	d := protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "[]"}
 	r := c.do(d)
 	if r.Outcome != protocol.OutcomeDone || r.Session == nil {
@@ -147,7 +157,7 @@ func dispatchOne(t *testing.T, sock string) (c, sv *peer, v, s uuid.UUID) {
 	s = *r.Session
 	same(t, sv.next(), protocol.Start{ID: d.ID, Session: s, Harness: d.Harness, Prompt: d.Prompt})
 	sv.event(1, s, protocol.Taken{Command: d.ID})
-	return c, sv, v, s
+	return c, sv, s
 }
 
 func TestDispatchStartsOnce(t *testing.T) {
@@ -155,7 +165,7 @@ func TestDispatchStartsOnce(t *testing.T) {
 	sock, stop := runCore(t, Config{Dir: dir})
 	c, _ := client(t, sock, nil)
 	v := uuid.NewV7()
-	sv, _ := servo(t, sock, v, nil, 0)
+	sv, _ := servo(t, sock, v, resume{})
 
 	d := protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: `[{"step":"end"}]`}
 	r := c.do(d)
@@ -191,14 +201,14 @@ func TestDispatchRefused(t *testing.T) {
 
 	// The refusal stored nothing, so the same id runs once a Servo connects.
 	v, w, away := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
-	sv, _ := servo(t, sock, v, nil, 0)
+	sv, _ := servo(t, sock, v, resume{})
 	r := c.do(d)
 	if r.Outcome != protocol.OutcomeDone || r.Session == nil {
 		t.Fatalf("with a Servo: %+v, want done with a session", r)
 	}
 	same(t, sv.next(), protocol.Start{ID: d.ID, Session: *r.Session, Harness: d.Harness, Prompt: d.Prompt})
 
-	sw, _ := servo(t, sock, w, nil, 0)
+	sw, _ := servo(t, sock, w, resume{})
 	if got := show(c.do(protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "[]"})); got !=
 		"refused: more than one Servo is connected, and the dispatch names none" {
 		t.Fatalf("with two Servos and none named: %s", got)
@@ -229,7 +239,8 @@ func TestDispatchRefused(t *testing.T) {
 func TestCommandsAreForwarded(t *testing.T) {
 	dir := shortDir(t)
 	sock, stop := runCore(t, Config{Dir: dir})
-	c, sv, v, s := dispatchOne(t, sock)
+	v := uuid.NewV7()
+	c, sv, s := dispatchOn(t, sock, v)
 	q := uuid.NewV7()
 	sv.event(2, s, ask(q, protocol.Choice{Options: twoOptions, FreeText: true}))
 
@@ -277,7 +288,7 @@ func TestAnswerChecks(t *testing.T) {
 	seed(t, dir, dispatched(away, s3), entryOf(away, s3, protocol.Ended{Outcome: protocol.EndingFailed}),
 		dispatched(away, s4), entryOf(away, s4, protocol.Ended{Outcome: protocol.EndingCancelled}))
 	sock, stop := runCore(t, Config{Dir: dir})
-	c, sv, _, s := dispatchOne(t, sock)
+	c, sv, s := dispatchOne(t, sock)
 	one, many, comment, free, words := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
 	sv.event(2, s, ask(one, protocol.Choice{Options: twoOptions}))
 	sv.event(3, s, ask(many, protocol.Choice{Options: twoOptions, Multiple: true}))
@@ -334,7 +345,8 @@ func TestAnswerChecks(t *testing.T) {
 			"refused: the answer has no text"},
 		{"free text: an empty text", protocol.Answer{ID: uuid.NewV7(), Question: words, Text: new("")},
 			"refused: the answer has no text"},
-		{"choice with free text: an option and a text", protocol.Answer{ID: uuid.NewV7(), Question: comment, Options: []int64{1}, Text: new("a comment")},
+		{"choice with free text: an option and a text",
+			protocol.Answer{ID: uuid.NewV7(), Question: comment, Options: []int64{1}, Text: new("a comment")},
 			"done"},
 		{"choice with free text: a text alone", protocol.Answer{ID: uuid.NewV7(), Question: free, Text: new("t")},
 			"done"},
@@ -359,7 +371,7 @@ func TestAnswerChecks(t *testing.T) {
 
 func TestSecondAnswer(t *testing.T) {
 	sock := startCore(t, Config{Dir: shortDir(t)})
-	c, sv, _, s := dispatchOne(t, sock)
+	c, sv, s := dispatchOne(t, sock)
 	q := uuid.NewV7()
 	sv.event(2, s, ask(q, protocol.Choice{Options: twoOptions}))
 
@@ -384,7 +396,7 @@ func TestSecondAnswer(t *testing.T) {
 func TestConcurrentAnswers(t *testing.T) {
 	dir := shortDir(t)
 	sock, stop := runCore(t, Config{Dir: dir})
-	a, sv, _, s := dispatchOne(t, sock)
+	a, sv, s := dispatchOne(t, sock)
 	b, _ := client(t, sock, nil)
 	q := uuid.NewV7()
 	sv.event(2, s, ask(q, protocol.FreeText{}))
@@ -444,7 +456,7 @@ func TestForwardsWaitForTheServo(t *testing.T) {
 	// The send C0 has no taken in the log, and the send C1 has one.
 	seed(t, dir, dispatched(v, s), entryOf(v, s, protocol.Sent{Command: c0, Text: "zero"}),
 		entryOf(v, s, protocol.Sent{Command: c1, Text: "one"}))
-	seedEvents(t, dir, v, s, protocol.Taken{Command: c1}, ask(q, protocol.FreeText{}))
+	seedEvents(t, dir, session{v, s}, protocol.Taken{Command: c1}, ask(q, protocol.FreeText{}))
 	sock := startCore(t, Config{Dir: dir})
 	c, _ := client(t, sock, nil)
 
@@ -452,12 +464,11 @@ func TestForwardsWaitForTheServo(t *testing.T) {
 	// More than 8 forwards wait, so the order of a Go map is not the order of
 	// the log: a map of up to 8 keeps its keys in one group.
 	answer := protocol.Answer{ID: uuid.NewV7(), Question: q, Text: new("two")}
-	commands := []protocol.Message{answer}
-	forwards := []protocol.Message{
+	commands := append(make([]protocol.Message, 0, 12), answer)
+	forwards := append(make([]protocol.Message, 0, 13),
 		protocol.Send{ID: c0, Session: s, Text: "zero"},
-		protocol.Reply{ID: answer.ID, Session: s, Question: q, Text: new("two")},
-	}
-	taken := []uuid.UUID{c0, answer.ID}
+		protocol.Reply{ID: answer.ID, Session: s, Question: q, Text: new("two")})
+	taken := append(make([]uuid.UUID, 0, 12), c0, answer.ID)
 	for i := range 10 {
 		send := protocol.Send{ID: uuid.NewV7(), Session: s, Text: strconv.Itoa(i)}
 		commands, forwards, taken = append(commands, send), append(forwards, send), append(taken, send.ID)
@@ -470,7 +481,7 @@ func TestForwardsWaitForTheServo(t *testing.T) {
 		}
 	}
 
-	first, w := servo(t, sock, v, []uuid.UUID{s}, 4)
+	first, w := servo(t, sock, v, resume{live: []uuid.UUID{s}, last: 4})
 	if w.Stored != 2 {
 		t.Fatalf("welcome %+v, want stored 2", w)
 	}
@@ -487,7 +498,7 @@ func TestForwardsWaitForTheServo(t *testing.T) {
 	for i, id := range taken {
 		first.event(int64(5+i), s, protocol.Taken{Command: id})
 	}
-	second, _ := servo(t, sock, v, []uuid.UUID{s}, 0)
+	second, _ := servo(t, sock, v, resume{live: []uuid.UUID{s}, last: 0})
 	same(t, second.next(), protocol.Stop{ID: cancel.ID, Session: s})
 	second.event(int64(5+len(taken)), s, protocol.AgentText{Text: "after"})
 }
@@ -501,10 +512,10 @@ func TestTakenOfAnotherSessionKeepsTheForward(t *testing.T) {
 	seed(t, dir, dispatched(v, s), dispatched(v, other), entryOf(v, s, protocol.Sent{Command: c0, Text: "zero"}))
 	sock := startCore(t, Config{Dir: dir})
 	forward := protocol.Send{ID: c0, Session: s, Text: "zero"}
-	first, _ := servo(t, sock, v, []uuid.UUID{s, other}, 0)
+	first, _ := servo(t, sock, v, resume{live: []uuid.UUID{s, other}, last: 0})
 	same(t, first.next(), forward)
 	first.event(1, other, protocol.Taken{Command: c0})
-	second, _ := servo(t, sock, v, []uuid.UUID{s, other}, 0)
+	second, _ := servo(t, sock, v, resume{live: []uuid.UUID{s, other}, last: 0})
 	same(t, second.next(), forward)
 }
 
@@ -517,7 +528,7 @@ func TestStartIsNeverSentAgain(t *testing.T) {
 		entryOf(v, kept, protocol.Sent{Command: toKept, Text: "kept"}))
 	sock := startCore(t, Config{Dir: dir})
 	c, _ := client(t, sock, nil)
-	sv, _ := servo(t, sock, v, []uuid.UUID{kept}, 0)
+	sv, _ := servo(t, sock, v, resume{live: []uuid.UUID{kept}, last: 0})
 
 	got := c.read(7)
 	if _, gs := ids(got[6]); kinds(got) != "Dispatched Dispatched Sent Sent ServoLost ServoConnected SessionLost" || gs != gone {
@@ -533,10 +544,10 @@ func TestAnswerToALostSession(t *testing.T) {
 	dir := shortDir(t)
 	v, s, q := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
 	seed(t, dir, dispatched(v, s))
-	seedEvents(t, dir, v, s, ask(q, protocol.FreeText{}))
+	seedEvents(t, dir, session{v, s}, ask(q, protocol.FreeText{}))
 	sock, stop := runCore(t, Config{Dir: dir})
 	c, _ := client(t, sock, nil)
-	servo(t, sock, v, nil, 0)
+	servo(t, sock, v, resume{})
 	if k := kinds(c.read(5)); k != "Dispatched Question ServoLost ServoConnected SessionLost" {
 		t.Fatalf("entries %s, want the sessionLost", k)
 	}
@@ -564,11 +575,11 @@ func TestDispatchDuringReplayIsNotLost(t *testing.T) {
 	dir := shortDir(t)
 	v, s0, s9 := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
 	seed(t, dir, dispatched(v, s0), dispatched(v, s9))
-	seedEvents(t, dir, v, s0, protocol.AgentText{Text: "1"}, protocol.AgentText{Text: "2"},
+	seedEvents(t, dir, session{v, s0}, protocol.AgentText{Text: "1"}, protocol.AgentText{Text: "2"},
 		protocol.AgentText{Text: "3"})
 	sock, stop := runCore(t, Config{Dir: dir})
 	c, _ := client(t, sock, nil)
-	sv, w := servo(t, sock, v, []uuid.UUID{s0}, 5)
+	sv, w := servo(t, sock, v, resume{live: []uuid.UUID{s0}, last: 5})
 	if w.Stored != 3 {
 		t.Fatalf("welcome %+v, want stored 3", w)
 	}
@@ -615,15 +626,17 @@ func TestDroppedEntryClosesTheConnection(t *testing.T) {
 		INSERT INTO log (at, servo, session, kind, body, command)
 		VALUES (NEW.at, NEW.servo, NEW.session, NEW.kind, NEW.body, NEW.command);
 	END`)
-	st.close()
+	st.Close()
 	if err != nil {
 		t.Fatal(err)
 	}
 	sock := startCore(t, Config{Dir: dir})
-	c, _, _, s := dispatchOne(t, sock)
+	c, _, s := dispatchOne(t, sock)
 	send := protocol.Send{ID: uuid.NewV7(), Session: s, Text: "go on"}
 	c.send(send)
-	c.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if err := c.conn.SetReadDeadline(time.Now().Add(waitLimit)); err != nil {
+		t.Fatal(err)
+	}
 	for {
 		m, err := c.r.Read()
 		if errors.Is(err, os.ErrDeadlineExceeded) {
@@ -645,7 +658,7 @@ func TestDroppedEntryClosesTheConnection(t *testing.T) {
 func TestTooLongIsRefused(t *testing.T) {
 	dir := shortDir(t)
 	sock, stop := runCore(t, Config{Dir: dir})
-	c, _, _, s := dispatchOne(t, sock)
+	c, _, s := dispatchOne(t, sock)
 	id := uuid.NewV7()
 	empty, err := protocol.Marshal(protocol.Sent{Command: id})
 	if err != nil {

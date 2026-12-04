@@ -82,7 +82,7 @@ func cleanName(s string) (string, string) {
 	return name, why
 }
 
-// cleanLook is cleanText for a colour or a glyph of 32 characters at most: it
+// cleanLook is cleanText for a color or a glyph of 32 characters at most: it
 // gives nil for none or for an empty one.
 func cleanLook(s *string, what string) (*string, string) {
 	if s == nil {
@@ -108,51 +108,51 @@ func githubResource(r string) (string, bool) {
 }
 
 // scope checks the workspace, the project and the repository of a dispatch.
-// It gives the workspace of the dispatch (the project's, when it names a
-// project), the repository in lower case, and the reason to refuse the
-// dispatch, or "". The caller holds c.mu.
-func (c *core) scope(d protocol.Dispatch) (*uuid.UUID, *string, string, error) {
-	workspace := d.Workspace
+// It gives d with its workspace (the project's, when it names a project) and
+// its repository in lower case, and the reason to refuse the dispatch, or "".
+// The caller holds c.mu.
+func (c *core) scope(d protocol.Dispatch) (protocol.Dispatch, string, error) {
 	switch {
 	case d.Project != nil:
 		w, found, err := c.store.projectWorkspace(*d.Project)
 		if err != nil {
-			return nil, nil, "", err
+			return d, "", err
 		}
 		if !found {
-			return nil, nil, "the project does not exist", nil
+			return d, "the project does not exist", nil
 		}
-		if workspace != nil && *workspace != w {
-			return nil, nil, "the project is in another workspace", nil
+		if d.Workspace != nil && *d.Workspace != w {
+			return d, "the project is in another workspace", nil
 		}
-		workspace = &w
-	case workspace != nil:
-		found, err := c.store.workspaceExists(*workspace)
+		d.Workspace = &w
+	case d.Workspace != nil:
+		found, err := c.store.workspaceExists(*d.Workspace)
 		if err != nil {
-			return nil, nil, "", err
+			return d, "", err
 		}
 		if !found {
-			return nil, nil, "the workspace does not exist", nil
+			return d, "the workspace does not exist", nil
 		}
 	}
 	if d.Repository == nil {
-		return workspace, nil, "", nil
+		return d, "", nil
 	}
 	repository, ok := githubResource(*d.Repository)
 	owner, _, slash := strings.Cut(repository, "/")
 	if !ok || !slash {
-		return nil, nil, "the repository is not owner/name", nil
+		return d, "the repository is not owner/name", nil
 	}
-	if workspace != nil {
-		covered, err := c.store.covers(*workspace, d.Project, owner, repository)
+	if d.Workspace != nil {
+		covered, err := c.store.covers(*d.Workspace, d.Project, owner, repository)
 		if err != nil {
-			return nil, nil, "", err
+			return d, "", err
 		}
 		if covered {
-			return workspace, &repository, "", nil
+			d.Repository = &repository
+			return d, "", nil
 		}
 	}
-	return nil, nil, "no grant of the project or of its workspace covers " + repository, nil
+	return d, "no grant of the project or of its workspace covers " + repository, nil
 }
 
 // addWorkspace makes a workspace, unless one has the id of m.
@@ -221,22 +221,12 @@ func (c *core) addGrant(m protocol.AddGrant) (protocol.Outcome, string, error) {
 	if (m.Workspace == nil) == (m.Project == nil) {
 		return refuse("a grant names one workspace or one project")
 	}
-	if m.Workspace != nil {
-		exists, err := c.store.workspaceExists(*m.Workspace)
-		if err != nil {
-			return "", "", err
-		}
-		if !exists {
-			return refuse("the workspace does not exist")
-		}
-	} else {
-		_, exists, err := c.store.projectWorkspace(*m.Project)
-		if err != nil {
-			return "", "", err
-		}
-		if !exists {
-			return refuse("the project does not exist")
-		}
+	why, err := c.missingOwner(m.Workspace, m.Project)
+	if err != nil {
+		return "", "", err
+	}
+	if why != "" {
+		return refuse(why)
 	}
 	if m.Connector != "github" {
 		// The reason does not echo the connector: a long one would make the
@@ -258,10 +248,29 @@ func (c *core) addGrant(m protocol.AddGrant) (protocol.Outcome, string, error) {
 	if live {
 		return refuse("the workspace or the project has a grant of this resource already")
 	}
-	if err := c.store.insertGrant(m.ID, m.Workspace, m.Project, m.Connector, resource, hint); err != nil {
+	g := protocol.Grant{ID: m.ID, Connector: m.Connector, Resource: resource, Hint: hint}
+	err = c.store.insertGrant(g, m.Workspace, m.Project)
+	if err != nil {
 		return "", "", err
 	}
 	return protocol.OutcomeDone, "", nil
+}
+
+// missingOwner gives the reason to refuse a grant whose workspace or project
+// does not exist, or "". One of the two is not nil.
+func (c *core) missingOwner(workspace, project *uuid.UUID) (string, error) {
+	if workspace != nil {
+		exists, err := c.store.workspaceExists(*workspace)
+		if err != nil || exists {
+			return "", err
+		}
+		return "the workspace does not exist", nil
+	}
+	_, exists, err := c.store.projectWorkspace(*project)
+	if err != nil || exists {
+		return "", err
+	}
+	return "the project does not exist", nil
 }
 
 // removeGrant removes a grant. A grant that is removed already is already done.

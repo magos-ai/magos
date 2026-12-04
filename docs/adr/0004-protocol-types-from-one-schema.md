@@ -3,6 +3,10 @@
 - Status: accepted
 - Date: 2026-11-28
 
+## Updates
+
+- 2026-12-04 #85: Consequences. Was: "No tool outside the toolchains of Go and Swift: no `protoc` and no Node, on each machine and in CI."
+
 ## Context
 
 The core and the Servo are in Go, and the apps are in Swift. They talk
@@ -71,8 +75,9 @@ Swift types from it with a generator in Go.
 
 Good:
 
-- No tool outside the toolchains of Go and Swift: no `protoc` and no
-  Node, on each machine and in CI.
+- The generator needs no tool outside the toolchains of Go and Swift:
+  no `protoc` and no Node, on each machine and in CI. The lint of the
+  Go code needs golangci-lint (ADR 0010).
 - One change of the schema changes the types of both languages, in one
   pull request.
 - The generated code needs no library outside the standard libraries.

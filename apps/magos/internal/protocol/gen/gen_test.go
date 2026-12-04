@@ -65,7 +65,7 @@ func TestSamplesCoverEveryCase(t *testing.T) {
 		t.Fatal(err)
 	}
 	var s schema
-	if err := json.Unmarshal(data, &s); err != nil {
+	if err = json.Unmarshal(data, &s); err != nil {
 		t.Fatal(err)
 	}
 	unions := map[string]union{}

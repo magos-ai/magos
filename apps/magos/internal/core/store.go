@@ -13,8 +13,9 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 	_ "modernc.org/sqlite"
+
+	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
 //go:embed migrations/*.sql
@@ -37,7 +38,7 @@ func openStore(dir string) (*store, error) {
 		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("open core.db: %w", err)
 	}
 	// One connection: a query made while rows or a transaction are open
 	// waits for good, so each method closes its rows before the next query.
@@ -59,23 +60,33 @@ func (s *store) init() error {
 	if errors.Is(err, sql.ErrNoRows) {
 		s.id = uuid.NewV7()
 		_, err = s.db.Exec(`INSERT INTO core (id) VALUES (?)`, s.id.String())
-		return err
+		if err != nil {
+			return fmt.Errorf("store the id of the core: %w", err)
+		}
+		return nil
 	}
 	if err != nil {
-		return err
+		return fmt.Errorf("read the id of the core: %w", err)
 	}
-	s.id, err = uuid.Parse(id)
-	return err
+	if s.id, err = uuid.Parse(id); err != nil {
+		return fmt.Errorf("read the id of the core: %w", err)
+	}
+	return nil
 }
 
-func (s *store) close() error { return s.db.Close() }
+func (s *store) Close() error {
+	if err := s.db.Close(); err != nil {
+		return fmt.Errorf("close core.db: %w", err)
+	}
+	return nil
+}
 
 func (s *store) coreID() uuid.UUID { return s.id }
 
 func migrationNames() ([]string, error) {
 	files, err := migrationFiles.ReadDir("migrations")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read the migrations: %w", err)
 	}
 	names := make([]string, len(files))
 	for i, f := range files {
@@ -111,7 +122,7 @@ func (s *store) migrate() error {
 	}
 	var have int
 	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&have); err != nil {
-		return err
+		return fmt.Errorf("read the version of core.db: %w", err)
 	}
 	if have > len(names) {
 		return fmt.Errorf("core.db is version %d, and this magos knows %d: run a newer magos", have, len(names))
@@ -119,7 +130,7 @@ func (s *store) migrate() error {
 	for i := have; i < len(names); i++ {
 		text, err := migrationFiles.ReadFile("migrations/" + names[i])
 		if err != nil {
-			return err
+			return fmt.Errorf("migration %s: %w", names[i], err)
 		}
 		if err := s.runMigration(string(text), i+1); err != nil {
 			return fmt.Errorf("migration %s: %w", names[i], err)
@@ -131,17 +142,20 @@ func (s *store) migrate() error {
 func (s *store) runMigration(text string, n int) error {
 	tx, err := s.db.Begin()
 	if err != nil {
-		return err
+		return fmt.Errorf("begin: %w", err)
 	}
 	defer tx.Rollback()
 	if _, err := tx.Exec(text); err != nil {
-		return err
+		return fmt.Errorf("run: %w", err)
 	}
 	// A PRAGMA takes no parameter; n is a number of our own.
 	if _, err := tx.Exec("PRAGMA user_version = " + strconv.Itoa(n)); err != nil {
-		return err
+		return fmt.Errorf("set the version: %w", err)
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit: %w", err)
+	}
+	return nil
 }
 
 func nullable(id *uuid.UUID) any {
@@ -169,14 +183,14 @@ var errUnreadable = errors.New("the core cannot read the body back")
 func (s *store) add(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry, bool, error) {
 	body, err := protocol.Marshal(e.Body)
 	if err != nil {
-		return e, false, fmt.Errorf("%w: %v", errUnreadable, err)
+		return e, false, fmt.Errorf("%w: %w", errUnreadable, err)
 	}
 	if len(body) > protocol.MaxBodyBytes {
 		return e, false, errTooLong
 	}
 	var back protocol.EventBody
-	if err := protocol.Unmarshal(body, &back); err != nil {
-		return e, false, fmt.Errorf("%w: %v", errUnreadable, err)
+	if err = protocol.Unmarshal(body, &back); err != nil {
+		return e, false, fmt.Errorf("%w: %w", errUnreadable, err)
 	}
 	kind, err := kindOf(body)
 	if err != nil {
@@ -200,7 +214,7 @@ func (s *store) add(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry, boo
 
 	tx, err := s.db.Begin()
 	if err != nil {
-		return e, false, err
+		return e, false, fmt.Errorf("add an entry: %w", err)
 	}
 	defer tx.Rollback()
 	res, err := tx.Exec(`INSERT OR IGNORE INTO log
@@ -209,26 +223,29 @@ func (s *store) add(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry, boo
 		e.At, nullable(e.Servo), nullable(e.Session), kind, string(body),
 		seqArg, command, question)
 	if err != nil {
-		return e, false, err
+		return e, false, fmt.Errorf("add an entry: %w", err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return e, false, err
+		return e, false, fmt.Errorf("add an entry: %w", err)
 	}
 	if servoSeq > 0 && e.Servo != nil {
-		if err := raiseAcked(tx, *e.Servo, servoSeq); err != nil {
+		err = raiseAcked(tx, *e.Servo, servoSeq)
+		if err != nil {
 			return e, false, err
 		}
 	}
+	var seq int64
+	if n > 0 {
+		if seq, err = res.LastInsertId(); err != nil {
+			return e, false, fmt.Errorf("add an entry: %w", err)
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		return e, false, fmt.Errorf("add an entry: %w", err)
+	}
 	if n == 0 {
-		return e, false, tx.Commit()
-	}
-	seq, err := res.LastInsertId()
-	if err != nil {
-		return e, false, err
-	}
-	if err := tx.Commit(); err != nil {
-		return e, false, err
+		return e, false, nil
 	}
 	e.Seq = seq
 	return e, true, nil
@@ -243,7 +260,7 @@ func kindOf(body []byte) (string, error) {
 	for i := range toks {
 		tok, err := dec.ReadToken()
 		if err != nil {
-			return "", fmt.Errorf("%w: %v", errUnreadable, err)
+			return "", fmt.Errorf("%w: %w", errUnreadable, err)
 		}
 		// The next read voids tok, and its clone stays.
 		toks[i] = tok.Clone()
@@ -258,7 +275,10 @@ func raiseAcked(tx *sql.Tx, servo uuid.UUID, seq int64) error {
 	_, err := tx.Exec(`INSERT INTO servos (id, acked) VALUES (?, ?)
 		ON CONFLICT (id) DO UPDATE SET acked = MAX(acked, excluded.acked)`,
 		servo.String(), seq)
-	return err
+	if err != nil {
+		return fmt.Errorf("raise the acked number of Servo %v: %w", servo, err)
+	}
+	return nil
 }
 
 // after returns up to limit entries with a seq above seq, in order.
@@ -266,7 +286,7 @@ func (s *store) after(seq int64, limit int) ([]protocol.LogEntry, error) {
 	rows, err := s.db.Query(`SELECT seq, at, servo, session, body FROM log
 		WHERE seq > ? ORDER BY seq LIMIT ?`, seq, limit)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read the log after %d: %w", seq, err)
 	}
 	defer rows.Close()
 	var out []protocol.LogEntry
@@ -276,15 +296,18 @@ func (s *store) after(seq int64, limit int) ([]protocol.LogEntry, error) {
 			servo, sess sql.NullString
 			body        string
 		)
-		if err := rows.Scan(&e.Seq, &e.At, &servo, &sess, &body); err != nil {
-			return nil, err
+		if err = rows.Scan(&e.Seq, &e.At, &servo, &sess, &body); err != nil {
+			return nil, fmt.Errorf("read the log after %d: %w", seq, err)
 		}
 		if e, err = decodeEntry(e, servo, sess, body); err != nil {
 			return nil, err
 		}
 		out = append(out, e)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read the log after %d: %w", seq, err)
+	}
+	return out, nil
 }
 
 func decodeEntry(e protocol.LogEntry, servo, session sql.NullString, body string) (protocol.LogEntry, error) {
@@ -297,7 +320,7 @@ func decodeEntry(e protocol.LogEntry, servo, session sql.NullString, body string
 	}
 	var b protocol.EventBody
 	if err := protocol.Unmarshal([]byte(body), &b); err != nil {
-		return e, err
+		return e, fmt.Errorf("entry %d: %w", e.Seq, err)
 	}
 	e.Body = b
 	return e, nil
@@ -309,7 +332,7 @@ func parseNullable(s sql.NullString) (*uuid.UUID, error) {
 	}
 	id, err := uuid.Parse(s.String)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read an id: %w", err)
 	}
 	return &id, nil
 }
@@ -317,8 +340,10 @@ func parseNullable(s sql.NullString) (*uuid.UUID, error) {
 // last returns the highest seq, and 0 for an empty log.
 func (s *store) last() (int64, error) {
 	var n int64
-	err := s.db.QueryRow(`SELECT COALESCE(MAX(seq), 0) FROM log`).Scan(&n)
-	return n, err
+	if err := s.db.QueryRow(`SELECT COALESCE(MAX(seq), 0) FROM log`).Scan(&n); err != nil {
+		return 0, fmt.Errorf("read the last seq: %w", err)
+	}
+	return n, nil
 }
 
 // markAcked records an event that the core refuses or skips, and so does not
@@ -326,13 +351,16 @@ func (s *store) last() (int64, error) {
 func (s *store) markAcked(servo uuid.UUID, seq int64) error {
 	tx, err := s.db.Begin()
 	if err != nil {
-		return err
+		return fmt.Errorf("mark %d of Servo %v: %w", seq, servo, err)
 	}
 	defer tx.Rollback()
 	if err := raiseAcked(tx, servo, seq); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("mark %d of Servo %v: %w", seq, servo, err)
+	}
+	return nil
 }
 
 // servoAcked is the highest number of that Servo that the core stored,
@@ -343,7 +371,10 @@ func (s *store) servoAcked(servo uuid.UUID) (int64, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}
-	return n, err
+	if err != nil {
+		return 0, fmt.Errorf("read the acked number of Servo %v: %w", servo, err)
+	}
+	return n, nil
 }
 
 func (s *store) byCommand(id uuid.UUID) (protocol.LogEntry, bool, error) {
@@ -358,7 +389,7 @@ func (s *store) byCommand(id uuid.UUID) (protocol.LogEntry, bool, error) {
 		return e, false, nil
 	}
 	if err != nil {
-		return e, false, err
+		return e, false, fmt.Errorf("read the entry of command %v: %w", id, err)
 	}
 	e, err = decodeEntry(e, servo, sess, body)
 	return e, err == nil, err
@@ -366,6 +397,8 @@ func (s *store) byCommand(id uuid.UUID) (protocol.LogEntry, bool, error) {
 
 func (s *store) answered(question uuid.UUID) (bool, error) {
 	var n int
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM log WHERE question = ?`, question.String()).Scan(&n)
-	return n > 0, err
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM log WHERE question = ?`, question.String()).Scan(&n); err != nil {
+		return false, fmt.Errorf("read the answers of question %v: %w", question, err)
+	}
+	return n > 0, nil
 }

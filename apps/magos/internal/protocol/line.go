@@ -3,6 +3,7 @@ package protocol
 import (
 	"bufio"
 	"errors"
+	"fmt"
 	"io"
 	"sync"
 )
@@ -40,16 +41,20 @@ func (r *Reader) Read() (Message, error) {
 			line = line[:len(line)-1]
 			break
 		}
-		if err == bufio.ErrBufferFull {
+		if errors.Is(err, bufio.ErrBufferFull) {
 			if len(line) > MaxMessageBytes {
 				return nil, ErrTooLong
 			}
 			continue
 		}
-		if err == io.EOF && len(line) > 0 {
-			break
+		// io.EOF stays as it is, the end of the stream, as io.Reader gives it.
+		if errors.Is(err, io.EOF) {
+			if len(line) > 0 {
+				break
+			}
+			return nil, io.EOF
 		}
-		return nil, err
+		return nil, fmt.Errorf("read a message: %w", err)
 	}
 	if len(line) > MaxMessageBytes {
 		return nil, ErrTooLong
@@ -84,6 +89,8 @@ func (w *Writer) Write(m Message) error {
 	line = append(line, '\n')
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	_, err = w.w.Write(line)
-	return err
+	if _, err = w.w.Write(line); err != nil {
+		return fmt.Errorf("write a message: %w", err)
+	}
+	return nil
 }
