@@ -27,6 +27,10 @@ final class SessionStore: ObservableObject {
   @Published var wantsWindow = false
   /// Each one runs after each welcome and each entry.
   var changed: [(Overview) -> Void] = []
+  /// The last entry that ended a session `done`: the agent's character
+  /// nudges for it. A welcome never sets it, so a session that ended while
+  /// the app had no link plays nothing.
+  @Published private(set) var finished: LogEntry?
 
   /// The number of the last entry in the overview.
   private var last = 0
@@ -46,6 +50,9 @@ final class SessionStore: ObservableObject {
     guard entry.seq == last + 1 else { return false }
     overview = fold(overview, entry)
     last = entry.seq
+    if case .ended(let body) = entry.body, body.outcome == .done {
+      finished = entry
+    }
     if let servo = entry.servo {
       switch entry.body {
       case .servoConnected: online.insert(servo)
