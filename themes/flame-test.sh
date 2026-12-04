@@ -288,6 +288,11 @@ case_pose() {
 	probe FF6495F3 62,79 --data=state=working "${still[@]}"
 	probe FFF2A93B 110,40 --data=state=waiting "${still[@]}"
 	probe FFFFFFFF 111,37 --data=state=prOpen "${still[@]}"
+	# the typing mark of working: two dots in color, the white disc around them; none in idle
+	probe FF3D7BF0 111,38 --data=state=working --data=color=FF3D7BF0 "${still[@]}"
+	probe FFFFFFFF 111,31 --data=state=working "${still[@]}"
+	probe FFF5A623 116,38 --data=state=working --data=color=FFF5A623 "${still[@]}"
+	probe FF1D1D1D 111,38 --data=state=idle "${still[@]}"
 	probe FF2FB45A 72,10 --data=state=merged "${still[@]}"
 	probe FF7CC7FF 112,55 --data=state=failed "${still[@]}"
 }
@@ -431,6 +436,8 @@ case_edges() {
 	done
 	edge "idle" --data=state=idle --data=detail=blaze --data=hovered=true --data=lookX=1 --advance=1.5s --data=nudge=1 --advance=0.1s
 	edge "working" --data=state=working --data=detail=ember --data=hovered=true --data=lookX=-1 --advance=1.25s --data=nudge=1 --advance=0.1s
+	# the typing mark leans with the look: dot C at the top of its hop
+	edge "working mark" --data=state=working --data=detail=blaze --data=hovered=true --data=lookX=1 --advance=1.67s
 	edge "failed" --data=state=failed --data=detail=curl --data=hovered=true --data=lookX=1 --advance=1.4s --data=nudge=1 --advance=0.1s
 	edge "off" --data=state=idle --data=detail=one --advance=1 --data=state=off --advance=2.9s
 	# the swirl of stuck spins: check it through one turn, 1.2 s

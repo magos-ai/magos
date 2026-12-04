@@ -17,6 +17,31 @@
 <DataBindContext sourcePathIds="2:1-2:16" propertyKey="15" converterId="8:1"/>
 <!-- Marks: beside Character, not in it, so the nudge lifts the flame and not its marks. -->
 <Node x="-60" y="-104" name="Marks" id="5:50">
+    <!-- Typing: the mark of working, where the badge of prOpen sits; its dots rise in turn in the loop. -->
+    <Node opacity="0" name="Typing" id="5:89"><Shape x="93.6" y="26.0" name="TypingA" id="5:891">
+        <Ellipse originX="0.5" originY="0.5" width="3.8" height="3.8" name="Path"/>
+        <Fill name="Fill">
+            <SolidColor colorValue="FF3D7BF0" name="Color"><DataBindContext sourcePathIds="2:1-2:10" propertyKey="37"/></SolidColor>
+        </Fill>
+</Shape><Shape x="99.0" y="26.0" name="TypingB" id="5:892">
+        <Ellipse originX="0.5" originY="0.5" width="3.8" height="3.8" name="Path"/>
+        <Fill name="Fill">
+            <SolidColor colorValue="FF3D7BF0" name="Color"><DataBindContext sourcePathIds="2:1-2:10" propertyKey="37"/></SolidColor>
+        </Fill>
+</Shape><Shape x="104.4" y="26.0" name="TypingC" id="5:893">
+        <Ellipse originX="0.5" originY="0.5" width="3.8" height="3.8" name="Path"/>
+        <Fill name="Fill">
+            <SolidColor colorValue="FF3D7BF0" name="Color"><DataBindContext sourcePathIds="2:1-2:10" propertyKey="37"/></SolidColor>
+        </Fill>
+</Shape><Shape x="99.0" y="26.0" name="TypingDisc" id="5:894">
+        <Ellipse originX="0.5" originY="0.5" width="21" height="21" name="Path"/>
+        <Fill name="Fill">
+            <SolidColor colorValue="FFFFFFFF" name="Color"/>
+        </Fill>
+        <Stroke thickness="2.4" name="Stroke">
+            <SolidColor colorValue="FF3D7BF0" name="Color"><DataBindContext sourcePathIds="2:1-2:10" propertyKey="37"/></SolidColor>
+        </Stroke>
+</Shape></Node>
     <Shape x="92" y="18.5" opacity="0" name="Z" id="5:86">
         <PointsPath name="Path">
             <StraightVertex x="-4" y="-4.5"/>
@@ -572,6 +597,11 @@
 <KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
 </KeyedObject>
+<KeyedObject objectId="5:89">
+<KeyedProperty property="opacity">
+<KeyFrameDouble value="0" frame="0"/>
+</KeyedProperty>
+</KeyedObject>
 <KeyedObject objectId="5:83">
 <KeyedProperty property="opacity">
 <KeyFrameDouble value="0" frame="0"/>
@@ -699,6 +729,11 @@
 </KeyedProperty>
 </KeyedObject>
 <KeyedObject objectId="5:82">
+<KeyedProperty property="opacity">
+<KeyFrameDouble value="0" frame="0"/>
+</KeyedProperty>
+</KeyedObject>
+<KeyedObject objectId="5:89">
 <KeyedProperty property="opacity">
 <KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
@@ -860,6 +895,37 @@
 <KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
 </KeyedObject>
+<KeyedObject objectId="5:89">
+<KeyedProperty property="opacity">
+<KeyFrameDouble value="1" frame="0"/>
+</KeyedProperty>
+</KeyedObject>
+<KeyedObject objectId="5:891">
+<KeyedProperty property="y">
+<KeyFrameDouble value="26" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+<KeyFrameDouble value="24" frame="10" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+<KeyFrameDouble value="26" frame="20" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+<KeyFrameDouble value="26" frame="60" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+</KeyedProperty>
+</KeyedObject>
+<KeyedObject objectId="5:892">
+<KeyedProperty property="y">
+<KeyFrameDouble value="26" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+<KeyFrameDouble value="26" frame="15" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+<KeyFrameDouble value="24" frame="25" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+<KeyFrameDouble value="26" frame="35" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+<KeyFrameDouble value="26" frame="60" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+</KeyedProperty>
+</KeyedObject>
+<KeyedObject objectId="5:893">
+<KeyedProperty property="y">
+<KeyFrameDouble value="26" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+<KeyFrameDouble value="26" frame="30" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+<KeyFrameDouble value="24" frame="40" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+<KeyFrameDouble value="26" frame="50" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+<KeyFrameDouble value="26" frame="60" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
+</KeyedProperty>
+</KeyedObject>
 <KeyedObject objectId="5:83">
 <KeyedProperty property="opacity">
 <KeyFrameDouble value="0" frame="0"/>
@@ -989,6 +1055,26 @@
 <KeyedObject objectId="5:82">
 <KeyedProperty property="opacity">
 <KeyFrameDouble value="0" frame="0"/>
+</KeyedProperty>
+</KeyedObject>
+<KeyedObject objectId="5:89">
+<KeyedProperty property="opacity">
+<KeyFrameDouble value="1" frame="0"/>
+</KeyedProperty>
+</KeyedObject>
+<KeyedObject objectId="5:891">
+<KeyedProperty property="y">
+<KeyFrameDouble value="26" frame="0"/>
+</KeyedProperty>
+</KeyedObject>
+<KeyedObject objectId="5:892">
+<KeyedProperty property="y">
+<KeyFrameDouble value="26" frame="0"/>
+</KeyedProperty>
+</KeyedObject>
+<KeyedObject objectId="5:893">
+<KeyedProperty property="y">
+<KeyFrameDouble value="26" frame="0"/>
 </KeyedProperty>
 </KeyedObject>
 <KeyedObject objectId="5:83">
@@ -1157,6 +1243,11 @@
 <KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
 </KeyedObject>
+<KeyedObject objectId="5:89">
+<KeyedProperty property="opacity">
+<KeyFrameDouble value="0" frame="0"/>
+</KeyedProperty>
+</KeyedObject>
 <KeyedObject objectId="5:83">
 <KeyedProperty property="opacity">
 <KeyFrameDouble value="0" frame="0"/>
@@ -1290,6 +1381,11 @@
 </KeyedProperty>
 </KeyedObject>
 <KeyedObject objectId="5:82">
+<KeyedProperty property="opacity">
+<KeyFrameDouble value="0" frame="0"/>
+</KeyedProperty>
+</KeyedObject>
+<KeyedObject objectId="5:89">
 <KeyedProperty property="opacity">
 <KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
@@ -1443,6 +1539,11 @@
 <KeyFrameDouble value="1" frame="0"/>
 </KeyedProperty>
 </KeyedObject>
+<KeyedObject objectId="5:89">
+<KeyedProperty property="opacity">
+<KeyFrameDouble value="0" frame="0"/>
+</KeyedProperty>
+</KeyedObject>
 <KeyedObject objectId="5:83">
 <KeyedProperty property="opacity">
 <KeyFrameDouble value="0" frame="0"/>
@@ -1572,6 +1673,11 @@
 <KeyedObject objectId="5:82">
 <KeyedProperty property="opacity">
 <KeyFrameDouble value="1" frame="0"/>
+</KeyedProperty>
+</KeyedObject>
+<KeyedObject objectId="5:89">
+<KeyedProperty property="opacity">
+<KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
 </KeyedObject>
 <KeyedObject objectId="5:83">
@@ -1729,6 +1835,11 @@
 <KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
 </KeyedObject>
+<KeyedObject objectId="5:89">
+<KeyedProperty property="opacity">
+<KeyFrameDouble value="0" frame="0"/>
+</KeyedProperty>
+</KeyedObject>
 <KeyedObject objectId="5:83">
 <KeyedProperty property="opacity">
 <KeyFrameDouble value="0" frame="0" interpolationType="cubic"><CubicEaseInterpolator x1="0.42" y1="0" x2="0.58" y2="1"/></KeyFrameDouble>
@@ -1869,6 +1980,11 @@
 </KeyedProperty>
 </KeyedObject>
 <KeyedObject objectId="5:82">
+<KeyedProperty property="opacity">
+<KeyFrameDouble value="0" frame="0"/>
+</KeyedProperty>
+</KeyedObject>
+<KeyedObject objectId="5:89">
 <KeyedProperty property="opacity">
 <KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
@@ -2028,6 +2144,11 @@
 <KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
 </KeyedObject>
+<KeyedObject objectId="5:89">
+<KeyedProperty property="opacity">
+<KeyFrameDouble value="0" frame="0"/>
+</KeyedProperty>
+</KeyedObject>
 <KeyedObject objectId="5:83">
 <KeyedProperty property="opacity">
 <KeyFrameDouble value="0" frame="0"/>
@@ -2168,6 +2289,11 @@
 </KeyedProperty>
 </KeyedObject>
 <KeyedObject objectId="5:82">
+<KeyedProperty property="opacity">
+<KeyFrameDouble value="0" frame="0"/>
+</KeyedProperty>
+</KeyedObject>
+<KeyedObject objectId="5:89">
 <KeyedProperty property="opacity">
 <KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
@@ -2320,6 +2446,11 @@
 <KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
 </KeyedObject>
+<KeyedObject objectId="5:89">
+<KeyedProperty property="opacity">
+<KeyFrameDouble value="0" frame="0"/>
+</KeyedProperty>
+</KeyedObject>
 <KeyedObject objectId="5:83">
 <KeyedProperty property="opacity">
 <KeyFrameDouble value="0" frame="0"/>
@@ -2455,6 +2586,11 @@
 <KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
 </KeyedObject>
+<KeyedObject objectId="5:89">
+<KeyedProperty property="opacity">
+<KeyFrameDouble value="0" frame="0"/>
+</KeyedProperty>
+</KeyedObject>
 <KeyedObject objectId="5:83">
 <KeyedProperty property="opacity">
 <KeyFrameDouble value="0" frame="0"/>
@@ -2585,6 +2721,11 @@
 </KeyedProperty>
 </KeyedObject>
 <KeyedObject objectId="5:82">
+<KeyedProperty property="opacity">
+<KeyFrameDouble value="0" frame="0"/>
+</KeyedProperty>
+</KeyedObject>
+<KeyedObject objectId="5:89">
 <KeyedProperty property="opacity">
 <KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
@@ -2734,6 +2875,11 @@
 </KeyedProperty>
 </KeyedObject>
 <KeyedObject objectId="5:82">
+<KeyedProperty property="opacity">
+<KeyFrameDouble value="0" frame="0"/>
+</KeyedProperty>
+</KeyedObject>
+<KeyedObject objectId="5:89">
 <KeyedProperty property="opacity">
 <KeyFrameDouble value="0" frame="0"/>
 </KeyedProperty>
