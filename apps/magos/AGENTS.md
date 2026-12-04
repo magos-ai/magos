@@ -3,15 +3,23 @@
 The Go program `magos`: `magos serve` is the core, and `magos servo` is
 a Servo. The commands run from the root of the repository.
 
-- `make check-magos`: `gofmt -l`, `go vet`, `go test -count=1`, and a
-  build with no cgo for linux/arm64 (ADR 0005). A test fails when a
-  generated file differs from the schema: `packages/protocol/AGENTS.md`
-  says how to write them again.
+- `make check-magos`: the format and the lint of golangci-lint at zero
+  issues, `go test -race -count=1`, a check that `go generate` changes
+  no file, and a build with no cgo for linux/arm64 (ADR 0005, ADR 0010).
+  A test fails when a generated file differs from the schema:
+  `packages/protocol/AGENTS.md` says how to write them again.
+- `make lint-install` installs the golangci-lint release that the check
+  pins, into `$(go env GOPATH)/bin`: put that folder first on `PATH`.
 - `go -C apps/magos run . serve --data /tmp/magos/core` runs the core, and
   `go -C apps/magos run . servo --data /tmp/magos/servo --core /tmp/magos/core/magos.sock`
   runs the Servo. Ctrl-C stops each one.
-- `gofmt -w apps/magos` formats the code.
+- `cd apps/magos && golangci-lint fmt` formats the code, and
+  `golangci-lint run` lints it, with `.golangci.yml` in this folder.
 
-The tool is Go, at the version in `apps/magos/go.mod`. `gofmt` and
-`go vet` come with it: install no other tool for the format and the
-lint.
+The tools are Go, at the version in `apps/magos/go.mod`, and
+golangci-lint, at the release in the `Makefile`, with the config of
+`craft:go-conventions`. A false finding of the linter
+leaves through its narrowest exclusion in `.golangci.yml`, with its
+reason in a comment, never through `//nolint`. A call such as
+`if err = f(); err != nil` goes on two lines: gocritic and the `shadow`
+check of govet each refuse one of its forms on one line.

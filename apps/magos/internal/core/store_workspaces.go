@@ -3,6 +3,7 @@ package core
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"uuid"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
@@ -13,7 +14,10 @@ func (s *store) workspaceExists(id uuid.UUID) (bool, error) {
 	var ok bool
 	err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM workspaces WHERE id = ?)`,
 		id.String()).Scan(&ok)
-	return ok, err
+	if err != nil {
+		return false, fmt.Errorf("find workspace %v: %w", id, err)
+	}
+	return ok, nil
 }
 
 // projectWorkspace gives the workspace of a project, and false for no such
@@ -26,10 +30,13 @@ func (s *store) projectWorkspace(id uuid.UUID) (uuid.UUID, bool, error) {
 		return uuid.Nil(), false, nil
 	}
 	if err != nil {
-		return uuid.Nil(), false, err
+		return uuid.Nil(), false, fmt.Errorf("read the workspace of project %v: %w", id, err)
 	}
 	workspace, err := uuid.Parse(w)
-	return workspace, err == nil, err
+	if err != nil {
+		return uuid.Nil(), false, fmt.Errorf("read the workspace of project %v: %w", id, err)
+	}
+	return workspace, true, nil
 }
 
 // grantState tells whether a grant with that id exists, and whether it is
@@ -40,28 +47,40 @@ func (s *store) grantState(id uuid.UUID) (found, removed bool, err error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, false, nil
 	}
-	return err == nil, removed, err
+	if err != nil {
+		return false, false, fmt.Errorf("read grant %v: %w", id, err)
+	}
+	return true, removed, nil
 }
 
 func (s *store) insertWorkspace(id uuid.UUID, name string, color, glyph *string) error {
 	_, err := s.db.Exec(`INSERT INTO workspaces (id, name, color, glyph) VALUES (?, ?, ?, ?)`,
 		id.String(), name, color, glyph)
-	return err
+	if err != nil {
+		return fmt.Errorf("add workspace %v: %w", id, err)
+	}
+	return nil
 }
 
 func (s *store) insertProject(id, workspace uuid.UUID, name string) error {
 	_, err := s.db.Exec(`INSERT INTO projects (id, workspace, name) VALUES (?, ?, ?)`,
 		id.String(), workspace.String(), name)
-	return err
+	if err != nil {
+		return fmt.Errorf("add project %v: %w", id, err)
+	}
+	return nil
 }
 
-// insertGrant stores a grant for a workspace or for a project: exactly one of
+// insertGrant stores grant g for a workspace or for a project: exactly one of
 // them is not nil.
-func (s *store) insertGrant(id uuid.UUID, workspace, project *uuid.UUID, connector, resource, hint string) error {
+func (s *store) insertGrant(g protocol.Grant, workspace, project *uuid.UUID) error {
 	_, err := s.db.Exec(`INSERT INTO grants (id, workspace, project, connector, resource, hint)
 		VALUES (?, ?, ?, ?, ?, ?)`,
-		id.String(), nullable(workspace), nullable(project), connector, resource, hint)
-	return err
+		g.ID.String(), nullable(workspace), nullable(project), g.Connector, g.Resource, g.Hint)
+	if err != nil {
+		return fmt.Errorf("add grant %v: %w", g.ID, err)
+	}
+	return nil
 }
 
 // liveGrant tells whether the workspace or the project has a grant of that
@@ -73,12 +92,17 @@ func (s *store) liveGrant(workspace, project *uuid.UUID, connector, resource str
 		WHERE NOT removed AND connector = ? AND resource = ?
 		AND (workspace = ? OR project = ?))`,
 		connector, resource, nullable(workspace), nullable(project)).Scan(&ok)
-	return ok, err
+	if err != nil {
+		return false, fmt.Errorf("find a grant of %s: %w", resource, err)
+	}
+	return ok, nil
 }
 
 func (s *store) removeGrant(id uuid.UUID) error {
-	_, err := s.db.Exec(`UPDATE grants SET removed = 1 WHERE id = ?`, id.String())
-	return err
+	if _, err := s.db.Exec(`UPDATE grants SET removed = 1 WHERE id = ?`, id.String()); err != nil {
+		return fmt.Errorf("remove grant %v: %w", id, err)
+	}
+	return nil
 }
 
 // covers tells whether a github grant that is not removed, of the workspace
@@ -90,71 +114,100 @@ func (s *store) covers(workspace uuid.UUID, project *uuid.UUID, owner, repositor
 		WHERE NOT removed AND connector = 'github'
 		AND (workspace = ? OR project = ?) AND resource IN (?, ?))`,
 		workspace.String(), nullable(project), owner, repository).Scan(&ok)
-	return ok, err
+	if err != nil {
+		return false, fmt.Errorf("find a grant of %s: %w", repository, err)
+	}
+	return ok, nil
 }
 
 // workspaces gives each workspace with its projects and their live grants,
 // in the order of the adds. It never gives nil.
 func (s *store) workspaces() ([]protocol.Workspace, error) {
+	out, byID, err := s.readWorkspaces()
+	if err != nil {
+		return nil, err
+	}
+	projects, err := s.readProjects(out, byID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.readGrants(out, byID, projects); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// place is where a project is in the workspaces: the index of its workspace,
+// and its index in that workspace.
+type place struct{ w, p int }
+
+// readWorkspaces gives the workspaces with no project and no grant, and the
+// index of each one by its id.
+func (s *store) readWorkspaces() ([]protocol.Workspace, map[uuid.UUID]int, error) {
 	out := []protocol.Workspace{}
 	byID := map[uuid.UUID]int{}
 	rows, err := s.db.Query(`SELECT id, name, color, glyph FROM workspaces ORDER BY rowid`)
 	if err != nil {
-		return nil, err
+		return nil, nil, fmt.Errorf("read the workspaces: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var id, name string
 		var color, glyph *string
-		if err := rows.Scan(&id, &name, &color, &glyph); err != nil {
-			return nil, err
+		if err = rows.Scan(&id, &name, &color, &glyph); err != nil {
+			return nil, nil, fmt.Errorf("read the workspaces: %w", err)
 		}
 		w := protocol.Workspace{Name: name, Color: color, Glyph: glyph, Grants: []protocol.Grant{}, Projects: []protocol.Project{}}
 		if w.ID, err = uuid.Parse(id); err != nil {
-			return nil, err
+			return nil, nil, fmt.Errorf("read the workspaces: %w", err)
 		}
 		byID[w.ID] = len(out)
 		out = append(out, w)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
+	if err = rows.Err(); err != nil {
+		return nil, nil, fmt.Errorf("read the workspaces: %w", err)
 	}
-	rows.Close()
+	return out, byID, nil
+}
 
-	// project id -> its place in out: the workspace and the project index.
-	type place struct{ w, p int }
+// readProjects adds each project to its workspace in out, and gives the place
+// of each project by its id.
+func (s *store) readProjects(out []protocol.Workspace, byID map[uuid.UUID]int) (map[uuid.UUID]place, error) {
 	projects := map[uuid.UUID]place{}
-	rows, err = s.db.Query(`SELECT id, workspace, name FROM projects ORDER BY rowid`)
+	rows, err := s.db.Query(`SELECT id, workspace, name FROM projects ORDER BY rowid`)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read the projects: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var id, workspace, name string
-		if err := rows.Scan(&id, &workspace, &name); err != nil {
-			return nil, err
+		if err = rows.Scan(&id, &workspace, &name); err != nil {
+			return nil, fmt.Errorf("read the projects: %w", err)
 		}
 		p := protocol.Project{Name: name, Grants: []protocol.Grant{}}
-		wid, err := uuid.Parse(workspace)
-		if err != nil {
-			return nil, err
+		var wid uuid.UUID
+		if wid, err = uuid.Parse(workspace); err != nil {
+			return nil, fmt.Errorf("read the projects: %w", err)
 		}
 		if p.ID, err = uuid.Parse(id); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("read the projects: %w", err)
 		}
 		w := byID[wid]
 		projects[p.ID] = place{w, len(out[w].Projects)}
 		out[w].Projects = append(out[w].Projects, p)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("read the projects: %w", err)
 	}
-	rows.Close()
+	return projects, nil
+}
 
-	rows, err = s.db.Query(`SELECT id, workspace, project, connector, resource, hint
+// readGrants adds each live grant to its workspace or its project in out.
+func (s *store) readGrants(out []protocol.Workspace, byID map[uuid.UUID]int, projects map[uuid.UUID]place) error {
+	rows, err := s.db.Query(`SELECT id, workspace, project, connector, resource, hint
 		FROM grants WHERE NOT removed ORDER BY rowid`)
 	if err != nil {
-		return nil, err
+		return fmt.Errorf("read the grants: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -162,29 +215,33 @@ func (s *store) workspaces() ([]protocol.Workspace, error) {
 			id, connector, resource, hint string
 			workspace, project            sql.NullString
 		)
-		if err := rows.Scan(&id, &workspace, &project, &connector, &resource, &hint); err != nil {
-			return nil, err
+		if err = rows.Scan(&id, &workspace, &project, &connector, &resource, &hint); err != nil {
+			return fmt.Errorf("read the grants: %w", err)
 		}
 		g := protocol.Grant{Connector: connector, Resource: resource, Hint: hint}
 		if g.ID, err = uuid.Parse(id); err != nil {
-			return nil, err
+			return fmt.Errorf("read the grants: %w", err)
+		}
+		// A grant has a workspace or a project, never both.
+		owner := workspace
+		if !owner.Valid {
+			owner = project
+		}
+		var oid uuid.UUID
+		if oid, err = uuid.Parse(owner.String); err != nil {
+			return fmt.Errorf("read the grants: %w", err)
 		}
 		if workspace.Valid {
-			wid, err := uuid.Parse(workspace.String)
-			if err != nil {
-				return nil, err
-			}
-			w := byID[wid]
+			w := byID[oid]
 			out[w].Grants = append(out[w].Grants, g)
 			continue
 		}
-		pid, err := uuid.Parse(project.String)
-		if err != nil {
-			return nil, err
-		}
-		at := projects[pid]
+		at := projects[oid]
 		p := &out[at.w].Projects[at.p]
 		p.Grants = append(p.Grants, g)
 	}
-	return out, rows.Err()
+	if err = rows.Err(); err != nil {
+		return fmt.Errorf("read the grants: %w", err)
+	}
+	return nil
 }

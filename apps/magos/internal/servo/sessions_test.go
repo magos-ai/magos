@@ -1,6 +1,7 @@
 package servo
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -72,7 +73,9 @@ func body[T protocol.EventBody](p *peer, seq int64, sid uuid.UUID) T {
 // for a message: it checks that nothing comes.
 func (p *peer) quiet(d time.Duration) {
 	p.t.Helper()
-	p.conn.SetReadDeadline(time.Now().Add(d))
+	if err := p.conn.SetReadDeadline(time.Now().Add(d)); err != nil {
+		p.t.Fatal(err)
+	}
 	if m, err := p.r.Read(); !errors.Is(err, os.ErrDeadlineExceeded) {
 		p.t.Fatalf("got %#v (%v), want no message for %v", m, err, d)
 	}
@@ -112,7 +115,7 @@ func same(t *testing.T, got, want any) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(g) != string(w) {
+	if !bytes.Equal(g, w) {
 		t.Fatalf("got %s, want %s", g, w)
 	}
 }
@@ -279,7 +282,7 @@ func TestStopCancels(t *testing.T) {
 	// sends the stop when the first text event comes, and passes only if the
 	// stop comes before the last step ends. So the steps are many: 150000
 	// text steps took 0.79 s or more on a Mac.
-	steps := []Step{{Step: "turn"}}
+	steps := append(make([]Step, 0, 150001), Step{Step: "turn"})
 	for range 150000 {
 		steps = append(steps, Step{Step: "text", Text: "a"})
 	}
@@ -512,7 +515,8 @@ func TestFitCutsTheLongestText(t *testing.T) {
 
 	// Options are not cut, so a question whose options are 17 MiB does not
 	// fit.
-	if _, ok, err := fit(protocol.Question{ID: uuid.NewV7(), Form: protocol.Choice{Options: []protocol.Option{{Label: long}}}}); ok || err != nil {
+	huge := protocol.Question{ID: uuid.NewV7(), Form: protocol.Choice{Options: []protocol.Option{{Label: long}}}}
+	if _, ok, err := fit(huge); ok || err != nil {
 		t.Fatalf("fit gave %v and %v for a question whose options are 17 MiB, want false and no error", ok, err)
 	}
 }
@@ -531,7 +535,8 @@ func TestEventThatDoesNotFitEndsItsSession(t *testing.T) {
 	if s.emit(sid, q) {
 		t.Fatal("emit gave true for an event that does not fit")
 	}
-	p.bodies(1, sid, protocol.Ended{Outcome: protocol.EndingFailed, Text: fmt.Sprintf("an event of %d bytes does not fit in a message", len(raw))})
+	text := fmt.Sprintf("an event of %d bytes does not fit in a message", len(raw))
+	p.bodies(1, sid, protocol.Ended{Outcome: protocol.EndingFailed, Text: text})
 	line := fmt.Sprintf("dropped: session %v: the Question of %d bytes does not fit in a message\n", sid, len(raw))
 	if n := logs.count(line); n != 1 {
 		t.Errorf("%d lines %q in the log, want 1", n, line)

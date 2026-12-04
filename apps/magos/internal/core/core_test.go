@@ -32,7 +32,11 @@ func shortDir(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	t.Cleanup(func() {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Error(err)
+		}
+	})
 	return dir
 }
 
@@ -120,7 +124,9 @@ func (p *peer) sendLine(line string) {
 // next reads the next message, and fails the test after 5 s.
 func (p *peer) next() protocol.Message {
 	p.t.Helper()
-	p.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if err := p.conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		p.t.Fatal(err)
+	}
 	m, err := p.r.Read()
 	if err != nil {
 		p.t.Fatalf("no message: %v", err)
@@ -132,7 +138,9 @@ func (p *peer) next() protocol.Message {
 // the messages that come before the close.
 func (p *peer) closed() bool {
 	p.t.Helper()
-	p.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if err := p.conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		p.t.Fatal(err)
+	}
 	for {
 		if _, err := p.r.Read(); err != nil {
 			return !errors.Is(err, os.ErrDeadlineExceeded)
@@ -184,20 +192,28 @@ func client(t *testing.T, sock string, cursor *protocol.Cursor) (*peer, protocol
 	t.Helper()
 	p := dial(t, sock)
 	p.send(protocol.Hello{Role: protocol.RoleApp, Version: protocol.Version, Cursor: cursor})
-	return p, p.welcome()
+	w := p.welcome()
+	return p, w
 }
 
-// servo connects as Servo v with its live sessions, and with last when it is
-// above 0, and reads its welcome.
-func servo(t *testing.T, sock string, v uuid.UUID, live []uuid.UUID, last int64) (*peer, protocol.Welcome) {
+// resume is what a Servo says of its past in its hello: its live sessions, and
+// the last entry it holds, with 0 for none.
+type resume struct {
+	live []uuid.UUID
+	last int64
+}
+
+// servo connects as Servo v with the resume r, and reads its welcome.
+func servo(t *testing.T, sock string, v uuid.UUID, r resume) (*peer, protocol.Welcome) {
 	t.Helper()
-	h := protocol.Hello{Role: protocol.RoleServo, Version: protocol.Version, Servo: &v, Live: live}
-	if last > 0 {
-		h.Last = &last
+	h := protocol.Hello{Role: protocol.RoleServo, Version: protocol.Version, Servo: &v, Live: r.live}
+	if r.last > 0 {
+		h.Last = &r.last
 	}
 	p := dial(t, sock)
 	p.send(h)
-	return p, p.welcome()
+	w := p.welcome()
+	return p, w
 }
 
 // dispatched is the entry of the core that starts session s on Servo v.
@@ -214,7 +230,7 @@ func seed(t *testing.T, dir string, entries ...protocol.LogEntry) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.close()
+	defer s.Close()
 	for _, e := range entries {
 		if _, ok, err := s.add(e, 0); err != nil || !ok {
 			t.Fatalf("seed %#v: %v %v", e, ok, err)
@@ -261,7 +277,11 @@ type logBuf struct {
 func (l *logBuf) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.b.Write(p)
+	n, err := l.b.Write(p)
+	if err != nil {
+		return n, fmt.Errorf("write the log: %w", err)
+	}
+	return n, nil
 }
 
 // count gives the number of lines that start with prefix.
@@ -420,7 +440,7 @@ func TestEventIsStoredOnceAndAcked(t *testing.T) {
 	logs := &logBuf{}
 	sock := startCore(t, Config{Dir: dir, Log: logs})
 	c, _ := client(t, sock, nil)
-	sv, _ := servo(t, sock, v, []uuid.UUID{s}, 0)
+	sv, _ := servo(t, sock, v, resume{live: []uuid.UUID{s}, last: 0})
 
 	sv.event(1, s, protocol.AgentText{Text: "one"})
 	got := c.read(4)
@@ -450,7 +470,7 @@ func TestRefusedEventsAreAckedNotStored(t *testing.T) {
 	logs := &logBuf{}
 	sock := startCore(t, Config{Dir: dir, Log: logs})
 	c, _ := client(t, sock, nil)
-	sv, _ := servo(t, sock, v, []uuid.UUID{s}, 0)
+	sv, _ := servo(t, sock, v, resume{live: []uuid.UUID{s}, last: 0})
 
 	empty, err := protocol.Marshal(protocol.AgentText{})
 	if err != nil {
@@ -513,19 +533,21 @@ func TestBodyTheCoreCannotReadBackIsRefused(t *testing.T) {
 	logs := &logBuf{}
 	sock, stop := runCore(t, Config{Dir: dir, Log: logs})
 	c, _ := client(t, sock, nil)
-	sv, _ := servo(t, sock, v, []uuid.UUID{s}, 0)
+	sv, _ := servo(t, sock, v, resume{live: []uuid.UUID{s}, last: 0})
 	c.read(3)
 
 	sv.sendLine(`{"t":"event","seq":1,"session":"` + s.String() + `","at":7}`)
 	sv.ack(1)
-	sv.sendLine(`{"t":"event","seq":2,"session":"` + s.String() + `","at":7,"body":{"kind":"question","id":"` + uuid.NewV7().String() + `","header":"h","text":"q"}}`)
+	sv.sendLine(`{"t":"event","seq":2,"session":"` + s.String() + `` +
+		`","at":7,"body":{"kind":"question","id":"` + uuid.NewV7().String() + `","header":"h","text":"q"}}`)
 	sv.ack(2)
 	sv.event(3, s, protocol.AgentText{Text: "after them"})
 	if e := c.read(1)[0]; e.Body != (protocol.AgentText{Text: "after them"}) {
 		t.Fatalf("entry %+v, want the one of event 3", e)
 	}
 	// A form of a kind that the core does not know does not encode.
-	sv.sendLine(`{"t":"event","seq":4,"session":"` + s.String() + `","at":7,"body":{"kind":"question","id":"` + uuid.NewV7().String() + `","header":"h","text":"q","form":{"kind":"later"}}}`)
+	sv.sendLine(`{"t":"event","seq":4,"session":"` + s.String() + `` +
+		`","at":7,"body":{"kind":"question","id":"` + uuid.NewV7().String() + `","header":"h","text":"q","form":{"kind":"later"}}}`)
 	sv.ack(4)
 	for _, n := range []int{1, 2, 4} {
 		line := fmt.Sprintf("refused: event %d of Servo %s: the core cannot read the body back: ", n, v)
@@ -535,7 +557,7 @@ func TestBodyTheCoreCannotReadBackIsRefused(t *testing.T) {
 	}
 
 	// Event 4 is the last one, so stored counts a refused event.
-	if _, w := servo(t, sock, v, []uuid.UUID{s}, 4); w.Stored != 4 {
+	if _, w := servo(t, sock, v, resume{live: []uuid.UUID{s}, last: 4}); w.Stored != 4 {
 		t.Fatalf("welcome %+v, want stored 4", w)
 	}
 	if k := kinds(c.read(1)); k != "ServoConnected" {
@@ -556,12 +578,12 @@ func TestWelcomeGivesStored(t *testing.T) {
 	seed(t, dir, dispatched(v, s))
 	sock, stop := runCore(t, Config{Dir: dir})
 	c, _ := client(t, sock, nil)
-	first, _ := servo(t, sock, v, []uuid.UUID{s}, 0)
+	first, _ := servo(t, sock, v, resume{live: []uuid.UUID{s}, last: 0})
 	for i := range int64(3) {
 		first.event(i+1, s, protocol.AgentText{Text: "a"})
 	}
 
-	second, w := servo(t, sock, v, []uuid.UUID{s}, 3)
+	second, w := servo(t, sock, v, resume{live: []uuid.UUID{s}, last: 3})
 	if w.Stored != 3 {
 		t.Fatalf("welcome %+v, want stored 3", w)
 	}
@@ -582,7 +604,7 @@ func TestWelcomeGivesStored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.close()
+	defer st.Close()
 	got, err := st.after(0, 100)
 	if err != nil {
 		t.Fatal(err)
@@ -596,7 +618,7 @@ func TestServoConnectedAndLost(t *testing.T) {
 	sock := startCore(t, Config{Dir: shortDir(t)})
 	c, _ := client(t, sock, nil)
 	v, s := uuid.NewV7(), uuid.NewV7()
-	sv, _ := servo(t, sock, v, []uuid.UUID{s}, 0)
+	sv, _ := servo(t, sock, v, resume{live: []uuid.UUID{s}, last: 0})
 	e := c.read(1)[0]
 	b, ok := e.Body.(protocol.ServoConnected)
 	if gv, _ := ids(e); !ok || gv != v || !slices.Equal(b.Live, []uuid.UUID{s}) {
@@ -632,7 +654,7 @@ func TestServoShownConnectedAtStartIsLost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.close()
+	defer st.Close()
 	if n, err := st.last(); n != 2 || err != nil {
 		t.Fatalf("last %d (%v), want 2: the servoLost ends the log", n, err)
 	}
@@ -654,7 +676,7 @@ func TestStartFoldsALogOfMoreThanOnePage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.close()
+	defer st.Close()
 	got, err := st.after(pageSize+1, pageSize)
 	if err != nil {
 		t.Fatal(err)
@@ -674,12 +696,12 @@ func TestSessionLostAfterReplay(t *testing.T) {
 	seed(t, dir, dispatched(v, s1), dispatched(v, s2), dispatched(v, s3),
 		dispatched(v, s4), entryOf(v, s4, protocol.Ended{Outcome: protocol.EndingFailed}),
 		dispatched(v, s5), entryOf(v, s5, protocol.Ended{Outcome: protocol.EndingCancelled}))
-	seedEvents(t, dir, v, s1, protocol.AgentText{Text: "a"}, protocol.AgentText{Text: "a"},
+	seedEvents(t, dir, session{v, s1}, protocol.AgentText{Text: "a"}, protocol.AgentText{Text: "a"},
 		protocol.AgentText{Text: "a"})
 	sock := startCore(t, Config{Dir: dir})
 	c, _ := client(t, sock, nil)
 
-	sv, w := servo(t, sock, v, []uuid.UUID{s1}, 5)
+	sv, w := servo(t, sock, v, resume{live: []uuid.UUID{s1}, last: 5})
 	if w.Stored != 3 {
 		t.Fatalf("welcome %+v, want stored 3", w)
 	}
@@ -711,7 +733,7 @@ func TestReplayEndsAfterARefusedEvent(t *testing.T) {
 	sock := startCore(t, Config{Dir: dir})
 	c, _ := client(t, sock, nil)
 
-	first, _ := servo(t, sock, v, []uuid.UUID{s1, s2}, 0)
+	first, _ := servo(t, sock, v, resume{live: []uuid.UUID{s1, s2}, last: 0})
 	first.event(1, s1, protocol.LinkRef{ID: uuid.NewV7(), URL: "file:///x", Title: "x"})
 	first.conn.Close()
 	// The servoLost of the close comes before the next hello.
@@ -719,7 +741,7 @@ func TestReplayEndsAfterARefusedEvent(t *testing.T) {
 		t.Fatalf("entries %s", k)
 	}
 
-	_, w := servo(t, sock, v, []uuid.UUID{s1}, 1)
+	_, w := servo(t, sock, v, resume{live: []uuid.UUID{s1}, last: 1})
 	if w.Stored != 1 {
 		t.Fatalf("welcome %+v, want stored 1", w)
 	}
@@ -753,16 +775,16 @@ func TestClientCursor(t *testing.T) {
 	}
 	// New entries come once each, after those of the cursor.
 	v := uuid.NewV7()
-	sv, _ := servo(t, sock, v, nil, 0)
+	sv, _ := servo(t, sock, v, resume{})
 	sv.conn.Close()
 	if s := seqs(again.read(2)); s != "4 5" {
 		t.Fatalf("entries %s, want 4 5", s)
 	}
 
 	for _, cur := range []protocol.Cursor{{Core: uuid.NewV7(), Seq: 2}, {Core: core, Seq: 6}} {
-		p, w := client(t, sock, &cur)
-		if !w.Reset {
-			t.Fatalf("cursor %+v: welcome %+v, want reset", cur, w)
+		p, rw := client(t, sock, &cur)
+		if !rw.Reset {
+			t.Fatalf("cursor %+v: welcome %+v, want reset", cur, rw)
 		}
 		if s := seqs(p.read(5)); s != "1 2 3 4 5" {
 			t.Fatalf("cursor %+v: entries %s, want 1 to 5", cur, s)
@@ -774,7 +796,7 @@ func TestClientCursor(t *testing.T) {
 	if w.Reset {
 		t.Fatalf("welcome %+v, want no reset", w)
 	}
-	servo(t, sock, v, nil, 0)
+	servo(t, sock, v, resume{})
 	if s := seqs(end.read(1)); s != "6" {
 		t.Fatalf("entries %s, want 6", s)
 	}
@@ -786,7 +808,8 @@ func overviewClient(t *testing.T, sock string, cursor *protocol.Cursor) (*peer, 
 	t.Helper()
 	p := dial(t, sock)
 	p.send(protocol.Hello{Role: protocol.RoleApp, Version: protocol.Version, Cursor: cursor, Overview: new(true)})
-	return p, p.welcome()
+	w := p.welcome()
+	return p, w
 }
 
 // The welcome carries the overview of every entry up to stored, the last of
@@ -795,7 +818,7 @@ func overviewClient(t *testing.T, sock string, cursor *protocol.Cursor) (*peer, 
 func TestOverviewAtConnect(t *testing.T) {
 	dir := shortDir(t)
 	sock, stop := runCore(t, Config{Dir: dir})
-	_, sv, _, s := dispatchOne(t, sock)
+	_, sv, s := dispatchOne(t, sock)
 	sv.event(2, s, protocol.Started{Harness: "script", Model: "m"})
 	sv.event(3, s, ask(uuid.NewV7(), protocol.FreeText{}))
 	sv.event(4, s, protocol.ToolResult{CallID: "c", Output: "o"})
@@ -850,19 +873,19 @@ func TestOverviewWhileEntriesCome(t *testing.T) {
 		})
 	}
 	for range 50 {
-		sv, _ := servo(t, sock, v, nil, 0)
+		sv, _ := servo(t, sock, v, resume{})
 		sv.conn.Close()
 	}
 	wg.Wait()
-	log := finalLog(t, dir, stop)
-	last, behind := log[len(log)-1].Seq, 0
+	entries := finalLog(t, dir, stop)
+	last, behind := entries[len(entries)-1].Seq, 0
 	for i, r := range results {
 		if r.err != nil || r.last != last {
 			t.Errorf("client %d: read up to %d (%v), want up to %d", i, r.last, r.err, last)
 			continue
 		}
 		var f protocol.Folder
-		for _, e := range log {
+		for _, e := range entries {
 			if e.Seq <= r.welcome.Stored {
 				f.Add(e)
 			}
@@ -884,29 +907,37 @@ func TestOverviewWhileEntriesCome(t *testing.T) {
 func readOverviewStream(sock string) (protocol.Welcome, int64, error) {
 	conn, err := net.Dial("unix", sock)
 	if err != nil {
-		return protocol.Welcome{}, 0, err
+		return protocol.Welcome{}, 0, fmt.Errorf("connect: %w", err)
 	}
 	defer conn.Close()
 	r := protocol.NewReader(conn)
 	h := protocol.Hello{Role: protocol.RoleApp, Version: protocol.Version, Overview: new(true)}
-	if err := protocol.NewWriter(conn).Write(h); err != nil {
-		return protocol.Welcome{}, 0, err
+	if err = protocol.NewWriter(conn).Write(h); err != nil {
+		return protocol.Welcome{}, 0, fmt.Errorf("send the hello: %w", err)
 	}
 	m, err := r.Read()
+	if err != nil {
+		return protocol.Welcome{}, 0, fmt.Errorf("read the welcome: %w", err)
+	}
 	w, ok := m.(protocol.Welcome)
-	if err != nil || !ok || w.Overview == nil {
-		return w, 0, fmt.Errorf("got %#v (%v), want a welcome with an overview", m, err)
+	if !ok || w.Overview == nil {
+		return w, 0, fmt.Errorf("got %#v, want a welcome with an overview", m)
 	}
 	last := w.Stored
 	for {
-		conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+		if err := conn.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+			return w, last, fmt.Errorf("set the deadline: %w", err)
+		}
 		m, err := r.Read()
 		if errors.Is(err, os.ErrDeadlineExceeded) {
 			return w, last, nil
 		}
+		if err != nil {
+			return w, last, fmt.Errorf("read entry %d: %w", last+1, err)
+		}
 		e, ok := m.(protocol.LogEntry)
-		if err != nil || !ok || e.Seq != last+1 {
-			return w, last, fmt.Errorf("got %#v (%v), want entry %d", m, err, last+1)
+		if !ok || e.Seq != last+1 {
+			return w, last, fmt.Errorf("got %#v, want entry %d", m, last+1)
 		}
 		last = e.Seq
 	}
@@ -921,7 +952,7 @@ func TestSlowClientDoesNotStopTheCore(t *testing.T) {
 	slow := dial(t, sock)
 	slow.send(protocol.Hello{Role: protocol.RoleApp, Version: protocol.Version})
 	c, _ := client(t, sock, nil)
-	sv, _ := servo(t, sock, v, []uuid.UUID{s}, 0)
+	sv, _ := servo(t, sock, v, resume{live: []uuid.UUID{s}, last: 0})
 
 	// Each ack comes within the 5 s of next.
 	text := protocol.AgentText{Text: strings.Repeat("x", 1024)}
@@ -947,7 +978,7 @@ func TestBadLineClosesOnlyThatConnection(t *testing.T) {
 	sock := startCore(t, Config{Dir: dir, Log: logs})
 	c, _ := client(t, sock, nil)
 
-	bad, _ := servo(t, sock, v, []uuid.UUID{s}, 0)
+	bad, _ := servo(t, sock, v, resume{live: []uuid.UUID{s}, last: 0})
 	bad.sendLine(`{"t":`)
 	long, _ := client(t, sock, nil)
 	long.sendLine(strings.Repeat("a", protocol.MaxMessageBytes+1))
@@ -955,7 +986,7 @@ func TestBadLineClosesOnlyThatConnection(t *testing.T) {
 		t.Fatal("a connection with a bad line stays open")
 	}
 
-	sv, _ := servo(t, sock, v, []uuid.UUID{s}, 0)
+	sv, _ := servo(t, sock, v, resume{live: []uuid.UUID{s}, last: 0})
 	sv.event(1, s, protocol.AgentText{Text: "after"})
 	want := "Dispatched ServoLost ServoConnected ServoLost ServoConnected AgentText"
 	if k := kinds(c.read(6)); k != want {
@@ -997,7 +1028,7 @@ func TestUnknownMessageIsSkipped(t *testing.T) {
 	if got := show(c.do(protocol.Send{ID: uuid.NewV7(), Session: uuid.NewV7(), Text: "t"})); got != "refused: the session does not exist" {
 		t.Fatalf("the send after the message: %s", got)
 	}
-	sv, _ := servo(t, sock, v, []uuid.UUID{s}, 0)
+	sv, _ := servo(t, sock, v, resume{live: []uuid.UUID{s}, last: 0})
 	sv.sendLine(`{"t":"later"}`)
 	sv.event(1, s, protocol.AgentText{Text: "after"})
 	for _, line := range []string{
@@ -1017,13 +1048,13 @@ func TestServosInTheWelcome(t *testing.T) {
 		t.Fatalf("on an empty core: %+v, want []", w.Servos)
 	}
 	u, v := uuid.MustParse("00000000-0000-7000-8000-000000000001"), uuid.MustParse("00000000-0000-7000-8000-000000000002")
-	sv, _ := servo(t, sock, v, nil, 0)
+	sv, _ := servo(t, sock, v, resume{})
 	c.read(1) // its servoConnected
 	_, w = overviewClient(t, sock, nil)
 	if !reflect.DeepEqual(w.Servos, &[]uuid.UUID{v}) {
 		t.Fatalf("with a Servo: %+v, want [V]", w.Servos)
 	}
-	su, _ := servo(t, sock, u, nil, 0)
+	su, _ := servo(t, sock, u, resume{})
 	c.read(1)
 	_, w = overviewClient(t, sock, nil)
 	if !reflect.DeepEqual(w.Servos, &[]uuid.UUID{u, v}) {

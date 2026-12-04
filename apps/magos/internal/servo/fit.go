@@ -47,7 +47,7 @@ func fitTexts[T protocol.EventBody](body *T, texts ...*string) (protocol.EventBo
 	for i := 0; ; i++ {
 		raw, err := protocol.Marshal(*body)
 		if err != nil {
-			return *body, false, err
+			return *body, false, fmt.Errorf("an event cannot be encoded: %w", err)
 		}
 		over := len(raw) - protocol.MaxBodyBytes
 		if over <= 0 {

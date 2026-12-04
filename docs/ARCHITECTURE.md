@@ -179,3 +179,4 @@ None yet: the code is too small to set them from its own sizes.
 - [0007 Themes: a data-only folder on a view model contract](adr/0007-themes.md)
 - [0008 A client gets the overview of the sessions at connect](adr/0008-a-client-gets-the-overview-at-connect.md)
 - [0009 The core keeps workspaces, projects and grants in tables beside its log](adr/0009-where-the-core-keeps-workspaces-projects-and-grants.md)
+- [0010 The Go code passes golangci-lint, the race detector and a check of go generate](adr/0010-how-the-go-code-is-checked.md)

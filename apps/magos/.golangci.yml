@@ -1,0 +1,171 @@
+# The config of golangci-lint v2 for the Go module, from craft:go-conventions.
+# The local-prefixes of goimports, at the end, hold the path of the module.
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - asciicheck
+    - bidichk
+    - bodyclose
+    - copyloopvar
+    - dupl
+    - durationcheck
+    - errcheck
+    - errname
+    - errorlint
+    - exhaustive
+    - fatcontext
+    - gochecknoinits
+    - gocritic
+    - gocyclo
+    - godoclint
+    - gosec
+    - govet
+    - ineffassign
+    - intrange
+    - lll
+    - makezero
+    - misspell
+    - modernize
+    - nakedret
+    - nestif
+    - nilerr
+    - nilnil
+    - noctx
+    - nolintlint
+    - perfsprint
+    - prealloc
+    - predeclared
+    - reassign
+    - revive
+    - sqlclosecheck
+    - staticcheck
+    - testifylint
+    - tparallel
+    - unconvert
+    - unparam
+    - unused
+    - usestdlibvars
+    - wastedassign
+    - whitespace
+    - wrapcheck
+
+  # Each linter that is not here keeps its defaults. No linter limits the
+  # length of a function or of a file.
+  settings:
+    dupl:
+      threshold: 100
+    exhaustive:
+      default-signifies-exhaustive: true
+    gocritic:
+      enabled-tags: [performance, style, experimental]
+      # whyNoLint is off, as nolintlint checks that each //nolint gives its reason
+      disabled-checks: [wrapperFunc, hugeParam, rangeValCopy, whyNoLint, unnamedResult, commentedOutCode]
+    gocyclo:
+      min-complexity: 20
+    gosec:
+      excludes:
+        # G104 repeats the check of errcheck, and does not know the
+        # exclusions of errcheck below, as the one of each Close.
+        - G104
+    govet:
+      enable: [shadow]
+    lll:
+      line-length: 140
+    misspell:
+      locale: US
+      # cancelled is a value of the protocol (Status and Ending in
+      # packages/protocol/schema.json), and the texts name it so.
+      ignore-rules: [cancelled]
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    revive:
+      rules:
+        - name: early-return
+        - name: indent-error-flow
+        - name: superfluous-else
+        - name: unreachable-code
+        - name: empty-block
+        - name: redefines-builtin-id
+        # ctx and three more parameters; revive counts ctx too
+        - name: argument-limit
+          arguments: [4]
+        - name: function-result-limit
+          arguments: [3]
+
+  exclusions:
+    generated: lax
+    rules:
+      - linters: [govet]
+        text: struct literal uses unkeyed fields
+      - linters: [unparam]
+        path: _test\.go$
+        text: " - \\S+ is unused$"
+      - linters: [dupl, noctx, usestdlibvars]
+        path: _test\.go$
+      # bodyclose does not see a Close in t.Cleanup or in a test helper.
+      - linters: [bodyclose]
+        path: _test\.go$
+      # G706 reports the program's own settings, as its flags, as tainted input
+      # in a log line. It goes out by its text: config verify of a release
+      # before v2.10 refuses G706 in the excludes of gosec.
+      - linters: [gosec]
+        text: "^G706:"
+      # A test starts its own binary (G204, G702) and reads and writes the files
+      # of its temp folder (G304, G703), and a small count in a test does not
+      # overflow (G115). gosec still checks the modes of files in tests.
+      - linters: [gosec]
+        path: _test\.go$
+        text: "^G(115|204|304|702|703):"
+      # Each unchecked Close. The error of a write can show only at Close, so
+      # the code still checks the Close of a file that it wrote.
+      - linters: [errcheck]
+        text: "Error return value of `.+\\.Close` is not checked"
+      # Each deferred Rollback: after Commit it gives sql.ErrTxDone, and a
+      # transaction that fails returns its own error.
+      - linters: [errcheck]
+        text: "Error return value of `tx\\.Rollback` is not checked"
+      # The texts of a command go to the terminal: a write that fails there
+      # has no other place to report to.
+      - linters: [errcheck]
+        path: ^main\.go$
+        text: "Error return value of `fmt\\.Fprint"
+      # parseNullable gives a nil id for a NULL column: nil is the value of a
+      # LogEntry with no Servo or no session, not a missing one.
+      - linters: [nilnil]
+        path: ^internal/core/store\.go$
+      # The store takes no ctx: the core still writes entries after its ctx
+      # ends, as the servoLost of a connection that the stop closes, and each
+      # query is a short call to a local SQLite file.
+      - linters: [noctx]
+        path: ^internal/core/store(_workspaces)?\.go$
+        text: database/sql
+      # The data folder comes from the flag --data, a setting of the program
+      # (G703), and the paths of the Servo are its data folder and a UUID
+      # (G304).
+      - linters: [gosec]
+        path: ^main\.go$
+        text: "^G703:"
+      - linters: [gosec]
+        path: ^internal/servo/(files|servo)\.go$
+        text: "^G304:"
+      # The generator writes source files of the repository, which each user
+      # may read (G306), at paths that are constants (G703).
+      - linters: [gosec]
+        path: ^internal/protocol/gen/main\.go$
+        text: "^G(306|703):"
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    gofmt:
+      simplify: true
+    goimports:
+      local-prefixes:
+        - github.com/magos-ai/magos/apps/magos
+  exclusions:
+    generated: lax

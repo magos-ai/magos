@@ -122,7 +122,7 @@ func (c *client) take(w *protocol.Writer, m protocol.Message) error {
 			// A fetch sent again gets all its parts again.
 			delete(c.parts, cmd.id)
 			if err := w.Write(cmd.m); err != nil {
-				return err
+				return fmt.Errorf("send a waiting command again: %w", err)
 			}
 		}
 	case protocol.LogEntry:
@@ -167,7 +167,7 @@ func (c *client) send(id uuid.UUID, m protocol.Message) {
 	defer c.mu.Unlock()
 	c.waiting = append(c.waiting, command{id, m})
 	if c.w != nil {
-		c.w.Write(m) // After a failed write, the next welcome sends m again.
+		_ = c.w.Write(m) // After a failed write, the next welcome sends m again.
 	}
 }
 

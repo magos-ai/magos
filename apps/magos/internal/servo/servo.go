@@ -83,7 +83,7 @@ func newServo(cfg Config) (*servo, error) {
 	}
 	for _, dir := range []string{"files", "logs"} {
 		if err := os.MkdirAll(filepath.Join(cfg.Dir, dir), 0o700); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("make the folder %s: %w", dir, err)
 		}
 	}
 	return &servo{
@@ -99,10 +99,14 @@ func readID(path string) (uuid.UUID, error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		id := uuid.NewV7()
-		return id, os.WriteFile(path, []byte(id.String()+"\n"), 0o600)
+		err = os.WriteFile(path, []byte(id.String()+"\n"), 0o600)
+		if err != nil {
+			return id, fmt.Errorf("write the id: %w", err)
+		}
+		return id, nil
 	}
 	if err != nil {
-		return uuid.UUID{}, err
+		return uuid.UUID{}, fmt.Errorf("read the id: %w", err)
 	}
 	id, err := uuid.Parse(strings.TrimSpace(string(b)))
 	if err != nil {

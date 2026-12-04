@@ -112,7 +112,7 @@ func TestWorkspaceCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	list, err := st.workspaces()
-	st.close()
+	st.Close()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,13 +148,15 @@ func TestStoreErrorClosesTheConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = st.db.Exec(`CREATE TRIGGER fail BEFORE INSERT ON workspaces BEGIN SELECT RAISE(ABORT, 'x'); END`)
-	st.close()
+	st.Close()
 	if err != nil {
 		t.Fatal(err)
 	}
 	c, _ := client(t, startCore(t, Config{Dir: dir}), nil)
 	c.send(protocol.AddWorkspace{ID: uuid.NewV7(), Name: "Work"})
-	c.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if err := c.conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
 	for {
 		m, err := c.r.Read()
 		if errors.Is(err, os.ErrDeadlineExceeded) {
@@ -259,7 +261,7 @@ func TestDispatchScope(t *testing.T) {
 			c, _ := client(t, sock, nil)
 			l := newLayout(t, c)
 			v := uuid.NewV7()
-			sv, _ := servo(t, sock, v, nil, 0)
+			sv, _ := servo(t, sock, v, resume{})
 			for _, g := range row.grants {
 				a := g.add(l, uuid.NewV7())
 				if got := show(c.do(a)); got != "done" {
@@ -314,7 +316,7 @@ func TestDispatchAfterTheGrant(t *testing.T) {
 	c, _ := client(t, sock, nil)
 	l := newLayout(t, c)
 	v := uuid.NewV7()
-	sv, _ := servo(t, sock, v, nil, 0)
+	sv, _ := servo(t, sock, v, resume{})
 
 	repo := "magos-ai/magos"
 	d := protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "[]", Project: &l.p[0][0], Repository: &repo}
@@ -398,13 +400,16 @@ func TestWorkspaceLook(t *testing.T) {
 	}
 	_, w := overviewClient(t, sock, nil)
 	ws := *w.Workspaces
-	if len(ws) != 2 || ws[0].Color == nil || *ws[0].Color != "indigo" || ws[0].Glyph == nil || *ws[0].Glyph != "briefcase" || ws[1].Color != nil || ws[1].Glyph != nil {
+	if len(ws) != 2 || ws[0].Color == nil || *ws[0].Color != "indigo" || ws[0].Glyph == nil || *ws[0].Glyph != "briefcase" ||
+		ws[1].Color != nil || ws[1].Glyph != nil {
 		t.Fatalf("workspaces %+v", ws)
 	}
-	if got := show(c.do(protocol.AddWorkspace{ID: uuid.NewV7(), Name: "w", Glyph: new(strings.Repeat("я", 33))})); got != "refused: the glyph is longer than 32 characters" {
+	got := show(c.do(protocol.AddWorkspace{ID: uuid.NewV7(), Name: "w", Glyph: new(strings.Repeat("я", 33))}))
+	if got != "refused: the glyph is longer than 32 characters" {
 		t.Fatal(got)
 	}
-	if got := show(c.do(protocol.AddWorkspace{ID: uuid.NewV7(), Name: "w", Color: new(strings.Repeat("я", 33))})); got != "refused: the color is longer than 32 characters" {
+	got = show(c.do(protocol.AddWorkspace{ID: uuid.NewV7(), Name: "w", Color: new(strings.Repeat("я", 33))}))
+	if got != "refused: the color is longer than 32 characters" {
 		t.Fatal(got)
 	}
 	if got := show(c.do(protocol.AddWorkspace{ID: uuid.NewV7(), Name: "w", Glyph: new(strings.Repeat("я", 32))})); got != "done" {

@@ -83,7 +83,7 @@ func TestReadsUnknownAndMalformed(t *testing.T) {
 	if err != nil || m != (UnknownMessage{Tag: "later"}) {
 		t.Fatalf("got %v, %v", m, err)
 	}
-	if _, err = r.Read(); err != io.EOF {
+	if _, err = r.Read(); !errors.Is(err, io.EOF) {
 		t.Fatalf("got %v, want io.EOF", err)
 	}
 }
@@ -108,7 +108,7 @@ func TestConcurrentWritesStayWhole(t *testing.T) {
 			t.Fatalf("message %d: %v", i, err)
 		}
 	}
-	if _, err := r.Read(); err != io.EOF {
+	if _, err := r.Read(); !errors.Is(err, io.EOF) {
 		t.Fatalf("got %v, want io.EOF", err)
 	}
 }

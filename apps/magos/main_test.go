@@ -19,9 +19,10 @@ import (
 	"time"
 	"uuid"
 
+	_ "modernc.org/sqlite"
+
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 	"github.com/magos-ai/magos/apps/magos/internal/servo"
-	_ "modernc.org/sqlite"
 )
 
 var recordCases = flag.Bool("record-cases", false, "TestTwoProcesses writes packages/protocol/cases/two-processes.json")
@@ -78,7 +79,9 @@ func TestRoleRunsUntilSignal(t *testing.T) {
 			}
 			// The deadline of the first line must not cut this read. A new
 			// one still ends it when another process holds the pipe open.
-			r.SetReadDeadline(time.Now().Add(5 * time.Second))
+			if err := r.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
 			rest, err := io.ReadAll(out)
 			if want := "Stop it with Ctrl-C.\n" + tc.role + " stopped.\n"; err != nil || string(rest) != want {
 				t.Errorf("output after the first line %q (%v), want %q", rest, err, want)
@@ -94,7 +97,11 @@ func shortDir(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	t.Cleanup(func() {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Error(err)
+		}
+	})
 	return dir
 }
 
@@ -113,8 +120,12 @@ func startRole(t *testing.T, env []string, args ...string) (*exec.Cmd, *os.File)
 		t.Fatal(err)
 	}
 	w.Close()
-	t.Cleanup(func() { cmd.Process.Kill() })
-	r.SetReadDeadline(time.Now().Add(5 * time.Second))
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill() // The role may have exited already.
+	})
+	if err := r.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
 	return cmd, r
 }
 
@@ -234,7 +245,9 @@ func TestLogFlag(t *testing.T) {
 		t.Fatalf("after SIGTERM: %v, want exit 0", err)
 	}
 	// The deadline of startRole may have passed while the test waited.
-	r.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if err := r.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
 	if out, err := io.ReadAll(r); err != nil || len(out) > 0 {
 		t.Errorf("stderr %q, %v; want nothing", out, err)
 	}
@@ -256,18 +269,20 @@ func TestLogFlagKeepsACrash(t *testing.T) {
 	cmd, r := startRole(t, nil, "serve", "--data", data, "--log")
 	// The runtime writes the trace to stderr first: a full pipe would stop
 	// the role before the log gets the trace.
-	go io.Copy(io.Discard, r)
+	go func() {
+		_, _ = io.Copy(io.Discard, r) // A drain: its error has no use.
+	}()
 	file := filepath.Join(data, "log")
 	waitForLog(t, file, 1)
 	// SIGQUIT makes the runtime print its trace and exit, as a panic does.
 	if err := cmd.Process.Signal(syscall.SIGQUIT); err != nil {
 		t.Fatal(err)
 	}
-	cmd.Wait()
+	_ = cmd.Wait() // The exit status of a killed or crashed role has no use.
 	cmd, _ = startRole(t, nil, "serve", "--data", data, "--log")
 	waitForLog(t, file, 2)
-	cmd.Process.Kill()
-	cmd.Wait()
+	_ = cmd.Process.Kill() // The role may have exited already.
+	_ = cmd.Wait()         // The exit status of a killed or crashed role has no use.
 	if b, _ := os.ReadFile(file); !strings.Contains(string(b), "SIGQUIT: quit") {
 		t.Errorf("the log %q, want the trace of the crash", b)
 	}
@@ -288,7 +303,7 @@ func TestLogFlagRefusesALink(t *testing.T) {
 	// A role that runs keeps stderr open, so the read ends at its deadline;
 	// the kill then ends the role, and a role that stopped keeps its exit.
 	got, _ := io.ReadAll(r)
-	cmd.Process.Kill()
+	_ = cmd.Process.Kill() // The role may have exited already.
 	err := cmd.Wait()
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
@@ -396,7 +411,7 @@ func TestTwoProcesses(t *testing.T) {
 
 	// 5. The core stops after it stores the answer X, before its result and
 	// its reply.
-	core.stop(t, syscall.SIGKILL)
+	_ = core.stop(t, syscall.SIGKILL) // A killed process exits with an error.
 	core = s.startCore("afterAnswer")
 	x := uuid.NewV7()
 	a.send(x, protocol.Answer{ID: x, Question: q1.ID, Options: []int64{0}, Text: new("a comment")})
@@ -412,7 +427,7 @@ func TestTwoProcesses(t *testing.T) {
 
 	// 7. The core stops after it stores the dispatch D, before its result and
 	// its start.
-	core.stop(t, syscall.SIGKILL)
+	_ = core.stop(t, syscall.SIGKILL) // A killed process exits with an error.
 	core = s.startCore("afterDispatch")
 	d := a.dispatch(s.since, servo.Step{Step: "end"})
 	core.stoppedAt(t, "afterDispatch")
@@ -455,7 +470,7 @@ func TestTwoProcesses(t *testing.T) {
 	d5 := a.dispatch(s.since, servo.Step{Step: "text", Text: "Over to you."}, servo.Step{Step: "turn"})
 	s5 := a.session(d5)
 	turn, _ := find(a, func(e protocol.LogEntry, _ protocol.TurnEnded) bool { return *e.Session == s5 })
-	sv.stop(t, syscall.SIGKILL)
+	_ = sv.stop(t, syscall.SIGKILL) // A killed process exits with an error.
 	find(a, func(e protocol.LogEntry, _ protocol.ServoLost) bool { return e.Seq > turn.Seq })
 	f2 := uuid.NewV7()
 	a.send(f2, protocol.Fetch{ID: f2, File: &file.ID})
@@ -501,20 +516,7 @@ func TestTwoProcesses(t *testing.T) {
 		}
 	}
 	// The start of S4 never went, so the Servos got four starts, each once.
-	starts := map[string]int{}
-	for _, p := range slices.Concat(s.cores, s.servos) {
-		for line := range strings.Lines(string(p.out)) {
-			if strings.HasPrefix(line, "copy:") {
-				t.Errorf("%s printed %q", p.name, line)
-			}
-			if id, ok := strings.CutPrefix(line, "got start "); ok {
-				starts[strings.TrimSuffix(id, "\n")]++
-			}
-		}
-	}
-	if want := map[string]int{d1.String(): 1, d2.String(): 1, d5.String(): 1, d3.String(): 1}; !maps.Equal(starts, want) {
-		t.Errorf("the Servos got the starts %v, want those of S1, S2, S5 and S3, each once: %v", starts, want)
-	}
+	s.checkStarts(map[string]int{d1.String(): 1, d2.String(): 1, d5.String(): 1, d3.String(): 1})
 
 	var folded protocol.Folder
 	for _, e := range log {
@@ -531,20 +533,7 @@ func TestTwoProcesses(t *testing.T) {
 
 	// In S1, S2 and S3, one answered names each question, and one taken names
 	// each command. S3 asks no question.
-	named := map[uuid.UUID]int{}
-	for _, e := range log {
-		switch body := e.Body.(type) {
-		case protocol.Answered:
-			named[body.Question]++
-		case protocol.Taken:
-			named[body.Command]++
-		}
-	}
-	for _, e := range log {
-		if id, ok := once(e.Body); ok && slices.Contains([]uuid.UUID{s1, s2, s3}, *e.Session) && named[id] != 1 {
-			t.Errorf("entry %d: %d answered or taken entries name %v, want 1", e.Seq, named[id], id)
-		}
-	}
+	checkNamedOnce(t, log, []uuid.UUID{s1, s2, s3})
 
 	want := marshal(t, folded.Overview)
 	for _, cl := range []*client{a, b, c} {
@@ -560,6 +549,26 @@ func TestTwoProcesses(t *testing.T) {
 	}
 }
 
+// checkNamedOnce checks that each question and each command of the sessions
+// has exactly one answered or taken entry in log that names it.
+func checkNamedOnce(t *testing.T, log []protocol.LogEntry, sessions []uuid.UUID) {
+	t.Helper()
+	named := map[uuid.UUID]int{}
+	for _, e := range log {
+		switch body := e.Body.(type) {
+		case protocol.Answered:
+			named[body.Question]++
+		case protocol.Taken:
+			named[body.Command]++
+		}
+	}
+	for _, e := range log {
+		if id, ok := once(e.Body); ok && slices.Contains(sessions, *e.Session) && named[id] != 1 {
+			t.Errorf("entry %d: %d answered or taken entries name %v, want 1", e.Seq, named[id], id)
+		}
+	}
+}
+
 // scene holds the folders and the processes of TestTwoProcesses.
 type scene struct {
 	t                       *testing.T
@@ -569,6 +578,26 @@ type scene struct {
 	// that start has a later at, and each entry made before it does not.
 	since         int64
 	cores, servos []*proc
+}
+
+// checkStarts checks that the Servos printed no copy of a file, and that they
+// got the starts of want, each as often as it says.
+func (s *scene) checkStarts(want map[string]int) {
+	s.t.Helper()
+	starts := map[string]int{}
+	for _, p := range slices.Concat(s.cores, s.servos) {
+		for line := range strings.Lines(string(p.out)) {
+			if strings.HasPrefix(line, "copy:") {
+				s.t.Errorf("%s printed %q", p.name, line)
+			}
+			if id, ok := strings.CutPrefix(line, "got start "); ok {
+				starts[strings.TrimSuffix(id, "\n")]++
+			}
+		}
+	}
+	if !maps.Equal(starts, want) {
+		s.t.Errorf("the Servos got the starts %v, want those of S1, S2, S5 and S3, each once: %v", starts, want)
+	}
 }
 
 // startCore starts the core with MAGOS_TEST_STOP=stop. With "", the core runs
@@ -620,7 +649,9 @@ type proc struct {
 func start(t *testing.T, name string, env []string, args ...string) *proc {
 	t.Helper()
 	cmd, r := startRole(t, env, args...)
-	r.SetReadDeadline(time.Time{}) // The role runs past the deadline of startRole.
+	if err := r.SetReadDeadline(time.Time{}); err != nil { // // The role runs past the deadline of startRole.
+		t.Fatal(err)
+	}
 	p := &proc{name: name, cmd: cmd, exited: make(chan struct{})}
 	go func() {
 		p.out, _ = io.ReadAll(r)
@@ -739,7 +770,7 @@ func writeCase(t *testing.T, entries []protocol.LogEntry, o protocol.Overview) {
 		lines[i] = marshal(t, plain(e))
 	}
 	text := "{\n  \"entries\": [\n    " + strings.Join(lines, ",\n    ") + "\n  ],\n  \"overview\": " + marshal(t, o) + "\n}\n"
-	if err := os.WriteFile(filepath.Join("..", "..", "packages", "protocol", "cases", "two-processes.json"), []byte(text), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join("..", "..", "packages", "protocol", "cases", "two-processes.json"), []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }

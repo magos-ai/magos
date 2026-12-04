@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -44,7 +45,7 @@ func (s *servo) writeFile(ctx context.Context, name string, size int64) (protoco
 	path := s.filePath(ref.ID)
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return ref, err
+		return ref, fmt.Errorf("make the file: %w", err)
 	}
 	chunk := make([]byte, min(size, chunkBytes))
 	for i := range chunk {
@@ -61,7 +62,7 @@ func (s *servo) writeFile(ctx context.Context, name string, size int64) (protoco
 		err = cerr
 	}
 	if err != nil {
-		os.Remove(path)
+		err = errors.Join(err, os.Remove(path))
 	}
 	ref.SHA256 = hex.EncodeToString(h.Sum(nil))
 	return ref, err
@@ -98,12 +99,12 @@ func (s *servo) fetch(c *conn, m protocol.Fetch) {
 func sendParts(c *conn, id uuid.UUID, path string) error {
 	f, err := os.Open(path)
 	if err != nil {
-		return err
+		return fmt.Errorf("read the file: %w", err)
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return err
+		return fmt.Errorf("read the file: %w", err)
 	}
 	// The harness log of a running session grows: the parts hold the bytes
 	// that it has now.
@@ -112,7 +113,7 @@ func sendParts(c *conn, id uuid.UUID, path string) error {
 	for {
 		n := min(left, partBytes)
 		if _, err := io.ReadFull(f, buf[:n]); err != nil {
-			return err
+			return fmt.Errorf("read the file: %w", err)
 		}
 		left -= n
 		if !c.write(protocol.Part{ID: id, Data: buf[:n], Last: left == 0}) || left == 0 {

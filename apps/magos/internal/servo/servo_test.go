@@ -3,6 +3,7 @@ package servo
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -27,7 +28,11 @@ func shortDir(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	t.Cleanup(func() {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Error(err)
+		}
+	})
 	return dir
 }
 
@@ -62,7 +67,9 @@ func startServo(t *testing.T, cfg Config) (*servo, func()) {
 			return
 		}
 		var stacks strings.Builder
-		pprof.Lookup("goroutine").WriteTo(&stacks, 1)
+		if err := pprof.Lookup("goroutine").WriteTo(&stacks, 1); err != nil {
+			t.Errorf("write the goroutines: %v", err)
+		}
 		if strings.Contains(stacks.String(), "servo.(*servo).") {
 			t.Errorf("a goroutine of the Servo runs after run returned:\n%s", stacks.String())
 		}
@@ -99,7 +106,9 @@ func listenAt(t *testing.T, sock string) *fakeCore {
 // fails the test after 5 s.
 func (f *fakeCore) accept() (*peer, protocol.Hello) {
 	f.t.Helper()
-	f.ln.SetDeadline(time.Now().Add(5 * time.Second))
+	if err := f.ln.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		f.t.Fatal(err)
+	}
 	nc, err := f.ln.Accept()
 	if err != nil {
 		f.t.Fatalf("no connection of the Servo: %v", err)
@@ -140,7 +149,9 @@ func (p *peer) sendLine(line string) {
 // next reads the next message, and fails the test after 5 s.
 func (p *peer) next() protocol.Message {
 	p.t.Helper()
-	p.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if err := p.conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		p.t.Fatal(err)
+	}
 	m, err := p.r.Read()
 	if err != nil {
 		p.t.Fatalf("no message: %v", err)
@@ -152,7 +163,9 @@ func (p *peer) next() protocol.Message {
 // drops the messages that come before the close.
 func (p *peer) closed() bool {
 	p.t.Helper()
-	p.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if err := p.conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		p.t.Fatal(err)
+	}
 	for {
 		if _, err := p.r.Read(); err != nil {
 			return !errors.Is(err, os.ErrDeadlineExceeded)
@@ -201,7 +214,11 @@ type logBuf struct {
 func (l *logBuf) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.b.Write(p)
+	n, err := l.b.Write(p)
+	if err != nil {
+		return n, fmt.Errorf("write the log: %w", err)
+	}
+	return n, nil
 }
 
 // count gives the number of lines that start with prefix.
@@ -372,8 +389,7 @@ func TestVersionMismatchStops(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	done := make(chan error, 1)
 	go func() { done <- s.run(ctx) }()
 	p, _ := f.accept()
@@ -417,7 +433,9 @@ func TestKeepsReadingWhileItSendsAgain(t *testing.T) {
 	second.welcome(s, 0)
 	for seq := range int64(2000) {
 		second.event(seq + 1)
-		second.conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
+		if err := second.conn.SetWriteDeadline(time.Now().Add(2 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
 		if err := second.w.Write(protocol.Ack{Seq: seq + 1}); err != nil {
 			t.Fatalf("the ack of event %d: %v", seq+1, err)
 		}
@@ -444,7 +462,9 @@ func TestKeepsReadingWhileAFetchWrites(t *testing.T) {
 	fetch := protocol.Fetch{ID: uuid.NewV7(), File: &id}
 	p.send(fetch)
 	for seq := range int64(2000) {
-		p.conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
+		if err := p.conn.SetWriteDeadline(time.Now().Add(2 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
 		if err := p.w.Write(protocol.Ack{Seq: seq + 1}); err != nil {
 			t.Fatalf("the ack %d: %v", seq+1, err)
 		}
