@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -13,6 +12,9 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"syscall"
+
+	"github.com/go-pkgz/lgr"
+	goflags "github.com/jessevdk/go-flags"
 
 	"github.com/magos-ai/magos/apps/magos/internal/core"
 	"github.com/magos-ai/magos/apps/magos/internal/servo"
@@ -31,6 +33,18 @@ Flags:
 
 --log writes the log to the file log in the data folder, not to stderr.
 `
+
+// serveOpts are the flags of `magos serve`.
+type serveOpts struct {
+	Data string `long:"data"`
+	Log  bool   `long:"log"`
+}
+
+// servoOpts are the flags of `magos servo`.
+type servoOpts struct {
+	serveOpts
+	Core string `long:"core"`
+}
 
 const (
 	serveFlags = "--data <folder> and --log"
@@ -64,17 +78,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	// Each role has its own flags. The flag package prints nothing: only the
-	// texts of magos reach the person.
-	fs := flag.NewFlagSet("magos "+args[0], flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	data := fs.String("data", "", "")
-	toFile := fs.Bool("log", false, "")
+	// Each role has its own flags. The parser prints nothing: only the texts
+	// of magos reach the person.
+	var opts servoOpts
+	target, data, toFile := any(&opts.serveOpts), &opts.Data, &opts.Log
 	var coreSocket *string
 	if isServo {
-		coreSocket = fs.String("core", "", "")
+		target, coreSocket = &opts, &opts.Core
 	}
-	if err := fs.Parse(args[1:]); err != nil || fs.NArg() > 0 {
+	if rest, err := goflags.NewParser(target, goflags.None).ParseArgs(args[1:]); err != nil || len(rest) > 0 {
 		fmt.Fprintf(stderr, "\"magos %s\" takes only %s.\nRun \"magos help\" for the flags.\n", args[0], flags)
 		return 2
 	}
@@ -100,6 +112,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		stderr = f
 	}
+	// The core and the Servo log through the standard log, with the level in
+	// the text; lgr adds the time and writes each line to stderr or the log.
+	lgr.SetupStdLogger(lgr.Out(stderr), lgr.Err(stderr), lgr.Msec, lgr.LevelBraces)
 	lock, err := os.OpenFile(filepath.Join(*data, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return fail(stderr, "Magos cannot open the lock of "+*data+": "+err.Error(), "Give another --data.")
@@ -124,11 +139,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = servo.Run(ctx, servo.Config{
 			Dir:    *data,
 			Core:   *coreSocket,
-			Log:    stderr,
 			Script: os.Getenv("MAGOS_SCRIPT_HARNESS") == "1",
 		})
 	} else {
-		err = core.Run(ctx, core.Config{Dir: *data, Log: stderr, TestStop: os.Getenv("MAGOS_TEST_STOP")})
+		err = core.Run(ctx, core.Config{Dir: *data, TestStop: os.Getenv("MAGOS_TEST_STOP")})
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "%s stopped: %v.\n", title, err)

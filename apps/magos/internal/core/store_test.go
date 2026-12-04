@@ -2,7 +2,6 @@ package core
 
 import (
 	"database/sql"
-	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,15 +9,16 @@ import (
 
 	_ "modernc.org/sqlite"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
 func newStore(t *testing.T) *store {
 	t.Helper()
 	s, err := openStore(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
 	return s
 }
@@ -29,95 +29,72 @@ func entry(servo *uuid.UUID, body protocol.EventBody) protocol.LogEntry {
 
 func TestMigrationsAreNumbered(t *testing.T) {
 	names, err := migrationNames()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = checkNumbers(names); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
+	require.NoError(t, checkNumbers(names))
 	err = checkNumbers([]string{"0001_a.sql", "0003_b.sql"})
-	if err == nil || !strings.Contains(err.Error(), "0002") {
-		t.Fatalf("a gap must fail and name 0002, got %v", err)
-	}
-	if err := checkNumbers([]string{"0001_a.sql", "0001_b.sql"}); err == nil {
-		t.Fatal("a copy must fail")
-	}
+	require.ErrorContains(t, err, "0002", "a gap must fail and name 0002")
+	require.Error(t, checkNumbers([]string{"0001_a.sql", "0001_b.sql"}), "a copy must fail")
 }
 
 func TestNewerDatabaseStops(t *testing.T) {
 	dir := t.TempDir()
 	db, err := sql.Open("sqlite", filepath.Join(dir, "core.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = db.Exec("PRAGMA user_version = 99"); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
+	_, err = db.Exec("PRAGMA user_version = 99")
+	require.NoError(t, err)
 	db.Close()
 	_, err = openStore(dir)
-	if err == nil || !strings.Contains(err.Error(), "version 99") {
-		t.Fatalf("want an error with version 99, got %v", err)
-	}
+	require.ErrorContains(t, err, "version 99")
 }
 
 func TestCoreIDStays(t *testing.T) {
 	dir := t.TempDir()
 	a, err := openStore(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	id := a.coreID()
-	if err = a.Close(); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, a.Close())
 	b, err := openStore(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	defer b.Close()
-	if id == uuid.Nil() || b.coreID() != id {
-		t.Fatalf("core id changed: %v then %v", id, b.coreID())
-	}
+	require.NotEqual(t, uuid.Nil(), id, "the core id is set")
+	require.Equal(t, id, b.coreID(), "the core id changed")
 }
 
 func TestEventCopyIsDropped(t *testing.T) {
 	s := newStore(t)
 	v := uuid.NewV7()
 	e := entry(&v, protocol.AgentText{Text: "a"})
-	if _, ok, err := s.add(e, 4); err != nil || !ok {
-		t.Fatalf("first add: %v %v", ok, err)
-	}
-	if _, ok, err := s.add(e, 4); err != nil || ok {
-		t.Fatalf("copy must be dropped: %v %v", ok, err)
-	}
+	_, ok, err := s.add(e, 4)
+	require.NoError(t, err)
+	require.True(t, ok, "first add")
+	_, ok, err = s.add(e, 4)
+	require.NoError(t, err)
+	require.False(t, ok, "copy must be dropped")
 	got, err := s.after(0, 10)
-	if err != nil || len(got) != 1 {
-		t.Fatalf("want one entry, got %d, %v", len(got), err)
-	}
+	require.NoError(t, err)
+	require.Len(t, got, 1, "entries")
 }
 
 func TestKindIsTheTagOfTheBody(t *testing.T) {
 	s := newStore(t)
 	v := uuid.NewV7()
-	if _, ok, err := s.add(entry(&v, protocol.AgentText{Text: "a"}), 0); err != nil || !ok {
-		t.Fatalf("add: %v %v", ok, err)
-	}
+	_, ok, err := s.add(entry(&v, protocol.AgentText{Text: "a"}), 0)
+	require.NoError(t, err)
+	require.True(t, ok, "add")
 	var kind string
-	if err := s.db.QueryRow(`SELECT kind FROM log`).Scan(&kind); err != nil || kind != "text" {
-		t.Fatalf("kind %q, %v, want text", kind, err)
-	}
+	require.NoError(t, s.db.QueryRow(`SELECT kind FROM log`).Scan(&kind))
+	require.Equal(t, "text", kind)
 }
 
 // The kind is the value of the first member, when its name is kind. A body in
 // another form is unreadable, and gives no kind.
 func TestKindIsTheFirstMember(t *testing.T) {
-	if kind, err := kindOf([]byte(`{"kind":"text","text":"a"}`)); err != nil || kind != "text" {
-		t.Fatalf("kind %q (%v), want text", kind, err)
-	}
+	kind, err := kindOf([]byte(`{"kind":"text","text":"a"}`))
+	require.NoError(t, err)
+	require.Equal(t, "text", kind)
 	for _, body := range []string{`{"text":"a","kind":"text"}`, `["kind","text"]`, `{"kind":7}`, `{}`} {
-		if kind, err := kindOf([]byte(body)); !errors.Is(err, errUnreadable) {
-			t.Errorf("%s: kind %q (%v), want errUnreadable", body, kind, err)
-		}
+		kind, err = kindOf([]byte(body))
+		assert.ErrorIs(t, err, errUnreadable, "%s: kind %q", body, kind)
 	}
 }
 
@@ -126,124 +103,98 @@ func TestKindIsTheFirstMember(t *testing.T) {
 func TestLongestBodyIsStored(t *testing.T) {
 	s := newStore(t)
 	empty, err := protocol.Marshal(protocol.AgentText{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	longest := protocol.AgentText{Text: strings.Repeat("a", protocol.MaxBodyBytes-len(empty))}
-	if b, _ := protocol.Marshal(longest); len(b) != protocol.MaxBodyBytes {
-		t.Fatalf("the longest body is %d bytes, want %d", len(b), protocol.MaxBodyBytes)
-	}
-	if _, ok, err := s.add(entry(nil, longest), 0); err != nil || !ok {
-		t.Fatalf("a body of MaxBodyBytes: %v %v, want it stored", ok, err)
-	}
+	b, _ := protocol.Marshal(longest)
+	require.Len(t, b, protocol.MaxBodyBytes, "the longest body")
+	_, ok, err := s.add(entry(nil, longest), 0)
+	require.NoError(t, err, "a body of MaxBodyBytes")
+	require.True(t, ok, "a body of MaxBodyBytes must be stored")
 	longest.Text += "a"
-	if _, ok, err := s.add(entry(nil, longest), 0); ok || !errors.Is(err, errTooLong) {
-		t.Fatalf("a body of one byte more: %v %v, want errTooLong", ok, err)
-	}
+	_, ok, err = s.add(entry(nil, longest), 0)
+	require.ErrorIs(t, err, errTooLong, "a body of one byte more")
+	require.False(t, ok, "a body of one byte more")
 }
 
 func TestCoreEntriesOfOneServoDoNotCollide(t *testing.T) {
 	s := newStore(t)
 	v := uuid.NewV7()
 	for range 2 {
-		if _, ok, err := s.add(entry(&v, protocol.ServoLost{}), 0); err != nil || !ok {
-			t.Fatalf("add: %v %v", ok, err)
-		}
+		_, ok, err := s.add(entry(&v, protocol.ServoLost{}), 0)
+		require.NoError(t, err)
+		require.True(t, ok, "add")
 	}
 }
 
 func TestAckedCountsRefused(t *testing.T) {
 	s := newStore(t)
 	v := uuid.NewV7()
-	if err := s.markAcked(v, 7); err != nil {
-		t.Fatal(err)
-	}
-	if n, _ := s.servoAcked(v); n != 7 {
-		t.Fatalf("acked = %d, want 7", n)
-	}
-	if l, _ := s.last(); l != 0 {
-		t.Fatalf("a refused event stored an entry, last = %d", l)
-	}
-	if _, _, err := s.add(entry(&v, protocol.AgentText{Text: "a"}), 9); err != nil {
-		t.Fatal(err)
-	}
-	if n, _ := s.servoAcked(v); n != 9 {
-		t.Fatalf("acked = %d, want 9", n)
-	}
-	if err := s.markAcked(v, 8); err != nil {
-		t.Fatal(err)
-	}
-	if n, _ := s.servoAcked(v); n != 9 {
-		t.Fatalf("acked = %d, want 9", n)
-	}
+	require.NoError(t, s.markAcked(v, 7))
+	n, _ := s.servoAcked(v)
+	require.Equal(t, int64(7), n, "acked")
+	l, _ := s.last()
+	require.Zero(t, l, "a refused event stored an entry, last")
+	_, _, err := s.add(entry(&v, protocol.AgentText{Text: "a"}), 9)
+	require.NoError(t, err)
+	n, _ = s.servoAcked(v)
+	require.Equal(t, int64(9), n, "acked")
+	require.NoError(t, s.markAcked(v, 8))
+	n, _ = s.servoAcked(v)
+	require.Equal(t, int64(9), n, "acked")
 	// A copy of an old event leaves acked at the highest number.
-	if _, ok, _ := s.add(entry(&v, protocol.AgentText{Text: "a"}), 5); !ok {
-		t.Fatal("event 5 is new")
-	}
-	if n, _ := s.servoAcked(v); n != 9 {
-		t.Fatalf("acked = %d, want 9", n)
-	}
-	if n, _ := s.servoAcked(uuid.NewV7()); n != 0 {
-		t.Fatalf("unknown servo acked = %d, want 0", n)
-	}
+	_, ok, _ := s.add(entry(&v, protocol.AgentText{Text: "a"}), 5)
+	require.True(t, ok, "event 5 is new")
+	n, _ = s.servoAcked(v)
+	require.Equal(t, int64(9), n, "acked")
+	n, _ = s.servoAcked(uuid.NewV7())
+	require.Zero(t, n, "unknown servo acked")
 }
 
 func TestCommandAndAnswerAreUnique(t *testing.T) {
 	s := newStore(t)
 	v, c, q := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
 	d := protocol.Dispatched{Command: c, Servo: v, Harness: "h", Prompt: "p"}
-	if _, ok, err := s.add(entry(nil, d), 0); err != nil || !ok {
-		t.Fatalf("dispatched: %v %v", ok, err)
-	}
-	if _, ok, _ := s.add(entry(nil, d), 0); ok {
-		t.Fatal("a second dispatched with the same command must drop")
-	}
+	_, ok, err := s.add(entry(nil, d), 0)
+	require.NoError(t, err)
+	require.True(t, ok, "dispatched")
+	_, ok, _ = s.add(entry(nil, d), 0)
+	require.False(t, ok, "a second dispatched with the same command must drop")
 	got, ok, err := s.byCommand(c)
-	if err != nil || !ok || got.Seq != 1 {
-		t.Fatalf("byCommand: %+v %v %v", got, ok, err)
-	}
-	if _, ok, _ := s.byCommand(uuid.NewV7()); ok {
-		t.Fatal("unknown command found")
-	}
-	if a, _ := s.answered(q); a {
-		t.Fatal("not answered yet")
-	}
-	if _, ok, _ := s.add(entry(nil, protocol.Answered{Command: uuid.NewV7(), Question: q}), 0); !ok {
-		t.Fatal("first answered must store")
-	}
-	if _, ok, _ := s.add(entry(nil, protocol.Answered{Command: uuid.NewV7(), Question: q}), 0); ok {
-		t.Fatal("a second answered for a question must drop")
-	}
-	if a, _ := s.answered(q); !a {
-		t.Fatal("answered must be true")
-	}
+	require.NoError(t, err)
+	require.True(t, ok, "byCommand")
+	require.Equal(t, int64(1), got.Seq, "byCommand")
+	_, ok, _ = s.byCommand(uuid.NewV7())
+	require.False(t, ok, "unknown command found")
+	a, _ := s.answered(q)
+	require.False(t, a, "not answered yet")
+	_, ok, _ = s.add(entry(nil, protocol.Answered{Command: uuid.NewV7(), Question: q}), 0)
+	require.True(t, ok, "first answered must store")
+	_, ok, _ = s.add(entry(nil, protocol.Answered{Command: uuid.NewV7(), Question: q}), 0)
+	require.False(t, ok, "a second answered for a question must drop")
+	a, _ = s.answered(q)
+	require.True(t, a, "answered must be true")
 }
 
 func TestAfterReadsInOrder(t *testing.T) {
 	s := newStore(t)
 	for i := range 1200 {
 		e, ok, err := s.add(entry(nil, protocol.Sent{Command: uuid.NewV7(), Text: string(rune('a' + i%26))}), 0)
-		if err != nil || !ok || e.Seq != int64(i+1) {
-			t.Fatalf("add %d: %+v %v %v", i, e, ok, err)
-		}
+		require.NoError(t, err, "add %d", i)
+		require.True(t, ok, "add %d", i)
+		require.Equal(t, int64(i+1), e.Seq, "add %d", i)
 	}
-	if l, _ := s.last(); l != 1200 {
-		t.Fatalf("last = %d", l)
-	}
+	l, _ := s.last()
+	require.Equal(t, int64(1200), l, "last")
 	check := func(after int64, first, n int) {
 		t.Helper()
 		got, err := s.after(after, 500)
-		if err != nil || len(got) != n {
-			t.Fatalf("after(%d): %d entries, %v", after, len(got), err)
-		}
+		require.NoError(t, err, "after(%d)", after)
+		require.Len(t, got, n, "after(%d): entries", after)
 		for i, e := range got {
-			if e.Seq != int64(first+i) {
-				t.Fatalf("entry %d has seq %d", i, e.Seq)
-			}
+			require.Equal(t, int64(first+i), e.Seq, "entry %d", i)
 			b, ok := e.Body.(protocol.Sent)
-			if !ok || b.Text != string(rune('a'+(int(e.Seq)-1)%26)) {
-				t.Fatalf("body of %d = %#v", e.Seq, e.Body)
-			}
+			require.True(t, ok, "body of %d = %#v", e.Seq, e.Body)
+			require.Equal(t, string(rune('a'+(int(e.Seq)-1)%26)), b.Text, "body of %d", e.Seq)
 		}
 	}
 	check(0, 1, 500)
@@ -253,13 +204,9 @@ func TestAfterReadsInOrder(t *testing.T) {
 func TestVersionOneKeepsItsLog(t *testing.T) {
 	dir := t.TempDir()
 	db, err := sql.Open("sqlite", filepath.Join(dir, "core.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	text, err := migrationFiles.ReadFile("migrations/0001_log.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	cmd := uuid.NewV7()
 	for _, q := range []string{
 		string(text),
@@ -269,43 +216,37 @@ func TestVersionOneKeepsItsLog(t *testing.T) {
 			`'dispatched', '{"kind":"dispatched","command":"` + cmd.String() + `"}', '` + cmd.String() + `')`,
 		`PRAGMA user_version = 1`,
 	} {
-		if _, err = db.Exec(q); err != nil {
-			t.Fatalf("%s: %v", q, err)
-		}
+		_, err = db.Exec(q)
+		require.NoError(t, err, q)
 	}
 	db.Close()
 
 	s, err := openStore(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	defer s.Close()
 	names, err := migrationNames()
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	var v int
-	if err = s.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v != len(names) {
-		t.Fatalf("user_version = %d, %v; want %d", v, err, len(names))
-	}
+	require.NoError(t, s.db.QueryRow(`PRAGMA user_version`).Scan(&v))
+	require.Equal(t, len(names), v, "user_version")
 	got, err := s.after(0, 10)
-	if err != nil || len(got) != 2 || got[0].Seq != 1 || got[1].Seq != 2 {
-		t.Fatalf("after = %+v, %v", got, err)
-	}
-	if e, found, cerr := s.byCommand(cmd); cerr != nil || !found || e.Seq != 2 {
-		t.Fatalf("byCommand = %+v, %v, %v", e, found, cerr)
-	}
+	require.NoError(t, err)
+	require.Len(t, got, 2, "entries after 0")
+	require.Equal(t, int64(1), got[0].Seq)
+	require.Equal(t, int64(2), got[1].Seq)
+	e, found, err := s.byCommand(cmd)
+	require.NoError(t, err)
+	require.True(t, found, "byCommand")
+	require.Equal(t, int64(2), e.Seq, "byCommand")
 	ws, err := s.workspaces()
-	if err != nil || ws == nil || len(ws) != 0 {
-		t.Fatalf("workspaces = %#v, %v; want empty non-nil", ws, err)
-	}
+	require.NoError(t, err)
+	require.NotNil(t, ws, "workspaces are empty and non-nil")
+	require.Empty(t, ws, "workspaces")
 }
 
 func TestForeignKeysHold(t *testing.T) {
 	s := newStore(t)
-	if err := s.insertProject(uuid.NewV7(), uuid.NewV7(), "p"); err == nil {
-		t.Fatal("a project of a missing workspace must fail")
-	}
+	require.Error(t, s.insertProject(uuid.NewV7(), uuid.NewV7(), "p"), "a project of a missing workspace must fail")
 }
 
 func TestWorkspacesInOrder(t *testing.T) {
@@ -326,14 +267,10 @@ func TestWorkspacesInOrder(t *testing.T) {
 		s.insertGrant(protocol.Grant{ID: g0, Connector: "github", Resource: "e", Hint: "h0"}, &w1, nil),
 		s.removeGrant(g3),
 	} {
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 	}
 	got, err := s.workspaces()
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	same(t, got, []protocol.Workspace{
 		{ID: w2, Name: "W2", Grants: []protocol.Grant{}, Projects: []protocol.Project{}},
 		{ID: w1, Name: "W1",
@@ -351,36 +288,23 @@ func TestWorkspacesInOrder(t *testing.T) {
 func TestLiveGrantIsUnique(t *testing.T) {
 	s := newStore(t)
 	w := uuid.NewV7()
-	if err := s.insertWorkspace(w, "W", nil, nil); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, s.insertWorkspace(w, "W", nil, nil))
 	first := uuid.NewV7()
-	if err := s.insertGrant(protocol.Grant{ID: first, Connector: "github", Resource: "a", Hint: ""}, &w, nil); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.insertGrant(protocol.Grant{ID: uuid.NewV7(), Connector: "github", Resource: "a", Hint: ""}, &w, nil); err == nil {
-		t.Fatal("a second live grant must fail")
-	}
-	if err := s.removeGrant(first); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.insertGrant(protocol.Grant{ID: uuid.NewV7(), Connector: "github", Resource: "a", Hint: ""}, &w, nil); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, s.insertGrant(protocol.Grant{ID: first, Connector: "github", Resource: "a", Hint: ""}, &w, nil))
+	require.Error(t, s.insertGrant(protocol.Grant{ID: uuid.NewV7(), Connector: "github", Resource: "a", Hint: ""}, &w, nil),
+		"a second live grant must fail")
+	require.NoError(t, s.removeGrant(first))
+	require.NoError(t, s.insertGrant(protocol.Grant{ID: uuid.NewV7(), Connector: "github", Resource: "a", Hint: ""}, &w, nil))
 }
 
 func TestVersionTwoKeepsItsWorkspaces(t *testing.T) {
 	dir := t.TempDir()
 	db, err := sql.Open("sqlite", filepath.Join(dir, "core.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	qs := make([]string, 0, 5)
 	for _, f := range []string{"0001_log.sql", "0002_workspaces.sql"} {
 		text, rerr := migrationFiles.ReadFile("migrations/" + f)
-		if rerr != nil {
-			t.Fatal(rerr)
-		}
+		require.NoError(t, rerr)
 		qs = append(qs, string(text))
 	}
 	id := uuid.NewV7()
@@ -389,19 +313,19 @@ func TestVersionTwoKeepsItsWorkspaces(t *testing.T) {
 		`INSERT INTO workspaces (id, name) VALUES ('`+id.String()+`', 'old')`,
 		`PRAGMA user_version = 2`)
 	for _, q := range qs {
-		if _, err = db.Exec(q); err != nil {
-			t.Fatalf("%s: %v", q, err)
-		}
+		_, err = db.Exec(q)
+		require.NoError(t, err, q)
 	}
 	db.Close()
 
 	s, err := openStore(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	defer s.Close()
 	ws, err := s.workspaces()
-	if err != nil || len(ws) != 1 || ws[0].ID != id || ws[0].Name != "old" || ws[0].Color != nil || ws[0].Glyph != nil {
-		t.Fatalf("workspaces %+v, %v", ws, err)
-	}
+	require.NoError(t, err)
+	require.Len(t, ws, 1, "workspaces")
+	require.Equal(t, id, ws[0].ID)
+	require.Equal(t, "old", ws[0].Name)
+	require.Nil(t, ws[0].Color)
+	require.Nil(t, ws[0].Glyph)
 }

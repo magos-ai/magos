@@ -27,8 +27,7 @@ const (
 // conn is one connection. Its writer goroutine writes the messages of its
 // queue in order, so that a sender never waits for the peer.
 type conn struct {
-	nc  net.Conn
-	log *log.Logger
+	nc net.Conn
 	// who names the peer in the log. It is set before the writer starts.
 	who   string
 	queue chan protocol.Message
@@ -44,7 +43,7 @@ type conn struct {
 // ends. It closes the connection after the cleanup of its role, so a peer
 // that sees the close finds the cleanup done.
 func (c *core) serve(ctx context.Context, nc net.Conn) {
-	k := newConn(nc, c.log)
+	k := newConn(nc)
 	defer k.close()
 	stop := context.AfterFunc(ctx, k.close)
 	defer stop()
@@ -68,14 +67,14 @@ func (c *core) serve(ctx context.Context, nc net.Conn) {
 	}
 	h, ok := m.(protocol.Hello)
 	if !ok {
-		c.log.Printf("closed: a connection: its first message is %s, not a hello", name(m))
+		log.Printf("[WARN] closed: a connection: its first message is %s, not a hello", name(m))
 		return
 	}
 	if h.Version != protocol.Version {
 		// The writer does not run yet, so this message is the last one. A
 		// write that fails changes nothing: the connection closes next.
 		_ = protocol.NewWriter(nc).Write(protocol.VersionMismatch{Version: protocol.Version, Theirs: h.Version})
-		c.log.Printf("closed: a connection: it speaks version %d, and the core %d", h.Version, protocol.Version)
+		log.Printf("[WARN] closed: a connection: it speaks version %d, and the core %d", h.Version, protocol.Version)
 		return
 	}
 	switch h.Role {
@@ -84,13 +83,13 @@ func (c *core) serve(ctx context.Context, nc net.Conn) {
 	case protocol.RoleApp:
 		c.serveClient(k, r, h)
 	default:
-		c.log.Printf("closed: a connection: its hello has the role %q", h.Role)
+		log.Printf("[WARN] closed: a connection: its hello has the role %q", h.Role)
 	}
 }
 
-func newConn(nc net.Conn, logger *log.Logger) *conn {
+func newConn(nc net.Conn) *conn {
 	return &conn{
-		nc: nc, log: logger, who: "a connection",
+		nc: nc, who: "a connection",
 		queue: make(chan protocol.Message, queueSize), taken: make(chan struct{}, 1), done: make(chan struct{}),
 	}
 }
@@ -108,7 +107,7 @@ func (k *conn) send(m protocol.Message) bool {
 	case k.queue <- m:
 		return true
 	default:
-		k.log.Printf("closed: %s: it reads too slowly, and its queue of %d messages is full", k.who, queueSize)
+		log.Printf("[WARN] closed: %s: it reads too slowly, and its queue of %d messages is full", k.who, queueSize)
 		k.close()
 		return false
 	}
@@ -170,7 +169,7 @@ func (k *conn) logClose(why error) {
 	select {
 	case <-k.done:
 	default:
-		k.log.Printf("closed: %s: %v", k.who, why)
+		log.Printf("[WARN] closed: %s: %v", k.who, why)
 	}
 }
 

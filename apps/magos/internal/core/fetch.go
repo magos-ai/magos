@@ -1,6 +1,7 @@
 package core
 
 import (
+	"log"
 	"uuid"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
@@ -63,7 +64,7 @@ func (c *core) part(sc *servoConn, p protocol.Part) {
 	defer c.mu.Unlock()
 	f := c.fetches[p.ID]
 	if f == nil || f.servo != sc {
-		c.log.Printf("skipped: %s sent a part of a fetch that the core does not wait for", sc.who)
+		log.Printf("[WARN] skipped: %s sent a part of a fetch that the core does not wait for", sc.who)
 		return
 	}
 	// ponytail: a fetch of more than 32 parts can close a slow client, as its

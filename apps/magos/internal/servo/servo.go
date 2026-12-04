@@ -8,9 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,8 +24,6 @@ type Config struct {
 	Dir string
 	// Core is the path of the socket of the core.
 	Core string
-	// Log receives the log lines of the Servo.
-	Log io.Writer
 	// Script is true when MAGOS_SCRIPT_HARNESS is "1", a hook of the tests.
 	Script bool
 }
@@ -35,7 +31,6 @@ type Config struct {
 // servo is the state of a running Servo. mu guards the fields below it.
 type servo struct {
 	cfg Config
-	log *log.Logger
 	id  uuid.UUID
 	// wake gets a signal when the queue can hold an event to send.
 	wake chan struct{}
@@ -87,7 +82,7 @@ func newServo(cfg Config) (*servo, error) {
 		}
 	}
 	return &servo{
-		cfg: cfg, log: log.New(cfg.Log, "", 0), id: id, wake: make(chan struct{}, 1),
+		cfg: cfg, id: id, wake: make(chan struct{}, 1),
 		sessions: map[uuid.UUID]*session{}, seen: map[uuid.UUID]bool{},
 	}, nil
 }

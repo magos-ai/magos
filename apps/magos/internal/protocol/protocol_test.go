@@ -8,6 +8,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // samples gives the lines of packages/protocol/samples.jsonl, each one
@@ -15,9 +18,7 @@ import (
 func samples(t *testing.T) [][]byte {
 	t.Helper()
 	data, err := os.ReadFile("../../../../packages/protocol/samples.jsonl")
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	return slices.Collect(bytes.Lines(data))
 }
 
@@ -56,16 +57,11 @@ func unknownIn(v reflect.Value) string {
 func TestSamplesRoundTrip(t *testing.T) {
 	for i, line := range samples(t) {
 		var m Message
-		if err := Unmarshal(line, &m); err != nil {
-			t.Errorf("line %d: %v", i+1, err)
-			continue
-		}
-		if name := unknownIn(reflect.ValueOf(m)); name != "" {
-			t.Errorf("line %d holds an %s", i+1, name)
-		}
-		if out, err := Marshal(m); err != nil || !bytes.Equal(out, bytes.TrimSuffix(line, []byte("\n"))) {
-			t.Errorf("line %d encodes to %s (%v), want the same bytes as the line", i+1, out, err)
-		}
+		require.NoError(t, Unmarshal(line, &m), "line %d", i+1)
+		assert.Empty(t, unknownIn(reflect.ValueOf(m)), "line %d holds an Unknown type", i+1)
+		out, err := Marshal(m)
+		require.NoError(t, err, "line %d", i+1)
+		assert.Equal(t, string(bytes.TrimSuffix(line, []byte("\n"))), string(out), "line %d encodes to the same bytes as the line", i+1)
 	}
 }
 
@@ -74,37 +70,39 @@ func TestSamplesRoundTrip(t *testing.T) {
 // question with a choice and two attachments.
 func TestThreeHardestMessages(t *testing.T) {
 	lines := samples(t)
-	if len(lines) < 3 {
-		t.Fatalf("samples.jsonl has %d lines, want 3 or more", len(lines))
-	}
+	require.GreaterOrEqual(t, len(lines), 3, "lines of samples.jsonl")
 	var m [3]Message
 	for i := range m {
-		if err := Unmarshal(lines[i], &m[i]); err != nil {
-			t.Fatalf("line %d: %v", i+1, err)
+		require.NoError(t, Unmarshal(lines[i], &m[i]), "line %d", i+1)
+	}
+
+	if hello, ok := m[0].(Hello); assert.True(t, ok, "line 1 is a Hello") {
+		assert.Len(t, hello.Live, 2, "live sessions of line 1")
+		if assert.NotNil(t, hello.Last, "last of line 1") {
+			assert.EqualValues(t, 7, *hello.Last, "last of line 1")
 		}
 	}
 
-	if hello, ok := m[0].(Hello); !ok || len(hello.Live) != 2 || hello.Last == nil || *hello.Last != 7 {
-		t.Errorf("line 1 is %#v, want a Hello with 2 live sessions and the last 7", m[0])
-	}
-
 	entry, _ := m[1].(LogEntry)
-	if call, ok := entry.Body.(ToolCall); !ok || call.Input != `{"command":"ls -la"}` {
-		t.Errorf("line 2 has the body %#v, want a ToolCall with the input {\"command\":\"ls -la\"}", entry.Body)
+	if call, ok := entry.Body.(ToolCall); assert.True(t, ok, "line 2 has a ToolCall body") {
+		// The input is text that the protocol carries byte for byte.
+		input := `{"command":"ls -la"}`
+		assert.Equal(t, input, call.Input, "input of line 2")
 	}
 
 	entry, _ = m[2].(LogEntry)
 	question, _ := entry.Body.(Question)
-	if choice, ok := question.Form.(Choice); !ok || len(choice.Options) != 2 || !choice.Options[0].Recommended || !choice.FreeText {
-		t.Errorf("line 3 has the form %#v, want a Choice of 2 options, the first one recommended, with a free text", question.Form)
+	if choice, ok := question.Form.(Choice); assert.True(t, ok, "line 3 has a Choice form") {
+		if assert.Len(t, choice.Options, 2, "options of line 3") {
+			assert.True(t, choice.Options[0].Recommended, "the first option of line 3 is recommended")
+		}
+		assert.True(t, choice.FreeText, "line 3 has a free text")
 	}
 	kinds := make([]string, 0, len(question.Attachments))
 	for _, a := range question.Attachments {
 		kinds = append(kinds, fmt.Sprintf("%T", a))
 	}
-	if want := []string{"protocol.FileRef", "protocol.LinkRef"}; !slices.Equal(kinds, want) {
-		t.Errorf("line 3 has the attachments %v, want %v", kinds, want)
-	}
+	assert.Equal(t, []string{"protocol.FileRef", "protocol.LinkRef"}, kinds, "attachments of line 3")
 }
 
 // A tag that this side does not know decodes into the Unknown type of its
@@ -118,11 +116,10 @@ func TestUnknownTags(t *testing.T) {
 		{`{"t":"entry","seq":1,"at":2,"body":{"kind":"later"}}`, LogEntry{Seq: 1, At: 2, Body: UnknownEventBody{Tag: "later"}}},
 	} {
 		var m Message
-		if err := Unmarshal([]byte(tc.line), &m); err != nil || !reflect.DeepEqual(m, tc.want) {
-			t.Errorf("%s decodes to %#v (%v), want %#v", tc.line, m, err, tc.want)
+		if assert.NoError(t, Unmarshal([]byte(tc.line), &m), tc.line) {
+			assert.Equal(t, tc.want, m, "decoding of %s", tc.line)
 		}
-		if out, err := Marshal(m); err == nil {
-			t.Errorf("%s encodes to %s, want an error", tc.line, out)
-		}
+		_, err := Marshal(m)
+		assert.Error(t, err, "%s must not encode", tc.line)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/url"
 	"slices"
 	"uuid"
@@ -30,7 +31,7 @@ type servoConn struct {
 // serveServo runs the connection of a Servo after its hello.
 func (c *core) serveServo(ctx context.Context, k *conn, r *protocol.Reader, h protocol.Hello) {
 	if h.Servo == nil {
-		c.log.Printf("closed: a connection: the hello of a Servo has no servo")
+		log.Printf("[WARN] closed: a connection: the hello of a Servo has no servo")
 		return
 	}
 	sc := &servoConn{conn: k, id: *h.Servo, live: h.Live}
@@ -56,7 +57,7 @@ func (c *core) serveServo(ctx context.Context, k *conn, r *protocol.Reader, h pr
 		case protocol.Part:
 			c.part(sc, m)
 		default:
-			c.log.Printf("skipped: %s sent the message %s", k.who, name(m))
+			log.Printf("[WARN] skipped: %s sent the message %s", k.who, name(m))
 		}
 	}
 }
@@ -72,7 +73,7 @@ func (c *core) helloServo(sc *servoConn, h protocol.Hello) error {
 		return err
 	}
 	if old := c.servos[sc.id]; old != nil {
-		c.log.Printf("closed: %s: a new connection of it came", old.who)
+		log.Printf("[INFO] closed: %s: a new connection of it came", old.who)
 		old.close()
 	}
 	c.servos[sc.id] = sc
@@ -121,11 +122,11 @@ func (c *core) take(sc *servoConn, ev protocol.Event) error {
 	if ev.Seq < 1 {
 		// The store keeps a number of 0 or less as no number, with no guard
 		// against a copy.
-		c.log.Printf("refused: %s: its number is below 1", what)
+		log.Printf("[WARN] refused: %s: its number is below 1", what)
 		return nil
 	}
 	if u, ok := ev.Body.(protocol.UnknownEventBody); ok {
-		c.log.Printf("skipped: %s: the core does not know the kind %q", what, u.Tag)
+		log.Printf("[WARN] skipped: %s: the core does not know the kind %q", what, u.Tag)
 		return c.store.markAcked(sc.id, ev.Seq)
 	}
 	why := c.refusal(sc.id, ev)
@@ -137,14 +138,14 @@ func (c *core) take(sc *servoConn, ev protocol.Event) error {
 			c.stopAt("afterStore")
 			return nil
 		case err == nil:
-			c.log.Printf("copy: %s is stored already", what)
+			log.Printf("[INFO] copy: %s is stored already", what)
 			return nil
 		case !errors.Is(err, errTooLong) && !errors.Is(err, errUnreadable):
 			return err
 		}
 		why = err.Error()
 	}
-	c.log.Printf("refused: %s: %s", what, why)
+	log.Printf("[WARN] refused: %s: %s", what, why)
 	return c.store.markAcked(sc.id, ev.Seq)
 }
 
@@ -247,6 +248,6 @@ func (c *core) servoGone(ctx context.Context, sc *servoConn) {
 	}
 	v := sc.id
 	if _, _, err := c.addEntry(protocol.LogEntry{At: now(), Servo: &v, Body: protocol.ServoLost{}}, 0); err != nil {
-		c.log.Printf("%s: its servoLost is not stored: %v", sc.who, err)
+		log.Printf("[ERROR] %s: its servoLost is not stored: %v", sc.who, err)
 	}
 }

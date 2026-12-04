@@ -37,11 +37,11 @@ SwiftUI flame in its place.
 
 - `apps/`: what is built and installed (ADR 0002).
   - `apps/magos`: the Go program, a Go module of its own. `main.go`
-    reads the command and runs one role. `internal/core` is the core,
-    and `internal/servo` is the Servo. `internal/protocol` holds the
-    types of the control protocol: the program in
-    `internal/protocol/gen` generates `protocol.go` from the schema
-    (ADR 0004). Two files of it are written by hand: `line.go` reads
+    reads the command and its flags, sets up the log, and runs one
+    role. `internal/core` is the core, and `internal/servo` is the
+    Servo. `internal/protocol` holds the types of the control protocol:
+    the program in `cmd/protocolgen` generates `protocol.go` from the
+    schema (ADR 0004). Two files of it are written by hand: `line.go` reads
     and writes one message a line, and gives `MaxBodyBytes`; `fold.go`
     folds one entry of the log into the overview, in place, with a map
     from a session to its place (`Folder`), and the core keeps the
@@ -119,6 +119,11 @@ only code that touches `core.db`, in SQLite (ADR 0005).
   and the next step on its own line. With no command, `magos` prints
   its usage. A command that uses colour shows it only on a terminal,
   and never when `NO_COLOR` is set.
+- **The log** (ADR 0011). The core and the Servo log through the
+  standard `log`, with the level first in the text: `[INFO]`, `[WARN]`
+  or `[ERROR]`. `main.go` sets it up with lgr, which adds the time and
+  writes to stderr, or to the file `log` of the data folder with
+  `--log`.
 - **The control protocol** (ADR 0003). A message is one JSON object a
   line, at most 16 MiB. A side never sends a longer line, and closes
   the connection on one. The two sides of a connection must have the
@@ -180,3 +185,4 @@ None yet: the code is too small to set them from its own sizes.
 - [0008 A client gets the overview of the sessions at connect](adr/0008-a-client-gets-the-overview-at-connect.md)
 - [0009 The core keeps workspaces, projects and grants in tables beside its log](adr/0009-where-the-core-keeps-workspaces-projects-and-grants.md)
 - [0010 The Go code passes golangci-lint, the race detector and a check of go generate](adr/0010-how-the-go-code-is-checked.md)
+- [0011 The Go program reads its flags with go-flags, logs through lgr, and tests with testify](adr/0011-the-libraries-of-the-go-program.md)

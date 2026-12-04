@@ -155,7 +155,7 @@ linters:
       # The generator writes source files of the repository, which each user
       # may read (G306), at paths that are constants (G703).
       - linters: [gosec]
-        path: ^internal/protocol/gen/main\.go$
+        path: ^cmd/protocolgen/main\.go$
         text: "^G(306|703):"
 
 formatters:

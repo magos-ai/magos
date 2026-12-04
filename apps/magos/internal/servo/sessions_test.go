@@ -1,20 +1,20 @@
 package servo
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
 	"uuid"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
@@ -36,9 +36,7 @@ func connected(t *testing.T, cfg Config) (*servo, *fakeCore, *peer) {
 func (p *peer) start(steps ...Step) protocol.Start {
 	p.t.Helper()
 	prompt, err := protocol.Marshal(steps)
-	if err != nil {
-		p.t.Fatal(err)
-	}
+	require.NoError(p.t, err)
 	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "script", Prompt: string(prompt)}
 	p.send(m)
 	return m
@@ -50,9 +48,7 @@ func (p *peer) bodies(seq int64, sid uuid.UUID, want ...protocol.EventBody) {
 	p.t.Helper()
 	for i, w := range want {
 		ev := p.event(seq + int64(i))
-		if ev.Session != sid {
-			p.t.Fatalf("event %d is of session %v, want %v", ev.Seq, ev.Session, sid)
-		}
+		require.Equal(p.t, sid, ev.Session, "session of event %d", ev.Seq)
 		same(p.t, ev.Body, w)
 	}
 }
@@ -63,9 +59,8 @@ func body[T protocol.EventBody](p *peer, seq int64, sid uuid.UUID) T {
 	p.t.Helper()
 	ev := p.event(seq)
 	b, ok := ev.Body.(T)
-	if !ok || ev.Session != sid {
-		p.t.Fatalf("event %d is %#v of session %v, want a %T of session %v", seq, ev.Body, ev.Session, b, sid)
-	}
+	require.True(p.t, ok, "event %d is %#v, want a %T", seq, ev.Body, b)
+	require.Equal(p.t, sid, ev.Session, "session of event %d", seq)
 	return b
 }
 
@@ -73,12 +68,9 @@ func body[T protocol.EventBody](p *peer, seq int64, sid uuid.UUID) T {
 // for a message: it checks that nothing comes.
 func (p *peer) quiet(d time.Duration) {
 	p.t.Helper()
-	if err := p.conn.SetReadDeadline(time.Now().Add(d)); err != nil {
-		p.t.Fatal(err)
-	}
-	if m, err := p.r.Read(); !errors.Is(err, os.ErrDeadlineExceeded) {
-		p.t.Fatalf("got %#v (%v), want no message for %v", m, err, d)
-	}
+	require.NoError(p.t, p.conn.SetReadDeadline(time.Now().Add(d)))
+	m, err := p.r.Read()
+	require.ErrorIs(p.t, err, os.ErrDeadlineExceeded, "want no message for %v, got %#v", d, m)
 }
 
 // fetched reads the parts of the fetch id up to its last one, and gives their
@@ -89,13 +81,10 @@ func (p *peer) fetched(id uuid.UUID) []byte {
 	for {
 		m := p.next()
 		part, ok := m.(protocol.Part)
-		if !ok {
-			p.t.Fatalf("got %#v, want a part of fetch %v", m, id)
-		}
-		if part.ID != id || part.Error != nil || len(part.Data) > 1<<20 {
-			p.t.Fatalf("got a part of fetch %v with %d bytes and the error %v, want fetch %v, at most 1 MiB and no error",
-				part.ID, len(part.Data), part.Error, id)
-		}
+		require.True(p.t, ok, "want a part of fetch %v, got %#v", id, m)
+		require.Equal(p.t, id, part.ID, "fetch of the part")
+		require.Nil(p.t, part.Error, "error of the part")
+		require.LessOrEqual(p.t, len(part.Data), 1<<20, "bytes of the part")
 		data = append(data, part.Data...)
 		if part.Last {
 			return data
@@ -108,16 +97,10 @@ func (p *peer) fetched(id uuid.UUID) []byte {
 func same(t *testing.T, got, want any) {
 	t.Helper()
 	g, err := protocol.Marshal(got)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	w, err := protocol.Marshal(want)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(g, w) {
-		t.Fatalf("got %s, want %s", g, w)
-	}
+	require.NoError(t, err)
+	require.Equal(t, string(w), string(g))
 }
 
 // logOf is the harness log of steps: one line of JSON for each step.
@@ -126,9 +109,7 @@ func logOf(t *testing.T, steps ...Step) string {
 	var b strings.Builder
 	for _, st := range steps {
 		line, err := protocol.Marshal(st)
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 		b.Write(line)
 		b.WriteByte('\n')
 	}
@@ -161,20 +142,17 @@ func TestScriptRunsItsSteps(t *testing.T) {
 		protocol.ToolResult{CallID: "call-2", Output: "a.txt"},
 	)
 	link := body[protocol.LinkRef](p, 6, m.Session)
-	if link.ID == uuid.Nil() {
-		t.Fatal("the link has no id")
-	}
+	require.NotEqual(t, uuid.Nil(), link.ID, "the link has an id")
 	same(t, link, protocol.LinkRef{ID: link.ID, URL: "https://example.com/notes", Title: "Notes"})
 	p.bodies(7, m.Session, protocol.Ended{Outcome: protocol.EndingDone, Text: "Done."})
 	b, err := os.ReadFile(filepath.Join(s.cfg.Dir, "logs", m.Session.String()+".txt"))
-	if want := logOf(t, steps...); err != nil || string(b) != want {
-		t.Fatalf("the harness log is %q (%v), want %q", b, err, want)
-	}
+	require.NoError(t, err)
+	require.Equal(t, logOf(t, steps...), string(b), "the harness log")
 }
 
 func TestForwardIsTakenOnce(t *testing.T) {
-	logs := &logBuf{}
-	_, _, p := connected(t, Config{Script: true, Log: logs})
+	logs := captureLog(t)
+	_, _, p := connected(t, Config{Script: true})
 	m := p.start(Step{Step: "turn"}, Step{Step: "end", Outcome: protocol.EndingDone})
 	p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, scriptStarted, protocol.TurnEnded{})
 	p.send(m)
@@ -187,31 +165,27 @@ func TestForwardIsTakenOnce(t *testing.T) {
 	stop := protocol.Stop{ID: uuid.NewV7(), Session: m.Session}
 	p.send(stop)
 	p.bodies(6, m.Session, protocol.Taken{Command: stop.ID})
-	if n := logs.count("got start " + m.ID.String() + "\n"); n != 2 {
-		t.Errorf("%d got start lines, want 2", n)
-	}
+	assert.Equal(t, 2, logs.count("[INFO] got start "+m.ID.String()+"\n"), "got start lines")
 }
 
 // A forward for a session that this Servo does not hold is skipped, with a
 // line in the log and no taken.
 func TestForwardOfASessionNotHeld(t *testing.T) {
-	logs := &logBuf{}
-	_, _, p := connected(t, Config{Script: true, Log: logs})
+	logs := captureLog(t)
+	_, _, p := connected(t, Config{Script: true})
 	send := protocol.Send{ID: uuid.NewV7(), Session: uuid.NewV7(), Text: "Hello."}
 	p.send(send)
 	// The Servo reads in order: the taken of this start is event 1, so the
 	// send gave no taken.
 	m := p.start(Step{Step: "end"})
 	p.bodies(1, m.Session, protocol.Taken{Command: m.ID})
-	line := fmt.Sprintf("skipped: send %v: this Servo holds no session %v\n", send.ID, send.Session)
-	if n := logs.count(line); n != 1 {
-		t.Errorf("%d lines %q in the log, want 1", n, line)
-	}
+	line := fmt.Sprintf("[WARN] skipped: send %v: this Servo holds no session %v\n", send.ID, send.Session)
+	assert.Equal(t, 1, logs.count(line), "lines %q in the log", line)
 }
 
 func TestQuestionWaitsForItsReply(t *testing.T) {
-	logs := &logBuf{}
-	_, _, p := connected(t, Config{Script: true, Log: logs})
+	logs := captureLog(t)
+	_, _, p := connected(t, Config{Script: true})
 	choice := protocol.Choice{
 		Options:  []protocol.Option{{Label: "a", Description: "The first.", Recommended: true}, {Label: "b"}},
 		FreeText: true,
@@ -222,9 +196,7 @@ func TestQuestionWaitsForItsReply(t *testing.T) {
 	)
 	p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, scriptStarted)
 	q := body[protocol.Question](p, 3, m.Session)
-	if q.ID == uuid.Nil() {
-		t.Fatal("the question has no id")
-	}
+	require.NotEqual(t, uuid.Nil(), q.ID, "the question has an id")
 	same(t, q, protocol.Question{ID: q.ID, Header: "Pick", Text: "Which one?", Form: choice, CallID: new("call-1")})
 	p.quiet(200 * time.Millisecond)
 	// A send, and a reply to another question, are taken and change nothing:
@@ -240,15 +212,13 @@ func TestQuestionWaitsForItsReply(t *testing.T) {
 	// The Servo reads in order: it logged the first two before it took the
 	// reply.
 	for _, line := range []string{"send " + send.ID.String(), "reply " + other.ID.String()} {
-		if n := logs.count(line + " changes nothing"); n != 1 {
-			t.Errorf("%d lines %q in the log, want 1", n, line+" changes nothing")
-		}
+		assert.Equal(t, 1, logs.count("[INFO] "+line+" changes nothing"), "lines %q in the log", line+" changes nothing")
 	}
 }
 
 func TestTurnWaitsForAMessage(t *testing.T) {
-	logs := &logBuf{}
-	_, _, p := connected(t, Config{Script: true, Log: logs})
+	logs := captureLog(t)
+	_, _, p := connected(t, Config{Script: true})
 	m := p.start(Step{Step: "turn"}, Step{Step: "text", Text: "after"}, Step{Step: "end", Outcome: protocol.EndingDone})
 	p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, scriptStarted, protocol.TurnEnded{})
 	// A reply is taken and changes nothing: a turn waits for a send.
@@ -262,9 +232,7 @@ func TestTurnWaitsForAMessage(t *testing.T) {
 		protocol.AgentText{Text: "after"},
 		protocol.Ended{Outcome: protocol.EndingDone},
 	)
-	if n := logs.count("reply " + reply.ID.String() + " changes nothing"); n != 1 {
-		t.Errorf("%d lines in the log for the reply that changes nothing, want 1", n)
-	}
+	assert.Equal(t, 1, logs.count("[INFO] reply "+reply.ID.String()+" changes nothing"), "lines in the log for the reply that changes nothing")
 }
 
 func TestStopCancels(t *testing.T) {
@@ -310,9 +278,9 @@ func TestStopDuringAFile(t *testing.T) {
 	stop := protocol.Stop{ID: uuid.NewV7(), Session: m.Session}
 	p.send(stop)
 	p.bodies(3, m.Session, protocol.Taken{Command: stop.ID}, protocol.Ended{Outcome: protocol.EndingCancelled, Text: "stopped"})
-	if files, err := os.ReadDir(filepath.Join(s.cfg.Dir, "files")); err != nil || len(files) != 0 {
-		t.Fatalf("the folder files holds %v (%v), want no file", files, err)
-	}
+	files, err := os.ReadDir(filepath.Join(s.cfg.Dir, "files"))
+	require.NoError(t, err)
+	require.Empty(t, files, "the folder files holds no file")
 }
 
 func TestNoScriptHarness(t *testing.T) {
@@ -339,9 +307,9 @@ func TestPromptIsNoScript(t *testing.T) {
 		p.send(m)
 		seq := int64(2*i + 1)
 		p.bodies(seq, m.Session, protocol.Taken{Command: m.ID})
-		if e := body[protocol.Ended](p, seq+1, m.Session); e.Outcome != protocol.EndingFailed || !strings.HasPrefix(e.Text, tc.text) {
-			t.Fatalf("prompt %s: got %+v, want failed with %q", tc.prompt, e, tc.text)
-		}
+		e := body[protocol.Ended](p, seq+1, m.Session)
+		require.Equal(t, protocol.EndingFailed, e.Outcome, "outcome for prompt %s", tc.prompt)
+		require.True(t, strings.HasPrefix(e.Text, tc.text), "prompt %s: text %q, want the prefix %q", tc.prompt, e.Text, tc.text)
 	}
 }
 
@@ -357,16 +325,14 @@ func TestFileIsCopiedAndFetched(t *testing.T) {
 	p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, scriptStarted)
 	ref := body[protocol.FileRef](p, 3, m.Session)
 	data, err := os.ReadFile(filepath.Join(s.cfg.Dir, "files", ref.ID.String()))
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	same(t, ref, protocol.FileRef{ID: ref.ID, Name: "file-1.bin", MediaType: "application/octet-stream", Size: size, SHA256: sum(data)})
-	if len(data) != size {
-		t.Fatalf("the file holds %d bytes, want %d", len(data), size)
-	}
+	require.Len(t, data, size, "bytes of the file")
+	// One assertion for each of 3 MiB of bytes is slow: the loop asserts at
+	// the first wrong byte only.
 	for i, b := range data {
 		if b != byte(i%251) {
-			t.Fatalf("byte %d of the file is %d, want %d", i, b, i%251)
+			require.Failf(t, "a wrong byte in the file", "byte %d is %d, want %d", i, b, i%251)
 		}
 	}
 	q := body[protocol.Question](p, 4, m.Session)
@@ -377,9 +343,8 @@ func TestFileIsCopiedAndFetched(t *testing.T) {
 
 	fetch := protocol.Fetch{ID: uuid.NewV7(), File: &ref.ID}
 	p.send(fetch)
-	if got := p.fetched(fetch.ID); sum(got) != ref.SHA256 {
-		t.Fatalf("the parts hold %d bytes with the SHA-256 %s, want %s", len(got), sum(got), ref.SHA256)
-	}
+	got := p.fetched(fetch.ID)
+	require.Equal(t, ref.SHA256, sum(got), "SHA-256 of the parts")
 	none := protocol.Fetch{ID: uuid.NewV7(), File: new(uuid.NewV7())}
 	p.send(none)
 	same(t, p.next(), protocol.Part{ID: none.ID, Last: true, Error: new("no such file")})
@@ -402,9 +367,7 @@ func TestFetchHarnessLog(t *testing.T) {
 	p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, scriptStarted, protocol.AgentText{Text: "Hello."}, protocol.TurnEnded{})
 	fetch := protocol.Fetch{ID: uuid.NewV7(), Session: &m.Session}
 	p.send(fetch)
-	if got, want := string(p.fetched(fetch.ID)), logOf(t, steps...); got != want {
-		t.Fatalf("the fetch gives %q, want the harness log %q", got, want)
-	}
+	require.Equal(t, logOf(t, steps...), string(p.fetched(fetch.ID)), "the fetch gives the harness log")
 }
 
 func TestHelloListsLiveSessions(t *testing.T) {
@@ -413,26 +376,22 @@ func TestHelloListsLiveSessions(t *testing.T) {
 	p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, scriptStarted, protocol.TurnEnded{})
 	p.conn.Close()
 	second, h := f.accept()
-	if !slices.Equal(h.Live, []uuid.UUID{m.Session}) {
-		t.Fatalf("the hello has live %v while the session waits, want %v", h.Live, m.Session)
-	}
+	require.Equal(t, []uuid.UUID{m.Session}, h.Live, "live sessions in the hello while the session waits")
 	second.welcome(s, 3)
 	send := protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: "Go on."}
 	second.send(send)
 	second.bodies(4, m.Session, protocol.Taken{Command: send.ID}, protocol.Ended{Outcome: protocol.EndingDone})
 	second.conn.Close()
-	if _, h := f.accept(); len(h.Live) != 0 {
-		t.Fatalf("the hello has live %v after the end, want none", h.Live)
-	}
+	_, h = f.accept()
+	require.Empty(t, h.Live, "live sessions in the hello after the end")
 }
 
 // fits fails the test when b is longer than protocol.MaxBodyBytes as JSON.
 func fits(t *testing.T, b protocol.EventBody) {
 	t.Helper()
 	raw, err := protocol.Marshal(b)
-	if err != nil || len(raw) > protocol.MaxBodyBytes {
-		t.Fatalf("the body is %d bytes (%v), want at most %d", len(raw), err, protocol.MaxBodyBytes)
-	}
+	require.NoError(t, err)
+	require.LessOrEqual(t, len(raw), protocol.MaxBodyBytes, "bytes of the body")
 }
 
 // cutFrom checks that text is a cut of from: a start of from that ends at a
@@ -442,40 +401,40 @@ func cutFrom(t *testing.T, text, from string) {
 	t.Helper()
 	const mark = "\n[magos: cut "
 	i := strings.LastIndex(text, mark)
-	if i < 0 {
-		t.Fatalf("the text of %d bytes has no mark", len(text))
-	}
+	require.GreaterOrEqual(t, i, 0, "the text of %d bytes has a mark", len(text))
 	digits, ok := strings.CutSuffix(text[i+len(mark):], " bytes]")
 	n, err := strconv.Atoi(digits)
 	kept := text[:i]
-	if !ok || err != nil || !strings.HasPrefix(from, kept) || !utf8.ValidString(kept) || n != len(from)-len(kept) {
-		t.Fatalf("the cut keeps %d bytes and has the mark %q, want a start of the %d bytes at a UTF-8 border and the count of the rest",
-			len(kept), text[i:], len(from))
-	}
+	require.True(t, ok, "the mark %q ends with bytes]", text[i:])
+	require.NoError(t, err, "the count in the mark")
+	require.True(t, strings.HasPrefix(from, kept), "the cut keeps a start of the %d bytes", len(from))
+	require.True(t, utf8.ValidString(kept), "the cut ends at a UTF-8 border")
+	require.Equal(t, len(from)-len(kept), n, "the count of the bytes the cut left out")
 }
 
 func TestFitCutsTheLongestText(t *testing.T) {
 	long := strings.Repeat("a", 17<<20)
 	// fit gives true only with no error.
 	b, ok, _ := fit(protocol.ToolResult{CallID: "call-1", Output: long})
-	if r, isResult := b.(protocol.ToolResult); !ok || !isResult || r.CallID != "call-1" {
-		t.Fatalf("fit gave %T with call %q and %v, want the result of call-1 and true", b, r.CallID, ok)
-	}
+	r, isResult := b.(protocol.ToolResult)
+	require.True(t, ok, "fit gave true")
+	require.True(t, isResult, "fit gave %T, want a ToolResult", b)
+	require.Equal(t, "call-1", r.CallID, "call of the result")
 	fits(t, b)
 	cutFrom(t, b.(protocol.ToolResult).Output, long)
 
 	// The text of an agent text is cut, and so is the text of an end, whose
 	// outcome stays.
 	b, ok, _ = fit(protocol.AgentText{Text: long})
-	if _, isText := b.(protocol.AgentText); !ok || !isText {
-		t.Fatalf("fit gave %T and %v, want an agent text and true", b, ok)
-	}
+	require.True(t, ok, "fit gave true")
+	require.IsType(t, protocol.AgentText{}, b, "fit gave an agent text")
 	fits(t, b)
 	cutFrom(t, b.(protocol.AgentText).Text, long)
 	b, ok, _ = fit(protocol.Ended{Outcome: protocol.EndingFailed, Text: long})
-	if e, isEnd := b.(protocol.Ended); !ok || !isEnd || e.Outcome != protocol.EndingFailed {
-		t.Fatalf("fit gave %T with the outcome %q and %v, want a failed end and true", b, e.Outcome, ok)
-	}
+	e, isEnd := b.(protocol.Ended)
+	require.True(t, ok, "fit gave true")
+	require.True(t, isEnd, "fit gave %T, want an end", b)
+	require.Equal(t, protocol.EndingFailed, e.Outcome, "outcome of the end")
 	fits(t, b)
 	cutFrom(t, b.(protocol.Ended).Text, long)
 
@@ -488,9 +447,8 @@ func TestFitCutsTheLongestText(t *testing.T) {
 	}
 	b, ok, _ = fit(q)
 	got, isQuestion := b.(protocol.Question)
-	if !ok || !isQuestion {
-		t.Fatalf("fit gave %T and %v, want a question and true", b, ok)
-	}
+	require.True(t, ok, "fit gave true")
+	require.True(t, isQuestion, "fit gave %T, want a question", b)
 	fits(t, b)
 	cutFrom(t, got.Text, q.Text)
 	got.Text, q.Text = "", ""
@@ -504,64 +462,51 @@ func TestFitCutsTheLongestText(t *testing.T) {
 	}
 	b, ok, _ = fit(call)
 	gotCall, isCall := b.(protocol.ToolCall)
-	if !ok || !isCall || gotCall.CallID != call.CallID || gotCall.Name != call.Name {
-		t.Fatalf("fit gave %T and %v, want the call with its id and its name, and true", b, ok)
-	}
+	require.True(t, ok, "fit gave true")
+	require.True(t, isCall, "fit gave %T, want a call", b)
+	require.Equal(t, call.CallID, gotCall.CallID, "id of the call")
+	require.Equal(t, call.Name, gotCall.Name, "name of the call")
 	fits(t, b)
-	if in, want := gotCall.Input, "\n[magos: cut 700000 bytes]"; in != want {
-		t.Fatalf("the input of %d bytes ends with %q, want %q", len(in), in[max(len(in)-40, 0):], want)
-	}
+	require.Equal(t, "\n[magos: cut 700000 bytes]", gotCall.Input, "the input is cut whole")
 	cutFrom(t, gotCall.Arg, call.Arg)
 
 	// Options are not cut, so a question whose options are 17 MiB does not
 	// fit.
 	huge := protocol.Question{ID: uuid.NewV7(), Form: protocol.Choice{Options: []protocol.Option{{Label: long}}}}
-	if _, ok, err := fit(huge); ok || err != nil {
-		t.Fatalf("fit gave %v and %v for a question whose options are 17 MiB, want false and no error", ok, err)
-	}
+	_, ok, err := fit(huge)
+	require.False(t, ok, "fit gives false for a question whose options are 17 MiB")
+	require.NoError(t, err)
 }
 
 // An event that does not fit, also after its cuts, is logged with no body, and
 // an Ended{failed} takes its place: emit reports false, so its session stops.
 func TestEventThatDoesNotFitEndsItsSession(t *testing.T) {
-	logs := &logBuf{}
-	s, _, p := connected(t, Config{Log: logs})
+	logs := captureLog(t)
+	s, _, p := connected(t, Config{})
 	sid := uuid.NewV7()
 	q := protocol.Question{ID: uuid.NewV7(), Form: protocol.Choice{Options: []protocol.Option{{Label: strings.Repeat("a", 17<<20)}}}}
 	raw, err := protocol.Marshal(q)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if s.emit(sid, q) {
-		t.Fatal("emit gave true for an event that does not fit")
-	}
+	require.NoError(t, err)
+	require.False(t, s.emit(sid, q), "emit gives false for an event that does not fit")
 	text := fmt.Sprintf("an event of %d bytes does not fit in a message", len(raw))
 	p.bodies(1, sid, protocol.Ended{Outcome: protocol.EndingFailed, Text: text})
-	line := fmt.Sprintf("dropped: session %v: the Question of %d bytes does not fit in a message\n", sid, len(raw))
-	if n := logs.count(line); n != 1 {
-		t.Errorf("%d lines %q in the log, want 1", n, line)
-	}
+	line := fmt.Sprintf("[WARN] dropped: session %v: the Question of %d bytes does not fit in a message\n", sid, len(raw))
+	assert.Equal(t, 1, logs.count(line), "lines %q in the log", line)
 }
 
 // An event that does not encode, as a text that is not UTF-8, ends its
 // session: an Ended{failed} with the error takes its place, and the log line
 // gives the same text.
 func TestEventThatDoesNotEncodeEndsItsSession(t *testing.T) {
-	logs := &logBuf{}
-	s, _, p := connected(t, Config{Log: logs})
+	logs := captureLog(t)
+	s, _, p := connected(t, Config{})
 	sid := uuid.NewV7()
 	text := protocol.AgentText{Text: "\xff"}
 	_, err := protocol.Marshal(text)
-	if err == nil {
-		t.Fatal("the text \\xff encodes, want an error")
-	}
+	require.Error(t, err, "the text \\xff must not encode")
 	why := "an event cannot be encoded: " + err.Error()
-	if s.emit(sid, text) {
-		t.Fatal("emit gave true for an event that does not encode")
-	}
+	require.False(t, s.emit(sid, text), "emit gives false for an event that does not encode")
 	p.bodies(1, sid, protocol.Ended{Outcome: protocol.EndingFailed, Text: why})
-	line := fmt.Sprintf("dropped: session %v: %s\n", sid, why)
-	if n := logs.count(line); n != 1 {
-		t.Errorf("%d lines %q in the log, want 1", n, line)
-	}
+	line := fmt.Sprintf("[WARN] dropped: session %v: %s\n", sid, why)
+	assert.Equal(t, 1, logs.count(line), "lines %q in the log", line)
 }
