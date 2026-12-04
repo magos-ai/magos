@@ -6,6 +6,8 @@
 ## Updates
 
 - 2026-12-04 #85: Consequences. Was: "No tool outside the toolchains of Go and Swift: no `protoc` and no Node, on each machine and in CI."
+- 2026-12-04 #86: Decision. Was: "The generator is `apps/magos/internal/protocol/gen`, a Go program"
+- 2026-12-04 #86: Confirmation. Was: "`TestGeneratedFilesMatchSchema` in `apps/magos/internal/protocol/gen`"
 
 ## Context
 
@@ -53,7 +55,7 @@ Swift types from it with a generator in Go.
   names its tag field, and gives the type of each tag. A type can be a
   case of more than one union only with the same tag field and the
   same tag.
-- The generator is `apps/magos/internal/protocol/gen`, a Go program
+- The generator is `apps/magos/cmd/protocolgen`, a Go program
   with the standard library only. `go -C apps/magos generate ./...`
   runs it. It writes `apps/magos/internal/protocol/protocol.go` and
   `packages/protocol/Sources/MagosProtocol/Protocol.swift`, in the
@@ -106,7 +108,7 @@ I-8, added.
 
 ## Confirmation
 
-`TestGeneratedFilesMatchSchema` in `apps/magos/internal/protocol/gen`
+`TestGeneratedFilesMatchSchema` in `apps/magos/cmd/protocolgen`
 runs the generator in memory on the schema, and fails when a committed
 file differs from its output. `make check-magos` runs it, on Linux and
 on macOS, for the Go file and for the Swift file. I-8 has a `Check:`
