@@ -7,14 +7,16 @@
 ## Updates
 
 - 2026-12-03 #81: Decision. Added "A workspace has a name, a colour and a glyph, which the person picks. With none, the app makes "Personal" on its first run." Was: the Decision did not say what a workspace has.
+- 2026-12-04 #34: Decision. Was: "Above them stand only the router, Home and the search over threads (PDR 0008)."
 
 ## Decision
 
 Each area of one person's life is a workspace: work, family and home,
 personal projects, career. A workspace has its own agents, connectors,
 memory and data. Nothing goes from one workspace into another, and no
-agent sees across workspaces. Above them stand only the router, Home
-and the search over threads (PDR 0008).
+agent sees across workspaces. Above them stand only the router, Home,
+the search over threads and memory (PDR 0008), and the memory of the
+whole of Magos, which holds no data of a workspace (PDR 0019).
 
 A workspace has a name, a colour and a glyph, which the person picks.
 With none, the app makes "Personal" on its first run.
@@ -27,12 +29,18 @@ sandbox comes in M3 (#24).
 
 ## Rests on
 
-- The owner's choice on 2026-11-26 (#40).
+- The owner's choice on 2026-11-26 (#40) and on 2026-12-04 (#34).
 
 ## Revisit when
 
 A task of the person needs the data of two workspaces at once, and the
 summaries for Home (PDR 0008) do not cover it.
+
+## Options considered
+
+- Only the router, Home and the search over threads above the
+  workspaces: dropped on 2026-12-04, when the owner made the memory of
+  the whole of Magos one of three required levels (PDR 0019).
 
 ## Links
 

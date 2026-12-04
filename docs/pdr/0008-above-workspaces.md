@@ -1,8 +1,12 @@
-# 0008 Only the router, Home and search stand above the workspaces
+# 0008 Only the router, Home, search and the memory of the whole of Magos stand above the workspaces
 
 - Status: accepted
 - Level: project
 - Date: 2026-11-27
+
+## Updates
+
+- 2026-12-04 #34: Decision, a new line for the memory of the whole of Magos, and the title. Was: no line, and the title "Only the router, Home and search stand above the workspaces".
 
 ## Decision
 
@@ -32,12 +36,18 @@
   person as cards, by workspace. No model reads the text of another
   workspace: a question about a found thread goes to the agent of its
   workspace (M4).
+- The memory of the whole of Magos stands above the workspaces
+  (PDR 0019). It holds no data of a workspace: only facts about the
+  person and lessons about harnesses and models, as keys from a closed
+  list. Code moves a fact up into it by the rules of PDR 0019, and
+  sessions only read it.
 
 Which model provider the router may use is open: Q-2 in `PRODUCT.md`.
 
 ## Rests on
 
-- The owner's choice on 2026-11-26 and 2026-11-27 (#40, #53).
+- The owner's choice on 2026-11-26 and 2026-11-27 (#40, #53), and on
+  2026-12-04 for the memory of the whole of Magos (#34).
 - A link from the web is untrusted input. One agent that holds the
   data of every workspace and can act would join all three things that
   the security model keeps apart: untrusted input, private data and
@@ -48,6 +58,12 @@ Which model provider the router may use is open: Q-2 in `PRODUCT.md`.
 The security model of #35 is settled, or the comparison test of
 routing models runs (M4).
 
+## Options considered
+
+- Only the router, Home and search above the workspaces: dropped on
+  2026-12-04, when the owner made the memory of the whole of Magos one
+  of three required levels (PDR 0019).
+
 ## Links
 
-PDR 0003, PDR 0020, #35, #53
+PDR 0003, PDR 0019, PDR 0020, #34, #35, #53
