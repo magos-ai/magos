@@ -25,6 +25,12 @@ import (
 	"github.com/magos-ai/magos/apps/magos/internal/servo"
 )
 
+// waitLimit is how long a test waits for a thing to happen. Under the race
+// detector, a file of 20 MiB takes seconds to pass from a Servo through the
+// core to a client, and a runner of CI took more than 10 s. A test waits this
+// long only when it fails.
+const waitLimit = 60 * time.Second
+
 var recordCases = flag.Bool("record-cases", false, "TestTwoProcesses writes packages/protocol/cases/two-processes.json")
 
 // TestMain runs main when a test starts this binary as the program magos.
@@ -74,12 +80,12 @@ func TestRoleRunsUntilSignal(t *testing.T) {
 				if err != nil {
 					t.Fatalf("after %v: %v, want exit 0", tc.sig, err)
 				}
-			case <-time.After(5 * time.Second):
-				t.Fatalf("magos %s still runs 5 s after %v", tc.command, tc.sig)
+			case <-time.After(waitLimit):
+				t.Fatalf("magos %s still runs %v after %v", tc.command, waitLimit, tc.sig)
 			}
 			// The deadline of the first line must not cut this read. A new
 			// one still ends it when another process holds the pipe open.
-			if err := r.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+			if err := r.SetReadDeadline(time.Now().Add(waitLimit)); err != nil {
 				t.Fatal(err)
 			}
 			rest, err := io.ReadAll(out)
@@ -121,7 +127,7 @@ func startRole(t *testing.T, env []string, args ...string) (*exec.Cmd, *os.File)
 	t.Cleanup(func() {
 		_ = cmd.Process.Kill() // The role may have exited already.
 	})
-	if err := r.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+	if err := r.SetReadDeadline(time.Now().Add(waitLimit)); err != nil {
 		t.Fatal(err)
 	}
 	return cmd, r
@@ -193,8 +199,8 @@ func TestSecondRoleOnTheSameFolderStops(t *testing.T) {
 				if err != nil {
 					t.Errorf("the first role after SIGTERM: %v, want exit 0", err)
 				}
-			case <-time.After(5 * time.Second):
-				t.Errorf("the first role still runs 5 s after SIGTERM")
+			case <-time.After(waitLimit):
+				t.Errorf("the first role still runs %v after SIGTERM", waitLimit)
 			}
 		})
 	}
@@ -283,7 +289,7 @@ func TestLogFlag(t *testing.T) {
 		t.Fatalf("after SIGTERM: %v, want exit 0", err)
 	}
 	// The deadline of startRole may have passed while the test waited.
-	if err := r.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+	if err := r.SetReadDeadline(time.Now().Add(waitLimit)); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := io.ReadAll(r); err != nil || len(out) > 0 {
@@ -355,14 +361,14 @@ func TestLogFlagRefusesALink(t *testing.T) {
 	}
 }
 
-// waitForLog waits up to 5 s until the file holds the start line of the
+// waitForLog waits up to waitLimit until the file holds the start line of the
 // core n times.
 func waitForLog(t *testing.T, file string, n int) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(waitLimit)
 	for b, _ := os.ReadFile(file); strings.Count(string(b), "The core runs.\n") < n; b, _ = os.ReadFile(file) {
 		if time.Now().After(deadline) {
-			t.Fatalf("the log holds %q 5 s after the start", b)
+			t.Fatalf("the log holds %q %v after the start", b, waitLimit)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -701,13 +707,13 @@ func start(t *testing.T, name string, env []string, args ...string) *proc {
 	return p
 }
 
-// wait waits at most 10 s for p to exit, and gives the error of its Wait.
+// wait waits at most waitLimit for p to exit, and gives the error of its Wait.
 func (p *proc) wait(t *testing.T) error {
 	t.Helper()
 	select {
 	case <-p.exited:
-	case <-time.After(10 * time.Second):
-		t.Fatalf("%s still runs after 10 s", p.name)
+	case <-time.After(waitLimit):
+		t.Fatalf("%s still runs after %v", p.name, waitLimit)
 	}
 	return p.err
 }

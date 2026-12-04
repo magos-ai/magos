@@ -141,10 +141,10 @@ func (c *client) take(w *protocol.Writer, m protocol.Message) error {
 	return nil
 }
 
-// wait waits at most 10 s until ok holds. ok runs with c.mu held.
+// wait waits at most waitLimit until ok holds. ok runs with c.mu held.
 func (c *client) wait(what string, ok func() bool) {
 	c.t.Helper()
-	deadline := time.After(10 * time.Second)
+	deadline := time.After(waitLimit)
 	for {
 		c.mu.Lock()
 		done, changed := ok(), c.changed
@@ -155,7 +155,7 @@ func (c *client) wait(what string, ok func() bool) {
 		select {
 		case <-changed:
 		case <-deadline:
-			c.t.Fatalf("client %s: no %s within 10 s", c.name, what)
+			c.t.Fatalf("client %s: no %s within %v", c.name, what, waitLimit)
 		}
 	}
 }

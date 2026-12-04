@@ -634,7 +634,7 @@ func TestDroppedEntryClosesTheConnection(t *testing.T) {
 	c, _, s := dispatchOne(t, sock)
 	send := protocol.Send{ID: uuid.NewV7(), Session: s, Text: "go on"}
 	c.send(send)
-	if err := c.conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+	if err := c.conn.SetReadDeadline(time.Now().Add(waitLimit)); err != nil {
 		t.Fatal(err)
 	}
 	for {

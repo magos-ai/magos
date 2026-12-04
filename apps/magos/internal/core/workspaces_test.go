@@ -154,7 +154,7 @@ func TestStoreErrorClosesTheConnection(t *testing.T) {
 	}
 	c, _ := client(t, startCore(t, Config{Dir: dir}), nil)
 	c.send(protocol.AddWorkspace{ID: uuid.NewV7(), Name: "Work"})
-	if err := c.conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+	if err := c.conn.SetReadDeadline(time.Now().Add(waitLimit)); err != nil {
 		t.Fatal(err)
 	}
 	for {
