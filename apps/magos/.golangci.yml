@@ -120,7 +120,8 @@ linters:
         path: _test\.go$
         text: "^G(115|204|304|702|703):"
       # Each unchecked Close. The error of a write can show only at Close, so
-      # the code still checks the Close of a file that it wrote.
+      # the code checks the Close of a file that it gives back whole, as
+      # writeFile of the Servo does; a log closes unchecked.
       - linters: [errcheck]
         text: "Error return value of `.+\\.Close` is not checked"
       # Each deferred Rollback: after Commit it gives sql.ErrTxDone, and a

@@ -52,8 +52,10 @@ file that is not committed fails the check.
 Bad: a developer installs golangci-lint, with `make lint-install` and
 `$(go env GOPATH)/bin` on `PATH`; a new release is a change of the pin
 in the Makefile; the tests run slower with `-race`; the linters can
-disagree, as gocritic `sloppyReassign` and govet `shadow` on
-`if err = f(); err != nil`, so the code writes such a call on two lines.
+disagree: gocritic `sloppyReassign` refuses `if err = f(); err != nil`
+when the block returns `err` as it is, and govet `shadow` refuses
+`if err := f()` when `err` is used after it, so such a call goes on two
+lines.
 
 ## Invariants
 

@@ -20,6 +20,7 @@ The tools are Go, at the version in `apps/magos/go.mod`, and
 golangci-lint, at the release in the `Makefile`, with the config of
 `craft:go-conventions`. A false finding of the linter
 leaves through its narrowest exclusion in `.golangci.yml`, with its
-reason in a comment, never through `//nolint`. A call such as
-`if err = f(); err != nil` goes on two lines: gocritic and the `shadow`
-check of govet each refuse one of its forms on one line.
+reason in a comment, never through `//nolint`. When the block of
+`if err = f(); err != nil` returns `err` as it is, and `err` is used
+after it, the call goes on two lines: gocritic refuses that form, and
+the `shadow` check of govet refuses `if err := f()`.

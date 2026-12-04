@@ -27,8 +27,11 @@ check-magos:
 	  [ "$$($(GO_SUMS))" = "$$before" ] || { echo "go generate changed files: commit what it writes"; exit 1; }
 	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go -C apps/magos build -o /dev/null .
 
+# The install script of the pinned tag, not the one of the site, which can
+# change. The script is read whole first, so a failed download fails here.
 lint-install:
-	curl -sSfL https://golangci-lint.run/install.sh | sh -s -- -b $(GOLANGCI_LINT_DIR) $(GOLANGCI_LINT_VERSION)
+	script=$$(curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/$(GOLANGCI_LINT_VERSION)/install.sh) && \
+	  printf '%s\n' "$$script" | sh -s -- -b $(GOLANGCI_LINT_DIR) $(GOLANGCI_LINT_VERSION)
 
 # swift test runs on the toolchain of Xcode: the Command Line Tools have no
 # XCTest, and Swift Testing on them failed in 5 of 10 clean runs.

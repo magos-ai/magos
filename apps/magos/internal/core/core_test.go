@@ -32,11 +32,9 @@ func shortDir(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		if err := os.RemoveAll(dir); err != nil {
-			t.Error(err)
-		}
-	})
+	// A role that the test stops can still hold a file here for a moment, and
+	// a folder left in /tmp fails no test.
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	return dir
 }
 
