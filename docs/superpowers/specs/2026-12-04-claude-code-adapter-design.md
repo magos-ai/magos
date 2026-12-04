@@ -310,16 +310,18 @@ The work fails, even when it runs, if any of these happens:
   `files` and `logs`, and the test of I-3 (`main_test.go:510`) names
   it.
 - With a repository: the file `<servo data>/checkouts`. Each line is
-  `<owner>/<name> <absolute path>`, cut at the first space, so a path
-  can hold a space; a line that starts with `#` and an empty line are
+  `<owner>/<name> <absolute path>`, cut at the first space or tab, so
+  a path can hold a space; the ends of a line lose their spaces and a
+  `\r`; a line that starts with `#` and an empty line are
   skipped. The Servo reads it at each start, so an edit needs no
   restart. The name of a line compares with the name of `start` in
   lower case. The check follows `readID` (`servo.go:93`): an error that
   says what to do.
-- The session ends as failed, with a text that says what to do, when
-  the file or the line is missing, or the path is not absolute or not a
-  folder: "this Servo has no checkout of owner/name: add the line
-  `owner/name /path/to/checkout` to `<file>`".
+- The session ends as failed, with a text that says what to do. When
+  the file or the line is missing: "this Servo has no checkout of
+  owner/name: add the line `owner/name /path/to/checkout` to `<file>`".
+  When the path is not absolute or not a folder: "the checkout of
+  owner/name in <file> is <path>: give the absolute path of a folder".
 - The folder of a session with a repository is not stored: #14 stores
   it, so that a changed line does not move a resumed session.
 
@@ -329,7 +331,10 @@ The work fails, even when it runs, if any of these happens:
   `$SHELL -l -c` with a script that prints `PATH` between two marks,
   with `/bin/zsh` when `SHELL` is empty, and a limit of 10 s. It takes
   the text between the marks, as a profile can print to stdout too,
-  and keeps it only when each entry is an absolute path. It then sets
+  drops its empty entries, as a profile that sets `PATH=$PATH:` makes
+  one, and keeps it only when each entry left is an absolute path. The
+  script runs `/usr/bin/printenv PATH`, so a shell whose `$PATH` is a
+  list, as fish, gives the `PATH` that it exports. It then sets
   that `PATH` in its own environment, so the lookup of `claude` and
   each harness process use it. On a failure it logs a `[WARN]` and
   keeps its own `PATH`.
@@ -465,7 +470,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose
 - At a stop the Servo writes `{"type": "control_request",
   "request_id": "<new id>", "request": {"subtype": "interrupt"}}`,
   closes stdin, and waits for the process to end, at most 10 s; after
-  that it kills it (`exec.Cmd.Cancel` with `WaitDelay`). Then `ended`:
+  that it kills it. Then `ended`:
   - `done`, when the session waited for the person after a turn: its
     last event was `turnEnded`, and it has no open question;
   - else `cancelled`, with the text "stopped".
@@ -500,9 +505,10 @@ claude -p --input-format stream-json --output-format stream-json --verbose
 
 ### The test seam
 
-- `starter` starts a process in a folder, with arguments and an
-  environment, and gives its stdin, stdout and stderr and a way to wait
-  for its end. It is an unexported field of `servo`, set by `newServo`
+- `starter` starts a process in a folder, with arguments, and gives its stdin, stdout and stderr and a way to wait
+  for its end. The real start sets the login `PATH` at its first call
+  and builds the environment of the process itself, so that the
+  environment holds that `PATH`. It is an unexported field of `servo`, set by `newServo`
   to the start through `os/exec`, so the API of the package does not
   grow (`docs/ARCHITECTURE.md:98`). Its mock comes from moq, through
   `go:generate` and `go tool moq`, which `go.mod` names as a tool.
