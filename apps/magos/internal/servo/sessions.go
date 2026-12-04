@@ -15,12 +15,18 @@ type session struct {
 	// ended is true once the Ended of the session has a number: a hello
 	// lists only the sessions that have not ended.
 	ended bool
-	// waits is the TurnEnded or the Question after which the session waits
-	// for a forward: a send, or the reply to that question. It is nil while
-	// the session waits for none.
-	waits protocol.EventBody
-	// got gets a signal when the forward that the session waits for comes. It
-	// holds one, so the goroutine that reads never waits for the session.
+	// anytime is true for a harness that takes a send at any time: claude.
+	anytime bool
+	// idle is true while the last event of the session, past each Taken, is
+	// a TurnEnded.
+	idle bool
+	// open holds the ids of the open questions of the session.
+	open map[uuid.UUID]bool
+	// inbox holds the sends and the replies that the harness has not taken,
+	// in order.
+	inbox []protocol.Message
+	// got gets a signal when inbox gets a message. It holds one, so the
+	// goroutine that reads never waits for the session.
 	got chan struct{}
 	// stop ends the context of the session with errStopped.
 	stop context.CancelCauseFunc
@@ -65,7 +71,7 @@ func (s *servo) forward(ctx context.Context, m protocol.Message) {
 	switch m := m.(type) {
 	case protocol.Start:
 		sctx, stop := context.WithCancelCause(ctx)
-		ses = &session{got: make(chan struct{}, 1), stop: stop}
+		ses = &session{anytime: m.Harness == "claude", open: map[uuid.UUID]bool{}, got: make(chan struct{}, 1), stop: stop}
 		s.sessions[sid] = ses
 		s.running.Go(func() {
 			defer stop(nil)
@@ -78,32 +84,67 @@ func (s *servo) forward(ctx context.Context, m protocol.Message) {
 			log.Printf("[INFO] %s %v changes nothing: the session %v does not wait for it", kind, id, sid)
 			return
 		}
-		ses.waits = nil
-		ses.got <- struct{}{}
+		ses.inbox = append(ses.inbox, m)
+		switch m := m.(type) {
+		case protocol.Send:
+			ses.idle = false
+		case protocol.Reply:
+			delete(ses.open, m.Question)
+		}
+		select {
+		case ses.got <- struct{}{}:
+		default:
+		}
 	}
+}
+
+// take gives the messages of the inbox of ses, in order, and empties it.
+func (s *servo) take(ses *session) []protocol.Message {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	in := ses.inbox
+	ses.inbox = nil
+	return in
+}
+
+// waitsForPerson reports whether ses waits for the person after a turn:
+// idle, with no open question.
+func (s *servo) waitsForPerson(ses *session) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return ses.idle && len(ses.open) == 0
 }
 
 // follow keeps the session in step with body, an event of it that gets its
 // number. The caller holds s.mu.
 func (ses *session) follow(body protocol.EventBody) {
-	switch body.(type) {
+	switch b := body.(type) {
+	case protocol.Taken:
 	case protocol.Ended:
-		ses.ended, ses.waits = true, nil
-	case protocol.TurnEnded, protocol.Question:
-		ses.waits = body
+		ses.ended, ses.idle = true, false
+		clear(ses.open)
+	case protocol.TurnEnded:
+		ses.idle = true
+	case protocol.Question:
+		ses.open[b.ID] = true
+		ses.idle = false
+	default:
+		ses.idle = false
 	}
 }
 
-// awaits reports whether the session waits for m: a send after a TurnEnded,
-// or the reply to its Question. The caller holds s.mu.
+// awaits reports whether the session takes m: a send when its harness takes
+// one at any time or after a TurnEnded, and the reply to an open question.
+// The caller holds s.mu.
 func (ses *session) awaits(m protocol.Message) bool {
-	switch w := ses.waits.(type) {
-	case protocol.TurnEnded:
-		_, ok := m.(protocol.Send)
-		return ok
-	case protocol.Question:
-		r, ok := m.(protocol.Reply)
-		return ok && r.Question == w.ID
+	if ses.ended {
+		return false
+	}
+	switch m := m.(type) {
+	case protocol.Send:
+		return ses.anytime || ses.idle
+	case protocol.Reply:
+		return ses.open[m.Question]
 	}
 	return false
 }
