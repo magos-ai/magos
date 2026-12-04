@@ -75,14 +75,24 @@ endif
 # agents after each rebuild, and macOS asks again for each permission (#3).
 IDENTITY ?= Apple Development
 APP := apps/mac/.build/Magos.app
+# Each framework of the build goes into Contents/Frameworks, signed before the
+# app, and each resource bundle into Contents/Resources: Bundle.module stops
+# the app without the bundle of Magos (ADR 0012).
 app:
-	swift build -c release --package-path apps/mac
+	swift build -c release --package-path apps/mac --only-use-versions-from-resolved-file
 	rm -rf $(APP)
-	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Helpers $(APP)/Contents/Library/LaunchAgents
+	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Helpers $(APP)/Contents/Library/LaunchAgents $(APP)/Contents/Frameworks $(APP)/Contents/Resources
 	cp apps/mac/Info.plist $(APP)/Contents/
 	cp apps/mac/.build/release/Magos $(APP)/Contents/MacOS/
 	cp apps/mac/LaunchAgents/*.plist $(APP)/Contents/Library/LaunchAgents/
+	bin=$$(swift build -c release --package-path apps/mac --show-bin-path) && \
+	  cp -R "$$bin"/*.framework $(APP)/Contents/Frameworks/ && \
+	  cp -R "$$bin"/*.bundle $(APP)/Contents/Resources/
+	@[ -d $(APP)/Contents/Resources/Magos_Magos.bundle ] || { echo "make app: the build made no Magos_Magos.bundle"; exit 1; }
+	cp apps/mac/.build/checkouts/rive-ios/LICENSE $(APP)/Contents/Resources/LICENSE-rive-ios
 	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go -C apps/magos build -trimpath -ldflags="-s -w" -o $(CURDIR)/$(APP)/Contents/Helpers/magos .
+	for f in $(APP)/Contents/Frameworks/*.framework; do \
+	  codesign --force --options runtime --timestamp=none -s "$(IDENTITY)" "$$f" || exit 1; done
 	codesign --force --options runtime --timestamp=none -s "$(IDENTITY)" -i dev.kalinichenko.magos.helper $(APP)/Contents/Helpers/magos
 	codesign --force --options runtime --timestamp=none -s "$(IDENTITY)" $(APP)
 	codesign --verify --deep --strict $(APP)
