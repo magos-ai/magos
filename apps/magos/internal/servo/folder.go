@@ -39,7 +39,7 @@ func checkout(path, repository string) (string, error) {
 	for line := range strings.Lines(string(b)) {
 		line = strings.TrimSpace(line)
 		i := strings.IndexAny(line, " \t")
-		if i < 0 || strings.HasPrefix(line, "#") || strings.ToLower(line[:i]) != repository {
+		if i < 0 || strings.ToLower(line[:i]) != repository {
 			continue
 		}
 		dir := strings.TrimSpace(line[i+1:])

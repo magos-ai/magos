@@ -127,7 +127,7 @@ func resultText(content jsontext.Value) string {
 // argKeys gives the key of the main argument of each tool that has one.
 var argKeys = map[string]string{
 	"Bash": "command", "Read": "file_path", "Write": "file_path", "Edit": "file_path",
-	"NotebookEdit": "file_path", "Glob": "pattern", "Grep": "pattern", "WebFetch": "url",
+	"NotebookEdit": "notebook_path", "Glob": "pattern", "Grep": "pattern", "WebFetch": "url",
 	"WebSearch": "query", "Agent": "description", "Skill": "skill",
 }
 

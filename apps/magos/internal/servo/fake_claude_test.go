@@ -33,10 +33,8 @@ type fakeInfo struct {
 
 // fakeClaudeMain runs the fake claude in mode, and gives its exit code.
 //   - chat answers each user message with init, "echo: <content>" and a
-//     result; a message that holds "slow" gets init and a call of Bash with
-//     no result; "flood" gets 16 texts of 256 KiB first. An interrupt gets a
-//     result of error_during_execution. It
-//     appends each line of stdin to stdin.txt, and EOF at its end.
+//     result; "flood" gets 16 texts of 256 KiB first. An interrupt gets a
+//     result of error_during_execution.
 //   - deaf reads nothing and sleeps for an hour.
 //   - exit3 writes two lines to stderr and exits with 3.
 func fakeClaudeMain(mode string) int {
@@ -59,15 +57,9 @@ func fakeClaudeMain(mode string) int {
 		fmt.Fprint(os.Stderr, "first\nboom\n")
 		return 3
 	}
-	seen, err := os.OpenFile("stdin.txt", os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
-	if err != nil {
-		return 9
-	}
-	defer seen.Close()
 	in := bufio.NewScanner(os.Stdin)
 	in.Buffer(nil, 16<<20)
 	for in.Scan() {
-		_, _ = fmt.Fprintln(seen, in.Text())
 		var m struct {
 			Type    string `json:"type"`
 			Message struct {
@@ -83,11 +75,6 @@ func fakeClaudeMain(mode string) int {
 		switch {
 		case m.Type == "user":
 			fmt.Println(`{"type":"system","subtype":"init","model":"fake"}`)
-			if strings.Contains(m.Message.Content, "slow") {
-				fmt.Println(`{"type":"assistant","parent_tool_use_id":null,"message":{"content":[` +
-					`{"type":"tool_use","id":"slow","name":"Bash","input":{"command":"sleep 30"}}]}}`)
-				continue
-			}
 			if m.Message.Content == "flood" {
 				// More than the pipes hold, while the fake reads nothing.
 				flood, _ := json.Marshal(strings.Repeat("x", 256<<10))
@@ -102,7 +89,6 @@ func fakeClaudeMain(mode string) int {
 			fmt.Println(`{"type":"result","subtype":"error_during_execution"}`)
 		}
 	}
-	_, _ = fmt.Fprintln(seen, "EOF")
 	return 0
 }
 

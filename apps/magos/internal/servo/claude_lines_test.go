@@ -70,7 +70,7 @@ func TestToolArg(t *testing.T) {
 		{"Read", `{"file_path":"/a"}`, "/a"},
 		{"Write", `{"file_path":"/a","content":"x"}`, "/a"},
 		{"Edit", `{"file_path":"/a"}`, "/a"},
-		{"NotebookEdit", `{"file_path":"/a"}`, "/a"},
+		{"NotebookEdit", `{"notebook_path":"/a.ipynb"}`, "/a.ipynb"},
 		{"Glob", `{"pattern":"*.go"}`, "*.go"},
 		{"Grep", `{"pattern":"func"}`, "func"},
 		{"WebFetch", `{"url":"https://x"}`, "https://x"},
@@ -139,10 +139,19 @@ func TestAskCallTextOnly(t *testing.T) {
 
 // A reply to a question of another call changes nothing.
 func TestAskCallForeignReply(t *testing.T) {
-	call, _, err := newAskCall(line(t, askRequest))
+	call, qs, err := newAskCall(line(t, askRequest))
 	require.NoError(t, err)
 	assert.False(t, call.answer(protocol.Reply{Question: uuid.NewV7(), Options: []int64{0}}))
-	assert.Empty(t, call.replies)
+	assert.False(t, call.answer(protocol.Reply{Question: qs[0].ID, Options: []int64{0}}), "one reply of two")
+}
+
+// A call with no question, or with an input that is no object, is refused.
+func TestAskCallRefused(t *testing.T) {
+	for _, input := range []string{`{"questions":[]}`, `{}`, `"x"`} {
+		_, _, err := newAskCall(line(t, `{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool",`+
+			`"tool_name":"AskUserQuestion","tool_use_id":"q1","input":`+input+`}}`))
+		assert.Error(t, err, input)
+	}
 }
 
 // Claude Code can cut a text inside a UTF-16 pair and write its half as an
@@ -157,17 +166,21 @@ func TestLoneSurrogate(t *testing.T) {
 	allow, err := allowLine("r1", jsontext.Value(`{"command":"echo \ud83d"}`))
 	require.NoError(t, err)
 	assert.Contains(t, string(allow), "\"updatedInput\":{\"command\":\"echo \uFFFD\"}")
+	assert.Equal(t, "echo \uFFFD", toolArg("Bash", jsontext.Value(`{"command":"echo \ud83d"}`)))
+
+	call, qs, err := newAskCall(line(t, `{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool",`+
+		`"tool_name":"AskUserQuestion","tool_use_id":"q1","input":{"questions":[`+
+		`{"question":"Tea \ud83d?","header":"Drink","options":[{"label":"Tea","description":""}],"multiSelect":false}]}}}`))
+	require.NoError(t, err)
+	assert.Equal(t, "Tea \uFFFD?", qs[0].Text)
+	require.True(t, call.answer(protocol.Reply{Question: qs[0].ID, Options: []int64{0}}))
+	resp, err := call.response()
+	require.NoError(t, err)
+	assert.Contains(t, string(resp), "\"answers\":{\"Tea \uFFFD?\":\"Tea\"}")
 }
 
 func TestControlLines(t *testing.T) {
-	got, err := userLine("Hi.")
-	require.NoError(t, err)
-	assert.JSONEq(t, `{"type":"user","message":{"role":"user","content":"Hi."},"parent_tool_use_id":null,"session_id":""}`, string(got))
-	got, err = allowLine("r1", jsontext.Value(`{"command":"ls"}`))
-	require.NoError(t, err)
-	assert.JSONEq(t, `{"type":"control_response","response":{"subtype":"success","request_id":"r1",`+
-		`"response":{"behavior":"allow","updatedInput":{"command":"ls"}}}}`, string(got))
-	got, err = errorLine("r1", "no")
+	got, err := errorLine("r1", "no")
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"type":"control_response","response":{"subtype":"error","request_id":"r1","error":"no"}}`, string(got))
 	got, err = interruptLine()

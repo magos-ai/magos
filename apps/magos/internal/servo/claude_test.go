@@ -19,9 +19,6 @@ import (
 
 var claudeStarted = protocol.Started{Harness: "claude", Model: "fake"}
 
-// slowCall is the call of Bash that the fake claude makes for "slow".
-var slowCall = protocol.ToolCall{CallID: "slow", Name: "Bash", Arg: "sleep 30", Input: `{"command":"sleep 30"}`}
-
 // startClaude sends the start of a new session of the harness claude.
 func (p *peer) startClaude(prompt string, repository *string) protocol.Start {
 	p.t.Helper()
@@ -62,12 +59,6 @@ func gone(t *testing.T, pid int) {
 	require.ErrorIs(t, syscall.Kill(pid, 0), syscall.ESRCH, "the process %d", pid)
 }
 
-// stdinLines gives the lines that the fake claude of the session sid read.
-func stdinLines(t *testing.T, s *servo, sid uuid.UUID) []string {
-	t.Helper()
-	return strings.Split(strings.TrimSuffix(string(fakeFile(t, s, sid, "stdin.txt")), "\n"), "\n")
-}
-
 // The session runs in its own folder, with the flags of isolation, the id of
 // the session, and none of the variables of a Claude Code session.
 func TestClaudeStartsIsolated(t *testing.T) {
@@ -89,66 +80,26 @@ func TestClaudeStartsIsolated(t *testing.T) {
 	gone(t, info.Pid)
 }
 
-// A send during a turn goes to Claude Code at once.
-func TestClaudeTakesASendAtAnyTime(t *testing.T) {
-	s, _, p := connected(t, Config{}, fakeClaude(t, "chat"))
-	m := p.startClaude("slow", nil)
-	p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, claudeStarted, slowCall)
-	send := protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: "Hello."}
-	p.send(send)
-	p.bodies(4, m.Session, protocol.Taken{Command: send.ID}, claudeStarted, protocol.AgentText{Text: "echo: Hello."}, protocol.TurnEnded{})
-	p.stopSession(8, m.Session)
-	p.bodies(9, m.Session, protocol.Ended{Outcome: protocol.EndingDone})
-	gone(t, fakeInfoOf(t, s, m.Session).Pid)
-}
-
-// A stop while the session waits for the person ends it as done, and the
-// end of stdin ends the process.
-func TestClaudeStopAfterATurnIsDone(t *testing.T) {
-	s, _, p := connected(t, Config{}, fakeClaude(t, "chat"))
-	m := p.startClaude("Hello.", nil)
-	p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, claudeStarted, protocol.AgentText{Text: "echo: Hello."}, protocol.TurnEnded{})
-	p.stopSession(5, m.Session)
-	p.bodies(6, m.Session, protocol.Ended{Outcome: protocol.EndingDone})
-	lines := stdinLines(t, s, m.Session)
-	assert.Equal(t, "EOF", lines[len(lines)-1], "the last line that the process read")
-	gone(t, fakeInfoOf(t, s, m.Session).Pid)
-}
-
-// A stop during a turn interrupts it, closes stdin, and ends the session as
-// cancelled.
-func TestClaudeStopDuringATurnCancels(t *testing.T) {
-	s, _, p := connected(t, Config{}, fakeClaude(t, "chat"))
-	m := p.startClaude("slow", nil)
-	p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, claudeStarted, slowCall)
-	p.stopSession(4, m.Session)
-	p.bodies(5, m.Session, protocol.Ended{Outcome: protocol.EndingCancelled, Text: "stopped"})
-	lines := stdinLines(t, s, m.Session)
-	require.GreaterOrEqual(t, len(lines), 2)
-	var interrupt struct {
-		Type    string `json:"type"`
-		Request struct {
-			Subtype string `json:"subtype"`
-		} `json:"request"`
-	}
-	require.NoError(t, json.Unmarshal([]byte(lines[len(lines)-2]), &interrupt))
-	assert.Equal(t, "control_request", interrupt.Type)
-	assert.Equal(t, "interrupt", interrupt.Request.Subtype)
-	assert.Equal(t, "EOF", lines[len(lines)-1], "the end of stdin reached the process")
-	gone(t, fakeInfoOf(t, s, m.Session).Pid)
-}
-
 // A long send while Claude Code writes much output holds neither side: the
 // session takes both, and a stop ends it.
 func TestClaudeLongSendDuringOutput(t *testing.T) {
 	_, _, p := connected(t, Config{}, fakeClaude(t, "chat"))
 	m := p.startClaude("flood", nil)
-	p.send(protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: strings.Repeat("y", 1<<20)})
+	long := strings.Repeat("y", 1<<20)
+	p.send(protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: long})
 	d := &driver{t: t, p: p, sid: m.Session, next: 1}
 	d.until("turnEnded")
 	d.until("turnEnded")
 	d.stop()
 	assert.Equal(t, protocol.Ended{Outcome: protocol.EndingDone}, d.kept[len(d.kept)-1])
+	flood, n := protocol.AgentText{Text: strings.Repeat("x", 256<<10)}, 0
+	for _, b := range d.kept {
+		if b == flood {
+			n++
+		}
+	}
+	assert.Equal(t, 16, n, "the long texts come whole")
+	assert.Contains(t, d.kept, protocol.AgentText{Text: "echo: " + long}, "the long send came whole")
 }
 
 // A process that does not end at the end of stdin is killed after the wait.
@@ -157,8 +108,10 @@ func TestClaudeKilledAfterTheWait(t *testing.T) {
 	m := p.startClaude("Hello.", nil)
 	p.bodies(1, m.Session, protocol.Taken{Command: m.ID})
 	info := fakeInfoOf(t, s, m.Session)
+	start := time.Now()
 	p.stopSession(2, m.Session)
 	p.bodies(3, m.Session, protocol.Ended{Outcome: protocol.EndingCancelled, Text: "stopped"})
+	assert.Less(t, time.Since(start), 3*time.Second, "the kill comes after the stop wait, not after quitWait")
 	gone(t, info.Pid)
 }
 

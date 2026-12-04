@@ -102,6 +102,16 @@ var claudeCases = []claudeCase{
 		}},
 	{"exit-by-hand", "",
 		func(d *driver) { d.until("ended") }},
+	// A reply to a question that Claude Code took back writes nothing, and a
+	// stop in a turn that Claude Code starts by itself cancels it.
+	{"controls-by-hand", "",
+		func(d *driver) {
+			q := d.until("question").(protocol.Question)
+			d.until("turnEnded")
+			d.reply(q, []int64{0}, "")
+			d.until("toolCall")
+			d.stop()
+		}},
 }
 
 // driver drives a case: it reads the events of its session in order, and
@@ -229,11 +239,15 @@ func replayCase(t *testing.T, c claudeCase) {
 	b, err := os.ReadFile(caseFile(t, c.name))
 	require.NoError(t, err)
 	var stream, events []string
+	var stdout strings.Builder
 	for line := range strings.Lines(string(b)) {
 		line = strings.TrimSuffix(line, "\n")
 		if ev, ok := strings.CutPrefix(line, "event: "); ok {
 			events = append(events, ev)
 			continue
+		}
+		if in, ok := strings.CutPrefix(line, "in: "); ok {
+			stdout.WriteString(in + "\n")
 		}
 		stream = append(stream, line)
 	}
@@ -242,12 +256,16 @@ func replayCase(t *testing.T, c claudeCase) {
 		assert.Equal(t, append(slices.Clone(claudeArgs), "--session-id", sid.String()), args)
 		return play(t, stream), nil
 	}}
-	_, kept := runCase(t, c, func(s *servo) { s.start = mock })
+	var srv *servo
+	sid, kept := runCase(t, c, func(s *servo) { s.start = mock; srv = s })
 	got := make([]string, len(kept))
 	for i, b := range kept {
 		got[i] = eventLine(t, b)
 	}
 	assert.Equal(t, events, got, "the events of the case")
+	log, err := os.ReadFile(srv.logPath(sid))
+	require.NoError(t, err)
+	assert.Equal(t, stdout.String(), string(log), "the harness log holds the stdout of Claude Code")
 }
 
 // play gives a process that plays stream. It writes each in line to stdout
@@ -436,19 +454,33 @@ func TestRecordingsHoldNoPrivateText(t *testing.T) {
 	for _, e := range entries {
 		b, err := os.ReadFile(filepath.Join(recordings, e.Name()))
 		require.NoError(t, err)
-		text := string(b)
-		for _, s := range []string{"/Users/", "/home/", "/var/folders/", "/private/var/", "-Users-", "-home-", "-var-folders-"} {
-			assert.NotContains(t, text, s, e.Name())
-		}
-		assert.Empty(t, emailText.FindAllString(text, -1), e.Name())
-		for line := range strings.Lines(text) {
-			_, body, _ := strings.Cut(line, ": ")
-			var v any
-			if json.Unmarshal([]byte(body), &v) == nil {
-				assert.Empty(t, accountKeys(v), "%s: %s", e.Name(), line)
-			}
+		assert.Empty(t, privateText(string(b)), e.Name())
+	}
+}
+
+// A line that Claude Code writes with half of a UTF-16 pair is checked too.
+func TestPrivateTextOnALoneSurrogate(t *testing.T) {
+	assert.NotEmpty(t, privateText(`in: {"text":"abc\ud83d","account_uuid":"x"}`+"\n"))
+}
+
+// privateText gives each part of text that a recording must not hold: a
+// path of a person, an e-mail address, and the key of a field of an account.
+func privateText(text string) []string {
+	var found []string
+	for _, s := range []string{"/Users/", "/home/", "/var/folders/", "/private/var/", "-Users-", "-home-", "-var-folders-"} {
+		if strings.Contains(text, s) {
+			found = append(found, s)
 		}
 	}
+	found = append(found, emailText.FindAllString(text, -1)...)
+	for line := range strings.Lines(text) {
+		_, body, _ := strings.Cut(line, ": ")
+		var v any
+		if json.Unmarshal([]byte(body), &v, lenient) == nil {
+			found = append(found, accountKeys(v)...)
+		}
+	}
+	return found
 }
 
 // accountKeys gives each key in v that names a part of an account.

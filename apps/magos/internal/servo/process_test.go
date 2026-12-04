@@ -36,9 +36,11 @@ func TestLoginPath(t *testing.T) {
 		{"printf '__MAGOS_PATH____MAGOS_PATH__'", ""},
 		{"printf 'no marks'", ""},
 		// A child of the profile holds stdout open after the shell ends.
-		{"sleep 3 & printf '__MAGOS_PATH__/usr/bin__MAGOS_PATH__'", "/usr/bin"},
+		{"sleep 30 & printf '__MAGOS_PATH__/usr/bin__MAGOS_PATH__'", "/usr/bin"},
 	} {
+		start := time.Now()
 		got, err := loginPath(context.Background(), fakeShell(t, tc.body))
+		assert.Less(t, time.Since(start), 5*time.Second, tc.body)
 		if tc.want == "" {
 			require.Error(t, err, "shell %q gives %q", tc.body, got)
 			continue
