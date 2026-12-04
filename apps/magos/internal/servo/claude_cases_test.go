@@ -206,6 +206,14 @@ func TestClaudeCases(t *testing.T) {
 // name after its first "-" is name.jsonl, as a version holds no "-".
 func caseFile(t *testing.T, name string) string {
 	t.Helper()
+	found := caseFiles(t, name)
+	require.Len(t, found, 1, "the recordings of the case %s", name)
+	return found[0]
+}
+
+// caseFiles gives each recording of the case name.
+func caseFiles(t *testing.T, name string) []string {
+	t.Helper()
 	entries, err := os.ReadDir(recordings)
 	require.NoError(t, err)
 	var found []string
@@ -214,8 +222,7 @@ func caseFile(t *testing.T, name string) string {
 			found = append(found, filepath.Join(recordings, e.Name()))
 		}
 	}
-	require.Len(t, found, 1, "the recordings of the case %s", name)
-	return found[0]
+	return found
 }
 
 func replayCase(t *testing.T, c claudeCase) {
@@ -349,14 +356,10 @@ func recordCase(t *testing.T, c claudeCase) {
 		lines = append(lines, "event: "+eventLine(t, b))
 	}
 	text := scrub(t, strings.Join(lines, "\n")+"\n", sid)
-	old, err := filepath.Glob(filepath.Join(recordings, "*-"+c.name+".jsonl"))
-	require.NoError(t, err)
-	for _, f := range old {
-		if _, rest, _ := strings.Cut(filepath.Base(f), "-"); rest == c.name+".jsonl" {
-			require.NoError(t, os.Remove(f))
-		}
-	}
 	require.NoError(t, os.MkdirAll(recordings, 0o700))
+	for _, f := range caseFiles(t, c.name) {
+		require.NoError(t, os.Remove(f))
+	}
 	require.NoError(t, os.WriteFile(filepath.Join(recordings, version+"-"+c.name+".jsonl"), []byte(text), 0o600))
 }
 
@@ -393,14 +396,11 @@ func (r *recorder) start(bin, dir string, args []string, sid uuid.UUID) (harness
 	}
 	p.stdout = io.TeeReader(p.stdout, &lineWriter{r: r, prefix: "in: "})
 	p.stderr = io.TeeReader(p.stderr, &lineWriter{r: r, prefix: "err: "})
-	p.stdin = teeCloser{Writer: io.MultiWriter(&lineWriter{r: r, prefix: "out: "}, p.stdin), Closer: p.stdin}
+	p.stdin = struct {
+		io.Writer
+		io.Closer
+	}{io.MultiWriter(&lineWriter{r: r, prefix: "out: "}, p.stdin), p.stdin}
 	return p, nil
-}
-
-// teeCloser writes to Writer and closes Closer.
-type teeCloser struct {
-	io.Writer
-	io.Closer
 }
 
 // lineWriter keeps each whole line written to it in its recorder.
