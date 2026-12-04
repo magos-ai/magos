@@ -8,15 +8,18 @@
 - 2026-12-03 #81: Context. Until #19, the Mac app draws a still SwiftUI flame (`Characters/Flame.swift`) as a stand-in; the Rive view of #19 replaces it. Was: "The characters are drawn in Rive and played by its runtime."
 - 2026-12-04 #19: Decision, the contract. A theme of contract 1 moves only on a trigger, holds the still pose of its state at rest and at load, and the app sets the view model's values before a character's first frame. Was: no rule of motion.
 - 2026-12-04 #19: Decision, the binaries. Rebuilt with Rive CLI 1.12.0, and the test tuned on it. Was: "The binaries of this change were built with Rive CLI 1.11.0; the theme's test was tuned on it and notes another version."
+- 2026-12-04 #19: Context. The app plays the characters; themes from outside moved to #93. Was: "The app shows it in the thread, the session list, the tray and a status line, and the person can install other themes and remove them (#19)." and "Until #19, the Mac app draws a still SwiftUI flame (`Characters/Flame.swift`) as a stand-in, and the Rive view of #19 replaces it."
+- 2026-12-04 #19: Decision, the folder. Was: no word on when the app reads `strings.json`.
+- 2026-12-04 #19: Decision, data only. Was: "the app refuses one that breaks it (#19)."
+- 2026-12-04 #19: Consequences and Confirmation, the test of the Mac app. Was: no `swift test` that loads the committed `characters.riv`.
 
 ## Context
 
-Each agent shows as a small live character (PDR 0023). The app shows it
-in the thread, the session list, the tray and a status line, and the
-person can install other themes and remove them (#19). The characters
-are drawn in Rive and played by its runtime. Until #19, the Mac app
-draws a still SwiftUI flame (`Characters/Flame.swift`) as a stand-in,
-and the Rive view of #19 replaces it. Rive's paid plan, which
+Each agent shows as a small live character (PDR 0023). The Mac app
+plays it in the toolbar, the card of an agent and an empty workspace
+(ADR 0012), and in the thread with #15; the person will install other
+themes and remove them (#93). The characters are drawn in Rive and
+played by its runtime. Rive's paid plan, which
 exports a `.riv` with no splash screen, is paid until 2027-01-20 (#18).
 The built-in theme is the first theme, and the format must also hold the
 themes that live outside this repository.
@@ -49,7 +52,8 @@ contract.
 
 - **The folder.** The app reads three files of a theme's folder and
   ignores the rest: `manifest.json`, `characters.riv` and, optionally,
-  `strings.json`. The themes that this repository ships live in
+  `strings.json`; it reads the first two until `strings.json` comes
+  with #93. The themes that this repository ships live in
   `themes/`, today only `themes/flame/`. This extends the layout of
   ADR 0002: `packages/` is for code that two apps use, and a theme holds
   no code. The theme is not under `apps/mac`, because the iPhone app
@@ -61,7 +65,7 @@ contract.
   file under `themes/`, also in CI; and the theme's test checks that the
   build embeds no asset and that the scene names none, hosted or not;
   for a theme from outside,
-  the app refuses one that breaks it (#19).
+  the app refuses one that breaks it (#93).
 - **The contract, version 1.** One artboard `Agent`, 144 × 144, which
   clips at its edge, with its default state machine `Agent`. The body
   sits in the central 120 × 120 box; the 12 px margin holds the marks
@@ -124,7 +128,9 @@ Bad:
 - Whether the committed binaries match `scene.rml` is review only: the
   CLI opens no built `.riv`, and a build needs a login.
 - CI does not install the Rive CLI, so only `make check` on a computer
-  with the CLI runs the theme's test.
+  with the CLI runs the theme's test. `swift test` of the Mac app loads
+  the committed `characters.riv` and checks contract 1 in it, where
+  there is a Metal device (ADR 0012).
 
 ## Invariants
 
@@ -134,4 +140,6 @@ I-9, added.
 
 I-9 by its check of the RML. Data only, the contract, the drawing and
 the motion by `themes/flame-test.sh`, run by
-`make check` where the Rive CLI is installed. The rest is review only.
+`make check` where the Rive CLI is installed. The contract in the
+committed `characters.riv` also by `CharacterThemeTests` of the Mac
+app, where there is a Metal device. The rest is review only.

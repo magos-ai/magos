@@ -7,6 +7,7 @@
 ## Updates
 
 - 2026-11-28 #18: Decision. Was: "There are two kinds of extension only: Agent Skills with harness plugins, and MCP servers. Magos has no format of its own for them, and it knows no skill by name."
+- 2026-12-04 #19: Decision, themes. Was: "the built-in theme stays (#19, PDR 0023)."
 
 ## Decision
 
@@ -17,7 +18,7 @@
   app uses. It is data only, on Magos's own format (ADR 0007): a
   manifest, the characters and string overrides, with no script. The
   person installs a theme from a folder or a link and removes it in the
-  settings; the built-in theme stays (#19, PDR 0023).
+  settings; the built-in theme stays (#93, PDR 0023).
 - A skill or a plugin comes from a link. Magos shows what is inside,
   and after a yes pins it at the commit it was taken from. A newer
   version upstream comes in only after the person sees its diff and
@@ -63,4 +64,4 @@ drives takes neither Agent Skills nor MCP servers.
 
 ## Links
 
-ADR 0007, PDR 0004, PDR 0023, #5, #11, #18, #19, #38, #54
+ADR 0007, PDR 0004, PDR 0023, #5, #11, #18, #19, #38, #54, #93

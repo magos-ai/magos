@@ -20,3 +20,7 @@ it is the owner's personal workspace, never a team one: before each
 publish, `rive whoami` must name it. A commit that changes `scene.rml`
 changes `characters.riv` and `characters.rev` too. No check compares
 them with `scene.rml`: only the review does.
+
+The Mac app links `flame/manifest.json` and `flame/characters.riv`
+into its resources (ADR 0012): a rename or a move of either one breaks
+the build of `apps/mac`.

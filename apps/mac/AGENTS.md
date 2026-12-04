@@ -6,12 +6,16 @@ root of the repository.
 - `make check-mac`, on macOS only: `swift format lint --strict`,
   `plutil -lint` of `Info.plist` and of the two LaunchAgents,
   `skills-test.sh`, the test of `skills.sh` and `skills-hook.sh`,
-  `swift build` of the app,
+  `swift build` of the app at the versions of `Package.resolved`, a
+  check of the two rpaths of its executable (ADR 0012),
   and `swift test` of the app on the toolchain of Xcode. It checks
   `packages/protocol` too. On Linux, it skips this part and says so.
 - `make app`: builds `apps/mac/.build/Magos.app`, with `magos` inside
   it, and signs it with the Apple Development certificate, or with the
-  one that `make app IDENTITY=<name>` names. Open it with
+  one that `make app IDENTITY=<name>` names. It also puts
+  `RiveRuntime.framework` into `Contents/Frameworks`, and
+  `Magos_Magos.bundle`, with the files of the built-in theme, and
+  `LICENSE-rive-ios` into `Contents/Resources`. Open it with
   `open apps/mac/.build/Magos.app`. At each start, the app registers
   the core and the Servo as LaunchAgents, and registers them again
   when the helper changed, so the copy that opened last runs them
@@ -26,6 +30,14 @@ root of the repository.
   turns the app and the agents off.
 - `swift format --in-place --recursive apps/mac/Package.swift apps/mac/Sources apps/mac/Tests`
   formats the code.
+
+The app plays the agents' characters with RiveRuntime of rive-ios, at
+the exact version in `Package.swift` (ADR 0012). The first build
+fetches it from GitHub, so it needs the network. To move the pin, read
+the release notes of rive-ios from the pinned version, walk the
+toolbar, the card and the empty workspace again, and commit
+`Package.resolved`. The three tests of the runtime in
+`CharacterThemeTests` run only where there is a Metal device.
 
 The tools are Go, at the version in `apps/magos/go.mod`, for the
 helper of `make app`; the Swift toolchain of the Xcode Command Line

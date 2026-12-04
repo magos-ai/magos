@@ -35,8 +35,9 @@ piece by piece; an earlier private prototype is its reference.
   workspace in the toolbar, its sessions, and how many runners are
   online. The menu bar shows the running
   sessions, and each question of an agent gives a notification.
-- The agents' characters are drawn as a Rive theme. No app shows it
-  yet: the toolbar draws a still flame in its place.
+- The app plays the agents' Rive characters of the built-in theme in
+  the toolbar, the card of an agent and an empty workspace. Themes
+  that you install and remove come later (#93).
 
 ### Next: M1 · Tasks run through Magos
 
@@ -47,12 +48,10 @@ sessions at once and nothing lost after a reboot.
 - Claude Code sessions in a granted repository, with the workspace's
   plugins.
 - Codex sessions through app-server.
-- A session shown as a chat thread.
+- A session shown as a chat thread, with the agent's character.
 - Runs that resume after a reboot or a crash.
 - Repositories and organizations connected to a workspace or a project
   in the app.
-- The agents' Rive characters in the app, and themes that you install
-  and remove.
 
 The issues are in the
 [M1 milestone](https://github.com/magos-ai/magos/milestone/1).
