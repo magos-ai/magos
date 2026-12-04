@@ -100,8 +100,9 @@ Bad:
   after the window opens or the workspace changes, plays nothing.
 - The first build fetches rive-ios and its framework from GitHub, so
   it needs the network.
-- `swift test` runs the three tests of the runtime only where there is
-  a Metal device; elsewhere they say that they skipped.
+- `swift test` runs the four tests of the runtime only where there is
+  a Metal device; elsewhere they say that they skipped. The macOS
+  runner of CI has one, and runs them.
 
 ## Invariants
 

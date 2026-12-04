@@ -36,8 +36,9 @@ the exact version in `Package.swift` (ADR 0012). The first build
 fetches it from GitHub, so it needs the network. To move the pin, read
 the release notes of rive-ios from the pinned version, walk the
 toolbar, the card and the empty workspace again, and commit
-`Package.resolved`. The three tests of the runtime in
-`CharacterThemeTests` run only where there is a Metal device.
+`Package.resolved`. The four tests of the runtime in
+`CharacterThemeTests` run only where there is a Metal device, as on
+the macOS runner of CI.
 
 The tools are Go, at the version in `apps/magos/go.mod`, for the
 helper of `make app`; the Swift toolchain of the Xcode Command Line
