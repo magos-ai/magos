@@ -43,9 +43,7 @@ final class CharacterTheme {
     let stateMachine = try await artboard.createStateMachine()
     let model = try await file.createViewModelInstance(
       .viewModelDefault(from: .artboardDefault(artboard)))
-    let parts = CharacterParts(
-      artboard: artboard, stateMachine: stateMachine, model: model,
-      rive: nil)
+    let parts = CharacterParts(artboard: artboard, stateMachine: stateMachine, model: model)
     parts.set(values, from: nil)
     try await stateMachine.bindViewModelInstances(main: model)
     parts.rive = try await Rive(file: file, artboard: artboard, stateMachine: stateMachine)
@@ -72,13 +70,10 @@ final class CharacterParts {
   /// Made after the bind; the view shows it.
   fileprivate(set) var rive: Rive?
 
-  fileprivate init(
-    artboard: Artboard, stateMachine: StateMachine, model: ViewModelInstance, rive: Rive?
-  ) {
+  fileprivate init(artboard: Artboard, stateMachine: StateMachine, model: ViewModelInstance) {
     self.artboard = artboard
     self.stateMachine = stateMachine
     self.model = model
-    self.rive = rive
   }
 
   /// Sets each value that differs from `old`, and all of them with no `old`.

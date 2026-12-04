@@ -27,9 +27,8 @@ struct PointerTracking: NSViewRepresentable {
     return view
   }
 
-  func updateNSView(_ view: TrackingView, context: Context) {
-    view.pointer = pointer
-  }
+  /// The window keeps one `Pointer` for its life: nothing to update.
+  func updateNSView(_ view: TrackingView, context: Context) {}
 
   final class TrackingView: NSView {
     var pointer: Pointer?
