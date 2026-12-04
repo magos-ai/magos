@@ -83,7 +83,8 @@ func TestReadsUnknownAndMalformed(t *testing.T) {
 	if err != nil || m != (UnknownMessage{Tag: "later"}) {
 		t.Fatalf("got %v, %v", m, err)
 	}
-	if _, err = r.Read(); !errors.Is(err, io.EOF) {
+	// io.EOF comes as it is, not wrapped, as io.Reader gives it.
+	if _, err = r.Read(); !errors.Is(err, io.EOF) || errors.Unwrap(err) != nil {
 		t.Fatalf("got %v, want io.EOF", err)
 	}
 }

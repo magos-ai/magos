@@ -228,6 +228,46 @@ func TestDefaultDataFolder(t *testing.T) {
 	find(a, func(protocol.LogEntry, protocol.ServoConnected) bool { return true })
 }
 
+// defaults fills only the paths that a flag left empty, each one alone.
+func TestDefaults(t *testing.T) {
+	t.Setenv("HOME", "/h")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	cfg, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sock := filepath.Join(cfg, "Magos", "core", "magos.sock")
+	for _, tc := range []struct {
+		name               string
+		data, core         string
+		servo              bool
+		wantData, wantCore string
+	}{
+		{"serve with --data", "/d", "", false, "/d", ""},
+		{"serve with no flag", "", "", false, filepath.Join(cfg, "Magos", "core"), ""},
+		{"servo with --data only", "/d", "", true, "/d", sock},
+		{"servo with --core only", "", "/c.sock", true, filepath.Join(cfg, "Magos", "servo"), "/c.sock"},
+		{"servo with both", "/d", "/c.sock", true, "/d", "/c.sock"},
+	} {
+		folder := "core"
+		var core *string
+		if tc.servo {
+			folder, core = "servo", &tc.core
+		}
+		data := tc.data
+		if err := defaults(folder, &data, core); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		gotCore := ""
+		if core != nil {
+			gotCore = *core
+		}
+		if data != tc.wantData || gotCore != tc.wantCore {
+			t.Errorf("%s: got %q and %q, want %q and %q", tc.name, data, gotCore, tc.wantData, tc.wantCore)
+		}
+	}
+}
+
 // With --log, as the LaunchAgents of Magos.app start it, a role writes its
 // log to the file log in its data folder, with the mode 0600, and nothing to
 // stderr.
@@ -578,14 +618,16 @@ type scene struct {
 	cores, servos []*proc
 }
 
-// checkStarts checks that the Servos printed no copy of a file, and that they
-// got the starts of want, each as often as it says.
+// checkStarts checks that the roles printed no copy of a file and no data
+// race, and that the Servos got the starts of want, each as often as it says.
+// A role runs on after the race detector reports a race, and the test kills
+// it later, so its exit code does not show the race.
 func (s *scene) checkStarts(want map[string]int) {
 	s.t.Helper()
 	starts := map[string]int{}
 	for _, p := range slices.Concat(s.cores, s.servos) {
 		for line := range strings.Lines(string(p.out)) {
-			if strings.HasPrefix(line, "copy:") {
+			if strings.HasPrefix(line, "copy:") || strings.Contains(line, "WARNING: DATA RACE") {
 				s.t.Errorf("%s printed %q", p.name, line)
 			}
 			if id, ok := strings.CutPrefix(line, "got start "); ok {
