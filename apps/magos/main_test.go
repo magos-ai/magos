@@ -651,8 +651,8 @@ func (p *proc) wait(t *testing.T) error {
 // logText gives the text of a line of the log, after the time and the level
 // that lgr writes before it, and "" for a line that is not of the log.
 func logText(line string) string {
-	_, text, _ := strings.Cut(line, "]  ")
-	return text
+	_, text, _ := strings.Cut(line, "] ")
+	return strings.TrimLeft(text, " ")
 }
 
 // stoppedAt checks that p exits with 3 after the line "stop: <point>".

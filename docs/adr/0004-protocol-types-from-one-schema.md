@@ -6,8 +6,8 @@
 ## Updates
 
 - 2026-12-04 #85: Consequences. Was: "No tool outside the toolchains of Go and Swift: no `protoc` and no Node, on each machine and in CI."
-- 2026-12-04 #86: Decision. Was: "The generator is `apps/magos/internal/protocol/gen`, a Go program"
-- 2026-12-04 #86: Confirmation. Was: "`TestGeneratedFilesMatchSchema` in `apps/magos/internal/protocol/gen`"
+- 2026-12-04 #86: Decision. Was: "The generator is `apps/magos/internal/protocol/gen`, a Go program".
+- 2026-12-04 #86: Confirmation. Was: "`TestGeneratedFilesMatchSchema` in `apps/magos/internal/protocol/gen`".
 
 ## Context
 

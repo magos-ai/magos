@@ -46,9 +46,13 @@ func startCore(t *testing.T, cfg Config) string {
 }
 
 // runCore is startCore that also gives stop. stop stops the core and waits
-// for each of its goroutines, so the log is final after it.
+// for each of its goroutines, so the log is final after it. The log of the
+// core goes to the output of the test, unless the test captured the log first.
 func runCore(t *testing.T, cfg Config) (sock string, stop func()) {
 	t.Helper()
+	if log.Writer() == os.Stderr {
+		captureLog(t)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	stopped := make(chan struct{})
 	var runErr error

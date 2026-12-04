@@ -85,7 +85,9 @@ func TestThreeHardestMessages(t *testing.T) {
 
 	entry, _ := m[1].(LogEntry)
 	if call, ok := entry.Body.(ToolCall); assert.True(t, ok, "line 2 has a ToolCall body") {
-		assert.JSONEq(t, `{"command":"ls -la"}`, call.Input, "input of line 2")
+		// The input is text that the protocol carries byte for byte.
+		input := `{"command":"ls -la"}`
+		assert.Equal(t, input, call.Input, "input of line 2")
 	}
 
 	entry, _ = m[2].(LogEntry)

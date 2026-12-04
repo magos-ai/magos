@@ -41,31 +41,42 @@ func shortDir(t *testing.T) string {
 	return dir
 }
 
-// startServo runs a Servo of cfg, in a new data folder when cfg has no Dir,
-// and with the log of the test when it has no Log. stop ends its ctx: run
-// must then return nil within waitLimit, with no goroutine of the Servo left. The
-// cleanup of the test calls stop.
+// startServo runs a Servo of cfg, in a new data folder when cfg has no Dir.
+// Its log goes to the output of the test, unless the test captured the log
+// first. stop ends its ctx: run must then return nil within waitLimit, with no
+// goroutine of the Servo left. The cleanup of the test calls stop.
 func startServo(t *testing.T, cfg Config) (*servo, func()) {
 	t.Helper()
 	if cfg.Dir == "" {
 		cfg.Dir = t.TempDir()
+	}
+	if log.Writer() == os.Stderr {
+		captureLog(t)
 	}
 	s, err := newServo(cfg)
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- s.run(ctx) }()
+	// stop asserts and returns: a require ends the test inside OnceFunc,
+	// and OnceFunc then panics.
 	stop := sync.OnceFunc(func() {
 		cancel()
 		select {
 		case err := <-done:
-			require.NoError(t, err, "run must return nil when ctx ends")
+			if err != nil {
+				assert.Fail(t, "run must return nil when ctx ends", "%v", err)
+				return
+			}
 		case <-time.After(waitLimit):
 			assert.Fail(t, "run still runs after its ctx ended", "limit %v", waitLimit)
 			return
 		}
 		var stacks strings.Builder
-		require.NoError(t, pprof.Lookup("goroutine").WriteTo(&stacks, 1), "write the goroutines")
+		if err := pprof.Lookup("goroutine").WriteTo(&stacks, 1); err != nil {
+			assert.Fail(t, "write the goroutines", "%v", err)
+			return
+		}
 		assert.NotContains(t, stacks.String(), "servo.(*servo).", "a goroutine of the Servo runs after run returned")
 	})
 	t.Cleanup(stop)
