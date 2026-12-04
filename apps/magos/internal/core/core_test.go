@@ -119,10 +119,15 @@ func (p *peer) sendLine(line string) {
 	}
 }
 
-// next reads the next message, and fails the test after 5 s.
+// readWait is how long a peer waits for a message. Under the race detector, a
+// message of 16 MiB takes 1.3 s on a fast Mac to send and take, and more than
+// 5 s on a runner of CI. A test waits this long only when it fails.
+const readWait = 30 * time.Second
+
+// next reads the next message, and fails the test after readWait.
 func (p *peer) next() protocol.Message {
 	p.t.Helper()
-	if err := p.conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+	if err := p.conn.SetReadDeadline(time.Now().Add(readWait)); err != nil {
 		p.t.Fatal(err)
 	}
 	m, err := p.r.Read()
@@ -132,11 +137,11 @@ func (p *peer) next() protocol.Message {
 	return m
 }
 
-// closed reports whether the core closes the connection within 5 s. It drops
+// closed reports whether the core closes the connection within readWait. It drops
 // the messages that come before the close.
 func (p *peer) closed() bool {
 	p.t.Helper()
-	if err := p.conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+	if err := p.conn.SetReadDeadline(time.Now().Add(readWait)); err != nil {
 		p.t.Fatal(err)
 	}
 	for {
@@ -952,7 +957,8 @@ func TestSlowClientDoesNotStopTheCore(t *testing.T) {
 	c, _ := client(t, sock, nil)
 	sv, _ := servo(t, sock, v, resume{live: []uuid.UUID{s}, last: 0})
 
-	// Each ack comes within the 5 s of next.
+	// Each ack comes within the readWait of next: a send of the core never
+	// waits for a client.
 	text := protocol.AgentText{Text: strings.Repeat("x", 1024)}
 	for i := range int64(2000) {
 		sv.event(i+1, s, text)
