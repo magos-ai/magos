@@ -5,14 +5,16 @@
 
 check: check-magos check-mac check-themes
 
-# The status signoff/mac that the main ruleset requires, on the commit that
-# make check ran on, also when HEAD moves during the check. A tree with
-# changes stops it before the check. After the check, gh signoff refuses a
-# commit that is on no remote: push first.
+# The status signoff/mac that the main ruleset requires, on HEAD. It stops on
+# a tree with changes before the check, and on a HEAD that moved during it:
+# make expands $(shell ...) before the first line runs. gh signoff has a line
+# of its own, because make -n runs each line that holds $(MAKE).
 signoff:
 ifeq ($(shell uname -s),Darwin)
 	@[ -z "$$(git status --porcelain)" ] || { echo "make signoff checks a commit: commit the changes first."; exit 1; }
-	head=$$(git rev-parse HEAD) && $(MAKE) check && gh signoff mac --commit $$head
+	$(MAKE) check
+	@[ "$$(git rev-parse HEAD)" = "$(shell git rev-parse HEAD)" ] || { echo "HEAD moved during the check: run make signoff again."; exit 1; }
+	gh signoff mac
 else
 	@echo "make signoff runs only on macOS: off a Mac, make check skips the Mac part."; exit 1
 endif
