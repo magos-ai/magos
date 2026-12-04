@@ -1,0 +1,19 @@
+out: {"type":"user","message":{"role":"user","content":""},"session_id":"","parent_tool_use_id":null}
+in: {"type":"system","subtype":"init","session_id":"00000000-0000-7000-8000-000000000000","model":"claude-haiku-5-5"}
+in: {"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"ls"},"tool_use_id":"t1"}}
+out: {"type":"control_response","response":{"subtype":"success","request_id":"r1","response":{"behavior":"allow","updatedInput":{"command":"ls"}}}}
+in: {"type":"control_request","request_id":"r2","request":{"subtype":"mcp_message"}}
+out: {"type":"control_response","response":{"subtype":"error","request_id":"r2","error":"Magos does not handle mcp_message"}}
+in: {"type":"control_request","request_id":"r3","request":{"subtype":"can_use_tool","tool_name":"AskUserQuestion","input":{"questions":[{"question":"Tea or coffee?","header":"Drink","options":[{"label":"Tea","description":""},{"label":"Coffee","description":""}],"multiSelect":false}]},"tool_use_id":"t3"}}
+in: {"type":"control_cancel_request","request_id":"r3"}
+in: {"type":"result","subtype":"success","session_id":"00000000-0000-7000-8000-000000000000"}
+in: {"type":"system","subtype":"init","session_id":"00000000-0000-7000-8000-000000000000","model":"claude-haiku-5-5"}
+in: {"type":"assistant","parent_tool_use_id":null,"message":{"content":[{"type":"tool_use","id":"t4","name":"Bash","input":{"command":"sleep 30"}}]}}
+out: {"type":"control_request","request_id":"","request":{"subtype":"interrupt"}}
+in: {"type":"result","subtype":"error_during_execution","session_id":"00000000-0000-7000-8000-000000000000"}
+event: {"kind":"started","harness":"claude","model":"claude-haiku-5-5"}
+event: {"kind":"question","id":"00000000-0000-0000-0000-000000000000","header":"Drink","text":"Tea or coffee?","form":{"kind":"choice","options":[{"label":"Tea","description":"","recommended":false},{"label":"Coffee","description":"","recommended":false}],"multiple":false,"freeText":true},"secret":false,"attachments":[],"callId":"t3"}
+event: {"kind":"turnEnded"}
+event: {"kind":"started","harness":"claude","model":"claude-haiku-5-5"}
+event: {"kind":"toolCall","callId":"t4","name":"Bash","arg":"sleep 30","input":"{\"command\":\"sleep 30\"}"}
+event: {"kind":"ended","outcome":"cancelled","text":"stopped"}

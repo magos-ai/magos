@@ -17,7 +17,7 @@
 
 Each agent shows as a small live character (PDR 0023). The Mac app
 plays it in the toolbar, the card of an agent and an empty workspace
-(ADR 0012), and in the thread with #15; the person will install other
+(ADR 0013), and in the thread with #15; the person will install other
 themes and remove them (#93). The characters are drawn in Rive and
 played by its runtime. Rive's paid plan, which
 exports a `.riv` with no splash screen, is paid until 2027-01-20 (#18).
@@ -130,7 +130,7 @@ Bad:
 - CI does not install the Rive CLI, so only `make check` on a computer
   with the CLI runs the theme's test. `swift test` of the Mac app loads
   the committed `characters.riv` and checks contract 1 in it, where
-  there is a Metal device (ADR 0012).
+  there is a Metal device (ADR 0013).
 
 ## Invariants
 

@@ -45,7 +45,7 @@ ifeq ($(shell uname -s),Darwin)
 	  rpaths=$$(otool -l "$$bin/Magos" | grep -A2 LC_RPATH); \
 	  for p in '@executable_path ' '@executable_path/../Frameworks '; do \
 	    echo "$$rpaths" | grep -qF "path $$p(offset" || \
-	      { echo "apps/mac: the executable lacks the rpath $$p(ADR 0012)"; exit 1; }; done
+	      { echo "apps/mac: the executable lacks the rpath $$p(ADR 0013)"; exit 1; }; done
 	@if [ "$$(xcode-select -p)" = /Library/Developer/CommandLineTools ]; then \
 	  if [ ! -d /Applications/Xcode.app ]; then \
 	    echo "swift test needs Xcode. Install Xcode, and run make check again."; exit 1; fi; \
@@ -77,7 +77,7 @@ IDENTITY ?= Apple Development
 APP := apps/mac/.build/Magos.app
 # Each framework of the build goes into Contents/Frameworks, signed before the
 # app, and each resource bundle into Contents/Resources: Bundle.module stops
-# the app without the bundle of Magos (ADR 0012).
+# the app without the bundle of Magos (ADR 0013).
 app:
 	swift build -c release --package-path apps/mac --only-use-versions-from-resolved-file
 	rm -rf $(APP)

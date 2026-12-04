@@ -7,7 +7,7 @@ root of the repository.
   `plutil -lint` of `Info.plist` and of the two LaunchAgents,
   `skills-test.sh`, the test of `skills.sh` and `skills-hook.sh`,
   `swift build` of the app at the versions of `Package.resolved`, a
-  check of the two rpaths of its executable (ADR 0012),
+  check of the two rpaths of its executable (ADR 0013),
   and `swift test` of the app on the toolchain of Xcode. It checks
   `packages/protocol` too. On Linux, it skips this part and says so.
 - `make app`: builds `apps/mac/.build/Magos.app`, with `magos` inside
@@ -32,7 +32,7 @@ root of the repository.
   formats the code.
 
 The app plays the agents' characters with RiveRuntime of rive-ios, at
-the exact version in `Package.swift` (ADR 0012). The first build
+the exact version in `Package.swift` (ADR 0013). The first build
 fetches it from GitHub, so it needs the network. To move the pin, read
 the release notes of rive-ios from the pinned version, walk the
 toolbar, the card and the empty workspace again, and commit

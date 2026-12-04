@@ -31,6 +31,7 @@
 {"t":"result","id":"019ac6a0-0000-7000-8000-000000000041","outcome":"done","session":"019ac6a0-0000-7000-8000-000000000010"}
 {"t":"result","id":"019ac6a0-0000-7000-8000-000000000043","outcome":"refused","reason":"The question is not open."}
 {"t":"start","id":"019ac6a0-0000-7000-8000-000000000041","session":"019ac6a0-0000-7000-8000-000000000010","harness":"claude","prompt":"Fix the build."}
+{"t":"start","id":"019ac6a0-0000-7000-8000-000000000060","session":"019ac6a0-0000-7000-8000-000000000013","harness":"claude","prompt":"Fix the build.","repository":"magos-ai/magos"}
 {"t":"reply","id":"019ac6a0-0000-7000-8000-000000000043","session":"019ac6a0-0000-7000-8000-000000000010","question":"019ac6a0-0000-7000-8000-000000000020","options":[1]}
 {"t":"stop","id":"019ac6a0-0000-7000-8000-000000000044","session":"019ac6a0-0000-7000-8000-000000000010"}
 {"t":"part","id":"019ac6a0-0000-7000-8000-000000000045","data":"aGVsbG8=","last":false}

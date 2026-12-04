@@ -7,7 +7,7 @@ let package = Package(
   dependencies: [
     .package(path: "../../packages/protocol"),
     // The exact version: a move of the pin reads the release notes from it
-    // first, as a read for security too (ADR 0012).
+    // first, as a read for security too (ADR 0013).
     .package(url: "https://github.com/rive-app/rive-ios", exact: "6.31.0"),
   ],
   targets: [

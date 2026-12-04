@@ -91,6 +91,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
+	if text := sessionRefusal(args[0], *data, coreSocket); text != "" {
+		fmt.Fprint(stderr, text)
+		return 2
+	}
 	if err := defaults(folder, data, coreSocket); err != nil {
 		return fail(stderr, "Magos cannot "+err.Error(), "Give the flags of \"magos "+args[0]+"\" with their folders.")
 	}
@@ -170,6 +174,21 @@ func defaults(folder string, data, coreSocket *string) error {
 		*coreSocket = filepath.Join(base, "Magos", "core", "magos.sock")
 	}
 	return nil
+}
+
+// sessionRefusal gives the text that refuses the command inside a Magos
+// session when it would take a default folder, and "" otherwise: a harness
+// session that runs magos in a checkout of Magos must never reach the folders
+// of the live core and Servo.
+func sessionRefusal(command, data string, coreSocket *string) string {
+	if _, ok := os.LookupEnv("MAGOS_SESSION"); !ok || data != "" && (coreSocket == nil || *coreSocket != "") {
+		return ""
+	}
+	give := "Give --data <folder>."
+	if coreSocket != nil {
+		give = "Give --data <folder> and --core <socket>."
+	}
+	return fmt.Sprintf("\"magos %s\" runs inside a Magos session, so it takes no default folder.\n%s\n", command, give)
 }
 
 // fail prints what went wrong and the next step, and returns the exit code 1.

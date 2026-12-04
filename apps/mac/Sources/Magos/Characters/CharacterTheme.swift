@@ -3,7 +3,7 @@ import RiveRuntime
 import os
 
 /// The built-in theme of `themes/flame/` in the Rive runtime (ADR 0007,
-/// ADR 0012): its file, loaded once on a `Worker`, and the parts of each
+/// ADR 0013): its file, loaded once on a `Worker`, and the parts of each
 /// character made from it.
 @MainActor
 final class CharacterTheme {

@@ -1,4 +1,4 @@
-# 0012 How the Mac app plays the agents' Rive characters
+# 0013 How the Mac app plays the agents' Rive characters
 
 - Status: accepted
 - Date: 2026-12-04
