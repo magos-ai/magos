@@ -238,7 +238,7 @@ func forwardOf(e protocol.LogEntry) protocol.Message {
 	s := *e.Session
 	switch b := e.Body.(type) {
 	case protocol.Dispatched:
-		return protocol.Start{ID: b.Command, Session: s, Harness: b.Harness, Prompt: b.Prompt}
+		return protocol.Start{ID: b.Command, Session: s, Harness: b.Harness, Prompt: b.Prompt, Repository: b.Repository}
 	case protocol.Sent:
 		return protocol.Send{ID: b.Command, Session: s, Text: b.Text}
 	case protocol.Answered:

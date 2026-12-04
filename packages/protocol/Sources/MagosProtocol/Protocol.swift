@@ -266,12 +266,14 @@ public struct Start: Codable, Sendable, Equatable {
   public var session: UUID
   public var harness: String
   public var prompt: String
+  public var repository: String?
 
-  public init(id: UUID, session: UUID, harness: String, prompt: String) {
+  public init(id: UUID, session: UUID, harness: String, prompt: String, repository: String?) {
     self.id = id
     self.session = session
     self.harness = harness
     self.prompt = prompt
+    self.repository = repository
   }
 }
 
