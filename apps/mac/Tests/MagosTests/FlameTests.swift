@@ -29,6 +29,6 @@ private func pixel(_ view: some View, x: Double, y: Double) -> (r: UInt8, g: UIn
   // is 4.8 of 144 from its centre.
   let size = 36.0
   let colour = pixel(
-    Flame(pose: .waiting, size: size), x: (110 + 4.8) * size / 144, y: 40 * size / 144)
+    Flame(state: .waiting, size: size), x: (110 + 4.8) * size / 144, y: 40 * size / 144)
   #expect(colour.r > 200 && colour.b < 120, "got \(colour), want amber #F2A93B")
 }

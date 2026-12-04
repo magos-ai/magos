@@ -145,7 +145,7 @@ private struct EmptyWorkspace: View {
 
   var body: some View {
     VStack(spacing: 8) {
-      Flame(pose: agent.pose, size: 112)
+      Flame(state: agent.state, size: 112)
       Text(WorkspaceAgent.name).font(.system(size: 20, weight: .semibold))
       Text(agent.caption).foregroundStyle(.secondary)
       Text("No sessions in “\(name)” yet.").foregroundStyle(.tertiary)

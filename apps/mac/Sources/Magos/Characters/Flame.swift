@@ -5,8 +5,18 @@ import SwiftUI
 /// 144 × 144 artboard, shape "one", blue. The body sits in the central
 /// 120 × 120 box, 12 px in.
 struct Flame: View {
-  let pose: FlamePose
+  let state: AgentState
   let size: CGFloat
+
+  /// Until the Rive view, every other state draws as `idle`.
+  private var pose: FlamePose {
+    switch state {
+    case .working: .working
+    case .waiting: .waiting
+    case .off: .off
+    default: .idle
+    }
+  }
 
   /// The colour of the agent, slot 1 of the theme.
   static let blue = Color(red: 0x3D / 255, green: 0x7B / 255, blue: 0xF0 / 255)

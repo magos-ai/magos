@@ -7,12 +7,12 @@ struct AgentCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 7) {
-        Flame(pose: agent.pose, size: 18)
+        Flame(state: agent.state, size: 18)
         Text(WorkspaceAgent.name).fontWeight(.semibold)
       }
       Text(agent.caption)
         .foregroundStyle(
-          agent.pose == .waiting ? AnyShapeStyle(Flame.blue) : AnyShapeStyle(.secondary))
+          agent.state == .waiting ? AnyShapeStyle(Flame.blue) : AnyShapeStyle(.secondary))
       if !agent.line.isEmpty {
         Text(agent.line).lineLimit(4)
       }

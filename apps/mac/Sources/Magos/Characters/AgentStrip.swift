@@ -42,7 +42,7 @@ private struct AgentButton: View {
     Button {
     } label: {
       VStack(spacing: 2) {
-        Flame(pose: agent.pose, size: 36)
+        Flame(state: agent.state, size: 36)
           .scaleEffect(hovering ? 1.2 : 1)
           .offset(y: hovering ? -3 : 0)
         Circle().fill(.primary.opacity(0.75)).frame(width: 5, height: 5)
