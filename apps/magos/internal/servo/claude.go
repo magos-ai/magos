@@ -231,7 +231,8 @@ func (r *claudeRun) end(lines <-chan []byte, lastErr <-chan string, wait time.Du
 // write puts the line b, with its newline, in the lines for stdin, and logs
 // an error of the line.
 // ponytail: after inLines lines that Claude Code does not read, write waits,
-// and the loop with it; a queue with no limit takes that away.
+// and with it the loop, a stop and the stop of the Servo; a queue with no
+// limit takes that away.
 func (r *claudeRun) write(b []byte, err error) {
 	if err != nil {
 		log.Printf("[WARN] session %v: write to claude: %v", r.sid, err)
