@@ -46,7 +46,7 @@ ifeq ($(shell uname -s),Darwin)
 	  for p in '@executable_path ' '@executable_path/../Frameworks '; do \
 	    echo "$$rpaths" | grep -qF "path $$p(offset" || \
 	      { echo "apps/mac: the executable lacks the rpath $$p(ADR 0012)"; exit 1; }; done
-	@if [ "$$(xcode-select -p)"= /Library/Developer/CommandLineTools ]; then \
+	@if [ "$$(xcode-select -p)" = /Library/Developer/CommandLineTools ]; then \
 	  if [ ! -d /Applications/Xcode.app ]; then \
 	    echo "swift test needs Xcode. Install Xcode, and run make check again."; exit 1; fi; \
 	  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer; fi; \
