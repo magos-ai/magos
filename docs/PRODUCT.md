@@ -141,7 +141,7 @@ The closest products, checked again on 2026-11-28:
 - Blocks: #39, PDR 0007
 - Since: 2026-11-27
 
-### Q-4 Which form does the memory of agents take?
+### Q-4 Which store does the memory of agents use, and which embedding model does Magos recommend?
 
 - Answers: person, after the research of #34
 - Blocks: #34, PDR 0019
@@ -174,7 +174,7 @@ The closest products, checked again on 2026-11-28:
 - [0005 Standard extensions, and themes as data, added at runtime](pdr/0005-extensions.md) — accepted; revisit when: Codex loads a plugin for one session (#5), or a harness takes neither Agent Skills nor MCP servers
 - [0006 The development agent plans the steps, and Magos runs them](pdr/0006-development.md) — accepted; revisit when: another product does all of it
 - [0007 An agent is a prompt, skills and tools inside one workspace](pdr/0007-agents.md) — accepted; revisit when: #39 recommends
-- [0008 Only the router, Home and search stand above the workspaces](pdr/0008-above-workspaces.md) — accepted; revisit when: #35 is settled, or the test of routing models runs (M4)
+- [0008 Only the router, Home, search and the memory of the whole of Magos stand above the workspaces](pdr/0008-above-workspaces.md) — accepted; revisit when: #35 is settled, or the test of routing models runs (M4)
 - [0009 Access is granted per resource](pdr/0009-access.md) — accepted; revisit when: a service cannot grant one resource only
 - [0010 A routine proposes, and a tap applies](pdr/0010-routines.md) — accepted; revisit when: most kinds of action run by themselves, or a core with a public address comes (M3)
 - [0011 The workspace's agent assembles its dashboard from primitives](pdr/0011-dashboards.md) — accepted; revisit when: #20 chooses the view language
@@ -185,7 +185,7 @@ The closest products, checked again on 2026-11-28:
 - [0016 Shared workspaces lead the commercial version](pdr/0016-commercial-version.md) — accepted; revisit when: the add-ons are planned (#29)
 - [0017 The Constructor creates agents and workspaces through chat](pdr/0017-constructor.md) — accepted; revisit when: M6 gets its `Done when`
 - [0018 What the thread shows in M1](pdr/0018-thread.md) — accepted; revisit when: the UI of the thread is designed
-- [0019 Memory at three levels](pdr/0019-memory.md) — accepted; revisit when: #34 recommends
+- [0019 Memory at three levels, which the system fills by itself](pdr/0019-memory.md) — accepted; revisit when: #34 recommends
 - [0020 Personal data comes in only after its rules](pdr/0020-personal-data.md) — accepted; revisit when: #35 is settled, or M5 starts
 - [0021 Built in public, with no code from outside yet](pdr/0021-outside-contributions.md) — accepted; revisit when: the first person from outside offers code, or the first release for other people is planned (#44)
 - [0022 One download, with no setup at the first start](pdr/0022-install.md) — accepted; revisit when: the app goes to other people (#33)
