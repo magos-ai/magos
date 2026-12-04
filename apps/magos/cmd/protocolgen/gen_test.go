@@ -5,8 +5,10 @@ import (
 	json "encoding/json/v2"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // from is internal/protocol, where the paths of main go from, seen from
@@ -17,13 +19,9 @@ var from = filepath.Join("..", "..", "internal", "protocol")
 // generator on the committed schema.
 func TestGeneratedFilesMatchSchema(t *testing.T) {
 	schema, err := os.ReadFile(filepath.Join(from, schemaPath))
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	goSrc, swiftSrc, err := generate(schema)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	for _, file := range []struct {
 		path string
 		want []byte
@@ -32,12 +30,8 @@ func TestGeneratedFilesMatchSchema(t *testing.T) {
 		{filepath.Join(from, swiftPath), swiftSrc},
 	} {
 		got, err := os.ReadFile(file.path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !bytes.Equal(got, file.want) {
-			t.Errorf("%s differs from the schema: run go -C apps/magos generate ./...", file.path)
-		}
+		require.NoError(t, err)
+		assert.True(t, bytes.Equal(got, file.want), "%s differs from the schema: run go -C apps/magos generate ./...", file.path)
 	}
 }
 
@@ -51,9 +45,8 @@ func TestSchemaErrors(t *testing.T) {
 			"U": {"tag": "kind", "cases": {"a": "Shared"}},
 			"V": {"tag": "kind", "cases": {"b": "Shared"}}}}`, "Shared"},
 	} {
-		if _, _, err := generate([]byte(tc.schema)); err == nil || !strings.Contains(err.Error(), tc.name) {
-			t.Errorf("generate(%s): error %v, want an error that names %s", tc.schema, err, tc.name)
-		}
+		_, _, err := generate([]byte(tc.schema))
+		assert.ErrorContains(t, err, tc.name, "generate(%s) must name the type", tc.schema)
 	}
 }
 
@@ -64,13 +57,9 @@ func TestSchemaErrors(t *testing.T) {
 func TestSamplesCoverEveryCase(t *testing.T) {
 	schemaFile := filepath.Join(from, schemaPath)
 	data, err := os.ReadFile(schemaFile)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	var s schema
-	if err = json.Unmarshal(data, &s); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, json.Unmarshal(data, &s))
 	unions := map[string]union{}
 	for _, u := range s.Unions {
 		unions[u.Name] = u.Value
@@ -107,21 +96,15 @@ func TestSamplesCoverEveryCase(t *testing.T) {
 	}
 
 	lines, err := os.ReadFile(filepath.Join(filepath.Dir(schemaFile), "samples.jsonl"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	for line := range bytes.Lines(lines) {
 		var v any
-		if err := json.Unmarshal(line, &v); err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, json.Unmarshal(line, &v))
 		walk("Message", v)
 	}
 	for _, u := range s.Unions {
 		for _, c := range u.Value.Cases {
-			if !seen[u.Name+" "+c.Name] {
-				t.Errorf("no line of samples.jsonl has the tag %s of %s", c.Name, u.Name)
-			}
+			assert.True(t, seen[u.Name+" "+c.Name], "no line of samples.jsonl has the tag %s of %s", c.Name, u.Name)
 		}
 	}
 }

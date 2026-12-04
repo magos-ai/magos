@@ -1,8 +1,8 @@
 package core
 
 import (
-	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -10,6 +10,9 @@ import (
 	"testing"
 	"time"
 	"uuid"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
@@ -26,7 +29,7 @@ func (p *peer) result() protocol.CommandResult {
 			return m
 		case protocol.LogEntry:
 		default:
-			p.t.Fatalf("got %#v, want a result", m)
+			require.Fail(p.t, fmt.Sprintf("got %#v, want a result", m))
 		}
 	}
 }
@@ -55,9 +58,7 @@ func (p *peer) do(m protocol.Message) protocol.CommandResult {
 	}
 	p.send(m)
 	r := p.result()
-	if r.ID != id {
-		p.t.Fatalf("result %+v, want the result of %v", r, id)
-	}
+	require.Equal(p.t, id, r.ID, "the id of the result")
 	return r
 }
 
@@ -78,16 +79,10 @@ func show(r protocol.CommandResult) string {
 func same(t *testing.T, got, want any) {
 	t.Helper()
 	g, err := protocol.Marshal(got)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	w, err := protocol.Marshal(want)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(g, w) {
-		t.Fatalf("got %s, want %s", g, w)
-	}
+	require.NoError(t, err)
+	require.JSONEq(t, string(w), string(g))
 }
 
 // ask is a question of a test, with form f.
@@ -108,15 +103,13 @@ type session struct{ v, s uuid.UUID }
 func seedEvents(t *testing.T, dir string, at session, bodies ...protocol.EventBody) {
 	t.Helper()
 	st, err := openStore(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	defer st.Close()
 	for i, b := range bodies {
 		e := protocol.LogEntry{At: 7, Servo: &at.v, Session: &at.s, Body: b}
-		if _, ok, err := st.add(e, int64(i+1)); err != nil || !ok {
-			t.Fatalf("seed event %d: %v %v", i+1, ok, err)
-		}
+		_, ok, addErr := st.add(e, int64(i+1))
+		require.NoError(t, addErr, "seed event %d", i+1)
+		require.True(t, ok, "seed event %d: not stored", i+1)
 	}
 }
 
@@ -125,14 +118,10 @@ func finalLog(t *testing.T, dir string, stop func()) []protocol.LogEntry {
 	t.Helper()
 	stop()
 	st, err := openStore(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	defer st.Close()
 	es, err := st.after(0, pageSize)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	return es
 }
 
@@ -151,9 +140,8 @@ func dispatchOn(t *testing.T, sock string, v uuid.UUID) (c, sv *peer, s uuid.UUI
 	sv, _ = servo(t, sock, v, resume{})
 	d := protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "[]"}
 	r := c.do(d)
-	if r.Outcome != protocol.OutcomeDone || r.Session == nil {
-		t.Fatalf("dispatch: %+v, want done with a session", r)
-	}
+	require.Equal(t, protocol.OutcomeDone, r.Outcome, "dispatch outcome")
+	require.NotNil(t, r.Session, "dispatch session")
 	s = *r.Session
 	same(t, sv.next(), protocol.Start{ID: d.ID, Session: s, Harness: d.Harness, Prompt: d.Prompt})
 	sv.event(1, s, protocol.Taken{Command: d.ID})
@@ -169,24 +157,19 @@ func TestDispatchStartsOnce(t *testing.T) {
 
 	d := protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: `[{"step":"end"}]`}
 	r := c.do(d)
-	if r.Outcome != protocol.OutcomeDone || r.Session == nil {
-		t.Fatalf("result %+v, want done with a session", r)
-	}
+	require.Equal(t, protocol.OutcomeDone, r.Outcome, "the outcome of the result")
+	require.NotNil(t, r.Session, "the session of the result")
 	s := *r.Session
 	same(t, sv.next(), protocol.Start{ID: d.ID, Session: s, Harness: d.Harness, Prompt: d.Prompt})
-	if got, want := show(c.do(d)), "alreadyDone "+s.String(); got != want {
-		t.Fatalf("the same dispatch again: %s, want %s", got, want)
-	}
+	require.Equal(t, "alreadyDone "+s.String(), show(c.do(d)), "the same dispatch again")
 	// The ack comes next, so no second start came before it.
 	sv.event(1, s, protocol.Taken{Command: d.ID})
 
 	es := finalLog(t, dir, stop)
-	if k := kinds(es); k != "ServoConnected Dispatched Taken" {
-		t.Fatalf("log %s, want one dispatched", k)
-	}
-	if gv, gs := ids(es[1]); gv != v || gs != s {
-		t.Fatalf("the dispatched has Servo %v and session %v, want %v and %v", gv, gs, v, s)
-	}
+	require.Equal(t, "ServoConnected Dispatched Taken", kinds(es), "log, want one dispatched")
+	gv, gs := ids(es[1])
+	require.Equal(t, v, gv, "the Servo of the dispatched")
+	require.Equal(t, s, gs, "the session of the dispatched")
 	same(t, es[1].Body, protocol.Dispatched{Command: d.ID, Servo: v, Harness: d.Harness, Prompt: d.Prompt})
 }
 
@@ -195,45 +178,37 @@ func TestDispatchRefused(t *testing.T) {
 	sock, stop := runCore(t, Config{Dir: dir})
 	c, _ := client(t, sock, nil)
 	d := protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "[]"}
-	if got := show(c.do(d)); got != "refused: no Servo is connected" {
-		t.Fatalf("with no Servo: %s", got)
-	}
+	require.Equal(t, "refused: no Servo is connected", show(c.do(d)), "with no Servo")
 
 	// The refusal stored nothing, so the same id runs once a Servo connects.
 	v, w, away := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
 	sv, _ := servo(t, sock, v, resume{})
 	r := c.do(d)
-	if r.Outcome != protocol.OutcomeDone || r.Session == nil {
-		t.Fatalf("with a Servo: %+v, want done with a session", r)
-	}
+	require.Equal(t, protocol.OutcomeDone, r.Outcome, "the outcome with a Servo")
+	require.NotNil(t, r.Session, "the session with a Servo")
 	same(t, sv.next(), protocol.Start{ID: d.ID, Session: *r.Session, Harness: d.Harness, Prompt: d.Prompt})
 
 	sw, _ := servo(t, sock, w, resume{})
-	if got := show(c.do(protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "[]"})); got !=
-		"refused: more than one Servo is connected, and the dispatch names none" {
-		t.Fatalf("with two Servos and none named: %s", got)
-	}
-	if got := show(c.do(protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "[]", Servo: &away})); got !=
-		"refused: the Servo is not connected" {
-		t.Fatalf("to a Servo that is not connected: %s", got)
-	}
+	require.Equal(t, "refused: more than one Servo is connected, and the dispatch names none",
+		show(c.do(protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "[]"})), "with two Servos and none named")
+	require.Equal(t, "refused: the Servo is not connected",
+		show(c.do(protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "[]", Servo: &away})),
+		"to a Servo that is not connected")
 	named := protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "[]", Servo: &w}
 	r = c.do(named)
-	if r.Outcome != protocol.OutcomeDone || r.Session == nil {
-		t.Fatalf("to Servo W: %+v, want done with a session", r)
-	}
+	require.Equal(t, protocol.OutcomeDone, r.Outcome, "the outcome to Servo W")
+	require.NotNil(t, r.Session, "the session to Servo W")
 	same(t, sw.next(), protocol.Start{ID: named.ID, Session: *r.Session, Harness: named.Harness, Prompt: named.Prompt})
 
 	es := finalLog(t, dir, stop)
-	if k := kinds(es); k != "ServoConnected Dispatched ServoConnected Dispatched" {
-		t.Fatalf("log %s, want only the two dispatches that are done", k)
-	}
-	if b := es[1].Body.(protocol.Dispatched); b.Command != d.ID || b.Servo != v {
-		t.Fatalf("first dispatched %+v, want the dispatch to V", b)
-	}
-	if b := es[3].Body.(protocol.Dispatched); b.Command != named.ID || b.Servo != w {
-		t.Fatalf("second dispatched %+v, want the dispatch to W", b)
-	}
+	require.Equal(t, "ServoConnected Dispatched ServoConnected Dispatched", kinds(es),
+		"log, want only the two dispatches that are done")
+	first := es[1].Body.(protocol.Dispatched)
+	require.Equal(t, d.ID, first.Command, "the command of the first dispatched")
+	require.Equal(t, v, first.Servo, "the Servo of the first dispatched")
+	second := es[3].Body.(protocol.Dispatched)
+	require.Equal(t, named.ID, second.Command, "the command of the second dispatched")
+	require.Equal(t, w, second.Servo, "the Servo of the second dispatched")
 }
 
 func TestCommandsAreForwarded(t *testing.T) {
@@ -252,31 +227,25 @@ func TestCommandsAreForwarded(t *testing.T) {
 		{answer, protocol.Reply{ID: answer.ID, Session: s, Question: q, Options: []int64{1}, Text: new("a comment")}},
 		{cancel, protocol.Stop{ID: cancel.ID, Session: s}},
 	} {
-		if got := show(c.do(f.command)); got != "done" {
-			t.Fatalf("%T: %s, want done", f.command, got)
-		}
+		require.Equal(t, "done", show(c.do(f.command)), "%T", f.command)
 		same(t, sv.next(), f.forward)
 		// The command a second time is done already. The Servo gets no second
 		// forward: the next forward, or the ack below, comes next.
-		if got := show(c.do(f.command)); got != "alreadyDone" {
-			t.Fatalf("%T again: %s, want alreadyDone", f.command, got)
-		}
+		require.Equal(t, "alreadyDone", show(c.do(f.command)), "%T again", f.command)
 	}
 	sv.event(3, s, protocol.AgentText{Text: "after"})
 
 	es := finalLog(t, dir, stop)
-	if k := kinds(es); k != "ServoConnected Dispatched Taken Question Sent Answered CancelRequested AgentText" {
-		t.Fatalf("log %s", k)
-	}
+	require.Equal(t, "ServoConnected Dispatched Taken Question Sent Answered CancelRequested AgentText", kinds(es), "log")
 	for i, want := range []protocol.EventBody{
 		protocol.Sent{Command: send.ID, Text: "go on"},
 		protocol.Answered{Command: answer.ID, Question: q, Options: []int64{1}, Text: new("a comment")},
 		protocol.CancelRequested{Command: cancel.ID},
 	} {
 		e := es[4+i]
-		if gv, gs := ids(e); gv != v || gs != s {
-			t.Fatalf("entry %d has Servo %v and session %v, want %v and %v", e.Seq, gv, gs, v, s)
-		}
+		gv, gs := ids(e)
+		require.Equal(t, v, gv, "the Servo of entry %d", e.Seq)
+		require.Equal(t, s, gs, "the session of entry %d", e.Seq)
 		same(t, e.Body, want)
 	}
 }
@@ -298,9 +267,7 @@ func TestAnswerChecks(t *testing.T) {
 	// Session S2 asks a question and ends: the end closes the question.
 	d := protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "[]"}
 	r := c.do(d)
-	if r.Session == nil {
-		t.Fatalf("dispatch of S2: %s", show(r))
-	}
+	require.NotNil(t, r.Session, "dispatch of S2: %s", show(r))
 	s2, late := *r.Session, uuid.NewV7()
 	same(t, sv.next(), protocol.Start{ID: d.ID, Session: s2, Harness: d.Harness, Prompt: d.Prompt})
 	sv.event(7, s2, ask(late, protocol.FreeText{}))
@@ -355,18 +322,14 @@ func TestAnswerChecks(t *testing.T) {
 		{"free text: a text", protocol.Answer{ID: uuid.NewV7(), Question: words, Text: new("t")},
 			"done"},
 	} {
-		if got := show(c.do(tc.m)); got != tc.want {
-			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)
-		}
+		assert.Equal(t, tc.want, show(c.do(tc.m)), tc.name)
 	}
 
 	// Only the four answers that are done are in the log.
 	want := "Dispatched Ended Dispatched Ended ServoLost " +
 		"ServoConnected Dispatched Taken Question Question Question Question Question " +
 		"Dispatched Question Ended Answered Answered Answered Answered"
-	if k := kinds(finalLog(t, dir, stop)); k != want {
-		t.Fatalf("log %s, want %s", k, want)
-	}
+	require.Equal(t, want, kinds(finalLog(t, dir, stop)), "log")
 }
 
 func TestSecondAnswer(t *testing.T) {
@@ -376,17 +339,11 @@ func TestSecondAnswer(t *testing.T) {
 	sv.event(2, s, ask(q, protocol.Choice{Options: twoOptions}))
 
 	a1 := protocol.Answer{ID: uuid.NewV7(), Question: q, Options: []int64{0}}
-	if got := show(c.do(a1)); got != "done" {
-		t.Fatalf("A1: %s, want done", got)
-	}
+	require.Equal(t, "done", show(c.do(a1)), "A1")
 	same(t, sv.next(), protocol.Reply{ID: a1.ID, Session: s, Question: q, Options: []int64{0}})
 	a2 := protocol.Answer{ID: uuid.NewV7(), Question: q, Options: []int64{1}}
-	if got := show(c.do(a2)); got != "alreadyAnswered" {
-		t.Fatalf("A2: %s, want alreadyAnswered", got)
-	}
-	if got := show(c.do(a1)); got != "alreadyDone" {
-		t.Fatalf("A1 again: %s, want alreadyDone", got)
-	}
+	require.Equal(t, "alreadyAnswered", show(c.do(a2)), "A2")
+	require.Equal(t, "alreadyDone", show(c.do(a1)), "A1 again")
 	// The ack comes next, so no second reply came before it.
 	sv.event(3, s, protocol.AgentText{Text: "after"})
 }
@@ -414,8 +371,7 @@ func TestConcurrentAnswers(t *testing.T) {
 		wg.Go(func() {
 			<-start
 			for _, m := range answers {
-				if err := p.w.Write(m); err != nil {
-					t.Error(err)
+				if !assert.NoError(t, p.w.Write(m)) {
 					return
 				}
 			}
@@ -429,9 +385,7 @@ func TestConcurrentAnswers(t *testing.T) {
 	for _, p := range []*peer{a, b} {
 		for range 10 {
 			r := p.result()
-			if !waiting[r.ID] {
-				t.Fatalf("result %+v: no answer with that id waits for its result", r)
-			}
+			require.True(t, waiting[r.ID], "result %+v: no answer with that id waits for its result", r)
 			delete(waiting, r.ID)
 			outcomes[r.Outcome]++
 			if r.Outcome == protocol.OutcomeDone {
@@ -439,15 +393,13 @@ func TestConcurrentAnswers(t *testing.T) {
 			}
 		}
 	}
-	if outcomes[protocol.OutcomeDone] != 1 || outcomes[protocol.OutcomeAlreadyAnswered] != 19 {
-		t.Fatalf("outcomes %v, want 1 done and 19 alreadyAnswered", outcomes)
-	}
+	require.Equal(t, 1, outcomes[protocol.OutcomeDone], "outcomes %v", outcomes)
+	require.Equal(t, 19, outcomes[protocol.OutcomeAlreadyAnswered], "outcomes %v", outcomes)
 	same(t, sv.next(), protocol.Reply{ID: winner, Session: s, Question: q, Text: new("an answer")})
 	// The ack comes next, so no second reply came before it.
 	sv.event(3, s, protocol.AgentText{Text: "after"})
-	if k := kinds(finalLog(t, dir, stop)); k != "ServoConnected Dispatched Taken Question Answered AgentText" {
-		t.Fatalf("log %s, want one answered", k)
-	}
+	require.Equal(t, "ServoConnected Dispatched Taken Question Answered AgentText", kinds(finalLog(t, dir, stop)),
+		"log, want one answered")
 }
 
 func TestForwardsWaitForTheServo(t *testing.T) {
@@ -476,15 +428,11 @@ func TestForwardsWaitForTheServo(t *testing.T) {
 	cancel := protocol.Cancel{ID: uuid.NewV7(), Session: s}
 	commands, forwards = append(commands, cancel), append(forwards, protocol.Stop{ID: cancel.ID, Session: s})
 	for _, m := range commands {
-		if got := show(c.do(m)); got != "done" {
-			t.Fatalf("%T while the Servo is away: %s, want done", m, got)
-		}
+		require.Equal(t, "done", show(c.do(m)), "%T while the Servo is away", m)
 	}
 
 	first, w := servo(t, sock, v, resume{live: []uuid.UUID{s}, last: 4})
-	if w.Stored != 2 {
-		t.Fatalf("welcome %+v, want stored 2", w)
-	}
+	require.Equal(t, int64(2), w.Stored, "stored of the welcome")
 	// Each ack comes next, so no forward comes before the replay ends.
 	first.event(3, s, protocol.AgentText{Text: "3"})
 	first.event(4, s, protocol.AgentText{Text: "4"})
@@ -531,9 +479,9 @@ func TestStartIsNeverSentAgain(t *testing.T) {
 	sv, _ := servo(t, sock, v, resume{live: []uuid.UUID{kept}, last: 0})
 
 	got := c.read(7)
-	if _, gs := ids(got[6]); kinds(got) != "Dispatched Dispatched Sent Sent ServoLost ServoConnected SessionLost" || gs != gone {
-		t.Fatalf("entries %s, %+v, want the sessionLost of the session gone", kinds(got), got[6])
-	}
+	require.Equal(t, "Dispatched Dispatched Sent Sent ServoLost ServoConnected SessionLost", kinds(got), "entries")
+	_, gs := ids(got[6])
+	require.Equal(t, gone, gs, "the session of the sessionLost")
 	// Only the send to the session that the Servo holds comes, and then the
 	// ack: no start of either session, and nothing for the lost one.
 	same(t, sv.next(), protocol.Send{ID: toKept, Session: kept, Text: "kept"})
@@ -548,23 +496,20 @@ func TestAnswerToALostSession(t *testing.T) {
 	sock, stop := runCore(t, Config{Dir: dir})
 	c, _ := client(t, sock, nil)
 	servo(t, sock, v, resume{})
-	if k := kinds(c.read(5)); k != "Dispatched Question ServoLost ServoConnected SessionLost" {
-		t.Fatalf("entries %s, want the sessionLost", k)
-	}
+	require.Equal(t, "Dispatched Question ServoLost ServoConnected SessionLost", kinds(c.read(5)),
+		"entries, want the sessionLost")
 
-	if got := show(c.do(protocol.Answer{ID: uuid.NewV7(), Question: q, Text: new("late")})); got !=
-		"refused: the session is lost" {
-		t.Fatalf("answer: %s", got)
-	}
+	require.Equal(t, "refused: the session is lost",
+		show(c.do(protocol.Answer{ID: uuid.NewV7(), Question: q, Text: new("late")})), "answer")
 	var f protocol.Folder
 	for _, e := range finalLog(t, dir, stop) {
 		f.Add(e)
 	}
 	o := f.Overview
-	if len(o.Sessions) != 1 || o.Sessions[0].Status != protocol.StatusLost ||
-		len(o.Sessions[0].Questions) != 1 || o.Sessions[0].Questions[0].ID != q {
-		t.Fatalf("overview %+v, want the lost session with its question open", o)
-	}
+	require.Len(t, o.Sessions, 1, "sessions of the overview")
+	require.Equal(t, protocol.StatusLost, o.Sessions[0].Status, "the session is lost")
+	require.Len(t, o.Sessions[0].Questions, 1, "the question stays open")
+	require.Equal(t, q, o.Sessions[0].Questions[0].ID, "the question stays open")
 }
 
 // A client dispatches while a Servo that just connected sends its replay. The
@@ -580,23 +525,18 @@ func TestDispatchDuringReplayIsNotLost(t *testing.T) {
 	sock, stop := runCore(t, Config{Dir: dir})
 	c, _ := client(t, sock, nil)
 	sv, w := servo(t, sock, v, resume{live: []uuid.UUID{s0}, last: 5})
-	if w.Stored != 3 {
-		t.Fatalf("welcome %+v, want stored 3", w)
-	}
+	require.Equal(t, int64(3), w.Stored, "stored of the welcome")
 
 	d := protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "[]", Servo: &v}
 	r := c.do(d)
-	if r.Outcome != protocol.OutcomeDone || r.Session == nil {
-		t.Fatalf("dispatch: %+v, want done with a session", r)
-	}
+	require.Equal(t, protocol.OutcomeDone, r.Outcome, "dispatch outcome")
+	require.NotNil(t, r.Session, "dispatch session")
 	s := *r.Session
 	same(t, sv.next(), protocol.Start{ID: d.ID, Session: s, Harness: d.Harness, Prompt: d.Prompt})
 	// A send to S waits for the end of the replay, and then goes, though S is
 	// not in the live of the hello.
 	send := protocol.Send{ID: uuid.NewV7(), Session: s, Text: "early"}
-	if got := show(c.do(send)); got != "done" {
-		t.Fatalf("send: %s, want done", got)
-	}
+	require.Equal(t, "done", show(c.do(send)), "send")
 	sv.event(4, s0, protocol.AgentText{Text: "4"})
 	sv.event(5, s0, protocol.AgentText{Text: "5"})
 	same(t, sv.next(), send)
@@ -604,12 +544,9 @@ func TestDispatchDuringReplayIsNotLost(t *testing.T) {
 	es := finalLog(t, dir, stop)
 	want := "Dispatched Dispatched AgentText AgentText AgentText ServoLost ServoConnected " +
 		"Dispatched Sent AgentText AgentText SessionLost"
-	if k := kinds(es); k != want {
-		t.Fatalf("log %s, want %s", k, want)
-	}
-	if _, gs := ids(es[len(es)-1]); gs != s9 {
-		t.Fatalf("the sessionLost is of %v, want S9 %v", gs, s9)
-	}
+	require.Equal(t, want, kinds(es), "log")
+	_, gs := ids(es[len(es)-1])
+	require.Equal(t, s9, gs, "the session of the sessionLost, want S9")
 }
 
 // A command whose entry a unique index of the log drops gets no result: its
@@ -619,40 +556,32 @@ func TestDispatchDuringReplayIsNotLost(t *testing.T) {
 func TestDroppedEntryClosesTheConnection(t *testing.T) {
 	dir := shortDir(t)
 	st, err := openStore(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	_, err = st.db.Exec(`CREATE TRIGGER copy BEFORE INSERT ON log WHEN NEW.kind = 'sent' BEGIN
 		INSERT INTO log (at, servo, session, kind, body, command)
 		VALUES (NEW.at, NEW.servo, NEW.session, NEW.kind, NEW.body, NEW.command);
 	END`)
 	st.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	sock := startCore(t, Config{Dir: dir})
 	c, _, s := dispatchOne(t, sock)
 	send := protocol.Send{ID: uuid.NewV7(), Session: s, Text: "go on"}
 	c.send(send)
-	if err := c.conn.SetReadDeadline(time.Now().Add(waitLimit)); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, c.conn.SetReadDeadline(time.Now().Add(waitLimit)))
 	for {
 		m, err := c.r.Read()
 		if errors.Is(err, os.ErrDeadlineExceeded) {
-			t.Fatal("the connection stays open")
+			require.Fail(t, "the connection stays open")
 		}
 		if err != nil {
 			break
 		}
 		if r, ok := m.(protocol.CommandResult); ok {
-			t.Fatalf("the send got the result %s, want none", show(r))
+			require.Fail(t, fmt.Sprintf("the send got the result %s, want none", show(r)))
 		}
 	}
 	again, _ := client(t, sock, nil)
-	if got := show(again.do(send)); got != "alreadyDone" {
-		t.Fatalf("the send again: %s, want alreadyDone", got)
-	}
+	require.Equal(t, "alreadyDone", show(again.do(send)), "the send again")
 }
 
 func TestTooLongIsRefused(t *testing.T) {
@@ -661,17 +590,10 @@ func TestTooLongIsRefused(t *testing.T) {
 	c, _, s := dispatchOne(t, sock)
 	id := uuid.NewV7()
 	empty, err := protocol.Marshal(protocol.Sent{Command: id})
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	long := strings.Repeat("a", protocol.MaxBodyBytes+1-len(empty))
-	if b, _ := protocol.Marshal(protocol.Sent{Command: id, Text: long}); len(b) != protocol.MaxBodyBytes+1 {
-		t.Fatalf("the body is %d bytes, want %d", len(b), protocol.MaxBodyBytes+1)
-	}
-	if got := show(c.do(protocol.Send{ID: id, Session: s, Text: long})); got != "refused: the message is too long" {
-		t.Fatalf("send: %s", got)
-	}
-	if k := kinds(finalLog(t, dir, stop)); k != "ServoConnected Dispatched Taken" {
-		t.Fatalf("log %s, want no sent", k)
-	}
+	b, _ := protocol.Marshal(protocol.Sent{Command: id, Text: long})
+	require.Len(t, b, protocol.MaxBodyBytes+1, "the body")
+	require.Equal(t, "refused: the message is too long", show(c.do(protocol.Send{ID: id, Session: s, Text: long})), "send")
+	require.Equal(t, "ServoConnected Dispatched Taken", kinds(finalLog(t, dir, stop)), "log, want no sent")
 }

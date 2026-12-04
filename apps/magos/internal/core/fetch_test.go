@@ -5,6 +5,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
@@ -46,9 +48,7 @@ func (p *peer) answer() protocol.Message {
 func (p *peer) wantFetch() protocol.Fetch {
 	p.t.Helper()
 	m, ok := p.next().(protocol.Fetch)
-	if !ok {
-		p.t.Fatalf("got %#v, want a fetch", m)
-	}
+	require.True(p.t, ok, "got %#v, want a fetch", m)
 	return m
 }
 
@@ -58,9 +58,9 @@ func TestFetchPassesParts(t *testing.T) {
 	id := uuid.NewV7()
 	fx.c.send(protocol.Fetch{ID: id, File: &fx.f})
 	got := sv.wantFetch()
-	if got.File == nil || *got.File != fx.f || got.Session != nil {
-		t.Fatalf("fetch %+v, want file %v", got, fx.f)
-	}
+	require.NotNil(t, got.File, "the fetch names the file")
+	require.Equal(t, fx.f, *got.File, "the file of the fetch")
+	require.Nil(t, got.Session, "the fetch of a file names no session")
 	sv.send(protocol.Part{ID: got.ID, Data: []byte("ab")})
 	sv.send(protocol.Part{ID: got.ID, Data: []byte("c"), Last: true})
 	same(t, fx.c.answer(), protocol.Part{ID: id, Data: []byte("ab")})
@@ -73,9 +73,9 @@ func TestFetchHarnessLog(t *testing.T) {
 	sv, _ := servo(t, fx.sock, fx.v, resume{})
 	fx.c.send(protocol.Fetch{ID: uuid.NewV7(), Session: &fx.s})
 	got := sv.wantFetch()
-	if got.Session == nil || *got.Session != fx.s || got.File != nil {
-		t.Fatalf("fetch %+v, want session %v", got, fx.s)
-	}
+	require.NotNil(t, got.Session, "the fetch names the session")
+	require.Equal(t, fx.s, *got.Session, "the session of the fetch")
+	require.Nil(t, got.File, "the fetch of a session names no file")
 }
 
 func TestFetchRefusedAndUnavailable(t *testing.T) {
@@ -88,9 +88,10 @@ func TestFetchRefusedAndUnavailable(t *testing.T) {
 	} {
 		fx.c.send(m)
 		r, ok := fx.c.answer().(protocol.CommandResult)
-		if !ok || r.ID != m.ID || r.Outcome != protocol.OutcomeRefused || r.Reason == nil {
-			t.Fatalf("%s: got %+v, want refused with a reason", name, r)
-		}
+		require.True(t, ok, "%s: the answer is not a result", name)
+		require.Equal(t, m.ID, r.ID, "%s: the id of the result", name)
+		require.Equal(t, protocol.OutcomeRefused, r.Outcome, "%s: the outcome", name)
+		require.NotNil(t, r.Reason, "%s: the reason", name)
 	}
 	for name, m := range map[string]protocol.Fetch{
 		"file":    {ID: uuid.NewV7(), File: &fx.f},
@@ -98,9 +99,9 @@ func TestFetchRefusedAndUnavailable(t *testing.T) {
 	} {
 		fx.c.send(m)
 		r, ok := fx.c.answer().(protocol.CommandResult)
-		if !ok || r.ID != m.ID || r.Outcome != protocol.OutcomeUnavailable {
-			t.Fatalf("%s of %v away: got %+v, want unavailable", name, fx.v, r)
-		}
+		require.True(t, ok, "%s of %v away: the answer is not a result", name, fx.v)
+		require.Equal(t, m.ID, r.ID, "%s of %v away: the id of the result", name, fx.v)
+		require.Equal(t, protocol.OutcomeUnavailable, r.Outcome, "%s of %v away: the outcome", name, fx.v)
 	}
 }
 
@@ -116,12 +117,12 @@ func TestFetchServoGoesAwayMidway(t *testing.T) {
 	sv.conn.Close()
 	r, ok := fx.c.answer().(protocol.CommandResult)
 	why := "the Servo went away"
-	if !ok || r.ID != id || r.Outcome != protocol.OutcomeUnavailable || r.Reason == nil || *r.Reason != why {
-		t.Fatalf("got %+v, want unavailable: %s", r, why)
-	}
-	if d := time.Since(start); d > time.Second {
-		t.Fatalf("the result came after %v", d)
-	}
+	require.True(t, ok, "the answer is not a result")
+	require.Equal(t, id, r.ID, "the id of the result")
+	require.Equal(t, protocol.OutcomeUnavailable, r.Outcome, "the outcome")
+	require.NotNil(t, r.Reason, "the reason")
+	require.Equal(t, why, *r.Reason, "the reason")
+	require.LessOrEqual(t, time.Since(start), time.Second, "the result came late")
 }
 
 func TestFetchErrorOfTheServo(t *testing.T) {
@@ -149,9 +150,7 @@ func TestFetchAgainAfterAReconnect(t *testing.T) {
 	c2, _ := client(t, fx.sock, nil)
 	c2.send(protocol.Fetch{ID: id, File: &fx.f})
 	second := sv.wantFetch()
-	if second.ID == first.ID {
-		t.Fatalf("the second fetch has the id of the first")
-	}
+	require.NotEqual(t, first.ID, second.ID, "the second fetch has the id of the first")
 	sv.send(protocol.Part{ID: first.ID, Data: []byte("stale"), Last: true})
 	sv.send(protocol.Part{ID: second.ID, Data: []byte("new"), Last: true})
 	same(t, c2.answer(), protocol.Part{ID: id, Data: []byte("new"), Last: true})

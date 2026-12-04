@@ -2,11 +2,14 @@ package core
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
 	"time"
 	"uuid"
+
+	"github.com/stretchr/testify/require"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
@@ -24,14 +27,11 @@ func newLayout(t *testing.T, c *peer) layout {
 	var l layout
 	for i := range l.w {
 		l.w[i] = uuid.NewV7()
-		if got := show(c.do(protocol.AddWorkspace{ID: l.w[i], Name: "w"})); got != "done" {
-			t.Fatalf("workspace %d: %s", i, got)
-		}
+		require.Equal(t, "done", show(c.do(protocol.AddWorkspace{ID: l.w[i], Name: "w"})), "workspace %d", i)
 		for j := range l.p[i] {
 			l.p[i][j] = uuid.NewV7()
-			if got := show(c.do(protocol.AddProject{ID: l.p[i][j], Workspace: l.w[i], Name: "p"})); got != "done" {
-				t.Fatalf("project %d.%d: %s", i, j, got)
-			}
+			require.Equal(t, "done", show(c.do(protocol.AddProject{ID: l.p[i][j], Workspace: l.w[i], Name: "p"})),
+				"project %d.%d", i, j)
 		}
 	}
 	return l
@@ -44,9 +44,7 @@ func TestWorkspaceCommands(t *testing.T) {
 	l := newLayout(t, c)
 	expect := func(m protocol.Message, want string) {
 		t.Helper()
-		if got := show(c.do(m)); got != want {
-			t.Fatalf("%#v: got %q, want %q", m, got, want)
-		}
+		require.Equal(t, want, show(c.do(m)), "%#v", m)
 	}
 
 	w := uuid.NewV7()
@@ -108,31 +106,24 @@ func TestWorkspaceCommands(t *testing.T) {
 
 	stop()
 	st, err := openStore(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	list, err := st.workspaces()
 	st.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	named := 0
 	for _, x := range list {
 		if x.ID == w {
 			named++
-			if x.Name != "Work" {
-				t.Fatalf("the name is %q, want Work", x.Name)
-			}
+			require.Equal(t, "Work", x.Name, "the name")
 		}
 		if x.ID == l.w[0] {
-			if len(x.Grants) != 1 || x.Grants[0].ID != g2 || x.Grants[0].Resource != "magos-ai" || x.Grants[0].Hint != "h" {
-				t.Fatalf("grants of the first workspace: %+v", x.Grants)
-			}
+			require.Len(t, x.Grants, 1, "grants of the first workspace")
+			require.Equal(t, g2, x.Grants[0].ID, "grant of the first workspace")
+			require.Equal(t, "magos-ai", x.Grants[0].Resource, "grant of the first workspace")
+			require.Equal(t, "h", x.Grants[0].Hint, "grant of the first workspace")
 		}
 	}
-	if named != 1 {
-		t.Fatalf("the workspace is listed %d times", named)
-	}
+	require.Equal(t, 1, named, "times the workspace is listed")
 
 	sock, _ = runCore(t, Config{Dir: dir})
 	c, _ = client(t, sock, nil)
@@ -144,29 +135,23 @@ func TestWorkspaceCommands(t *testing.T) {
 func TestStoreErrorClosesTheConnection(t *testing.T) {
 	dir := shortDir(t)
 	st, err := openStore(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	_, err = st.db.Exec(`CREATE TRIGGER fail BEFORE INSERT ON workspaces BEGIN SELECT RAISE(ABORT, 'x'); END`)
 	st.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	c, _ := client(t, startCore(t, Config{Dir: dir}), nil)
 	c.send(protocol.AddWorkspace{ID: uuid.NewV7(), Name: "Work"})
-	if err := c.conn.SetReadDeadline(time.Now().Add(waitLimit)); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, c.conn.SetReadDeadline(time.Now().Add(waitLimit)))
 	for {
 		m, err := c.r.Read()
 		if errors.Is(err, os.ErrDeadlineExceeded) {
-			t.Fatal("the connection stays open")
+			require.Fail(t, "the connection stays open")
 		}
 		if err != nil {
 			return
 		}
 		if r, ok := m.(protocol.CommandResult); ok {
-			t.Fatalf("the add got the result %s, want none", show(r))
+			require.Fail(t, fmt.Sprintf("the add got the result %s, want none", show(r)))
 		}
 	}
 }
@@ -264,16 +249,10 @@ func TestDispatchScope(t *testing.T) {
 			sv, _ := servo(t, sock, v, resume{})
 			for _, g := range row.grants {
 				a := g.add(l, uuid.NewV7())
-				if got := show(c.do(a)); got != "done" {
-					t.Fatalf("grant %+v: %s", g, got)
-				}
+				require.Equal(t, "done", show(c.do(a)), "grant %+v", g)
 				if g.removed {
-					if got := show(c.do(protocol.RemoveGrant{ID: uuid.NewV7(), Grant: a.ID})); got != "done" {
-						t.Fatalf("remove: %s", got)
-					}
-					if got := show(c.do(a)); got != "alreadyDone" {
-						t.Fatalf("add again: %s", got)
-					}
+					require.Equal(t, "done", show(c.do(protocol.RemoveGrant{ID: uuid.NewV7(), Grant: a.ID})), "remove")
+					require.Equal(t, "alreadyDone", show(c.do(a)), "add again")
 				}
 			}
 
@@ -281,22 +260,17 @@ func TestDispatchScope(t *testing.T) {
 			d.ID, d.Harness, d.Prompt = uuid.NewV7(), "script", "[]"
 			r := c.do(d)
 			if row.refused != "" {
-				if got := show(r); got != row.refused {
-					t.Fatalf("got %q, want %q", got, row.refused)
-				}
+				require.Equal(t, row.refused, show(r))
 				// The probe starts next, so the refused dispatch started nothing.
 				d = protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "[]"}
 				r = c.do(d)
 			}
-			if r.Outcome != protocol.OutcomeDone || r.Session == nil {
-				t.Fatalf("result %+v, want done with a session", r)
-			}
+			require.Equal(t, protocol.OutcomeDone, r.Outcome, "the outcome of the result")
+			require.NotNil(t, r.Session, "the session of the result")
 			same(t, sv.next(), protocol.Start{ID: d.ID, Session: *r.Session, Harness: "script", Prompt: "[]"})
 
 			es := finalLog(t, dir, stop)
-			if k := kinds(es); k != "ServoConnected Dispatched" {
-				t.Fatalf("log %s, want one dispatched", k)
-			}
+			require.Equal(t, "ServoConnected Dispatched", kinds(es), "log, want one dispatched")
 			want := protocol.Dispatched{Command: d.ID, Servo: v, Harness: "script", Prompt: "[]",
 				Project: d.Project, Workspace: d.Workspace, Repository: d.Repository}
 			if row.wantW != "" {
@@ -320,34 +294,24 @@ func TestDispatchAfterTheGrant(t *testing.T) {
 
 	repo := "magos-ai/magos"
 	d := protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "[]", Project: &l.p[0][0], Repository: &repo}
-	if got := show(c.do(d)); got != "refused: no grant of the project or of its workspace covers "+repo {
-		t.Fatalf("with no grant: %s", got)
-	}
+	require.Equal(t, "refused: no grant of the project or of its workspace covers "+repo, show(c.do(d)), "with no grant")
 	grant := protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Connector: "github", Resource: "magos-ai"}
-	if got := show(c.do(grant)); got != "done" {
-		t.Fatalf("grant: %s", got)
-	}
+	require.Equal(t, "done", show(c.do(grant)), "grant")
 	r := c.do(d)
-	if r.Outcome != protocol.OutcomeDone || r.Session == nil {
-		t.Fatalf("after the grant: %+v, want done with a session", r)
-	}
+	require.Equal(t, protocol.OutcomeDone, r.Outcome, "the outcome after the grant")
+	require.NotNil(t, r.Session, "the session after the grant")
 	same(t, sv.next(), protocol.Start{ID: d.ID, Session: *r.Session, Harness: "script", Prompt: "[]"})
-	if k := kinds(finalLog(t, dir, stop)); k != "ServoConnected Dispatched" {
-		t.Fatalf("log %s, want one dispatched", k)
-	}
+	require.Equal(t, "ServoConnected Dispatched", kinds(finalLog(t, dir, stop)), "log, want one dispatched")
 }
 
 func TestWorkspacesInTheWelcome(t *testing.T) {
 	dir := shortDir(t)
 	sock, _ := runCore(t, Config{Dir: dir})
 	_, w := overviewClient(t, sock, nil)
-	if w.Workspaces == nil || len(*w.Workspaces) != 0 {
-		t.Fatalf("on an empty core: %+v, want an empty list", w.Workspaces)
-	}
+	require.NotNil(t, w.Workspaces, "on an empty core")
+	require.Empty(t, *w.Workspaces, "on an empty core")
 	c, w := client(t, sock, &protocol.Cursor{Core: w.Core})
-	if w.Workspaces != nil {
-		t.Fatalf("with a cursor: %+v, want none", w.Workspaces)
-	}
+	require.Nil(t, w.Workspaces, "with a cursor")
 
 	l := newLayout(t, c)
 	g0, g1, gx := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
@@ -356,13 +320,9 @@ func TestWorkspacesInTheWelcome(t *testing.T) {
 		{ID: g1, Project: &l.p[0][0], Connector: "github", Resource: "magos-ai/magos"},
 		{ID: gx, Workspace: &l.w[1], Connector: "github", Resource: "magos-ai"},
 	} {
-		if got := show(c.do(a)); got != "done" {
-			t.Fatalf("grant: %s", got)
-		}
+		require.Equal(t, "done", show(c.do(a)), "grant")
 	}
-	if got := show(c.do(protocol.RemoveGrant{ID: uuid.NewV7(), Grant: gx})); got != "done" {
-		t.Fatalf("remove: %s", got)
-	}
+	require.Equal(t, "done", show(c.do(protocol.RemoveGrant{ID: uuid.NewV7(), Grant: gx})), "remove")
 
 	_, w = overviewClient(t, sock, nil)
 	none := []protocol.Grant{}
@@ -380,39 +340,28 @@ func TestWorkspacesInTheWelcome(t *testing.T) {
 	})
 
 	b, err := protocol.Marshal(protocol.Workspace{ID: l.w[0], Name: "a"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := `{"id":"` + l.w[0].String() + `","name":"a","grants":[],"projects":[]}`; string(b) != want {
-		t.Fatalf("got %s, want %s", b, want)
-	}
+	require.NoError(t, err)
+	require.JSONEq(t, `{"id":"`+l.w[0].String()+`","name":"a","grants":[],"projects":[]}`, string(b))
 }
 
 func TestWorkspaceLook(t *testing.T) {
 	sock := startCore(t, Config{Dir: shortDir(t)})
 	c, _ := client(t, sock, nil)
 	a, b := uuid.NewV7(), uuid.NewV7()
-	if got := show(c.do(protocol.AddWorkspace{ID: a, Name: "w", Color: new("  indigo "), Glyph: new("briefcase")})); got != "done" {
-		t.Fatal(got)
-	}
-	if got := show(c.do(protocol.AddWorkspace{ID: b, Name: "w", Color: new("   ")})); got != "done" {
-		t.Fatal(got)
-	}
+	require.Equal(t, "done", show(c.do(protocol.AddWorkspace{ID: a, Name: "w", Color: new("  indigo "), Glyph: new("briefcase")})))
+	require.Equal(t, "done", show(c.do(protocol.AddWorkspace{ID: b, Name: "w", Color: new("   ")})))
 	_, w := overviewClient(t, sock, nil)
 	ws := *w.Workspaces
-	if len(ws) != 2 || ws[0].Color == nil || *ws[0].Color != "indigo" || ws[0].Glyph == nil || *ws[0].Glyph != "briefcase" ||
-		ws[1].Color != nil || ws[1].Glyph != nil {
-		t.Fatalf("workspaces %+v", ws)
-	}
+	require.Len(t, ws, 2, "workspaces")
+	require.NotNil(t, ws[0].Color)
+	require.Equal(t, "indigo", *ws[0].Color)
+	require.NotNil(t, ws[0].Glyph)
+	require.Equal(t, "briefcase", *ws[0].Glyph)
+	require.Nil(t, ws[1].Color)
+	require.Nil(t, ws[1].Glyph)
 	got := show(c.do(protocol.AddWorkspace{ID: uuid.NewV7(), Name: "w", Glyph: new(strings.Repeat("я", 33))}))
-	if got != "refused: the glyph is longer than 32 characters" {
-		t.Fatal(got)
-	}
+	require.Equal(t, "refused: the glyph is longer than 32 characters", got)
 	got = show(c.do(protocol.AddWorkspace{ID: uuid.NewV7(), Name: "w", Color: new(strings.Repeat("я", 33))}))
-	if got != "refused: the color is longer than 32 characters" {
-		t.Fatal(got)
-	}
-	if got := show(c.do(protocol.AddWorkspace{ID: uuid.NewV7(), Name: "w", Glyph: new(strings.Repeat("я", 32))})); got != "done" {
-		t.Fatal(got)
-	}
+	require.Equal(t, "refused: the color is longer than 32 characters", got)
+	require.Equal(t, "done", show(c.do(protocol.AddWorkspace{ID: uuid.NewV7(), Name: "w", Glyph: new(strings.Repeat("я", 32))})))
 }

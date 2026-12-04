@@ -4,11 +4,9 @@ import (
 	"bufio"
 	"crypto/sha256"
 	"database/sql"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +17,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
@@ -64,34 +64,27 @@ func TestRoleRunsUntilSignal(t *testing.T) {
 			done := make(chan error, 1)
 			go func() { done <- cmd.Wait() }()
 			out := bufio.NewReader(r)
-			if line, err := out.ReadString('\n'); line != tc.role+" runs.\n" {
-				t.Fatalf("first line %q (%v), want %q", line, err, tc.role+" runs.\n")
-			}
+			line, err := out.ReadString('\n')
+			require.NoError(t, err, "first line %q", line)
+			require.Equal(t, tc.role+" runs.\n", line, "first line")
 			select {
-			case err := <-done:
-				t.Fatalf("magos %s stopped before the signal: %v", tc.command, err)
+			case stopErr := <-done:
+				require.Failf(t, "stopped early", "magos %s stopped before the signal: %v", tc.command, stopErr)
 			case <-time.After(100 * time.Millisecond):
 			}
-			if err := cmd.Process.Signal(tc.sig); err != nil {
-				t.Fatal(err)
-			}
+			require.NoError(t, cmd.Process.Signal(tc.sig))
 			select {
-			case err := <-done:
-				if err != nil {
-					t.Fatalf("after %v: %v, want exit 0", tc.sig, err)
-				}
+			case exitErr := <-done:
+				require.NoError(t, exitErr, "exit after %v", tc.sig)
 			case <-time.After(waitLimit):
-				t.Fatalf("magos %s still runs %v after %v", tc.command, waitLimit, tc.sig)
+				require.Failf(t, "still runs", "magos %s still runs %v after %v", tc.command, waitLimit, tc.sig)
 			}
 			// The deadline of the first line must not cut this read. A new
 			// one still ends it when another process holds the pipe open.
-			if err := r.SetReadDeadline(time.Now().Add(waitLimit)); err != nil {
-				t.Fatal(err)
-			}
+			require.NoError(t, r.SetReadDeadline(time.Now().Add(waitLimit)))
 			rest, err := io.ReadAll(out)
-			if want := "Stop it with Ctrl-C.\n" + tc.role + " stopped.\n"; err != nil || string(rest) != want {
-				t.Errorf("output after the first line %q (%v), want %q", rest, err, want)
-			}
+			require.NoError(t, err, "read after the first line")
+			assert.Equal(t, "Stop it with Ctrl-C.\n"+tc.role+" stopped.\n", string(rest), "output after the first line")
 		})
 	}
 }
@@ -100,9 +93,7 @@ func TestRoleRunsUntilSignal(t *testing.T) {
 func shortDir(t *testing.T) string {
 	t.Helper()
 	dir, err := os.MkdirTemp("/tmp", "mg")
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	// A role that the test stops can still hold a file here for a moment, and
 	// a folder left in /tmp fails no test.
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
@@ -113,23 +104,17 @@ func shortDir(t *testing.T) string {
 func startRole(t *testing.T, env []string, args ...string) (*exec.Cmd, *os.File) {
 	t.Helper()
 	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	t.Cleanup(func() { r.Close() })
 	cmd := exec.Command(os.Args[0], args...)
 	cmd.Env = append(append(os.Environ(), "MAGOS_RUN_MAIN=1"), env...)
 	cmd.Stderr = w
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, cmd.Start())
 	w.Close()
 	t.Cleanup(func() {
 		_ = cmd.Process.Kill() // The role may have exited already.
 	})
-	if err := r.SetReadDeadline(time.Now().Add(waitLimit)); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, r.SetReadDeadline(time.Now().Add(waitLimit)))
 	return cmd, r
 }
 
@@ -137,22 +122,23 @@ func startRole(t *testing.T, env []string, args ...string) (*exec.Cmd, *os.File)
 func TestCoreErrorStopsMagos(t *testing.T) {
 	dir := shortDir(t)
 	data := filepath.Join(dir, strings.Repeat("d", 104-len("/magos.sock")-len(dir)-1))
-	if n := len(filepath.Join(data, "magos.sock")); n != 104 {
-		t.Fatalf("the socket path of the test is %d bytes, want 104", n)
-	}
+	require.Len(t, filepath.Join(data, "magos.sock"), 104, "the socket path of the test")
 	cmd, r := startRole(t, nil, "serve", "--data", data)
 	out, err := io.ReadAll(r)
-	if err != nil {
-		t.Fatalf("output %q: %v", out, err)
-	}
-	err = cmd.Wait()
-	var exit *exec.ExitError
-	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
-		t.Errorf("magos serve: %v, want exit 1", err)
-	}
+	require.NoError(t, err, "output %q", out)
+	assertExitCode(t, cmd.Wait(), 1, "magos serve")
 	lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
-	if last := lines[len(lines)-1]; !strings.HasPrefix(last, "The core stopped: the socket path") {
-		t.Errorf("last line %q, want \"The core stopped: the socket path…\"", last)
+	last := lines[len(lines)-1]
+	assert.True(t, strings.HasPrefix(last, "The core stopped: the socket path"),
+		"last line %q, want \"The core stopped: the socket path…\"", last)
+}
+
+// assertExitCode checks that err is the exit of a process with the code want.
+func assertExitCode(t *testing.T, err error, want int, what string) {
+	t.Helper()
+	var exit *exec.ExitError
+	if assert.ErrorAs(t, err, &exit, what) {
+		assert.Equal(t, want, exit.ExitCode(), "exit code of %s", what)
 	}
 }
 
@@ -174,33 +160,22 @@ func TestSecondRoleOnTheSameFolderStops(t *testing.T) {
 				args = append(args, "--core", filepath.Join(dir, "none.sock"))
 			}
 			first, out := startRole(t, nil, args...)
-			if line, err := bufio.NewReader(out).ReadString('\n'); err != nil {
-				t.Fatalf("first role: %q (%v)", line, err)
-			}
+			line, err := bufio.NewReader(out).ReadString('\n')
+			require.NoError(t, err, "first role: %q", line)
 			second, out2 := startRole(t, nil, args...)
 			got, _ := io.ReadAll(out2)
-			err := second.Wait()
-			var exit *exec.ExitError
-			if !errors.As(err, &exit) || exit.ExitCode() != 1 {
-				t.Errorf("second role: %v, want exit 1", err)
-			}
+			assertExitCode(t, second.Wait(), 1, "second role")
 			want := "Another " + tc.name + " runs on " + dir + ".\nStop it, or give another --data.\n"
-			if string(got) != want {
-				t.Errorf("second role printed %q, want %q", got, want)
-			}
+			assert.Equal(t, want, string(got), "second role printed")
 			// The first role still runs: a SIGTERM stops it with exit 0.
-			if err := first.Process.Signal(syscall.SIGTERM); err != nil {
-				t.Fatalf("SIGTERM to the first role: %v, want it to run", err)
-			}
+			require.NoError(t, first.Process.Signal(syscall.SIGTERM), "SIGTERM to the first role, which should run")
 			done := make(chan error, 1)
 			go func() { done <- first.Wait() }()
 			select {
 			case err := <-done:
-				if err != nil {
-					t.Errorf("the first role after SIGTERM: %v, want exit 0", err)
-				}
+				require.NoError(t, err, "the first role after SIGTERM")
 			case <-time.After(waitLimit):
-				t.Errorf("the first role still runs %v after SIGTERM", waitLimit)
+				assert.Failf(t, "still runs", "the first role still runs %v after SIGTERM", waitLimit)
 			}
 		})
 	}
@@ -215,20 +190,15 @@ func TestDefaultDataFolder(t *testing.T) {
 	// Linux is in HOME too.
 	t.Setenv("XDG_CONFIG_HOME", "")
 	cfg, err := os.UserConfigDir()
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	for _, role := range []struct{ command, folder string }{
 		{"serve", "core"},
 		{"servo", "servo"},
 	} {
 		_, out := startRole(t, nil, role.command)
-		if line, err := bufio.NewReader(out).ReadString('\n'); err != nil {
-			t.Fatalf("magos %s: first line %q (%v)", role.command, line, err)
-		}
-		if _, err := os.Stat(filepath.Join(cfg, "Magos", role.folder, "lock")); err != nil {
-			t.Error(err)
-		}
+		line, err := bufio.NewReader(out).ReadString('\n')
+		require.NoError(t, err, "magos %s: first line %q", role.command, line)
+		assert.FileExists(t, filepath.Join(cfg, "Magos", role.folder, "lock"))
 	}
 	a := connect(t, "A", filepath.Join(cfg, "Magos", "core", "magos.sock"))
 	find(a, func(protocol.LogEntry, protocol.ServoConnected) bool { return true })
@@ -239,9 +209,7 @@ func TestDefaults(t *testing.T) {
 	t.Setenv("HOME", "/h")
 	t.Setenv("XDG_CONFIG_HOME", "")
 	cfg, err := os.UserConfigDir()
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	sock := filepath.Join(cfg, "Magos", "core", "magos.sock")
 	for _, tc := range []struct {
 		name               string
@@ -261,16 +229,13 @@ func TestDefaults(t *testing.T) {
 			folder, core = "servo", &tc.core
 		}
 		data := tc.data
-		if err := defaults(folder, &data, core); err != nil {
-			t.Fatalf("%s: %v", tc.name, err)
-		}
+		require.NoError(t, defaults(folder, &data, core), tc.name)
 		gotCore := ""
 		if core != nil {
 			gotCore = *core
 		}
-		if data != tc.wantData || gotCore != tc.wantCore {
-			t.Errorf("%s: got %q and %q, want %q and %q", tc.name, data, gotCore, tc.wantData, tc.wantCore)
-		}
+		assert.Equal(t, tc.wantData, data, "%s: the data folder", tc.name)
+		assert.Equal(t, tc.wantCore, gotCore, "%s: the core socket", tc.name)
 	}
 }
 
@@ -282,26 +247,18 @@ func TestLogFlag(t *testing.T) {
 	cmd, r := startRole(t, nil, "serve", "--data", data, "--log")
 	file := filepath.Join(data, "log")
 	waitForLog(t, file, 1)
-	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
-		t.Fatal(err)
-	}
-	if err := cmd.Wait(); err != nil {
-		t.Fatalf("after SIGTERM: %v, want exit 0", err)
-	}
+	require.NoError(t, cmd.Process.Signal(syscall.SIGTERM))
+	require.NoError(t, cmd.Wait(), "exit after SIGTERM")
 	// The deadline of startRole may have passed while the test waited.
-	if err := r.SetReadDeadline(time.Now().Add(waitLimit)); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := io.ReadAll(r); err != nil || len(out) > 0 {
-		t.Errorf("stderr %q, %v; want nothing", out, err)
-	}
-	if b, _ := os.ReadFile(file); !strings.HasSuffix(string(b), "The core stopped.\n") {
-		t.Errorf("the log %q, want it to end with the stop", b)
-	}
-	if st, err := os.Stat(file); err != nil {
-		t.Error(err)
-	} else if st.Mode().Perm() != 0o600 {
-		t.Errorf("the log has the mode %v, want 0600", st.Mode().Perm())
+	require.NoError(t, r.SetReadDeadline(time.Now().Add(waitLimit)))
+	out, err := io.ReadAll(r)
+	require.NoError(t, err, "read stderr")
+	assert.Empty(t, out, "stderr")
+	b, _ := os.ReadFile(file)
+	assert.True(t, strings.HasSuffix(string(b), "The core stopped.\n"), "the log %q, want it to end with the stop", b)
+	st, err := os.Stat(file)
+	if assert.NoError(t, err) {
+		assert.Equal(t, os.FileMode(0o600), st.Mode().Perm(), "the mode of the log")
 	}
 }
 
@@ -319,17 +276,14 @@ func TestLogFlagKeepsACrash(t *testing.T) {
 	file := filepath.Join(data, "log")
 	waitForLog(t, file, 1)
 	// SIGQUIT makes the runtime print its trace and exit, as a panic does.
-	if err := cmd.Process.Signal(syscall.SIGQUIT); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, cmd.Process.Signal(syscall.SIGQUIT))
 	_ = cmd.Wait() // The exit status of a killed or crashed role has no use.
 	cmd, _ = startRole(t, nil, "serve", "--data", data, "--log")
 	waitForLog(t, file, 2)
 	_ = cmd.Process.Kill() // The role may have exited already.
 	_ = cmd.Wait()         // The exit status of a killed or crashed role has no use.
-	if b, _ := os.ReadFile(file); !strings.Contains(string(b), "SIGQUIT: quit") {
-		t.Errorf("the log %q, want the trace of the crash", b)
-	}
+	b, _ := os.ReadFile(file)
+	assert.Contains(t, string(b), "SIGQUIT: quit", "the log, which should hold the trace of the crash")
 }
 
 // --log does not follow a symbolic link at the file log: a role writes only
@@ -337,28 +291,17 @@ func TestLogFlagKeepsACrash(t *testing.T) {
 func TestLogFlagRefusesALink(t *testing.T) {
 	data := shortDir(t)
 	other := filepath.Join(shortDir(t), "other")
-	if err := os.WriteFile(other, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(other, filepath.Join(data, "log")); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(other, nil, 0o600))
+	require.NoError(t, os.Symlink(other, filepath.Join(data, "log")))
 	cmd, r := startRole(t, nil, "serve", "--data", data, "--log")
 	// A role that runs keeps stderr open, so the read ends at its deadline;
 	// the kill then ends the role, and a role that stopped keeps its exit.
 	got, _ := io.ReadAll(r)
 	_ = cmd.Process.Kill() // The role may have exited already.
-	err := cmd.Wait()
-	var exit *exec.ExitError
-	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
-		t.Errorf("magos serve: %v, want exit 1", err)
-	}
-	if !strings.HasPrefix(string(got), "Magos cannot open the log in "+data+": ") {
-		t.Errorf("stderr %q, want the error of the log", got)
-	}
-	if b, _ := os.ReadFile(other); len(b) > 0 {
-		t.Errorf("the linked file holds %q, want nothing", b)
-	}
+	assertExitCode(t, cmd.Wait(), 1, "magos serve")
+	assert.True(t, strings.HasPrefix(string(got), "Magos cannot open the log in "+data+": "), "stderr %q, want the error of the log", got)
+	b, _ := os.ReadFile(other)
+	assert.Empty(t, b, "the linked file")
 }
 
 // waitForLog waits up to waitLimit until the file holds the start line of the
@@ -368,7 +311,7 @@ func waitForLog(t *testing.T, file string, n int) {
 	deadline := time.Now().Add(waitLimit)
 	for b, _ := os.ReadFile(file); strings.Count(string(b), "The core runs.\n") < n; b, _ = os.ReadFile(file) {
 		if time.Now().After(deadline) {
-			t.Fatalf("the log holds %q %v after the start", b, waitLimit)
+			require.Failf(t, "no start in the log", "the log holds %q %v after the start", b, waitLimit)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -404,10 +347,9 @@ func TestCallsWithoutARole(t *testing.T) {
 	} {
 		var stdout, stderr strings.Builder
 		got := run(tc.args, &stdout, &stderr)
-		if got != tc.want || stdout.String() != tc.stdout || stderr.String() != tc.stderr {
-			t.Errorf("magos %q: exit %d, stdout %q, stderr %q; want %d, %q, %q",
-				tc.args, got, stdout.String(), stderr.String(), tc.want, tc.stdout, tc.stderr)
-		}
+		assert.Equal(t, tc.want, got, "magos %q: exit code", tc.args)
+		assert.Equal(t, tc.stdout, stdout.String(), "magos %q: stdout", tc.args)
+		assert.Equal(t, tc.stderr, stderr.String(), "magos %q: stderr", tc.args)
 	}
 }
 
@@ -479,9 +421,9 @@ func TestTwoProcesses(t *testing.T) {
 	// 8. A sends D again. The start of S4 never went, so S4 is lost.
 	core = s.startCore("")
 	s4 := a.session(d)
-	if r := a.outcome(d, protocol.OutcomeAlreadyDone); r.Session == nil || *r.Session != s4 {
-		t.Fatalf("the result of D is %s, want the session %v", marshal(t, r), s4)
-	}
+	r := a.outcome(d, protocol.OutcomeAlreadyDone)
+	require.NotNil(t, r.Session, "the result of D is %s", marshal(t, r))
+	require.Equal(t, s4, *r.Session, "the session of the result of D")
 	a.status(s4, protocol.StatusLost)
 
 	// 9. S2 makes a file larger than a message, asks in text, and ends a turn.
@@ -495,9 +437,9 @@ func TestTwoProcesses(t *testing.T) {
 	f1 := uuid.NewV7()
 	a.send(f1, protocol.Fetch{ID: f1, File: &file.ID})
 	a.outcome(f1, protocol.OutcomeDone)
-	if data := a.fetched(f1); len(data) != 20971520 || fmt.Sprintf("%x", sha256.Sum256(data)) != file.SHA256 {
-		t.Fatalf("the parts hold %d bytes, want 20971520 bytes with the SHA-256 %s", len(data), file.SHA256)
-	}
+	data := a.fetched(f1)
+	require.Len(t, data, 20971520, "the bytes of the parts")
+	require.Equal(t, file.SHA256, fmt.Sprintf("%x", sha256.Sum256(data)), "the SHA-256 of the parts")
 	q2 := a.question(s2)
 	a2 := uuid.NewV7()
 	a.send(a2, protocol.Answer{ID: a2, Question: q2.ID, Text: new("the Magos team")})
@@ -542,9 +484,7 @@ func TestTwoProcesses(t *testing.T) {
 	b.close()
 	c.close()
 	for _, p := range []*proc{core, sv} {
-		if err := p.stop(t, syscall.SIGTERM); err != nil {
-			t.Errorf("%s after SIGTERM: %v, want exit 0", p.name, err)
-		}
+		require.NoError(t, p.stop(t, syscall.SIGTERM), "%s after SIGTERM", p.name)
 	}
 
 	// I-3: each role keeps its own folder, and the socket is the one file
@@ -555,9 +495,7 @@ func TestTwoProcesses(t *testing.T) {
 	log, numbers := readLog(t, s.coreDir)
 	slices.Sort(numbers)
 	for i, n := range numbers {
-		if n != int64(i+1) {
-			t.Fatalf("the numbers of the Servo in core.db are %v, want 1 to %d, each once", numbers, len(numbers))
-		}
+		require.Equal(t, int64(i+1), n, "the numbers of the Servo in core.db are %v, want 1 to %d, each once", numbers, len(numbers))
 	}
 	// The start of S4 never went, so the Servos got four starts, each once.
 	s.checkStarts(map[string]int{d1.String(): 1, d2.String(): 1, d5.String(): 1, d3.String(): 1})
@@ -570,8 +508,9 @@ func TestTwoProcesses(t *testing.T) {
 		s1: protocol.StatusDone, s2: protocol.StatusDone, s3: protocol.StatusDone,
 		s4: protocol.StatusLost, s5: protocol.StatusLost,
 	} {
-		if s, ok := folded.Session(id); !ok || s.Status != want {
-			t.Errorf("session %v is not %s in the fold of core.db", id, want)
+		s, ok := folded.Session(id)
+		if assert.True(t, ok, "session %v is in the fold of core.db", id) {
+			assert.Equal(t, want, s.Status, "the status of session %v in the fold of core.db", id)
 		}
 	}
 
@@ -581,13 +520,9 @@ func TestTwoProcesses(t *testing.T) {
 
 	want := marshal(t, folded.Overview)
 	for _, cl := range []*client{a, b, c} {
-		if got := marshal(t, cl.fold.Overview); got != want {
-			t.Errorf("the overview of client %s is\n%s\nwant the fold of core.db\n%s", cl.name, got, want)
-		}
+		assert.Equal(t, want, marshal(t, cl.fold.Overview), "the overview of client %s, want the fold of core.db", cl.name)
 	}
-	if len(c.entries) != len(log) {
-		t.Errorf("client C read %d entries, and core.db holds %d", len(c.entries), len(log))
-	}
+	assert.Len(t, c.entries, len(log), "the entries that client C read, and core.db holds %d", len(log))
 	if *recordCases && !t.Failed() {
 		writeCase(t, c.entries, c.fold.Overview)
 	}
@@ -607,8 +542,8 @@ func checkNamedOnce(t *testing.T, log []protocol.LogEntry, sessions []uuid.UUID)
 		}
 	}
 	for _, e := range log {
-		if id, ok := once(e.Body); ok && slices.Contains(sessions, *e.Session) && named[id] != 1 {
-			t.Errorf("entry %d: %d answered or taken entries name %v, want 1", e.Seq, named[id], id)
+		if id, ok := once(e.Body); ok && slices.Contains(sessions, *e.Session) {
+			assert.Equal(t, 1, named[id], "entry %d: the answered or taken entries that name %v", e.Seq, id)
 		}
 	}
 }
@@ -633,17 +568,14 @@ func (s *scene) checkStarts(want map[string]int) {
 	starts := map[string]int{}
 	for _, p := range slices.Concat(s.cores, s.servos) {
 		for line := range strings.Lines(string(p.out)) {
-			if strings.HasPrefix(logText(line), "copy:") || strings.Contains(line, "WARNING: DATA RACE") {
-				s.t.Errorf("%s printed %q", p.name, line)
-			}
+			assert.False(s.t, strings.HasPrefix(logText(line), "copy:"), "%s printed %q", p.name, line)
+			assert.NotContains(s.t, line, "WARNING: DATA RACE", "%s printed", p.name)
 			if id, ok := strings.CutPrefix(logText(line), "got start "); ok {
 				starts[strings.TrimSuffix(id, "\n")]++
 			}
 		}
 	}
-	if !maps.Equal(starts, want) {
-		s.t.Errorf("the Servos got the starts %v, want those of S1, S2, S5 and S3, each once: %v", starts, want)
-	}
+	assert.Equal(s.t, want, starts, "the starts that the Servos got, want those of S1, S2, S5 and S3, each once")
 }
 
 // startCore starts the core with MAGOS_TEST_STOP=stop. With "", the core runs
@@ -695,9 +627,7 @@ type proc struct {
 func start(t *testing.T, name string, env []string, args ...string) *proc {
 	t.Helper()
 	cmd, r := startRole(t, env, args...)
-	if err := r.SetReadDeadline(time.Time{}); err != nil { // // The role runs past the deadline of startRole.
-		t.Fatal(err)
-	}
+	require.NoError(t, r.SetReadDeadline(time.Time{})) // The role runs past the deadline of startRole.
 	p := &proc{name: name, cmd: cmd, exited: make(chan struct{})}
 	go func() {
 		p.out, _ = io.ReadAll(r)
@@ -713,7 +643,7 @@ func (p *proc) wait(t *testing.T) error {
 	select {
 	case <-p.exited:
 	case <-time.After(waitLimit):
-		t.Fatalf("%s still runs after %v", p.name, waitLimit)
+		require.Failf(t, "still runs", "%s still runs after %v", p.name, waitLimit)
 	}
 	return p.err
 }
@@ -731,17 +661,16 @@ func (p *proc) stoppedAt(t *testing.T, point string) {
 	err := p.wait(t)
 	var exit *exec.ExitError
 	stopped := func(line string) bool { return logText(line) == "stop: "+point }
-	if !errors.As(err, &exit) || exit.ExitCode() != 3 || !slices.ContainsFunc(strings.Split(string(p.out), "\n"), stopped) {
-		t.Fatalf("%s ended with %v and printed %q, want exit 3 after the line stop: %s", p.name, err, p.out, point)
-	}
+	require.ErrorAs(t, err, &exit, "%s printed %q, want exit 3 after the line stop: %s", p.name, p.out, point)
+	require.Equal(t, 3, exit.ExitCode(), "exit code of %s, which printed %q", p.name, p.out)
+	require.True(t, slices.ContainsFunc(strings.Split(string(p.out), "\n"), stopped),
+		"%s printed %q, want the line stop: %s", p.name, p.out, point)
 }
 
 // stop sends sig to p, and gives the error of its Wait.
 func (p *proc) stop(t *testing.T, sig syscall.Signal) error {
 	t.Helper()
-	if err := p.cmd.Process.Signal(sig); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, p.cmd.Process.Signal(sig))
 	return p.wait(t)
 }
 
@@ -769,34 +698,24 @@ func once(body protocol.EventBody) (uuid.UUID, bool) {
 func readLog(t *testing.T, dir string) (log []protocol.LogEntry, numbers []int64) {
 	t.Helper()
 	db, err := sql.Open("sqlite", filepath.Join(dir, "core.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	defer db.Close()
 	rows, err := db.Query(`SELECT json_object('seq', seq, 'at', at, 'servo', servo,
 		'session', session, 'body', json(body)), servo_seq FROM log ORDER BY seq`)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	defer rows.Close()
 	for rows.Next() {
 		var row string
 		var number sql.NullInt64
 		var e protocol.LogEntry
-		if err := rows.Scan(&row, &number); err != nil {
-			t.Fatal(err)
-		}
-		if err := protocol.Unmarshal([]byte(row), &e); err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, rows.Scan(&row, &number))
+		require.NoError(t, protocol.Unmarshal([]byte(row), &e))
 		log = append(log, e)
 		if number.Valid {
 			numbers = append(numbers, number.Int64)
 		}
 	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, rows.Err())
 	return log, numbers
 }
 
@@ -804,13 +723,9 @@ func readLog(t *testing.T, dir string) (log []protocol.LogEntry, numbers []int64
 func holdsOnly(t *testing.T, dir string, names ...string) {
 	t.Helper()
 	files, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	for _, f := range files {
-		if !slices.Contains(names, f.Name()) {
-			t.Errorf("the folder %s holds %s, want only %s", filepath.Base(dir), f.Name(), strings.Join(names, ", "))
-		}
+		assert.Contains(t, names, f.Name(), "the folder %s holds %s, want only %s", filepath.Base(dir), f.Name(), strings.Join(names, ", "))
 	}
 }
 
@@ -824,17 +739,13 @@ func writeCase(t *testing.T, entries []protocol.LogEntry, o protocol.Overview) {
 		lines[i] = marshal(t, plain(e))
 	}
 	text := "{\n  \"entries\": [\n    " + strings.Join(lines, ",\n    ") + "\n  ],\n  \"overview\": " + marshal(t, o) + "\n}\n"
-	if err := os.WriteFile(filepath.Join("..", "..", "packages", "protocol", "cases", "two-processes.json"), []byte(text), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(filepath.Join("..", "..", "packages", "protocol", "cases", "two-processes.json"), []byte(text), 0o600))
 }
 
 // marshal gives the JSON of v.
 func marshal(t *testing.T, v any) string {
 	t.Helper()
 	b, err := protocol.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	return string(b)
 }

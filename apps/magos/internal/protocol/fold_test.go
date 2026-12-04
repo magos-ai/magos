@@ -7,38 +7,31 @@ import (
 	"path/filepath"
 	"testing"
 	"uuid"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestCases folds the entries of each case file, and compares the result
 // with the overview of the file through their encodings.
 func TestCases(t *testing.T) {
 	files, err := filepath.Glob("../../../../packages/protocol/cases/*.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(files) < 6 {
-		t.Fatalf("found %d case files, want at least the 6 hand cases", len(files))
-	}
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, len(files), 6, "case files: want at least the 6 hand cases")
 	for _, file := range files {
 		t.Run(filepath.Base(file), func(t *testing.T) {
 			data, err := os.ReadFile(file)
-			if err != nil {
-				t.Fatal(err)
-			}
+			require.NoError(t, err)
 			var c struct {
 				Entries  []LogEntry `json:"entries"`
 				Overview Overview   `json:"overview"`
 			}
-			if err := Unmarshal(data, &c); err != nil {
-				t.Fatal(err)
-			}
+			require.NoError(t, Unmarshal(data, &c))
 			var f Folder
 			for _, e := range c.Entries {
 				f.Add(e)
 			}
-			if got, want := encode(t, f.Overview), encode(t, c.Overview); got != want {
-				t.Errorf("overview\n got %s\nwant %s", got, want)
-			}
+			assert.Equal(t, encode(t, c.Overview), encode(t, f.Overview), "overview")
 		})
 	}
 }
@@ -62,9 +55,7 @@ func TestCopyAndSessionAreDeep(t *testing.T) {
 	c := f.Copy()
 	before := encode(t, c)
 	got, ok := f.Session(s)
-	if !ok {
-		t.Fatal("Session did not find the session")
-	}
+	require.True(t, ok, "Session did not find the session")
 	beforeSession := encode(t, got)
 	for _, e := range []LogEntry{
 		entry(Answered{Command: uuid.NewV7(), Question: q1}),
@@ -73,12 +64,8 @@ func TestCopyAndSessionAreDeep(t *testing.T) {
 	} {
 		f.Add(e)
 	}
-	if after := encode(t, c); after != before {
-		t.Fatalf("the copy changed:\n%s\n%s", before, after)
-	}
-	if after := encode(t, got); after != beforeSession {
-		t.Fatalf("the session that Session gave changed:\n%s\n%s", beforeSession, after)
-	}
+	require.Equal(t, before, encode(t, c), "the copy changed")
+	require.Equal(t, beforeSession, encode(t, got), "the session that Session gave changed")
 }
 
 // BenchmarkFold folds 100,000 entries over 1,000 sessions: 1,000
@@ -111,8 +98,6 @@ func BenchmarkFold(b *testing.B) {
 func encode(t *testing.T, v any) string {
 	t.Helper()
 	data, err := Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	return string(bytes.TrimSpace(data))
 }

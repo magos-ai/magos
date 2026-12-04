@@ -10,6 +10,9 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 	"github.com/magos-ai/magos/apps/magos/internal/servo"
 )
@@ -113,9 +116,7 @@ func (c *client) serve(nc net.Conn) {
 func (c *client) take(w *protocol.Writer, m protocol.Message) error {
 	switch m := m.(type) {
 	case protocol.Welcome:
-		if m.Reset {
-			c.t.Errorf("client %s: the core does not take its cursor", c.name)
-		}
+		assert.False(c.t, m.Reset, "client %s: the core does not take its cursor", c.name)
 		c.core, c.w = m.Core, w
 		c.welcomes++
 		for _, cmd := range c.waiting {
@@ -126,8 +127,7 @@ func (c *client) take(w *protocol.Writer, m protocol.Message) error {
 			}
 		}
 	case protocol.LogEntry:
-		if want := int64(len(c.entries)) + 1; m.Seq != want {
-			c.t.Errorf("client %s: got entry %d, want entry %d", c.name, m.Seq, want)
+		if !assert.Equal(c.t, int64(len(c.entries))+1, m.Seq, "client %s: the number of the entry", c.name) {
 			return errors.New("an entry out of order")
 		}
 		c.entries = append(c.entries, m)
@@ -155,7 +155,7 @@ func (c *client) wait(what string, ok func() bool) {
 		select {
 		case <-changed:
 		case <-deadline:
-			c.t.Fatalf("client %s: no %s within %v", c.name, what, waitLimit)
+			require.Failf(c.t, "wait timed out", "client %s: no %s within %v", c.name, what, waitLimit)
 		}
 	}
 }
@@ -177,9 +177,7 @@ func (c *client) dispatch(since int64, steps ...servo.Step) uuid.UUID {
 	c.t.Helper()
 	find(c, func(e protocol.LogEntry, _ protocol.ServoConnected) bool { return e.At > since })
 	prompt, err := protocol.Marshal(steps)
-	if err != nil {
-		c.t.Fatal(err)
-	}
+	require.NoError(c.t, err)
 	id := uuid.NewV7()
 	c.send(id, protocol.Dispatch{ID: id, Harness: "script", Prompt: string(prompt)})
 	return id
@@ -193,9 +191,7 @@ func (c *client) outcome(id uuid.UUID, o protocol.Outcome) (r protocol.CommandRe
 		r, ok = c.results[id]
 		return ok
 	})
-	if r.Outcome != o {
-		c.t.Fatalf("client %s: the result of %v is %s, want the outcome %s", c.name, id, marshal(c.t, r), o)
-	}
+	require.Equal(c.t, o, r.Outcome, "client %s: the outcome of the result of %v, %s", c.name, id, marshal(c.t, r))
 	return r
 }
 
@@ -228,9 +224,7 @@ func (c *client) status(id uuid.UUID, st protocol.Status) (s protocol.Session) {
 func (c *client) question(id uuid.UUID) protocol.Question {
 	c.t.Helper()
 	s := c.status(id, protocol.StatusWaiting)
-	if len(s.Questions) != 1 {
-		c.t.Fatalf("client %s: session %v waits with %d open questions, want 1", c.name, id, len(s.Questions))
-	}
+	require.Len(c.t, s.Questions, 1, "client %s: the open questions of session %v", c.name, id)
 	return s.Questions[0]
 }
 
