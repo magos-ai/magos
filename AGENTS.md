@@ -30,7 +30,7 @@ once it reads, writes or edits a file in that folder.
 ## Commands
 
 - `make check`: the check of the whole repository. It runs the check of
-  each project. On Linux, it skips `make check-mac`,
+  each project, and `signoff-test.sh`, the test of `make signoff`. On Linux, it skips `make check-mac`,
   the Swift check and the test of `apps/mac/skills.sh`, and without
   the Rive CLI it skips the test of the built-in theme; it says so each
   time.
@@ -38,13 +38,13 @@ once it reads, writes or edits a file in that folder.
   of the check. `make check-mac` checks `apps/mac` and
   `packages/protocol`.
 - `make signoff`, on macOS only: `make check`, then `gh signoff mac`,
-  which posts the status `signoff/mac` on `HEAD`. It needs a tree with
-  no changes on a pushed branch, and it stops when `HEAD` moves during
-  the check. Run it after the last push of a pull request: a merge into
-  `main` needs it. Off a Mac, the pull request waits for a signoff from
-  a Mac. A pull request from a fork has no signoff path yet (#44). It
-  needs the extension:
-  `gh extension install basecamp/gh-signoff --pin v0.4.1`.
+  which posts the status `signoff/mac` on `HEAD`. Install the extension
+  first: `gh extension install basecamp/gh-signoff --pin v0.4.1`.
+  `make signoff` needs a tree with no changes on a pushed branch, and it
+  stops when `HEAD` moves during the check. Run it after the last push
+  of a pull request: a merge into `main` needs it. Off a Mac, the pull
+  request waits for a signoff from a Mac. A pull request from a fork has
+  no signoff path yet (#44).
 
 ## The hooks of Claude Code
 
@@ -64,8 +64,8 @@ The `main` ruleset requires two statuses for a merge:
   `make check` on Linux (`ubuntu-latest`), on every pull request and on
   each push to `main`. It is pinned to GitHub Actions.
 - `signoff/mac`: `make signoff` on a Mac, for the Mac part. A job on
-  the runner `xcode-27` waited up to 10 minutes for a runner, or
-  failed with none after 15, so a pull request does not run it
+  the runner `xcode-27` waited up to 10 minutes for a runner, or was
+  cancelled with none after 15, so a pull request does not run it
   (ADR 0012). A new push needs a new signoff.
 
 The job `check-mac` runs `make check` on the runner `xcode-27`, on each

@@ -87,7 +87,7 @@ SwiftUI flame in its place.
   `plans/`.
 - `Makefile`: `make check`, the check of each directory in `apps/` and
   `packages/`, and of the built-in theme, `make signoff` (ADR 0012),
-  and `make app`.
+  and `make app`. `signoff-test.sh` is the test of `make signoff`.
 
 ## Modules
 

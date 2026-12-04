@@ -1,9 +1,10 @@
 # make check is the check of the whole repository. CI runs it on Linux on
-# every pull request, and on macOS on each push to main and by hand. A pull
-# request gets the Mac part from make signoff on a Mac (ADR 0012).
+# every pull request, and on Linux and macOS on each push to main and by hand.
+# A pull request gets the Mac part from make signoff on a Mac (ADR 0012).
 .PHONY: check check-magos check-mac check-themes signoff app lint-install
 
 check: check-magos check-mac check-themes
+	bash signoff-test.sh
 
 # The status signoff/mac that the main ruleset requires, on HEAD. It stops on
 # a tree with changes before the check, and on a HEAD that moved during it:

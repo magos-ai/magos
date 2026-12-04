@@ -28,9 +28,9 @@ jobs:
       - run: make check
 
   # A pull request gets the Mac part from make signoff on a Mac: a job on the
-  # hosted runner xcode-27 waited up to 10 minutes for a runner, or failed
-  # with none after 15 (ADR 0012). This job is the backstop on main, and runs
-  # by hand.
+  # hosted runner xcode-27 waited up to 10 minutes for a runner, or was
+  # cancelled with none after 15 (ADR 0012). This job is the backstop on main,
+  # and runs by hand.
   check-mac:
     if: github.event_name != 'pull_request'
     runs-on: xcode-27

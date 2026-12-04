@@ -25,7 +25,7 @@ developer of a pull request works on a Mac, where `make check` runs it.
   on 2026-12-04.
 - The macOS job on `xcode-27` on each pull request, as before: dropped.
   A pull request waited up to 10 minutes for a runner before its
-  check, or failed with none after 15.
+  check, or its job was cancelled with none after 15.
 - `macos-26` or `macos-latest`: dropped. Their images have Xcode 26
   only.
 - `xcode-27-xlarge`: dropped. It is a paid larger runner.
@@ -59,8 +59,9 @@ A red run of `check-mac` on `main` shows a break that a signoff
 missed, as two pull requests that are each green alone.
 
 Bad: `signoff/mac` says that someone ran the check, not that CI saw it
-pass: `gh signoff mac` by hand, or `gh signoff -f mac`, posts it with
-no check. Each Mac that signs off needs the extension, pinned
+pass: an account with write access posts it with no check, through
+`gh signoff mac` by hand, `gh signoff -f mac`, or a workflow with
+`statuses: write`. Each Mac that signs off needs the extension, pinned
 (`gh extension install basecamp/gh-signoff --pin v0.4.1`). A new push
 needs a new signoff, and `make check` takes some minutes on the Mac.
 A pull request from a fork has no signoff path yet: the Mac that signs
