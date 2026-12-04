@@ -44,6 +44,8 @@ func TestClaudeEvents(t *testing.T) {
 		{"a rate limit", `{"type":"rate_limit_event"}`, nil},
 		{"a task", `{"type":"system","subtype":"task_started"}`, nil},
 		{"a user message", `{"type":"user","parent_tool_use_id":null,"message":{"content":"Hello."}}`, nil},
+		{"a text block of the person", `{"type":"user","parent_tool_use_id":null,"message":{"content":[` +
+			`{"type":"text","text":"[Request interrupted by user]"}]}}`, nil},
 	} {
 		var c claudeEvents
 		got := c.events(line(t, tc.line))
