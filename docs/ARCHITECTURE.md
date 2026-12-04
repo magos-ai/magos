@@ -31,9 +31,9 @@ window shows the workspaces of the core on a rail, the agent of the
 current workspace in the toolbar, the sessions of that workspace, and
 how many runners are online (#81). The running sessions are in the
 tray, the open questions on the Dock badge, and each question has a
-notification (#16). The built-in theme of the agents' characters exists
-too (ADR 0007); no app reads it yet, and the window draws a still
-SwiftUI flame in its place.
+notification (#16). The window plays the agents' characters of the
+built-in theme (ADR 0007) in the Rive runtime, in the toolbar, the card
+of an agent and an empty workspace (ADR 0013).
 
 ## Codemap
 
@@ -65,17 +65,20 @@ SwiftUI flame in its place.
     tile (`WorkspaceTileFace.swift`), which the rail and the sheet
     draw, the sheet that makes a workspace, and `WorkspaceStore.swift`,
     the workspaces of the last welcome and the current one.
-    `Characters/` draws the still flame and its poses (`Flame.swift`),
-    the row of agents in the toolbar (`AgentStrip.swift`) and the card
-    of an agent (`AgentCard.swift`); the agent of a workspace is made
-    from its sessions (`WorkspaceAgent.swift`). `Sessions/` holds
+    `Characters/` plays the Rive characters: `CharacterTheme.swift`
+    loads the built-in theme, whose two files `flame/` links from
+    `themes/flame/`, `AgentCharacter.swift` is the view of one
+    character, and `Pointer.swift` follows the pointer in the window.
+    It also holds the row of agents in the toolbar (`AgentStrip.swift`)
+    and the card of an agent (`AgentCard.swift`); the agent of a
+    workspace is made from its sessions (`WorkspaceAgent.swift`). `Sessions/` holds
     `SessionStore.swift`, the state of the sessions and of the Servos
     online that the views, the badge and `Notifier.swift` read, and the
     list of the sessions. `CoreLink.swift` is its one connection to the
     core. `Notices.swift` decides which questions `Notifier.swift` posts
     and takes away, apart from the calls to macOS, so that `Tests/` can
     test it. It depends on
-    `MagosProtocol`. `skills.sh` installs the agent skills for Swift
+    `MagosProtocol` and on RiveRuntime (ADR 0013). `skills.sh` installs the agent skills for Swift
     work and links them into each Swift folder, `skills-hook.sh` runs
     it from the hooks in
     `.claude/settings.json`, and `skills-test.sh` is their test.
@@ -202,3 +205,4 @@ None yet: the code is too small to set them from its own sizes.
 - [0010 The Go code passes golangci-lint, the race detector and a check of go generate](adr/0010-how-the-go-code-is-checked.md)
 - [0011 The Go program reads its flags with go-flags, logs through lgr, and tests with testify and moq](adr/0011-the-libraries-of-the-go-program.md)
 - [0012 The Servo starts the person's own harness CLI, isolated, in a folder that it chooses](adr/0012-how-the-servo-starts-a-harness-session.md)
+- [0013 How the Mac app plays the agents' Rive characters](adr/0013-how-the-mac-app-plays-the-agents-rive-characters.md)
