@@ -72,7 +72,7 @@ Task 1 and Task 2 hold a test for each line.
   `AnimationState` with no `animationId`. `X-loop` `7:70 … 7:77` in the
   order of the states, on the same animations as `X-once`.
 - The arguments of `flame-test.sh`: with no argument it runs every case,
-  as now; `bash themes/flame-test.sh case_rest case_once` runs only
+  as now; `bash themes/flame-test.sh case_load_pose case_once` runs only
   those cases.
 
 The conditions, as the layer of #18 writes them:
@@ -185,6 +185,8 @@ case_hover_loop() {
 - [ ] **Step 3: Run them on the scene of #18.**
   Run: `bash themes/flame-test.sh case_still case_rest case_load_pose case_once case_hover_loop`
   Expected: `ok still`, then `FAIL: idle moves at rest: <n> pixels`.
+  (After the review, `case_rest` is a check of `case_load_pose`, and a
+  named run starts with `case_still` by itself.)
   Run each of the other three alone after `case_still`; each must FAIL
   (`case_load_pose` at frame 1, `case_once` at 8.5 s, `case_hover_loop`
   0.2 s after the pointer left).

@@ -57,8 +57,9 @@ its own, on the same contract.
    merged, failed, stuck; #16), idle and off, a nudge, reduce motion. Voice
    states wait in #62.
 2. The look: "Огонёк", a small flame spirit with two capsule eyes; the flame
-   flickers, faster while it works. Chosen from four directions and then four
-   cute variants, on mockups.
+   flickers, faster while it works (since #19, only in the cycle that a
+   trigger plays). Chosen from four directions and then four cute variants,
+   on mockups.
 3. The detail of an agent is the shape of its flame, one of six. Its colour
    is one of nine. The two together name the agent.
 4. No circle avatar: every agent, at every size, is its flame.
@@ -90,7 +91,7 @@ default is `false`). Its view model `Agent`:
 | `onColor` | Color | that palette entry's `on` colour | the eyes, and a ring where a mark overlaps the body |
 | `detail` | enum `AgentDetail` | the agent's detail key | which shape (in another theme, which detail) |
 | `state` | enum `AgentState` | the session's state | the still pose and the mark; one cycle on a change (#19) |
-| `reduceMotion` | Boolean | the system's Reduce Motion | stills instead of loops |
+| `reduceMotion` | Boolean | the system's Reduce Motion | each change of state is instant; no cycle, no loop under the pointer |
 | `nudge` | Trigger | when an agent finishes | one short motion |
 | `lookX`, `lookY` | Number, −1 to 1 | where the pointer is, from the character's centre, over the whole window: +x is the pointer to the right of the character's centre and +y the pointer below it (y grows down, as on the artboard); 0, 0 when the pointer is away | the flame leans (up to ±6°) and the eyes turn (4 px across, 3 px up and down) toward it |
 | `hovered` | Boolean | the row or the thread of this agent is under the pointer | the flame perks up and plays the loop of its state (#19) |
