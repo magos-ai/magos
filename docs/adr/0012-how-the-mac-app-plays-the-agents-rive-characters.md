@@ -52,7 +52,8 @@ We will play the characters with RiveRuntime of rive-ios, as follows.
   the character's centre over 240 pt, clamped to −1…1, and 0, 0 when
   the pointer leaves the window. The toolbar and the empty workspace
   set `hovered` and fire `poke` on a click; the card sets neither. A
-  live `done` of a session in the shown workspace fires `nudge` once.
+  live `done` of a session in the shown workspace fires `nudge`; the
+  finishes of one moment play one nudge.
 - **The files of the theme.** `Sources/Magos/Characters/flame/` holds
   two links, to `themes/flame/manifest.json` and
   `themes/flame/characters.riv`, which the target copies as resources.

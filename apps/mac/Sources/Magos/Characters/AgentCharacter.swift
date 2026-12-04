@@ -64,8 +64,6 @@ struct AgentCharacter: View {
   /// Makes the parts with the values of now, so that the character loads in
   /// its pose, then pauses the view at each settle of its state machine.
   private func load() async {
-    // A view that appears again keeps its state, also a pause.
-    paused = false
     guard let theme = await CharacterTheme.shared.value, let made = values else { return }
     let new: CharacterParts
     do {
@@ -78,6 +76,8 @@ struct AgentCharacter: View {
     let now = values ?? made
     new.set(now, from: made)
     shown = now
+    // A view that appears again keeps its state, also a pause.
+    paused = false
     parts = new
     for await _ in new.stateMachine.settledStream() {
       paused = true
