@@ -26,13 +26,13 @@ private func agent(_ sessions: [Session], linked: Bool = true, online: Int = 1) 
 
 @Test func noLinkIsOffEvenWithAWaitingSession() {
   let result = agent([session(.waiting)], linked: false)
-  #expect(result.pose == .off)
+  #expect(result.state == .off)
   #expect(result.caption == "No link to the core")
 }
 
 @Test func waitingWithQuestionsCountsThem() {
   let two = session(.waiting, questions: [question("Merge it?"), question("Now?")])
-  #expect(agent([two]).pose == .waiting)
+  #expect(agent([two]).state == .waiting)
   #expect(agent([two]).caption == "2 questions")
   #expect(agent([two]).line == "Merge it?")
   #expect(agent([session(.waiting, questions: [question("Merge it?")])]).caption == "1 question")
@@ -40,7 +40,7 @@ private func agent(_ sessions: [Session], linked: Bool = true, online: Int = 1) 
 
 @Test func waitingWithoutQuestionsIsYourTurn() {
   let step = agent([session(.waiting, step: "Ran the tests")])
-  #expect(step.pose == .waiting)
+  #expect(step.state == .waiting)
   #expect(step.caption == "Your turn")
   #expect(step.line == "Ran the tests")
   #expect(agent([session(.waiting)]).line == "Fix the login bug")
@@ -48,25 +48,25 @@ private func agent(_ sessions: [Session], linked: Bool = true, online: Int = 1) 
 
 @Test func workingShowsTheLastStep() {
   let result = agent([session(.working, step: "Reading files")])
-  #expect(result.pose == .working)
+  #expect(result.state == .working)
   #expect(result.caption == "Working")
   #expect(result.line == "Reading files")
   #expect(agent([session(.starting)]).line == "Fix the login bug")
 }
 
 @Test func waitingBeatsWorking() {
-  #expect(agent([session(.working), session(.waiting)]).pose == .waiting)
+  #expect(agent([session(.working), session(.waiting)]).state == .waiting)
 }
 
 @Test func offlineRunnerWithoutLiveSessionsIsOff() {
   let result = agent([session(.done, endedAt: 1000)], online: 0)
-  #expect(result.pose == .off)
+  #expect(result.state == .off)
   #expect(result.caption == "Runner offline")
 }
 
 @Test func endedSessionIsFree() {
   let result = agent([session(.done, endedAt: 1000)])
-  #expect(result.pose == .idle)
+  #expect(result.state == .idle)
   #expect(result.caption == "Free")
   #expect(result.line == "Fix the login bug")
   #expect(result.ended == Date(timeIntervalSince1970: 1))
@@ -74,7 +74,7 @@ private func agent(_ sessions: [Session], linked: Bool = true, online: Int = 1) 
 
 @Test func noSessionIsFree() {
   let result = agent([])
-  #expect(result.pose == .idle)
+  #expect(result.state == .idle)
   #expect(result.line == "No sessions yet")
   #expect(result.ended == nil)
 }
@@ -91,18 +91,49 @@ private func agent(_ sessions: [Session], linked: Bool = true, online: Int = 1) 
   #expect(two.line == "Now?")
 }
 
-/// The newest session gives the line: of the ended ones, and of the working
-/// ones.
+/// The newest working session gives the line.
 @Test func theNewestSessionGivesTheLine() {
-  let ended = agent([
-    session(.done, title: "Newest", endedAt: 2000), session(.done, title: "Older", endedAt: 1000),
-  ])
-  #expect(ended.line == "Newest")
   let working = agent([session(.working, step: "Newest"), session(.working, step: "Older")])
   #expect(working.line == "Newest")
 }
 
 /// A working session shows `working` also with no runner online.
 @Test func workingBeatsAnOfflineRunner() {
-  #expect(agent([session(.working)], online: 0).pose == .working)
+  #expect(agent([session(.working)], online: 0).state == .working)
+}
+
+/// A failed or lost session that ended last gives `failed`, with the words
+/// of its status, its title and its end time.
+@Test func aFailedOrLostLastSessionIsFailed() {
+  let failed = agent([session(.failed, title: "Deploy", endedAt: 2000)])
+  #expect(failed.state == .failed)
+  #expect(failed.caption == "Failed")
+  #expect(failed.line == "Deploy")
+  #expect(failed.ended == Date(timeIntervalSince1970: 2))
+  #expect(agent([session(.lost, endedAt: 2000)]).state == .failed)
+  #expect(agent([session(.lost, endedAt: 2000)]).caption == "Lost")
+}
+
+@Test func cancelledIsFree() {
+  let cancelled = agent([session(.cancelled, endedAt: 1000)])
+  #expect(cancelled.state == .idle)
+  #expect(cancelled.caption == "Free")
+}
+
+@Test func liveAndOfflineBeatAFailedSession() {
+  let failed = session(.failed, endedAt: 2000)
+  #expect(agent([session(.working), failed]).state == .working)
+  #expect(agent([session(.waiting), failed]).state == .waiting)
+  #expect(agent([failed], online: 0).state == .off)
+}
+
+/// `sessions` come in the order of the start; the session that ended last
+/// decides.
+@Test func theSessionThatEndedLastDecides() {
+  let newerDone = session(.done, title: "Newer", endedAt: 1000)
+  let olderFailed = session(.failed, title: "Older", endedAt: 2000)
+  #expect(agent([newerDone, olderFailed]).state == .failed)
+  #expect(agent([newerDone, olderFailed]).line == "Older")
+  let olderDone = session(.done, title: "Older", endedAt: 3000)
+  #expect(agent([newerDone, olderDone]).line == "Older")
 }

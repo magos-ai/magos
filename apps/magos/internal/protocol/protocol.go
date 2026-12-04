@@ -342,10 +342,11 @@ func (v CommandResult) MarshalJSONTo(enc *jsontext.Encoder) error {
 }
 
 type Start struct {
-	ID      uuid.UUID `json:"id"`
-	Session uuid.UUID `json:"session"`
-	Harness string    `json:"harness"`
-	Prompt  string    `json:"prompt"`
+	ID         uuid.UUID `json:"id"`
+	Session    uuid.UUID `json:"session"`
+	Harness    string    `json:"harness"`
+	Prompt     string    `json:"prompt"`
+	Repository *string   `json:"repository,omitzero"`
 }
 
 func (Start) isMessage() {}

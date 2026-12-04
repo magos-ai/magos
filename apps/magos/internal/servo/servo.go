@@ -1,10 +1,12 @@
 // Package servo is the Servo of Magos, the role of `magos servo`. It runs the
-// harness sessions and works with files (docs/adr/0001). So far its only
-// harness is the script of the tests. It talks to the core only through the
-// control protocol, so it imports no package of the core.
+// harness sessions and works with files (docs/adr/0001). Its harnesses are
+// Claude Code (docs/adr/0012) and the script of the tests. It talks to the
+// core only through the control protocol, so it imports no package of the
+// core.
 package servo
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -13,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 	"uuid"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
@@ -36,6 +39,11 @@ type servo struct {
 	wake chan struct{}
 	// running counts the goroutines of the sessions: run waits for them.
 	running sync.WaitGroup
+	// start starts the process of a harness session.
+	start starter
+	// stopWait is the longest wait for a harness process to end at a stop,
+	// before the Servo kills it.
+	stopWait time.Duration
 
 	mu sync.Mutex
 	// next is the number of the next event: 0 until the first welcome, which
@@ -69,20 +77,23 @@ func Run(ctx context.Context, cfg Config) error {
 }
 
 // newServo reads the id of the Servo in <Dir>/id. The first start makes the
-// file, with a new id, and the folders files and logs: the copies of the
-// files of the sessions, and their harness logs.
+// file, with a new id, and the folders files, logs and sessions: the copies
+// of the files of the sessions, their harness logs, and the folders of the
+// sessions with no repository.
 func newServo(cfg Config) (*servo, error) {
 	id, err := readID(filepath.Join(cfg.Dir, "id"))
 	if err != nil {
 		return nil, err
 	}
-	for _, dir := range []string{"files", "logs"} {
+	for _, dir := range []string{"files", "logs", "sessions"} {
 		if err := os.MkdirAll(filepath.Join(cfg.Dir, dir), 0o700); err != nil {
 			return nil, fmt.Errorf("make the folder %s: %w", dir, err)
 		}
 	}
 	return &servo{
 		cfg: cfg, id: id, wake: make(chan struct{}, 1),
+		start:    &execStarter{shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh")},
+		stopWait: 10 * time.Second,
 		sessions: map[uuid.UUID]*session{}, seen: map[uuid.UUID]bool{},
 	}, nil
 }

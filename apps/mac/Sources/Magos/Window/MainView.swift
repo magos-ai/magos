@@ -13,6 +13,10 @@ struct MainView: View {
   /// The frame of the flame in the window while its card shows.
   @State private var card: CGRect?
   @State private var cardWidth: CGFloat = 300
+  /// The pointer over the window, for the look of the characters.
+  @State private var pointer = Pointer()
+  /// Each change nudges the flame in the toolbar once.
+  @State private var nudge = 0
 
   var body: some View {
     let shown = workspaces.shown(in: store.overview)
@@ -30,7 +34,9 @@ struct MainView: View {
         if ready, !sessions.isEmpty {
           SessionList(sessions: sessions, selection: $store.selected, leading: Self.leading)
         } else if ready {
-          EmptyWorkspace(name: name, agent: agent).padding(.leading, Self.leading)
+          // A character of another workspace is another character: it
+          // loads in its pose, and no change plays at a switch.
+          EmptyWorkspace(name: name, agent: agent).padding(.leading, Self.leading).id(shown)
         } else if store.loaded && workspaces.waiting.isEmpty {
           // A welcome with no place, and no add that waits: the core
           // refused "Personal".
@@ -96,7 +102,7 @@ struct MainView: View {
     .toolbar {
       ToolbarItem(placement: .navigation) {
         if store.loaded, case .workspace = shown {
-          AgentStrip(name: name, agent: agent, card: $card)
+          AgentStrip(name: name, agent: agent, nudge: nudge, card: $card).id(shown)
         } else {
           // "Other" and the time before the first welcome show an empty
           // row, as high as the row of flames: the toolbar keeps its height.
@@ -130,6 +136,23 @@ struct MainView: View {
         store.selected = nil
       }
     }
+    // A finish nudges only the flame that shows it: a finish in another
+    // workspace, or while the window is closed, plays nothing, also later.
+    // It runs inside the fold, before the next render: it reads the place of
+    // now, not `shown` of the last render.
+    .onReceive(store.finished) { entry in
+      if let session = store.overview.sessions.first(where: { $0.id == entry.session }),
+        workspaces.place(of: session) == workspaces.shown(in: store.overview)
+      {
+        nudge += 1
+      }
+    }
+    // The theme loads when the window first opens, before the first
+    // welcome shows a character.
+    .task { _ = CharacterTheme.shared }
+    .background(PointerTracking(pointer: pointer))
+    // Outermost, so that the toolbar and the card read it too.
+    .environment(pointer)
   }
 
   private func name(of place: Place?) -> String {
@@ -142,10 +165,15 @@ struct MainView: View {
 private struct EmptyWorkspace: View {
   let name: String
   let agent: WorkspaceAgent
+  @State private var hovering = false
+  @State private var poke = 0
 
   var body: some View {
     VStack(spacing: 8) {
-      Flame(pose: agent.pose, size: 112)
+      AgentCharacter(state: agent.state, size: 112, hovered: hovering, poke: poke)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture { poke += 1 }
       Text(WorkspaceAgent.name).font(.system(size: 20, weight: .semibold))
       Text(agent.caption).foregroundStyle(.secondary)
       Text("No sessions in “\(name)” yet.").foregroundStyle(.tertiary)

@@ -267,17 +267,19 @@ func TestDispatchScope(t *testing.T) {
 			}
 			require.Equal(t, protocol.OutcomeDone, r.Outcome, "the outcome of the result")
 			require.NotNil(t, r.Session, "the session of the result")
-			same(t, sv.next(), protocol.Start{ID: d.ID, Session: *r.Session, Harness: "script", Prompt: "[]"})
+			// The core keeps the name of a repository in lower case.
+			var wantRepo *string
+			if d.Repository != nil {
+				wantRepo = new(strings.ToLower(*d.Repository))
+			}
+			same(t, sv.next(), protocol.Start{ID: d.ID, Session: *r.Session, Harness: "script", Prompt: "[]", Repository: wantRepo})
 
 			es := finalLog(t, dir, stop)
 			require.Equal(t, "ServoConnected Dispatched", kinds(es), "log, want one dispatched")
 			want := protocol.Dispatched{Command: d.ID, Servo: v, Harness: "script", Prompt: "[]",
-				Project: d.Project, Workspace: d.Workspace, Repository: d.Repository}
+				Project: d.Project, Workspace: d.Workspace, Repository: wantRepo}
 			if row.wantW != "" {
 				want.Workspace = l.ref(row.wantW)
-			}
-			if d.Repository != nil {
-				want.Repository = new(strings.ToLower(*d.Repository))
 			}
 			same(t, es[1].Body, want)
 		})
@@ -300,7 +302,7 @@ func TestDispatchAfterTheGrant(t *testing.T) {
 	r := c.do(d)
 	require.Equal(t, protocol.OutcomeDone, r.Outcome, "the outcome after the grant")
 	require.NotNil(t, r.Session, "the session after the grant")
-	same(t, sv.next(), protocol.Start{ID: d.ID, Session: *r.Session, Harness: "script", Prompt: "[]"})
+	same(t, sv.next(), protocol.Start{ID: d.ID, Session: *r.Session, Harness: "script", Prompt: "[]", Repository: &repo})
 	require.Equal(t, "ServoConnected Dispatched", kinds(finalLog(t, dir, stop)), "log, want one dispatched")
 }
 

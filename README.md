@@ -27,16 +27,19 @@ piece by piece; an earlier private prototype is its reference.
 - The core keeps workspaces, projects, grants and the log of each
   session in SQLite. It refuses a dispatch whose repository no grant
   covers.
-- The Servo runs scripted sessions for the tests. It does not start a
-  coding agent yet.
+- The Servo runs Claude Code sessions: the person's own `claude`,
+  with none of the person's plugins, skills or MCP servers, in a folder
+  of the session's own or in the person's checkout of its repository.
+  No app starts one yet: the thread comes next.
 - The Mac app holds `magos` and registers the core and the Servo as
   two LaunchAgents, so launchd keeps them running.
 - The app's window shows a rail of workspaces, the agent of the
   workspace in the toolbar, its sessions, and how many runners are
   online. The menu bar shows the running
   sessions, and each question of an agent gives a notification.
-- The agents' characters are drawn as a Rive theme. No app shows it
-  yet: the toolbar draws a still flame in its place.
+- The app plays the agents' Rive characters of the built-in theme in
+  the toolbar, the card of an agent and an empty workspace. Themes
+  that you install and remove come later (#93).
 
 ### Next: M1 · Tasks run through Magos
 
@@ -44,15 +47,13 @@ The goal of M1: the development of Magos runs through Magos.app on one
 Mac, from `#N` in a chat to a merged pull request, with three
 sessions at once and nothing lost after a reboot.
 
-- Claude Code sessions in a granted repository, with the workspace's
-  plugins.
+- The plugins, skills and MCP servers of a Claude Code session, which
+  Magos picks from what is on the computer.
 - Codex sessions through app-server.
-- A session shown as a chat thread.
+- A session shown as a chat thread, with the agent's character.
 - Runs that resume after a reboot or a crash.
 - Repositories and organizations connected to a workspace or a project
   in the app.
-- The agents' Rive characters in the app, and themes that you install
-  and remove.
 
 The issues are in the
 [M1 milestone](https://github.com/magos-ai/magos/milestone/1).

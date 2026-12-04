@@ -66,7 +66,7 @@ The `main` ruleset requires two statuses for a merge:
 - `signoff/mac`: `make signoff` on a Mac, for the Mac part. A job on
   the runner `xcode-27` waited up to 10 minutes for a runner, or was
   cancelled with none after 15, so a pull request does not run it
-  (ADR 0012). A new push needs a new signoff.
+  (ADR 0014). A new push needs a new signoff.
 
 The job `check-mac` runs `make check` on the runner `xcode-27`, on each
 push to `main` and by hand (`workflow_dispatch`). A red run on `main`

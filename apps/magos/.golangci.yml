@@ -150,8 +150,22 @@ linters:
         path: ^main\.go$
         text: "^G703:"
       - linters: [gosec]
-        path: ^internal/servo/(files|servo)\.go$
+        path: ^internal/servo/(files|folder|servo)\.go$
         text: "^G304:"
+      # The Servo starts the CLI of a harness and the login shell of the
+      # person, by their names (G204).
+      - linters: [gosec]
+        path: ^internal/servo/process\.go$
+        text: "^G204:"
+      # The Servo ends a harness process itself, as a stop of the harness
+      # says: a ctx of exec would kill it at once.
+      - linters: [noctx]
+        path: ^internal/servo/process\.go$
+        text: os/exec\.Command must not be called
+      # A fake login shell of a test must be a file that runs (G306).
+      - linters: [gosec]
+        path: ^internal/servo/process_test\.go$
+        text: "^G306:"
       # The generator writes source files of the repository, which each user
       # may read (G306), at paths that are constants (G703).
       - linters: [gosec]

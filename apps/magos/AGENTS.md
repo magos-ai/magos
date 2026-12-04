@@ -13,6 +13,17 @@ a Servo. The commands run from the root of the repository.
 - `go -C apps/magos run . serve --data /tmp/magos/core` runs the core, and
   `go -C apps/magos run . servo --data /tmp/magos/servo --core /tmp/magos/core/magos.sock`
   runs the Servo. Ctrl-C stops each one.
+- `go -C apps/magos test -count=1 -timeout 20m -run TestClaudeCases ./internal/servo -record-claude`
+  records the Claude Code sessions of `internal/servo/testdata/claude`
+  again, with the person's own `claude` on Claude Haiku: 8 sessions on
+  the person's plan, about 40 s. Record them when a release of Claude
+  Code changes a line that the adapter reads. Read each new recording
+  before its commit: `TestRecordingsHoldNoPrivateText` finds paths,
+  e-mail addresses and the fields of an account, not what the model
+  wrote.
+- `go generate` writes the mock of an interface with `go tool moq`, as
+  `starter_moq_test.go` of `internal/servo`: after a change of the
+  interface, run `go -C apps/magos generate ./...`.
 - `cd apps/magos && golangci-lint fmt` formats the code, and
   `golangci-lint run` lints it, with `.golangci.yml` in this folder.
 

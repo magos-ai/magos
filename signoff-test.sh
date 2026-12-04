@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The test of make signoff (ADR 0012): it posts signoff/mac only after a check
+# The test of make signoff (ADR 0014): it posts signoff/mac only after a check
 # of a clean HEAD that did not move, and make -n posts nothing. It runs the
 # Makefile in a fixture repository, with stubs for uname, gh and the check, so
 # it runs off a Mac too.

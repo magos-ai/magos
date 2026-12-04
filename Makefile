@@ -1,6 +1,6 @@
 # make check is the check of the whole repository. CI runs it on Linux on
 # every pull request, and on Linux and macOS on each push to main and by hand.
-# A pull request gets the Mac part from make signoff on a Mac (ADR 0012).
+# A pull request gets the Mac part from make signoff on a Mac (ADR 0014).
 .PHONY: check check-magos check-mac check-themes signoff app lint-install
 
 check: check-magos check-mac check-themes
@@ -56,7 +56,12 @@ ifeq ($(shell uname -s),Darwin)
 	swift format lint --strict --recursive apps/mac/Package.swift apps/mac/Sources apps/mac/Tests packages/protocol/Package.swift packages/protocol/Sources packages/protocol/Tests
 	plutil -lint apps/mac/Info.plist apps/mac/LaunchAgents/*.plist
 	bash apps/mac/skills-test.sh
-	swift build --package-path apps/mac
+	swift build --package-path apps/mac --only-use-versions-from-resolved-file
+	@bin=$$(swift build --package-path apps/mac --show-bin-path); \
+	  rpaths=$$(otool -l "$$bin/Magos" | grep -A2 LC_RPATH); \
+	  for p in '@executable_path ' '@executable_path/../Frameworks '; do \
+	    echo "$$rpaths" | grep -qF "path $$p(offset" || \
+	      { echo "apps/mac: the executable lacks the rpath $$p(ADR 0013)"; exit 1; }; done
 	@if [ "$$(xcode-select -p)" = /Library/Developer/CommandLineTools ]; then \
 	  if [ ! -d /Applications/Xcode.app ]; then \
 	    echo "swift test needs Xcode. Install Xcode, and run make check again."; exit 1; fi; \
@@ -86,14 +91,24 @@ endif
 # agents after each rebuild, and macOS asks again for each permission (#3).
 IDENTITY ?= Apple Development
 APP := apps/mac/.build/Magos.app
+# Each framework of the build goes into Contents/Frameworks, signed before the
+# app, and each resource bundle into Contents/Resources: Bundle.module stops
+# the app without the bundle of Magos (ADR 0013).
 app:
-	swift build -c release --package-path apps/mac
+	swift build -c release --package-path apps/mac --only-use-versions-from-resolved-file
 	rm -rf $(APP)
-	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Helpers $(APP)/Contents/Library/LaunchAgents
+	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Helpers $(APP)/Contents/Library/LaunchAgents $(APP)/Contents/Frameworks $(APP)/Contents/Resources
 	cp apps/mac/Info.plist $(APP)/Contents/
 	cp apps/mac/.build/release/Magos $(APP)/Contents/MacOS/
 	cp apps/mac/LaunchAgents/*.plist $(APP)/Contents/Library/LaunchAgents/
+	bin=$$(swift build -c release --package-path apps/mac --show-bin-path) && \
+	  cp -R "$$bin"/*.framework $(APP)/Contents/Frameworks/ && \
+	  cp -R "$$bin"/*.bundle $(APP)/Contents/Resources/
+	@[ -d $(APP)/Contents/Resources/Magos_Magos.bundle ] || { echo "make app: the build made no Magos_Magos.bundle"; exit 1; }
+	cp apps/mac/.build/checkouts/rive-ios/LICENSE $(APP)/Contents/Resources/LICENSE-rive-ios
 	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go -C apps/magos build -trimpath -ldflags="-s -w" -o $(CURDIR)/$(APP)/Contents/Helpers/magos .
+	for f in $(APP)/Contents/Frameworks/*.framework; do \
+	  codesign --force --options runtime --timestamp=none -s "$(IDENTITY)" "$$f" || exit 1; done
 	codesign --force --options runtime --timestamp=none -s "$(IDENTITY)" -i dev.kalinichenko.magos.helper $(APP)/Contents/Helpers/magos
 	codesign --force --options runtime --timestamp=none -s "$(IDENTITY)" $(APP)
 	codesign --verify --deep --strict $(APP)

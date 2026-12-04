@@ -233,8 +233,8 @@ func (s *servo) emit(session uuid.UUID, body protocol.EventBody) bool {
 // number gives body the next number, puts it in the queue, and wakes the
 // writer. Its session follows it under the same hold of s.mu, so a hello and
 // the goroutine that reads find the session as its numbers leave it: after an
-// Ended it has ended, and after a TurnEnded or a Question it waits for a
-// forward. The caller holds s.mu.
+// Ended it has ended, after a TurnEnded it is idle, and after a Question
+// that question is open. The caller holds s.mu.
 func (s *servo) number(session uuid.UUID, body protocol.EventBody) {
 	s.last = s.next
 	s.next++

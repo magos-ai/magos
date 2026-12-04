@@ -9,6 +9,8 @@
 - 2026-12-04 #19: Decision. Was: "two capsule eyes. The flame flickers, and faster while the agent works."
 - 2026-12-04 #19: Decision. Was: "The motion shows what the agent does: idle, working, waiting for you, PR open, merged, failed, stuck and off, a short nudge when it finishes, and stills when the system's Reduce Motion is on."
 - 2026-12-04 #19: Decision. Was: "it perks up while its row or thread is under the pointer".
+- 2026-12-04 #19: Decision, the map of the states. Was: no map from the sessions to the states.
+- 2026-12-04 #19: Decision, themes. Was: "stays (#19, PDR 0005)."
 
 ## Decision
 
@@ -27,6 +29,14 @@
   when the agent finishes, and the character loads in its pose; at rest
   it holds still. With the system's Reduce Motion, each change is
   instant (2026-12-03).
+- The state of an agent comes from the sessions of its workspace, by
+  the first row that holds: no link to the core, off; a session waits,
+  waiting; a session starts or works, working; no runner online, off;
+  the session that ended last by its end time failed or was lost,
+  failed; else idle. A session that ends done while the app runs plays
+  one nudge, and a cancelled one leaves the agent idle. PR open, merged
+  and stuck show in no place yet: a session has no state of its pull
+  request, and stuck comes with #70 (2026-12-04, #19).
 - The character turns toward the pointer: the flame leans and its eyes
   look where the pointer is in the window, it perks up and plays its
   state while its row or thread is under the pointer, and a click
@@ -38,7 +48,7 @@
 - Themes change the look: a theme is data only, a manifest, the
   characters and some of the words that the app uses. The person
   installs a theme and removes it in the settings; the built-in theme
-  stays (#19, PDR 0005).
+  stays (#93, PDR 0005).
 - The built-in theme is exported on the owner's personal paid Rive
   workspace, so it plays with no splash screen. The voice states,
   listening and speaking, wait for the voice (#62, PDR 0012).
@@ -75,10 +85,11 @@ agents apart at 18 px.
 
 ## Links
 
-ADR 0007, PDR 0005, PDR 0012, PDR 0015, PDR 0018, #18, #19, #51, #62
+ADR 0007, ADR 0013, PDR 0005, PDR 0012, PDR 0015, PDR 0018, #18, #19,
+#51, #62, #70, #93
 
 ## Got in the way
 
 - 2026-12-02 #16: the list shows the seven statuses of the protocol;
   prOpen and merged are no status of a session, and #19 decides the map
-  of the eight states of a character.
+  of the eight states of a character. #19 decided it: see *Decision*.

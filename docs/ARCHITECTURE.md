@@ -8,9 +8,9 @@ rules that the code keeps. The ADRs in `docs/adr/` record why.
 Magos is one Go program, `magos`, and native apps (ADR 0001). The
 program has two roles. `magos serve` is the core: it keeps the
 workspaces, the projects and the grants in SQLite, and the threads and
-the runs as the sessions of its log. `magos servo` is a Servo: it will
-run the harness sessions, as Claude Code and Codex, and work with
-files. The Mac app shows the work to the person, and gives the macOS
+the runs as the sessions of its log. `magos servo` is a Servo: it runs
+the harness sessions, Claude Code now and Codex with #11, and works
+with files. The Mac app shows the work to the person, and gives the macOS
 capabilities to the core as MCP tools. The core, the Servo and the app
 talk through a small versioned control protocol (ADR 0003).
 
@@ -19,8 +19,10 @@ in the data folder of the core. The core keeps the log of the sessions
 in SQLite (ADR 0005). Beside the log, it keeps the workspaces, their
 projects and the grants, which a client makes through commands. The
 core refuses a dispatch whose repository no grant of its project or of
-its workspace covers (ADR 0009). The Servo runs scripted sessions for
-the tests: the harness adapters come with #10 and #11. The Mac app
+its workspace covers (ADR 0009). The Servo runs Claude Code sessions,
+isolated from the person's own setup, in a folder of their own or in
+the person's checkout of their repository (ADR 0012); Codex comes with
+#11, and the Servo runs scripted sessions for the tests. The Mac app
 holds `magos` as its helper, and at its start registers the core and
 the Servo as two LaunchAgents, so launchd runs them also when the app
 is closed (#12). The app connects to the core, gets the overview of the
@@ -29,9 +31,9 @@ window shows the workspaces of the core on a rail, the agent of the
 current workspace in the toolbar, the sessions of that workspace, and
 how many runners are online (#81). The running sessions are in the
 tray, the open questions on the Dock badge, and each question has a
-notification (#16). The built-in theme of the agents' characters exists
-too (ADR 0007); no app reads it yet, and the window draws a still
-SwiftUI flame in its place.
+notification (#16). The window plays the agents' characters of the
+built-in theme (ADR 0007) in the Rive runtime, in the toolbar, the card
+of an agent and an empty workspace (ADR 0013).
 
 ## Codemap
 
@@ -39,7 +41,15 @@ SwiftUI flame in its place.
   - `apps/magos`: the Go program, a Go module of its own. `main.go`
     reads the command and its flags, sets up the log, and runs one
     role. `internal/core` is the core, and `internal/servo` is the
-    Servo. `internal/protocol` holds the types of the control protocol:
+    Servo. In the Servo, `claude.go` runs a Claude Code session and
+    `claude_lines.go` turns its lines into events and back;
+    `process.go` starts a harness process with the login `PATH` and
+    reads its lines; `folder.go` gives the folder of a session; and
+    `script.go` is the scripted harness of the tests. The data folder of
+    the Servo holds its `id`, the `files` and the harness `logs` of the
+    sessions, the folders of the sessions in `sessions`, and
+    `checkouts`, which the person writes: one line
+    `owner/name /absolute/path` a repository. `internal/protocol` holds the types of the control protocol:
     the program in `cmd/protocolgen` generates `protocol.go` from the
     schema (ADR 0004). Two files of it are written by hand: `line.go` reads
     and writes one message a line, and gives `MaxBodyBytes`; `fold.go`
@@ -55,17 +65,20 @@ SwiftUI flame in its place.
     tile (`WorkspaceTileFace.swift`), which the rail and the sheet
     draw, the sheet that makes a workspace, and `WorkspaceStore.swift`,
     the workspaces of the last welcome and the current one.
-    `Characters/` draws the still flame and its poses (`Flame.swift`),
-    the row of agents in the toolbar (`AgentStrip.swift`) and the card
-    of an agent (`AgentCard.swift`); the agent of a workspace is made
-    from its sessions (`WorkspaceAgent.swift`). `Sessions/` holds
+    `Characters/` plays the Rive characters: `CharacterTheme.swift`
+    loads the built-in theme, whose two files `flame/` links from
+    `themes/flame/`, `AgentCharacter.swift` is the view of one
+    character, and `Pointer.swift` follows the pointer in the window.
+    It also holds the row of agents in the toolbar (`AgentStrip.swift`)
+    and the card of an agent (`AgentCard.swift`); the agent of a
+    workspace is made from its sessions (`WorkspaceAgent.swift`). `Sessions/` holds
     `SessionStore.swift`, the state of the sessions and of the Servos
     online that the views, the badge and `Notifier.swift` read, and the
     list of the sessions. `CoreLink.swift` is its one connection to the
     core. `Notices.swift` decides which questions `Notifier.swift` posts
     and takes away, apart from the calls to macOS, so that `Tests/` can
     test it. It depends on
-    `MagosProtocol`. `skills.sh` installs the agent skills for Swift
+    `MagosProtocol` and on RiveRuntime (ADR 0013). `skills.sh` installs the agent skills for Swift
     work and links them into each Swift folder, `skills-hook.sh` runs
     it from the hooks in
     `.claude/settings.json`, and `skills-test.sh` is their test.
@@ -86,7 +99,7 @@ SwiftUI flame in its place.
   holds the designs of features in `specs/`, and their plans in
   `plans/`.
 - `Makefile`: `make check`, the check of each directory in `apps/` and
-  `packages/`, and of the built-in theme, `make signoff` (ADR 0012),
+  `packages/`, and of the built-in theme, `make signoff` (ADR 0014),
   and `make app`. `signoff-test.sh` is the test of `make signoff`.
 
 ## Modules
@@ -120,6 +133,11 @@ only code that touches `core.db`, in SQLite (ADR 0005).
   and the next step on its own line. With no command, `magos` prints
   its usage. A command that uses colour shows it only on a terminal,
   and never when `NO_COLOR` is set.
+- **Inside a harness session** (ADR 0012). Each harness process gets
+  `MAGOS_SESSION`, the id of its session. With it set, `magos serve`
+  and `magos servo` take no default folder: `--data` must be given, and
+  for the Servo `--core` too. So a session in the checkout of Magos does
+  not reach the live core by mistake (#13).
 - **The log** (ADR 0011). The core and the Servo log through the
   standard `log`, with the level first in the text: `[INFO]`, `[WARN]`
   or `[ERROR]`. `main.go` sets it up with lgr, which adds the time and
@@ -186,5 +204,7 @@ None yet: the code is too small to set them from its own sizes.
 - [0008 A client gets the overview of the sessions at connect](adr/0008-a-client-gets-the-overview-at-connect.md)
 - [0009 The core keeps workspaces, projects and grants in tables beside its log](adr/0009-where-the-core-keeps-workspaces-projects-and-grants.md)
 - [0010 The Go code passes golangci-lint, the race detector and a check of go generate](adr/0010-how-the-go-code-is-checked.md)
-- [0011 The Go program reads its flags with go-flags, logs through lgr, and tests with testify](adr/0011-the-libraries-of-the-go-program.md)
-- [0012 The Mac part of a pull request is checked on a Mac and signed off](adr/0012-where-the-mac-part-is-checked.md)
+- [0011 The Go program reads its flags with go-flags, logs through lgr, and tests with testify and moq](adr/0011-the-libraries-of-the-go-program.md)
+- [0012 The Servo starts the person's own harness CLI, isolated, in a folder that it chooses](adr/0012-how-the-servo-starts-a-harness-session.md)
+- [0013 How the Mac app plays the agents' Rive characters](adr/0013-how-the-mac-app-plays-the-agents-rive-characters.md)
+- [0014 The Mac part of a pull request is checked on a Mac and signed off](adr/0014-where-the-mac-part-is-checked.md)

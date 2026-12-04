@@ -103,6 +103,9 @@ func (s *servo) script(ctx context.Context, sid uuid.UUID, ses *session, steps [
 		case "question", "turn":
 			select {
 			case <-ses.got:
+				// The script takes only the signal: awaits let in only the
+				// forward that it waits for.
+				s.take(ses)
 			case <-ctx.Done():
 				s.stopped(ctx, sid)
 				return

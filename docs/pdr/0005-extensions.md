@@ -6,7 +6,9 @@
 
 ## Updates
 
+- 2026-12-04 #10: Decision, a new line for Claude Code in M1. Was: no line.
 - 2026-11-28 #18: Decision. Was: "There are two kinds of extension only: Agent Skills with harness plugins, and MCP servers. Magos has no format of its own for them, and it knows no skill by name."
+- 2026-12-04 #19: Decision, themes. Was: "the built-in theme stays (#19, PDR 0023)."
 
 ## Decision
 
@@ -17,7 +19,7 @@
   app uses. It is data only, on Magos's own format (ADR 0007): a
   manifest, the characters and string overrides, with no script. The
   person installs a theme from a folder or a link and removes it in the
-  settings; the built-in theme stays (#19, PDR 0023).
+  settings; the built-in theme stays (#93, PDR 0023).
 - A skill or a plugin comes from a link. Magos shows what is inside,
   and after a yes pins it at the commit it was taken from. A newer
   version upstream comes in only after the person sees its diff and
@@ -36,11 +38,24 @@
   enabled hook of the session is trusted, and stops with a message
   when one is not. Every Codex session on that computer gets craft,
   and Magos does not pin it until #38. The other ways are in #5 (#11).
+- In M1, on Claude Code: a session is isolated. It gets none of the
+  person's own plugins, skills, rules, hooks, MCP servers or
+  auto-memory. A session in a checkout gets what the repository gives
+  any agent in it: its `CLAUDE.md`, its skills and its hooks. Each
+  Servo reports what is on its computer, and Magos gives a session what
+  it picks from that; in M1 the pick is what is on in the person's own
+  settings of Claude Code on that computer (#94). When Magos gets a
+  library of its own (#38), the skills of the computer stay a source
+  (#10).
 
 ## Rests on
 
 - The owner's choice on 2026-11-26 (#40), for Codex in M1 on
-  2026-11-27 (#11, #54), and for themes on 2026-11-28 (#18).
+  2026-11-27 (#11, #54), for themes on 2026-11-28 (#18), and for Claude
+  Code in M1 on 2026-12-04 (#10, #94).
+- Claude Code drops the person's own setup for one session with
+  `--setting-sources project --strict-mcp-config` and
+  `--settings {"autoMemoryEnabled":false}` (ADR 0012).
 - No standard format covers a set of animated characters with the words
   around them, so a theme needs a format of Magos's own.
 - Codex loads a plugin only when it is installed in `CODEX_HOME`. Its
@@ -63,4 +78,4 @@ drives takes neither Agent Skills nor MCP servers.
 
 ## Links
 
-ADR 0007, PDR 0004, PDR 0023, #5, #11, #18, #19, #38, #54
+ADR 0007, ADR 0012, PDR 0004, PDR 0023, #5, #10, #11, #18, #19, #38, #54, #93, #94
