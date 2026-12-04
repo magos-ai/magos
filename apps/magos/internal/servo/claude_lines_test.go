@@ -99,7 +99,10 @@ func TestAskCall(t *testing.T) {
 		require.NotEqual(t, uuid.Nil(), q.ID, "the question has an id")
 	}
 	same(t, qs[0], protocol.Question{ID: qs[0].ID, Header: "Greet", Text: "Greeting?", CallID: new("q1"),
-		Form: protocol.Choice{Options: []protocol.Option{{Label: "hello", Description: "Warm.", Recommended: true}, {Label: "hi"}}, FreeText: true}})
+		Form: protocol.Choice{
+			Options:  []protocol.Option{{Label: "hello", Description: "Warm.", Recommended: true}, {Label: "hi"}},
+			FreeText: true,
+		}})
 	same(t, qs[1], protocol.Question{ID: qs[1].ID, Header: "Pick", Text: "Which?", CallID: new("q1"),
 		Form: protocol.Choice{Options: []protocol.Option{{Label: "a"}, {Label: "b"}}, Multiple: true, FreeText: true}})
 
@@ -109,7 +112,8 @@ func TestAskCall(t *testing.T) {
 
 	got, err := call.response()
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"type":"control_response","response":{"subtype":"success","request_id":"r1","response":{"behavior":"allow","updatedInput":{`+
+	assert.JSONEq(t, `{"type":"control_response","response":{"subtype":"success","request_id":"r1",`+
+		`"response":{"behavior":"allow","updatedInput":{`+
 		`"questions":[{"question":"Greeting?","header":"Greet","options":[{"label":"hello (Recommended)","description":"Warm."},`+
 		`{"label":"hi","description":""}],"multiSelect":false},`+
 		`{"question":"Which?","header":"Pick","options":[{"label":"a","description":""},{"label":"b","description":""}],"multiSelect":true}],`+
@@ -120,14 +124,16 @@ func TestAskCall(t *testing.T) {
 // A question with no options takes a text, which is its answer.
 func TestAskCallTextOnly(t *testing.T) {
 	call, qs, err := newAskCall(line(t, `{"type":"control_request","request_id":"r2","request":{"subtype":"can_use_tool",`+
-		`"tool_name":"AskUserQuestion","tool_use_id":"q2","input":{"questions":[{"question":"Name?","header":"Name","options":[],"multiSelect":false}]}}}`))
+		`"tool_name":"AskUserQuestion","tool_use_id":"q2","input":{"questions":[`+
+		`{"question":"Name?","header":"Name","options":[],"multiSelect":false}]}}}`))
 	require.NoError(t, err)
 	require.Len(t, qs, 1)
 	same(t, qs[0].Form, protocol.FreeText{})
 	require.True(t, call.answer(protocol.Reply{Question: qs[0].ID, Text: new("Ivy")}))
 	got, err := call.response()
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"type":"control_response","response":{"subtype":"success","request_id":"r2","response":{"behavior":"allow","updatedInput":{`+
+	assert.JSONEq(t, `{"type":"control_response","response":{"subtype":"success","request_id":"r2",`+
+		`"response":{"behavior":"allow","updatedInput":{`+
 		`"questions":[{"question":"Name?","header":"Name","options":[],"multiSelect":false}],"answers":{"Name?":"Ivy"}}}}}`, string(got))
 }
 

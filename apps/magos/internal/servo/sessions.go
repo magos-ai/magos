@@ -153,6 +153,10 @@ func (ses *session) awaits(m protocol.Message) bool {
 // ends at a stop of the session, with the cause errStopped, and when the
 // Servo stops.
 func (s *servo) runHarness(ctx context.Context, sid uuid.UUID, ses *session, m protocol.Start) {
+	if m.Harness == "claude" {
+		s.claude(ctx, sid, ses, m)
+		return
+	}
 	if !s.cfg.Script || m.Harness != "script" {
 		s.emit(sid, failed(fmt.Sprintf("this Servo has no harness %q", m.Harness)))
 		return
