@@ -5,6 +5,7 @@
 package servo
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 	"uuid"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
@@ -36,6 +38,11 @@ type servo struct {
 	wake chan struct{}
 	// running counts the goroutines of the sessions: run waits for them.
 	running sync.WaitGroup
+	// start starts the process of a harness session.
+	start starter
+	// stopWait is the longest wait for a harness process to end at a stop,
+	// before the Servo kills it.
+	stopWait time.Duration
 
 	mu sync.Mutex
 	// next is the number of the next event: 0 until the first welcome, which
@@ -84,6 +91,8 @@ func newServo(cfg Config) (*servo, error) {
 	}
 	return &servo{
 		cfg: cfg, id: id, wake: make(chan struct{}, 1),
+		start:    &execStarter{shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh")},
+		stopWait: 10 * time.Second,
 		sessions: map[uuid.UUID]*session{}, seen: map[uuid.UUID]bool{},
 	}, nil
 }

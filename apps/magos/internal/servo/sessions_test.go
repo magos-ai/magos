@@ -19,13 +19,14 @@ import (
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
-// connected runs a Servo of cfg on a new fake core, and gives the connection
-// after its welcome with stored 0: the first event is event 1.
-func connected(t *testing.T, cfg Config) (*servo, *fakeCore, *peer) {
+// connected runs a Servo of cfg on a new fake core, changed by sets as
+// startServo does, and gives the connection after its welcome with stored 0:
+// the first event is event 1.
+func connected(t *testing.T, cfg Config, sets ...func(*servo)) (*servo, *fakeCore, *peer) {
 	t.Helper()
 	f := listen(t)
 	cfg.Core = f.sock
-	s, _ := startServo(t, cfg)
+	s, _ := startServo(t, cfg, sets...)
 	p, _ := f.accept()
 	p.welcome(s, 0)
 	return s, f, p

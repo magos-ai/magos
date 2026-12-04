@@ -42,10 +42,10 @@ func shortDir(t *testing.T) string {
 }
 
 // startServo runs a Servo of cfg, in a new data folder when cfg has no Dir.
-// Its log goes to the output of the test, unless the test captured the log
-// first. stop ends its ctx: run must then return nil within waitLimit, with no
+// Each of sets changes the Servo before it runs. Its log goes to the output
+// of the test, unless the test captured the log first. stop ends its ctx: run must then return nil within waitLimit, with no
 // goroutine of the Servo left. The cleanup of the test calls stop.
-func startServo(t *testing.T, cfg Config) (*servo, func()) {
+func startServo(t *testing.T, cfg Config, sets ...func(*servo)) (*servo, func()) {
 	t.Helper()
 	if cfg.Dir == "" {
 		cfg.Dir = t.TempDir()
@@ -55,6 +55,9 @@ func startServo(t *testing.T, cfg Config) (*servo, func()) {
 	}
 	s, err := newServo(cfg)
 	require.NoError(t, err)
+	for _, set := range sets {
+		set(s)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- s.run(ctx) }()

@@ -60,7 +60,8 @@ func TestCheckout(t *testing.T) {
 			require.NoError(t, err, tc.name)
 			assert.Equal(t, tc.want, got, tc.name)
 		case "no checkout":
-			require.EqualError(t, err, "this Servo has no checkout of magos-ai/magos: add the line `magos-ai/magos /path/to/checkout` to `"+path+"`", tc.name)
+			require.EqualError(t, err, "this Servo has no checkout of magos-ai/magos: "+
+				"add the line `magos-ai/magos /path/to/checkout` to `"+path+"`", tc.name)
 		default:
 			require.EqualError(t, err, "the checkout of magos-ai/magos in "+path+" is "+tc.wantErr+": give the absolute path of a folder", tc.name)
 		}
