@@ -187,11 +187,16 @@ case_detail_change() {
 # The states. Each case runs every state and names it when it fails.
 states=(idle working waiting prOpen merged failed stuck off)
 
+# pose <state>: the path of its still pose with reduce motion, settled, made once.
+pose() {
+	[ -f "$tmp/still-$1.png" ] || shot "still-$1" --data=state="$1" --data=reduceMotion=true --advance=1s
+	echo "$tmp/still-$1.png"
+}
+
 case_still() {
 	local s n
 	for s in "${states[@]}"; do
-		shot "still-$s" --data=state="$s" --data=reduceMotion=true --advance=1s
-		n=$(differ "$tmp/still-$s.png" --data=state="$s" --data=reduceMotion=true --advance=2s)
+		n=$(differ "$(pose "$s")" --data=state="$s" --data=reduceMotion=true --advance=2s)
 		[ "$n" = 0 ] || fail "$s with reduce motion moves: $n pixels in one second"
 	done
 }
@@ -206,13 +211,12 @@ case_load() {
 }
 
 # It loads in its pose and holds it at rest: frames 1 and 2 and 1.5 s with
-# motion are the pose with reduce motion, settled (case_still makes
-# still-<state>.png). After a change, case_once checks the rest.
+# motion are the pose with reduce motion. After a change, case_once checks the rest.
 case_load_pose() {
 	local s a n
 	for s in "${states[@]}"; do
 		for a in 1 2 1.5s; do
-			n=$(differ "$tmp/still-$s.png" --data=state="$s" --advance="$a")
+			n=$(differ "$(pose "$s")" --data=state="$s" --advance="$a")
 			[ "$n" = 0 ] || fail "$s is $n pixels away from its pose at $a"
 		done
 	done
@@ -221,56 +225,59 @@ case_load_pose() {
 	probe FFFFFFFF 111,31 --data=state=working --data=hovered=true --advance=1
 }
 
-# A change plays one cycle, then holds the pose. The longest cycle is idle,
-# 6.4 s; at 8.5 s and 9 s, 2 s after it, every state is back in its pose.
+# A change plays one whole cycle, then holds the pose. Each state is entered
+# from the one before it, so a change leaves each state too. The samples come
+# after the blend of 150 ms. late: 90 % into each cycle (idle 6.4 s, working
+# 1 s, waiting 1.5 s, prOpen 2.4 s, merged 1.3 s, failed 2.8 s, stuck 2.4 s,
+# off 3 s), still away from the pose; 8.5 s and 9 s, 2 s after the longest, in it.
+late=(5.7s 0.9s 1.35s 2.16s 1.17s 2.52s 2.16s 2.7s)
 case_once() {
-	local s from go t n
-	for s in "${states[@]}"; do
-		from=idle
-		[ "$s" = idle ] && from=working
+	local i s from go t n
+	for ((i = 0; i < ${#states[@]}; i++)); do
+		s=${states[i]}
+		from=${states[(i + ${#states[@]} - 1) % ${#states[@]}]}
 		go=(--data=state="$from" --advance=1s --data=state="$s")
-		shot "once-$s" "${go[@]}" --advance=0.1s
-		n=$(differ "$tmp/once-$s.png" "${go[@]}" --advance=0.4s)
-		[ "$n" -gt 0 ] || fail "$s does not move after a change"
+		shot "once-$s" "${go[@]}" --advance=0.2s
+		n=$(differ "$tmp/once-$s.png" "${go[@]}" --advance=0.5s)
+		[ "$n" -gt 0 ] || fail "$s does not move after a change from $from"
+		n=$(differ "$(pose "$s")" "${go[@]}" --advance="${late[i]}")
+		[ "$n" -gt 0 ] || fail "$s is in its pose ${late[i]} after a change: its cycle is cut short"
 		for t in 8.5s 9s; do
-			n=$(differ "$tmp/still-$s.png" "${go[@]}" --advance="$t")
+			n=$(differ "$(pose "$s")" "${go[@]}" --advance="$t")
 			[ "$n" = 0 ] || fail "$s is $n pixels from its pose $t after a change"
 		done
 	done
-	# the cycle plays whole: idle, the longest (6.4 s), is still away from its pose 6 s in
-	n=$(differ "$tmp/still-idle.png" --data=state=working --advance=1s --data=state=idle --advance=6s)
-	[ "$n" -gt 0 ] || fail "idle is in its pose 6 s after a change: its cycle is cut short"
 	# a change back to a state that finished its cycle plays it again
 	go=(--data=state=idle --advance=1s --data=state=working --advance=3s --data=state=idle --advance=0.05s --data=state=working)
-	shot again "${go[@]}" --advance=0.1s
-	n=$(differ "$tmp/again.png" "${go[@]}" --advance=0.4s)
+	shot again "${go[@]}" --advance=0.2s
+	n=$(differ "$tmp/again.png" "${go[@]}" --advance=0.5s)
 	[ "$n" -gt 0 ] || fail "working does not play again after idle"
 	# two changes inside one cycle: the last state holds its pose after its cycle
-	n=$(differ "$tmp/still-waiting.png" --data=state=idle --advance=1s --data=state=working --advance=0.3s --data=state=waiting --advance=8.5s)
+	n=$(differ "$(pose waiting)" --data=state=idle --advance=1s --data=state=working --advance=0.3s --data=state=waiting --advance=8.5s)
 	[ "$n" = 0 ] || fail "working then waiting ends $n pixels from waiting"
 }
 
-# Under the pointer the state loops past its first cycle; when the pointer
-# leaves, the pose is back after the blends of 150 ms, the perk too.
+# Under the pointer each state but off loops; when the pointer leaves, or
+# reduce motion comes, the pose is back after the blends of 150 ms, the perk too.
 case_hover_loop() {
-	local on n
-	on=(--data=state=working --data=hovered=true --advance=2.5s)
-	shot loop "${on[@]}"
-	n=$(differ "$tmp/loop.png" "${on[@]}" --advance=0.3s)
-	[ "$n" -gt 0 ] || fail "working does not loop under the pointer"
-	n=$(differ "$tmp/still-working.png" "${on[@]}" --data=hovered=false --advance=0.2s)
-	[ "$n" = 0 ] || fail "working is $n pixels from its pose 0.2 s after the pointer left"
+	local s on n
+	for s in "${states[@]:0:7}"; do
+		on=(--data=state="$s" --data=hovered=true --advance=2.5s)
+		shot "loop-$s" "${on[@]}"
+		n=$(differ "$tmp/loop-$s.png" "${on[@]}" --advance=0.3s)
+		[ "$n" -gt 0 ] || fail "$s does not loop under the pointer"
+		n=$(differ "$(pose "$s")" "${on[@]}" --data=hovered=false --advance=0.2s)
+		[ "$n" = 0 ] || fail "$s is $n pixels from its pose 0.2 s after the pointer left"
+		n=$(differ "$(pose "$s")" "${on[@]}" --data=reduceMotion=true --advance=0.2s)
+		[ "$n" = 0 ] || fail "reduce motion leaves the loop of $s $n pixels from its pose"
+	done
 	# a change under the pointer loops the new state, and leaves to its pose
 	on=(--data=state=working --data=hovered=true --advance=1s --data=state=waiting --advance=2s)
 	shot loop-change "${on[@]}"
 	n=$(differ "$tmp/loop-change.png" "${on[@]}" --advance=0.3s)
 	[ "$n" -gt 0 ] || fail "waiting does not loop after a change under the pointer"
-	n=$(differ "$tmp/still-waiting.png" "${on[@]}" --data=hovered=false --advance=0.2s)
+	n=$(differ "$(pose waiting)" "${on[@]}" --data=hovered=false --advance=0.2s)
 	[ "$n" = 0 ] || fail "waiting is $n pixels from its pose after the pointer left"
-	# reduce motion in the middle of the loop: the pose at once, and the perk
-	# eases back in 150 ms as in #18
-	n=$(differ "$tmp/still-working.png" --data=state=working --data=hovered=true --advance=1.3s --data=reduceMotion=true --advance=0.2s)
-	[ "$n" = 0 ] || fail "reduce motion leaves the loop $n pixels from the pose"
 }
 
 case_pose() {
@@ -322,11 +329,13 @@ case_state_chain() {
 	probe FFFFFFFF 62,81 --data=state=working --advance=1s --data=state=idle --advance=1s
 }
 
+# Reduce motion in the middle of a cycle, or of the blend into it: the pose at once.
 case_reduce_mid_run() {
-	local n
-	shot reduce-mid --data=state=idle --advance=1 --data=state=working --advance=0.5s --data=reduceMotion=true --advance=0.2s
-	n=$(differ "$tmp/reduce-mid.png" --data=state=idle --advance=1 --data=state=working --advance=0.5s --data=reduceMotion=true --advance=0.5s)
-	[ "$n" = 0 ] || fail "reduce motion in the middle of working leaves $n pixels moving"
+	local t n
+	for t in 0.5s 0.05s; do
+		n=$(differ "$(pose working)" --data=state=idle --advance=1 --data=state=working --advance="$t" --data=reduceMotion=true --advance=2)
+		[ "$n" = 0 ] || fail "reduce motion $t into working leaves it $n pixels from its pose"
+	done
 }
 
 # A trigger fires one second into a state. fired <trigger> <name> <state> <after> [flags]:
@@ -445,14 +454,15 @@ case_edges() {
 	done
 }
 
-# The nudge lifts the flame only: at its top, the ring of waiting is where it
-# is with no nudge (a patch of its upper left, which the flame never covers).
+# The nudge lifts the flame only: at its top, in the loop of waiting under the
+# pointer, the ring is where it is with no nudge (a patch of its upper left,
+# which the flame never covers).
 case_marks_still() {
 	local probes=() x y calm nudged
 	for x in 30 32 34 36 38; do for y in 38 40 42; do probes+=(--probe="$x,$y"); done; done
-	calm=$(rive "$dir" --viewport=144x144 --fit=contain --screenshot="$tmp/ring.png" --data=state=waiting \
+	calm=$(rive "$dir" --viewport=144x144 --fit=contain --screenshot="$tmp/ring.png" --data=state=waiting --data=hovered=true \
 		--advance=2.15s --data=onColor=FFFFFFFF --advance=0.1s "${probes[@]}" 2>/dev/null | grep '^probe ') || fail "marks_still: rive failed"
-	nudged=$(rive "$dir" --viewport=144x144 --fit=contain --screenshot="$tmp/ring.png" --data=state=waiting \
+	nudged=$(rive "$dir" --viewport=144x144 --fit=contain --screenshot="$tmp/ring.png" --data=state=waiting --data=hovered=true \
 		--advance=2.15s --data=nudge=1 --advance=0.1s "${probes[@]}" 2>/dev/null | grep '^probe ') || fail "marks_still: rive failed"
 	grep -q -v FF1D1D1D <<<"$calm" || fail "marks_still: the probes miss the ring"
 	[ "$calm" = "$nudged" ] || fail "the nudge moves the ring of waiting"
@@ -487,13 +497,11 @@ case_triggers_stop() {
 	done
 }
 
-# With no argument, every case; else case_still, whose poses others read, and
-# the cases it names.
+# With no argument, every case; else the cases it names.
 if [ $# -gt 0 ]; then
 	for test; do
 		[ "$(type -t "$test")" = function ] && [ "${test#case_}" != "$test" ] || fail "no case $test"
 	done
-	[ "$1" = case_still ] || set -- case_still "$@"
 else
 	set -- $(grep -o '^case_[a-z0-9_]*' "$0")
 fi

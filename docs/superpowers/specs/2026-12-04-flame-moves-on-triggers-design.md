@@ -96,6 +96,8 @@ The state machine `Agent`, layer `State`:
   (review round 1).
 - The Any State: to `X-still` when `state` is X and `reduceMotion` is true,
   at once.
+- Each blend of 150 ms exits early: reduce motion or another change takes
+  over at once, also inside a blend (the last review pass).
 
 The layers `Nudge`, `Hover`, `Poke` and `Detail` stay as in #18.
 
