@@ -108,7 +108,9 @@ func startRole(t *testing.T, env []string, args ...string) (*exec.Cmd, *os.File)
 	require.NoError(t, err)
 	t.Cleanup(func() { r.Close() })
 	cmd := exec.Command(os.Args[0], args...)
-	cmd.Env = append(append(os.Environ(), "MAGOS_RUN_MAIN=1"), env...)
+	// A test that runs inside a Magos session starts its roles as outside one.
+	base := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "MAGOS_SESSION=") })
+	cmd.Env = append(append(base, "MAGOS_RUN_MAIN=1"), env...)
 	cmd.Stderr = w
 	require.NoError(t, cmd.Start())
 	w.Close()
@@ -132,6 +134,31 @@ func TestCoreErrorStopsMagos(t *testing.T) {
 	last := lines[len(lines)-1]
 	assert.True(t, strings.HasPrefix(last, "The core stopped: the socket path"),
 		"last line %q, want \"The core stopped: the socket path…\"", last)
+}
+
+// Inside a Magos session, a role takes no default folder, so a session in the
+// checkout of Magos never reaches the live core.
+func TestSessionTakesNoDefaultFolder(t *testing.T) {
+	env := []string{"MAGOS_SESSION=s1"}
+	d := filepath.Join(shortDir(t), "data")
+	for _, tc := range []struct {
+		args []string
+		give string
+	}{
+		{[]string{"serve"}, "Give --data <folder>."},
+		{[]string{"servo"}, "Give --data <folder> and --core <socket>."},
+		{[]string{"servo", "--data", d}, "Give --data <folder> and --core <socket>."},
+	} {
+		cmd, r := startRole(t, env, tc.args...)
+		out, err := io.ReadAll(r)
+		require.NoError(t, err, "output %q", out)
+		assertExitCode(t, cmd.Wait(), 2, strings.Join(tc.args, " "))
+		assert.Equal(t, "\"magos "+tc.args[0]+"\" runs inside a Magos session, so it takes no default folder.\n"+tc.give+"\n", string(out))
+	}
+	_, r := startRole(t, env, "serve", "--data", d)
+	line, err := bufio.NewReader(r).ReadString('\n')
+	require.NoError(t, err, "first line %q", line)
+	assert.Equal(t, "The core runs.\n", line)
 }
 
 // assertExitCode checks that err is the exit of a process with the code want.
