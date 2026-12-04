@@ -373,6 +373,7 @@ func TestConnectsWhenTheCoreComes(t *testing.T) {
 // A versionMismatch stops the Servo: run returns its error.
 func TestVersionMismatchStops(t *testing.T) {
 	f := listen(t)
+	captureLog(t)
 	s, err := newServo(Config{Dir: t.TempDir(), Core: f.sock})
 	require.NoError(t, err)
 	ctx := t.Context()

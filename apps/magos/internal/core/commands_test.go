@@ -82,7 +82,7 @@ func same(t *testing.T, got, want any) {
 	require.NoError(t, err)
 	w, err := protocol.Marshal(want)
 	require.NoError(t, err)
-	require.JSONEq(t, string(w), string(g))
+	require.Equal(t, string(w), string(g))
 }
 
 // ask is a question of a test, with form f.

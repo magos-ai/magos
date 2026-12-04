@@ -100,7 +100,7 @@ func same(t *testing.T, got, want any) {
 	require.NoError(t, err)
 	w, err := protocol.Marshal(want)
 	require.NoError(t, err)
-	require.JSONEq(t, string(w), string(g))
+	require.Equal(t, string(w), string(g))
 }
 
 // logOf is the harness log of steps: one line of JSON for each step.
@@ -328,8 +328,12 @@ func TestFileIsCopiedAndFetched(t *testing.T) {
 	require.NoError(t, err)
 	same(t, ref, protocol.FileRef{ID: ref.ID, Name: "file-1.bin", MediaType: "application/octet-stream", Size: size, SHA256: sum(data)})
 	require.Len(t, data, size, "bytes of the file")
+	// One assertion for each of 3 MiB of bytes is slow: the loop asserts at
+	// the first wrong byte only.
 	for i, b := range data {
-		require.Equal(t, byte(i%251), b, "byte %d of the file", i)
+		if b != byte(i%251) {
+			require.Failf(t, "a wrong byte in the file", "byte %d is %d, want %d", i, b, i%251)
+		}
 	}
 	q := body[protocol.Question](p, 4, m.Session)
 	same(t, q, protocol.Question{

@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -247,6 +248,22 @@ func TestLogFlag(t *testing.T) {
 	cmd, r := startRole(t, nil, "serve", "--data", data, "--log")
 	file := filepath.Join(data, "log")
 	waitForLog(t, file, 1)
+	// A first message that is not a hello makes a line of the log of the
+	// core, and with --log it goes to the file too.
+	var nc net.Conn
+	require.Eventually(t, func() bool {
+		var err error
+		nc, err = net.Dial("unix", filepath.Join(data, "magos.sock"))
+		return err == nil
+	}, waitLimit, 10*time.Millisecond, "the core does not listen")
+	defer nc.Close()
+	_, err := nc.Write([]byte(`{"t":"later"}` + "\n"))
+	require.NoError(t, err)
+	line := `closed: a connection: its first message is "later", not a hello`
+	require.Eventually(t, func() bool {
+		b, _ := os.ReadFile(file)
+		return strings.Contains(string(b), line)
+	}, waitLimit, 10*time.Millisecond, "no line of the core in the log")
 	require.NoError(t, cmd.Process.Signal(syscall.SIGTERM))
 	require.NoError(t, cmd.Wait(), "exit after SIGTERM")
 	// The deadline of startRole may have passed while the test waited.
