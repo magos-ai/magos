@@ -24,7 +24,7 @@
     "AddGrant": {"id": "uuid", "workspace": "uuid?", "project": "uuid?", "connector": "string", "resource": "string", "hint": "string"},
     "RemoveGrant": {"id": "uuid", "grant": "uuid"},
     "CommandResult": {"id": "uuid", "outcome": "Outcome", "reason": "string?", "session": "uuid?"},
-    "Start": {"id": "uuid", "session": "uuid", "harness": "string", "prompt": "string"},
+    "Start": {"id": "uuid", "session": "uuid", "harness": "string", "prompt": "string", "repository": "string?"},
     "Reply": {"id": "uuid", "session": "uuid", "question": "uuid", "options": "[int]", "text": "string?"},
     "Stop": {"id": "uuid", "session": "uuid"},
     "Part": {"id": "uuid", "data": "bytes", "last": "bool", "error": "string?"},

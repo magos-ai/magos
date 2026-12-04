@@ -7,6 +7,7 @@
 
 - 2026-12-02 #16: Consequences. Was: "The core folds its whole log at each start, and a client with no cursor reads the whole log. #16 measures when that gets slow."
 - 2026-12-03 #8: Decision. Was: "A client sends `dispatch`, `send`, `answer`, `cancel` and `fetch`, each with an id that the client makes. Each command gets one `result`, with one of these outcomes:", "`alreadyDone`: the log holds the id. A dispatch gets its session again." and "`done`: the core stored the entry of the command, with its id, or a fetch got its last part. It does not say that the Servo has the command.", before the commands of ADR 0009.
+- 2026-12-04 #10: Consequences. Was: "#13 keeps the socket of the live core out of a session in the checkout of Magos."
 
 ## Context
 
@@ -183,8 +184,10 @@ Bad:
   core cannot talk to it. The iPhone app (#26) and a remote core (#21)
   look at this rule again.
 - In M1 each process of the macOS user can connect to the socket, also
-  a session (ADR 0001). #13 keeps the socket of the live core out of a
-  session in the checkout of Magos.
+  a session (ADR 0001). A session gets `MAGOS_SESSION`, and with it
+  `magos` takes no default folder, so a session in the checkout of Magos
+  does not reach the live core by mistake (#13, ADR 0012). A session
+  that wants to reach the socket still can (#24).
 
 ## Invariants
 

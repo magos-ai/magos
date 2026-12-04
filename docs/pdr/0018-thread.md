@@ -46,3 +46,10 @@ The UI of the thread is designed: the look may change then.
 - 2026-12-02 #16: the app posts one notification for each question of a
   waiting session, and the Dock badge counts the open questions, while
   the app runs.
+- 2026-12-04 #10: a Claude Code session gives the thread the steps of
+  its main agent; the steps of a sub-agent stay in the harness log of
+  the session. A turn can start with no message, as when a background
+  task ends: the session shows as working again. A stop while the
+  session waits for the person after a turn ends it as done; any other
+  stop ends it as cancelled. The recordings of `TestClaudeCases` show
+  it.
