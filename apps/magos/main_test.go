@@ -507,7 +507,7 @@ func TestTwoProcesses(t *testing.T) {
 	// I-3: each role keeps its own folder, and the socket is the one file
 	// that both open.
 	holdsOnly(t, s.coreDir, "core.db", "core.db-wal", "core.db-shm", "magos.sock", "lock")
-	holdsOnly(t, s.servoDir, "id", "lock", "files", "logs")
+	holdsOnly(t, s.servoDir, "id", "lock", "files", "logs", "sessions")
 
 	log, numbers := readLog(t, s.coreDir)
 	slices.Sort(numbers)

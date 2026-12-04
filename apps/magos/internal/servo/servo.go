@@ -69,14 +69,15 @@ func Run(ctx context.Context, cfg Config) error {
 }
 
 // newServo reads the id of the Servo in <Dir>/id. The first start makes the
-// file, with a new id, and the folders files and logs: the copies of the
-// files of the sessions, and their harness logs.
+// file, with a new id, and the folders files, logs and sessions: the copies
+// of the files of the sessions, their harness logs, and the folders of the
+// sessions with no repository.
 func newServo(cfg Config) (*servo, error) {
 	id, err := readID(filepath.Join(cfg.Dir, "id"))
 	if err != nil {
 		return nil, err
 	}
-	for _, dir := range []string{"files", "logs"} {
+	for _, dir := range []string{"files", "logs", "sessions"} {
 		if err := os.MkdirAll(filepath.Join(cfg.Dir, dir), 0o700); err != nil {
 			return nil, fmt.Errorf("make the folder %s: %w", dir, err)
 		}
