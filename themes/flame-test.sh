@@ -237,9 +237,9 @@ case_once() {
 			[ "$n" = 0 ] || fail "$s is $n pixels from its pose $t after a change"
 		done
 	done
-	# the cycle plays whole: idle, the longest, still moves 3 s in
-	n=$(differ "$tmp/still-idle.png" --data=state=working --advance=1s --data=state=idle --advance=3s)
-	[ "$n" -gt 0 ] || fail "idle is in its pose 3 s after a change: its cycle is cut short"
+	# the cycle plays whole: idle, the longest (6.4 s), is still away from its pose 6 s in
+	n=$(differ "$tmp/still-idle.png" --data=state=working --advance=1s --data=state=idle --advance=6s)
+	[ "$n" -gt 0 ] || fail "idle is in its pose 6 s after a change: its cycle is cut short"
 	# a change back to a state that finished its cycle plays it again
 	go=(--data=state=idle --advance=1s --data=state=working --advance=3s --data=state=idle --advance=0.05s --data=state=working)
 	shot again "${go[@]}" --advance=0.1s
@@ -489,9 +489,15 @@ case_triggers_stop() {
 
 # With no argument, every case; else case_still, whose poses others read, and
 # the cases it names.
-if [ $# -gt 0 ]; then set -- case_still "$@"; else set -- $(grep -o '^case_[a-z0-9_]*' "$0"); fi
+if [ $# -gt 0 ]; then
+	for test; do
+		[ "$(type -t "$test")" = function ] && [ "${test#case_}" != "$test" ] || fail "no case $test"
+	done
+	[ "$1" = case_still ] || set -- case_still "$@"
+else
+	set -- $(grep -o '^case_[a-z0-9_]*' "$0")
+fi
 for test in "$@"; do
-	[ "$(type -t "$test")" = function ] && [ "${test#case_}" != "$test" ] || fail "no case $test"
 	"$test"
 	echo "ok ${test#case_}"
 done

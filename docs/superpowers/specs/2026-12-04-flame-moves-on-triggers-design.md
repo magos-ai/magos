@@ -89,9 +89,13 @@ The state machine `Agent`, layer `State`:
 - From each node of X: when `state` is not X, to `Change`, with no blend.
   `Change` holds the pose it got and goes to `Y-once` for the new state Y in
   150 ms, or to `Y-still` at once under `reduceMotion`.
+- From `X-once` and `X-still`: to `X-loop` when `hovered` is true and
+  `reduceMotion` is false, in 150 ms; there is no `X-loop` for `off`. Not
+  from the Any State: a first frame tries the Any State before `Boot`, so
+  a character loaded under the pointer would fade in from the design pose
+  (review round 1).
 - The Any State: to `X-still` when `state` is X and `reduceMotion` is true,
-  at once; to `X-loop` when `state` is X, `hovered` is true, `reduceMotion`
-  is false and X is not `off`, in 150 ms.
+  at once.
 
 The layers `Nudge`, `Hover`, `Poke` and `Detail` stay as in #18.
 

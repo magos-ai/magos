@@ -69,8 +69,8 @@ Task 1 and Task 2 hold a test for each line.
   stuck `3:7`, off `3:8`.
 - Produces: the loop nodes of #18 become `X-once` and keep their ids.
   New: `Boot` `7:60` on `idle-still` (`7:2`). `Change` `7:61`, an
-  `AnimationState` with no `animationId`. `X-loop` `7:70 … 7:77` in the
-  order of the states, on the same animations as `X-once`.
+  `AnimationState` with no `animationId`. `X-loop` `7:70 … 7:76` in the
+  order of the states, none for off, on the same animations as `X-once`.
 - The arguments of `flame-test.sh`: with no argument it runs every case,
   as now; `bash themes/flame-test.sh case_load_pose case_once` runs only
   those cases.
@@ -99,7 +99,7 @@ The transitions:
 | `Change` | `X-once` | `state == X`, `reduceMotion == false` | 150 ms |
 | `Change` | `X-still` | `state == X`, `reduceMotion == true` | none |
 | Any State | `X-still` | `state == X`, `reduceMotion == true` | none |
-| Any State | `X-loop` | `state == X`, `hovered == true`, `reduceMotion == false`; not for off | 150 ms |
+| `X-once`, `X-still` | `X-loop` | `hovered == true`, `reduceMotion == false`; not for off (review round 1: not from the Any State, which a first frame tries before `Boot`) | 150 ms |
 
 A throwaway Python script in the scratchpad may write these lines into
 the layer; only `scene.rml` is committed. Replace the comment above the
@@ -197,8 +197,8 @@ case_hover_loop() {
   `Change` at (0, 480).
 
 - [ ] **Step 5: Run the new cases.**
-  Run: `bash themes/flame-test.sh case_still case_rest case_load_pose case_once case_hover_loop`
-  Expected: five `ok` lines. If the CLI refuses `Change` with no
+  Run: `bash themes/flame-test.sh case_load_pose case_once case_hover_loop`
+  Expected: four `ok` lines, `still` first. If the CLI refuses `Change` with no
   `animationId`, drop `Change` and give each node of X a transition to
   each `Y-once` and each `Y-still` with the conditions of `Change`,
   record the ruling, and change the spec's lines on `Change` with it.
