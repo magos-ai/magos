@@ -1,29 +1,90 @@
 # Magos
 
+> [!WARNING]
+> Magos is in active development. It does not do real work yet, and
+> it has no release. The control protocol, the stored data and the
+> apps can change at any time. Do not use it for work that you need.
+
 Magos is an open-source platform of AI agents for every area of one
 person's life: work, family and home, personal projects, career. Each
 area is a workspace with its own agents, connectors and memory.
 Nothing goes from one workspace into another.
 
-You talk to Magos in a chat or by voice, in native apps for Mac and
-iPhone. One of its agents, Development, takes a task from a GitHub
-issue to a pull request, with the coding agents on your own computers.
-Apps for Windows, Linux and Android are not planned yet.
+When it is ready, you talk to Magos in a chat or by voice, in native
+apps for Mac and iPhone. One of its agents, Development, takes a task
+from a GitHub issue to a pull request, with the coding agents on your
+own computers. *Features* below tells what works now.
 
-## Status
+## Features
 
 Magos starts again here, from zero. The code is written here anew,
-piece by piece; an earlier private prototype is its reference. So far
-the Go program `magos` runs as the core and as the Servo, and the two
-talk through control protocol v1: the core keeps the log of the
-sessions, and the Servo runs scripted sessions for the tests. The Mac
-app holds `magos` and registers the core and the Servo as two
-LaunchAgents, so launchd keeps them running. It connects to the core,
-shows the workspaces and their sessions in its window and the
-running ones in the menu bar, and gives a notification for each
-question. The agents' characters are drawn too, as a Rive theme that no
-app shows yet. Code from outside is not taken yet; ideas and bugs are
-welcome in issues.
+piece by piece; an earlier private prototype is its reference.
+
+### Works now
+
+- One Go program, `magos`, runs as the core and as the Servo. The two
+  talk through control protocol v1.
+- The core keeps workspaces, projects, grants and the log of each
+  session in SQLite. It refuses a dispatch whose repository no grant
+  covers.
+- The Servo runs scripted sessions for the tests. It does not start a
+  coding agent yet.
+- The Mac app holds `magos` and registers the core and the Servo as
+  two LaunchAgents, so launchd keeps them running.
+- The app's window shows a rail of workspaces, the agent of the
+  workspace in the toolbar, its sessions, and how many runners are
+  online. The menu bar shows the running
+  sessions, and each question of an agent gives a notification.
+- The agents' characters are drawn as a Rive theme. No app shows it
+  yet: the toolbar draws a still flame in its place.
+
+### Next: M1 · Tasks run through Magos
+
+The goal of M1: the development of Magos runs through Magos.app on one
+Mac, from `#N` in a chat to a merged pull request, with three
+sessions at once and nothing lost after a reboot.
+
+- Claude Code sessions in a granted repository, with the workspace's
+  plugins.
+- Codex sessions through app-server.
+- A session shown as a chat thread.
+- Runs that resume after a reboot or a crash.
+- Repositories and organizations connected to a workspace or a project
+  in the app.
+- The agents' Rive characters in the app, and themes that you install
+  and remove.
+
+The issues are in the
+[M1 milestone](https://github.com/magos-ai/magos/milestone/1).
+
+### After M1
+
+- M2 · Magos suggests: what to take next, and a clean tracker on a
+  schedule.
+- M3 · Second computer and harnesses: two Macs, the core on a VPS, and
+  more harnesses than Claude Code and Codex.
+- M4 · Apps as agents and skills: one main chat that routes each
+  message to the right workspace.
+- M5 · Health: a Health agent.
+- M6 · Automations and accounts: automations, connectors and access
+  per resource, made in Magos itself.
+
+The direction, the order of the milestones and what Magos will not do
+are in [`docs/PRODUCT.md`](docs/PRODUCT.md).
+
+## Platforms
+
+| Platform                        | What runs                           | State                                     |
+| ------------------------------- | ----------------------------------- | ----------------------------------------- |
+| macOS 27, Apple silicon         | The Mac app, the core and the Servo | In development                            |
+| Linux                           | The core and the Servo, with no app | Builds and passes the tests; not used yet |
+| iPhone and iPad                 | The app                             | After the Mac, no milestone yet           |
+| Windows, Android, Linux desktop | Apps                                | Not planned                               |
+
+## Contributing
+
+Code from outside is not taken yet. Ideas and bugs are welcome in
+[issues](https://github.com/magos-ai/magos/issues).
 
 ## Licence
 
