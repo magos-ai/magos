@@ -85,6 +85,13 @@ We will start each harness session this way.
   waits for the person: a background task starts a new turn with no
   message, and that turn begins with `started`.
 
+**The tests.** They replay recorded sessions through a mock of the start
+of the process (ADR 0001, ADR 0011). A test with the flag
+`-record-claude` records them again with the real `claude`, on Claude
+Haiku and the person's plan. It is off by default, and CI never sets
+it. It overrides the rule of `craft:go-conventions` that no test starts
+a real model: only a test drives the Servo as the replay runs it.
+
 Codex cannot drop the person's plugins for one session (#5, #11). Its
 part of this ADR comes with #11.
 
@@ -106,6 +113,7 @@ Bash tool, which runs in a process group of its own (#24). With
 `bypassPermissions` a session can do what the person can: the guard of
 `MAGOS_SESSION` stops a mistake, not a session that wants to reach the
 core (#24). A `claude` that only a shell alias reaches is not found. A
+recording of the tests runs on the person's plan. A
 `CLAUDE_*` variable of the person, as `CLAUDE_CONFIG_DIR`, does not
 reach a session; under launchd the Servo has none anyway, as only `PATH`
 comes from the login shell.

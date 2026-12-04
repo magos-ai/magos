@@ -9,8 +9,8 @@ Magos is one Go program, `magos`, and native apps (ADR 0001). The
 program has two roles. `magos serve` is the core: it keeps the
 workspaces, the projects and the grants in SQLite, and the threads and
 the runs as the sessions of its log. `magos servo` is a Servo: it runs
-the harness sessions, as Claude Code and Codex, and works with
-files. The Mac app shows the work to the person, and gives the macOS
+the harness sessions, Claude Code now and Codex with #11, and works
+with files. The Mac app shows the work to the person, and gives the macOS
 capabilities to the core as MCP tools. The core, the Servo and the app
 talk through a small versioned control protocol (ADR 0003).
 

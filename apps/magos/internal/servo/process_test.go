@@ -2,6 +2,7 @@ package servo
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,6 +35,8 @@ func TestLoginPath(t *testing.T) {
 		{"printf '__MAGOS_PATH__/usr/bin:bin__MAGOS_PATH__'", ""},
 		{"printf '__MAGOS_PATH____MAGOS_PATH__'", ""},
 		{"printf 'no marks'", ""},
+		// A child of the profile holds stdout open after the shell ends.
+		{"sleep 3 & printf '__MAGOS_PATH__/usr/bin__MAGOS_PATH__'", "/usr/bin"},
 	} {
 		got, err := loginPath(context.Background(), fakeShell(t, tc.body))
 		if tc.want == "" {
@@ -53,6 +56,19 @@ func TestLoginPathHangs(t *testing.T) {
 	_, err := loginPath(ctx, fakeShell(t, "sleep 30"))
 	require.Error(t, err)
 	assert.Less(t, time.Since(start), 5*time.Second, "the wait for a login shell that hangs")
+}
+
+// A write to the harness log that fails, as on a full disk, stops no read of
+// the harness: it is logged once.
+func TestHarnessLogFails(t *testing.T) {
+	logs := captureLog(t)
+	closed, err := os.CreateTemp(t.TempDir(), "log")
+	require.NoError(t, err)
+	require.NoError(t, closed.Close())
+	got, err := io.ReadAll(io.TeeReader(strings.NewReader("a\nb\n"), &harnessLog{f: closed, what: "the log"}))
+	require.NoError(t, err)
+	assert.Equal(t, "a\nb\n", string(got))
+	assert.Equal(t, 1, logs.count("[WARN] write the log:"), "lines in the log")
 }
 
 func TestHarnessEnv(t *testing.T) {

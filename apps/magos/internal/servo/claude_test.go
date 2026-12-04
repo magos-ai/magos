@@ -138,6 +138,19 @@ func TestClaudeStopDuringATurnCancels(t *testing.T) {
 	gone(t, fakeInfoOf(t, s, m.Session).Pid)
 }
 
+// A long send while Claude Code writes much output holds neither side: the
+// session takes both, and a stop ends it.
+func TestClaudeLongSendDuringOutput(t *testing.T) {
+	_, _, p := connected(t, Config{}, fakeClaude(t, "chat"))
+	m := p.startClaude("flood", nil)
+	p.send(protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: strings.Repeat("y", 1<<20)})
+	d := &driver{t: t, p: p, sid: m.Session, next: 1}
+	d.until("turnEnded")
+	d.until("turnEnded")
+	d.stop()
+	assert.Equal(t, protocol.Ended{Outcome: protocol.EndingDone}, d.kept[len(d.kept)-1])
+}
+
 // A process that does not end at the end of stdin is killed after the wait.
 func TestClaudeKilledAfterTheWait(t *testing.T) {
 	s, _, p := connected(t, Config{}, fakeClaude(t, "deaf"), func(s *servo) { s.stopWait = 300 * time.Millisecond })

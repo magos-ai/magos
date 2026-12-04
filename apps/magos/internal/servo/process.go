@@ -95,10 +95,11 @@ func loginPath(ctx context.Context, shell string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, loginWait)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, shell, "-l", "-c", loginScript)
-	// A child of the profile can hold stdout open after the shell ends.
+	// A child of the profile can hold stdout open after the shell ends: the
+	// wait for it ends after WaitDelay, and the output is whole.
 	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()
-	if err != nil {
+	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		return "", fmt.Errorf("run %s: %w", shell, err)
 	}
 	_, rest, ok := strings.Cut(string(out), pathMark)
@@ -120,6 +121,26 @@ func loginPath(ctx context.Context, shell string) (string, error) {
 		return "", fmt.Errorf("the PATH of %s is empty", shell)
 	}
 	return strings.Join(entries, ":"), nil
+}
+
+// harnessLog writes to the harness log of a session. A write that fails, as
+// on a full disk, is logged once and stops no read of the harness: the log
+// keeps what came before it.
+type harnessLog struct {
+	f      *os.File
+	what   string
+	failed bool
+}
+
+func (h *harnessLog) Write(b []byte) (int, error) {
+	if h.failed {
+		return len(b), nil
+	}
+	if _, err := h.f.Write(b); err != nil {
+		h.failed = true
+		log.Printf("[WARN] write %s: %v", h.what, err)
+	}
+	return len(b), nil
 }
 
 // harnessEnv gives base without CLAUDECODE, each CLAUDE_* and MAGOS_SESSION,

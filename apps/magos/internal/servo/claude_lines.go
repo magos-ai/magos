@@ -14,6 +14,11 @@ import (
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
+// lenient reads and writes each JSON of Claude Code: Claude Code can cut a
+// text inside a UTF-16 pair and write its half as an escape, which becomes
+// U+FFFD.
+var lenient = jsontext.AllowInvalidUTF8(true)
+
 // claudeLine is the part of a line of stdout of Claude Code that the adapter
 // reads.
 type claudeLine struct {
@@ -36,7 +41,7 @@ type claudeLine struct {
 // parseLine reads a line of stdout of Claude Code.
 func parseLine(b []byte) (claudeLine, error) {
 	var l claudeLine
-	if err := json.Unmarshal(b, &l); err != nil {
+	if err := json.Unmarshal(b, &l, lenient); err != nil {
 		return l, fmt.Errorf("read a line of claude: %w", err)
 	}
 	return l, nil
@@ -75,7 +80,7 @@ func (c *claudeEvents) events(l claudeLine) []protocol.EventBody {
 	}
 	// The content of a message of the person is a text, not blocks.
 	var blocks []contentBlock
-	if json.Unmarshal(l.Message.Content, &blocks) != nil {
+	if json.Unmarshal(l.Message.Content, &blocks, lenient) != nil {
 		return nil
 	}
 	var out []protocol.EventBody
@@ -103,11 +108,11 @@ func (c *claudeEvents) events(l claudeLine) []protocol.EventBody {
 // its text blocks joined with a newline.
 func resultText(content jsontext.Value) string {
 	var text string
-	if json.Unmarshal(content, &text) == nil {
+	if json.Unmarshal(content, &text, lenient) == nil {
 		return text
 	}
 	var blocks []contentBlock
-	if json.Unmarshal(content, &blocks) != nil {
+	if json.Unmarshal(content, &blocks, lenient) != nil {
 		return ""
 	}
 	var texts []string
@@ -134,11 +139,11 @@ func toolArg(name string, input jsontext.Value) string {
 		return ""
 	}
 	var fields map[string]jsontext.Value
-	if json.Unmarshal(input, &fields) != nil {
+	if json.Unmarshal(input, &fields, lenient) != nil {
 		return ""
 	}
 	var arg string
-	if json.Unmarshal(fields[key], &arg) != nil {
+	if json.Unmarshal(fields[key], &arg, lenient) != nil {
 		return ""
 	}
 	return arg
@@ -169,10 +174,10 @@ type askCall struct {
 // becomes the mark of its option.
 func newAskCall(l claudeLine) (*askCall, []protocol.Question, error) {
 	c := &askCall{requestID: l.RequestID, replies: map[uuid.UUID]protocol.Reply{}}
-	if err := json.Unmarshal(l.Request.Input, &c.input); err != nil {
+	if err := json.Unmarshal(l.Request.Input, &c.input, lenient); err != nil {
 		return nil, nil, fmt.Errorf("read the input of AskUserQuestion: %w", err)
 	}
-	if err := json.Unmarshal(c.input["questions"], &c.questions); err != nil {
+	if err := json.Unmarshal(c.input["questions"], &c.questions, lenient); err != nil {
 		return nil, nil, fmt.Errorf("read the questions of AskUserQuestion: %w", err)
 	}
 	if len(c.questions) == 0 {
@@ -244,15 +249,15 @@ func (c *askCall) response() ([]byte, error) {
 	}
 	input := maps.Clone(c.input)
 	var err error
-	if input["answers"], err = json.Marshal(answers); err != nil {
+	if input["answers"], err = json.Marshal(answers, lenient); err != nil {
 		return nil, fmt.Errorf("write the answers: %w", err)
 	}
 	if len(notes) > 0 {
-		if input["annotations"], err = json.Marshal(notes); err != nil {
+		if input["annotations"], err = json.Marshal(notes, lenient); err != nil {
 			return nil, fmt.Errorf("write the notes: %w", err)
 		}
 	}
-	all, err := json.Marshal(input)
+	all, err := json.Marshal(input, lenient)
 	if err != nil {
 		return nil, fmt.Errorf("write the input: %w", err)
 	}
@@ -297,7 +302,7 @@ func interruptLine() ([]byte, error) {
 
 // marshalLine encodes v as one line of JSON, with no newline.
 func marshalLine(v any) ([]byte, error) {
-	b, err := json.Marshal(v)
+	b, err := json.Marshal(v, lenient)
 	if err != nil {
 		return nil, fmt.Errorf("write a line for claude: %w", err)
 	}

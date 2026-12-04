@@ -26,9 +26,13 @@ var claudeArgs = []string{
 	"--permission-mode", "bypassPermissions", "--permission-prompt-tool", "stdio", "--permission-prompts", "host",
 }
 
-// quitWait is the longest wait for a harness process to end when the Servo
-// stops.
-const quitWait = 5 * time.Second
+const (
+	// quitWait is the longest wait for a harness process to end when the
+	// Servo stops.
+	quitWait = 5 * time.Second
+	// inLines is how many lines for stdin wait while Claude Code reads none.
+	inLines = 64
+)
 
 // claudeRun is the state of a running Claude Code session. Only the loop of
 // claude uses it.
@@ -39,6 +43,10 @@ type claudeRun struct {
 	events claudeEvents
 	// calls holds the open AskUserQuestion calls by their request ids.
 	calls map[string]*askCall
+	// in holds the lines for stdin, in order. writer writes them from a
+	// goroutine of its own, so the loop goes on reading stdout while Claude
+	// Code writes and does not read.
+	in chan []byte
 }
 
 // claude runs the Claude Code session of m until it ends: at a stop, when the
@@ -69,7 +77,8 @@ func (s *servo) claude(ctx context.Context, sid uuid.UUID, ses *session, m proto
 	lines := make(chan []byte)
 	go func() {
 		defer close(lines)
-		if err := readLines(io.TeeReader(p.stdout, logFile), maxLine, what, func(l []byte) { lines <- l }); err != nil {
+		out := io.TeeReader(p.stdout, &harnessLog{f: logFile, what: "the harness log of " + sid.String()})
+		if err := readLines(out, maxLine, what, func(l []byte) { lines <- l }); err != nil {
 			log.Printf("[WARN] %v", err)
 		}
 	}()
@@ -86,12 +95,14 @@ func (s *servo) claude(ctx context.Context, sid uuid.UUID, ses *session, m proto
 		lastErr <- last
 	}()
 
-	r := &claudeRun{s: s, sid: sid, p: p, calls: map[string]*askCall{}}
+	r := &claudeRun{s: s, sid: sid, p: p, calls: map[string]*askCall{}, in: make(chan []byte, inLines)}
+	go r.writer()
 	r.write(userLine(m.Prompt))
 	for {
 		select {
 		case l, ok := <-lines:
 			if !ok {
+				close(r.in)
 				// os/exec closes the pipes at Wait, so the last line of
 				// stderr comes first.
 				last := <-lastErr
@@ -112,14 +123,13 @@ func (s *servo) claude(ctx context.Context, sid uuid.UUID, ses *session, m proto
 				wait = s.stopWait
 			}
 			r.end(lines, lastErr, wait)
+			if stopped && done {
+				s.emit(sid, protocol.Ended{Outcome: protocol.EndingDone})
+				return
+			}
 			// When the Servo stops, the session ends with the process, and
 			// #14 resumes it.
-			switch {
-			case stopped && done:
-				s.emit(sid, protocol.Ended{Outcome: protocol.EndingDone})
-			case stopped:
-				s.emit(sid, protocol.Ended{Outcome: protocol.EndingCancelled, Text: "stopped"})
-			}
+			s.stopped(ctx, sid)
 			return
 		}
 	}
@@ -195,14 +205,12 @@ func (r *claudeRun) callOf(q uuid.UUID) *askCall {
 	return nil
 }
 
-// end interrupts the turn, closes stdin, and reads stdout up to its end,
-// which comes when the process ends. When the process has not ended after
-// wait, end kills it. Then it waits for the process.
+// end interrupts the turn, ends stdin after the lines before it, and reads
+// stdout up to its end, which comes when the process ends. When the process
+// has not ended after wait, end kills it. Then it waits for the process.
 func (r *claudeRun) end(lines <-chan []byte, lastErr <-chan string, wait time.Duration) {
 	r.write(interruptLine())
-	if err := r.p.stdin.Close(); err != nil {
-		log.Printf("[WARN] session %v: close the stdin of claude: %v", r.sid, err)
-	}
+	close(r.in)
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	for open := true; open; {
@@ -220,16 +228,28 @@ func (r *claudeRun) end(lines <-chan []byte, lastErr <-chan string, wait time.Du
 	}
 }
 
-// write writes the line b to stdin, with its newline, and logs an error of
-// the line or of the write.
-// ponytail: a write waits while the pipe is full, so a claude that reads
-// nothing holds the session; write from a goroutine if one ever does.
+// write puts the line b, with its newline, in the lines for stdin, and logs
+// an error of the line.
+// ponytail: after inLines lines that Claude Code does not read, write waits,
+// and the loop with it; a queue with no limit takes that away.
 func (r *claudeRun) write(b []byte, err error) {
-	if err == nil {
-		_, err = r.p.stdin.Write(append(b, '\n'))
-	}
 	if err != nil {
 		log.Printf("[WARN] session %v: write to claude: %v", r.sid, err)
+		return
+	}
+	r.in <- append(b, '\n')
+}
+
+// writer writes each line of r.in to stdin, and closes stdin when r.in
+// closes.
+func (r *claudeRun) writer() {
+	for b := range r.in {
+		if _, err := r.p.stdin.Write(b); err != nil {
+			log.Printf("[WARN] session %v: write to claude: %v", r.sid, err)
+		}
+	}
+	if err := r.p.stdin.Close(); err != nil {
+		log.Printf("[WARN] session %v: close the stdin of claude: %v", r.sid, err)
 	}
 }
 

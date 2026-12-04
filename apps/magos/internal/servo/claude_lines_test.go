@@ -145,6 +145,20 @@ func TestAskCallForeignReply(t *testing.T) {
 	assert.Empty(t, call.replies)
 }
 
+// Claude Code can cut a text inside a UTF-16 pair and write its half as an
+// escape: the line still gives its event, and a call with such an input is
+// still allowed.
+func TestLoneSurrogate(t *testing.T) {
+	var c claudeEvents
+	got := c.events(line(t, `{"type":"user","parent_tool_use_id":null,"message":{"content":[`+
+		`{"type":"tool_result","tool_use_id":"t1","content":"abc\ud83d"}]}}`))
+	require.Len(t, got, 1)
+	same(t, got[0], protocol.ToolResult{CallID: "t1", Output: "abc\uFFFD"})
+	allow, err := allowLine("r1", jsontext.Value(`{"command":"echo \ud83d"}`))
+	require.NoError(t, err)
+	assert.Contains(t, string(allow), "\"updatedInput\":{\"command\":\"echo \uFFFD\"}")
+}
+
 func TestControlLines(t *testing.T) {
 	got, err := userLine("Hi.")
 	require.NoError(t, err)
