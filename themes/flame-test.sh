@@ -205,13 +205,76 @@ case_load() {
 	done
 }
 
-case_moves() {
+# At rest the character does not move: loaded in each state, 1 s and 1.5 s
+# give the same frame. After a change, case_once checks the rest.
+case_rest() {
 	local s n
 	for s in "${states[@]}"; do
-		shot "moves-$s" --data=state="$s" --advance=1
-		n=$(differ "$tmp/moves-$s.png" --data=state="$s" --advance=1 --advance=0.3s)
-		[ "$n" -gt 0 ] || fail "$s does not move"
+		shot "rest-$s" --data=state="$s" --advance=1s
+		n=$(differ "$tmp/rest-$s.png" --data=state="$s" --advance=1.5s)
+		[ "$n" = 0 ] || fail "$s moves at rest: $n pixels"
 	done
+}
+
+# It loads in its pose: frames 1 and 2 with motion are the pose with reduce
+# motion, settled (case_still makes still-<state>.png).
+case_load_pose() {
+	local s a n
+	for s in "${states[@]}"; do
+		for a in 1 2; do
+			n=$(differ "$tmp/still-$s.png" --data=state="$s" --advance="$a")
+			[ "$n" = 0 ] || fail "$s loads $n pixels away from its pose at frame $a"
+		done
+	done
+}
+
+# A change plays one cycle, then holds the pose. The longest cycle is idle,
+# 6.4 s; at 8.5 s and 9 s, 2 s after it, every state is back in its pose.
+case_once() {
+	local s from go t n
+	for s in "${states[@]}"; do
+		from=idle
+		[ "$s" = idle ] && from=working
+		go=(--data=state="$from" --advance=1s --data=state="$s")
+		shot "once-$s" "${go[@]}" --advance=0.1s
+		n=$(differ "$tmp/once-$s.png" "${go[@]}" --advance=0.4s)
+		[ "$n" -gt 0 ] || fail "$s does not move after a change"
+		for t in 8.5s 9s; do
+			n=$(differ "$tmp/still-$s.png" "${go[@]}" --advance="$t")
+			[ "$n" = 0 ] || fail "$s is $n pixels from its pose $t after a change"
+		done
+	done
+	# a change back to a state that finished its cycle plays it again
+	go=(--data=state=idle --advance=1s --data=state=working --advance=3s --data=state=idle --advance=0.05s --data=state=working)
+	shot again "${go[@]}" --advance=0.1s
+	n=$(differ "$tmp/again.png" "${go[@]}" --advance=0.4s)
+	[ "$n" -gt 0 ] || fail "working does not play again after idle"
+	# two changes inside one cycle: the last state holds its pose after its cycle
+	n=$(differ "$tmp/still-waiting.png" --data=state=idle --advance=1s --data=state=working --advance=0.3s --data=state=waiting --advance=8.5s)
+	[ "$n" = 0 ] || fail "working then waiting ends $n pixels from waiting"
+}
+
+# Under the pointer the state loops past its first cycle; when the pointer
+# leaves, the pose is back after the blends of 150 ms, the perk too.
+case_hover_loop() {
+	local on n
+	on=(--data=state=working --data=hovered=true --advance=2.5s)
+	shot loop "${on[@]}"
+	n=$(differ "$tmp/loop.png" "${on[@]}" --advance=0.3s)
+	[ "$n" -gt 0 ] || fail "working does not loop under the pointer"
+	n=$(differ "$tmp/still-working.png" "${on[@]}" --data=hovered=false --advance=0.2s)
+	[ "$n" = 0 ] || fail "working is $n pixels from its pose 0.2 s after the pointer left"
+	# a change under the pointer loops the new state, and leaves to its pose
+	on=(--data=state=working --data=hovered=true --advance=1s --data=state=waiting --advance=2s)
+	shot loop-change "${on[@]}"
+	n=$(differ "$tmp/loop-change.png" "${on[@]}" --advance=0.3s)
+	[ "$n" -gt 0 ] || fail "waiting does not loop after a change under the pointer"
+	n=$(differ "$tmp/still-waiting.png" "${on[@]}" --data=hovered=false --advance=0.2s)
+	[ "$n" = 0 ] || fail "waiting is $n pixels from its pose after the pointer left"
+	# reduce motion in the middle of the loop: the pose at once, and the perk
+	# eases back in 150 ms as in #18
+	n=$(differ "$tmp/still-working.png" --data=state=working --data=hovered=true --advance=1.3s --data=reduceMotion=true --advance=0.2s)
+	[ "$n" = 0 ] || fail "reduce motion leaves the loop $n pixels from the pose"
 }
 
 case_pose() {
@@ -260,8 +323,8 @@ case_state_chain() {
 
 case_reduce_mid_run() {
 	local n
-	shot reduce-mid --data=state=working --advance=1s --data=reduceMotion=true --advance=0.2s
-	n=$(differ "$tmp/reduce-mid.png" --data=state=working --advance=1s --data=reduceMotion=true --advance=0.5s)
+	shot reduce-mid --data=state=idle --advance=1 --data=state=working --advance=0.5s --data=reduceMotion=true --advance=0.2s
+	n=$(differ "$tmp/reduce-mid.png" --data=state=idle --advance=1 --data=state=working --advance=0.5s --data=reduceMotion=true --advance=0.5s)
 	[ "$n" = 0 ] || fail "reduce motion in the middle of working leaves $n pixels moving"
 }
 
@@ -287,9 +350,9 @@ case_nudge() {
 	n=$(fired nudge reduced idle 0.15s --data=reduceMotion=true)
 	[ "$n" = 0 ] || fail "the nudge shows with reduce motion: $n pixels"
 	# 0.1 s in, the bounce is at its top: the spark centre is 4 px above (112, 22);
-	# in merged, its green sparks show at the same moment.
-	probe FFF5BE3C 112,18 --data=state=merged --advance=1.533s --data=nudge=1 --advance=0.1s
-	probe FF2FB45B 72,28 --data=state=merged --advance=1.533s --data=nudge=1 --advance=0.1s
+	# in merged, looping under the pointer, its green sparks show at the same moment.
+	probe FFF5BE3C 112,18 --data=state=merged --data=hovered=true --advance=1.533s --data=nudge=1 --advance=0.1s
+	probe FF2FB45B 72,28 --data=state=merged --data=hovered=true --advance=1.533s --data=nudge=1 --advance=0.1s
 }
 
 # The reaction to the pointer.
@@ -369,7 +432,7 @@ case_edges() {
 	edge "idle" --data=state=idle --data=detail=blaze --data=hovered=true --data=lookX=1 --advance=1.5s --data=nudge=1 --advance=0.1s
 	edge "working" --data=state=working --data=detail=ember --data=hovered=true --data=lookX=-1 --advance=1.25s --data=nudge=1 --advance=0.1s
 	edge "failed" --data=state=failed --data=detail=curl --data=hovered=true --data=lookX=1 --advance=1.4s --data=nudge=1 --advance=0.1s
-	edge "off" --data=state=off --data=detail=one --advance=2.9s
+	edge "off" --data=state=idle --data=detail=one --advance=1 --data=state=off --advance=2.9s
 	# the swirl of stuck spins: check it through one turn, 1.2 s
 	local i=0
 	for t in 0.9s 1.1s 1.3s 1.5s 1.7s 1.9s 2.1s; do
@@ -421,7 +484,9 @@ case_triggers_stop() {
 	done
 }
 
-for test in $(grep -o '^case_[a-z0-9_]*' "$0"); do
+# With no argument, every case; else only the cases it names.
+[ $# -gt 0 ] || set -- $(grep -o '^case_[a-z0-9_]*' "$0")
+for test in "$@"; do
 	"$test"
 	echo "ok ${test#case_}"
 done
