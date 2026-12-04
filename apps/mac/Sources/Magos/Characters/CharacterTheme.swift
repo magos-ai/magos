@@ -26,10 +26,7 @@ final class CharacterTheme {
 
   let file: File
 
-  /// Reads the manifest first, so a theme without its files throws before
-  /// the runtime gets them.
   init(worker: Worker, bundle: Bundle = .module) async throws {
-    _ = try ThemeManifest.builtIn(bundle)
     guard let riv = bundle.url(forResource: "characters", withExtension: "riv") else {
       throw CocoaError(.fileNoSuchFile)
     }

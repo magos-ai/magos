@@ -45,7 +45,12 @@ We will play the characters with RiveRuntime of rive-ios, as follows.
   the error goes to the unified log, and each place stays empty.
 - **At rest.** The view pauses at each settle of its state machine,
   and a change of a value or a trigger starts it again. A value that
-  does not change is not set. So a character at rest takes no CPU.
+  does not change is not set. So a character at rest takes no CPU;
+  with no pause, the view takes 3 % of a core at rest. RiveRuntime
+  gives no signal of a frame, so a settle that it posted just before a
+  new value can come after that value, and pause the view before the
+  value plays. So after a new value or a trigger, the view starts once
+  more 50 ms after the next settle, and settles again.
 - **The values.** The state comes from the sessions of the workspace,
   by the map of PDR 0023. The pointer comes from one tracking area on
   the window (`Pointer.swift`): `lookX` and `lookY` are the offset from
@@ -91,10 +96,8 @@ Bad:
   a theme from outside with one. A move of the pin is also a read for
   security: read the release notes from the pinned version, walk the
   three places again, and commit `Package.resolved`.
-- RiveRuntime gives no signal of a frame. A settle that the runtime
-  posted just before a new value can pause the view before that value
-  plays; the next value or trigger plays it. The window of this race
-  is one frame, and the walk did not show it.
+- A trigger or a finish while a character loads, tens of milliseconds
+  after the window opens or the workspace changes, plays nothing.
 - The first build fetches rive-ios and its framework from GitHub, so
   it needs the network.
 - `swift test` runs the three tests of the runtime only where there is

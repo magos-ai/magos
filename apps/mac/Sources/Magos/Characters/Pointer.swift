@@ -48,7 +48,11 @@ struct PointerTracking: NSViewRepresentable {
       // The frame view holds the toolbar and the content.
       guard let frame = window?.contentView?.superview else { return }
       let area = NSTrackingArea(
-        rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+        rect: .zero,
+        options: [
+          .mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect,
+          .enabledDuringMouseDrag,
+        ],
         owner: self)
       frame.addTrackingArea(area)
       self.area = area

@@ -91,13 +91,8 @@ private func agent(_ sessions: [Session], linked: Bool = true, online: Int = 1) 
   #expect(two.line == "Now?")
 }
 
-/// The newest session gives the line: of the ended ones, and of the working
-/// ones.
+/// The newest working session gives the line.
 @Test func theNewestSessionGivesTheLine() {
-  let ended = agent([
-    session(.done, title: "Newest", endedAt: 2000), session(.done, title: "Older", endedAt: 1000),
-  ])
-  #expect(ended.line == "Newest")
   let working = agent([session(.working, step: "Newest"), session(.working, step: "Older")])
   #expect(working.line == "Newest")
 }
@@ -119,9 +114,10 @@ private func agent(_ sessions: [Session], linked: Bool = true, online: Int = 1) 
   #expect(agent([session(.lost, endedAt: 2000)]).caption == "Lost")
 }
 
-@Test func doneAndCancelledAreFree() {
-  #expect(agent([session(.done, endedAt: 1000)]).state == .idle)
-  #expect(agent([session(.cancelled, endedAt: 1000)]).state == .idle)
+@Test func cancelledIsFree() {
+  let cancelled = agent([session(.cancelled, endedAt: 1000)])
+  #expect(cancelled.state == .idle)
+  #expect(cancelled.caption == "Free")
 }
 
 @Test func liveAndOfflineBeatAFailedSession() {

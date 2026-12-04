@@ -23,6 +23,8 @@ struct AgentCharacter: View {
   /// The values that the parts hold now.
   @State private var shown: CharacterValues?
   @State private var paused = false
+  /// A value or a trigger came since the last settle.
+  @State private var woke = false
   @State private var centre = CGPoint.zero
 
   private var values: CharacterValues? {
@@ -50,44 +52,57 @@ struct AgentCharacter: View {
       centre = $0
     }
     .task { await load() }
-    .onChange(of: values) { _, new in
+    // Keyed on the parts too: a value that changed during the load plays
+    // when the parts come.
+    .onChange(of: parts == nil ? nil : values) { _, new in
       guard let parts, let new, new != shown else { return }
-      paused = false
       parts.set(new, from: shown)
       shown = new
+      wake()
     }
     .onChange(of: poke) { fire("poke") }
     .onChange(of: nudge) { fire("nudge") }
     .accessibilityHidden(true)
   }
 
-  /// Makes the parts with the values of now, so that the character loads in
-  /// its pose, then pauses the view at each settle of its state machine.
+  /// Makes the parts with the values of the view's start, so that the
+  /// character loads in its pose, then pauses the view at each settle of its
+  /// state machine.
   private func load() async {
     guard let theme = await CharacterTheme.shared.value, let made = values else { return }
-    let new: CharacterParts
     do {
-      new = try await theme.character(made)
+      let new = try await theme.character(made)
+      shown = made
+      // A view that appears again keeps its state, also a pause.
+      paused = false
+      parts = new
+      for await _ in new.stateMachine.settledStream() {
+        paused = true
+        // A settle that the runtime posted before a new value can come after
+        // it, and pause the view before that value plays. So after a new
+        // value the view starts once more, and settles again.
+        if woke {
+          woke = false
+          try? await Task.sleep(for: .milliseconds(50))
+          paused = false
+        }
+      }
+    } catch is CancellationError {
+      // The view went away during the load.
     } catch {
       CharacterTheme.log.error("A character did not load: \(error, privacy: .public)")
-      return
     }
-    // A value that changed during the load plays as a change.
-    let now = values ?? made
-    new.set(now, from: made)
-    shown = now
-    // A view that appears again keeps its state, also a pause.
+  }
+
+  private func wake() {
     paused = false
-    parts = new
-    for await _ in new.stateMachine.settledStream() {
-      paused = true
-    }
+    woke = true
   }
 
   private func fire(_ trigger: String) {
     guard let parts else { return }
-    paused = false
     parts.fire(trigger)
+    wake()
   }
 }
 

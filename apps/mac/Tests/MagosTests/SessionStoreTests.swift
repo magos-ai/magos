@@ -29,6 +29,7 @@ import Testing
   #expect(store.take(ended(2, a, .failed)))
   #expect(store.take(one))
   #expect(store.take(two))
+  #expect(!store.take(two))
   #expect(got == [one, two])
 }
 
