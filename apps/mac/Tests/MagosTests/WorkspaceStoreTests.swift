@@ -98,6 +98,22 @@ final class WorkspaceStoreTests {
     #expect(add.glyph == "sparkle")
     #expect(store.workspaces.map(\.name) == ["Personal"])
     #expect(store.current == .workspace(add.id))
+    // The core makes the main agent with the id of the add (ADR 0009).
+    #expect(
+      store.workspaces.first?.agent
+        == Agent(id: WorkspaceStore.personal, name: "Personal", main: true))
+  }
+
+  /// A first-run "Personal" that the core already has gets the same main
+  /// agent: the id of the add.
+  @Test func anAlreadyDoneAddKeepsItsAgent() async {
+    store.replace([])
+    core.answer(.alreadyDone)
+    await store.adding?.value
+    #expect(store.workspaces.map(\.id) == [WorkspaceStore.personal])
+    #expect(
+      store.workspaces.first?.agent
+        == Agent(id: WorkspaceStore.personal, name: "Personal", main: true))
   }
 
   /// A welcome with no workspace while an add of the sheet waits adds
