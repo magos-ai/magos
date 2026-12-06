@@ -11,6 +11,7 @@
 - 2026-12-04 #19: Decision. Was: "it perks up while its row or thread is under the pointer".
 - 2026-12-04 #19: Decision, the map of the states. Was: no map from the sessions to the states.
 - 2026-12-04 #19: Decision, themes. Was: "stays (#19, PDR 0005)."
+- 2026-12-06 #104: Decision, which main agent. Was: "The main agent starts as crown and violet".
 
 ## Decision
 
@@ -20,9 +21,9 @@
 - The detail of an agent is the shape of its flame, one of six: one
   tongue, crown, twin, curl, with an ember, blaze. Its colour is one of
   nine: red, orange, amber, green, teal, blue, indigo, violet, pink. The
-  pair of shape and colour names the agent. The main agent starts as
-  crown and violet, Development as one tongue and blue, and each new
-  agent gets the next free pair. The person can pick another pair.
+  pair of shape and colour names the agent. The main agent of a
+  workspace starts as crown and violet, Development as one tongue and
+  blue, and each new agent gets the next free pair. The person can pick another pair.
 - The pose and the mark of each state show what the agent does: idle,
   working, waiting for you, PR open, merged, failed, stuck and off. A
   change of state plays one cycle of the new state, a short nudge plays

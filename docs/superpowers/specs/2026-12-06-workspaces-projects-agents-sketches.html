@@ -1,0 +1,1454 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magos: workspaces, projects, agents</title>
+<style data-sketch-kit="0.24.0">
+/* One black marker on bare paper. Scoped foundation for disposable review prototypes.
+   There is one ink; everything quieter is that ink thinned. A fill is only ever that ink or the
+   page, so a drawn frame sits on the page rather than around a card of some other colour. A
+   browser paints its own colours into a native control, a link and an autofilled field, so each
+   is taken back below. */
+[data-sketch] {
+  color-scheme: light;
+  --sketch-page: #fbfbf8; --sketch-ink: #1b1b19;
+  --sketch-muted: color-mix(in srgb, var(--sketch-ink) 68%, transparent);
+  --sketch-wash: color-mix(in srgb, var(--sketch-ink) 10%, transparent);
+  --sketch-stroke: 1.7px; --sketch-space: 8px;
+  /* A drawn box: four unequal corner radii, so no edge looks machine-made. */
+  --sketch-wobble: 18px 5px 14px 7px / 6px 16px 5px 17px;
+  margin: 0; color: var(--sketch-ink); background: var(--sketch-page);
+  font: 14px/1.5 Geist, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+html[data-theme="dark"] [data-sketch], html[data-theme="dark"][data-sketch] {
+  /* The marker is the light stroke; the page is what went dark. */
+  color-scheme: dark;
+  --sketch-page: #141513; --sketch-ink: #efeee6;
+}
+[data-sketch] *, [data-sketch] *::before, [data-sketch] *::after { box-sizing: border-box; }
+[data-sketch] h1 { font-size: 30px; line-height: 1.2; letter-spacing: -1px; }
+[data-sketch] h2 { font-size: 18px; line-height: 1.35; letter-spacing: -.3px; }
+[data-sketch] h3 { font-size: 14px; line-height: 1.5; }
+[data-sketch] :is(button, input, textarea, select) { font: inherit; color: inherit; }
+[data-sketch] :is(input[type="radio"], input[type="checkbox"]) {
+  appearance: none; -webkit-appearance: none; flex: none; margin: 0;
+  width: 18px; height: 18px; background: none; cursor: pointer;
+  border: var(--sketch-stroke) solid var(--sketch-ink);
+  border-radius: 52% 48% 51% 49% / 49% 52% 48% 51%;
+}
+[data-sketch] input[type="checkbox"] { border-radius: 5px 2px 4px 3px / 3px 4px 2px 5px; }
+[data-sketch] :is(input[type="radio"], input[type="checkbox"]):checked { background: var(--sketch-ink); }
+/* Half-chosen: a struck bar, so it is not read as either of the other two. */
+[data-sketch] input[type="checkbox"]:indeterminate {
+  background: linear-gradient(var(--sketch-ink), var(--sketch-ink)) center / 60% var(--sketch-stroke) no-repeat;
+}
+[data-sketch] :is(input[type="radio"], input[type="checkbox"]):hover:not(:disabled) { box-shadow: 0 0 0 3px var(--sketch-wash); }
+[data-sketch] :is(input[type="radio"], input[type="checkbox"]):active:not(:disabled) { transform: translateY(1px); }
+[data-sketch] :is(input[type="radio"], input[type="checkbox"]):disabled { opacity: .4; cursor: not-allowed; }
+/* Forced colours repaints an author background, so the chosen state cannot rest on one alone. */
+@media (forced-colors: active) {
+  [data-sketch] :is(input[type="radio"], input[type="checkbox"]):checked { background: CanvasText; border-color: CanvasText; }
+}
+/* Covers what is left native: a range track, a progress bar. */
+[data-sketch] { accent-color: var(--sketch-ink); }
+/* A link keeps the browser's blue and its visited purple unless it is told not to. */
+[data-sketch] :is(a, a:link, a:visited, a:active):not(.sketch-button) { color: inherit; text-decoration-color: var(--sketch-muted); }
+[data-sketch] ::placeholder { color: var(--sketch-muted); }
+[data-sketch] ::selection { background: var(--sketch-wash); }
+
+/* A panel is spacing, not a surface: no fill, so the drawn outline is the only edge. */
+[data-sketch] .sketch-panel { background: none; padding: 24px; }
+/* Two quiet fills, each the ink thinned on the page: a ground under one side of a split area, and an accent under the block that needs a decision. */
+[data-sketch] .sketch-ground { background: color-mix(in srgb, var(--sketch-ink) 6%, var(--sketch-page)); }
+[data-sketch] .sketch-accent { background: color-mix(in srgb, var(--sketch-ink) 12%, var(--sketch-page)); }
+[data-sketch] .sketch-frame { position: relative; isolation: isolate; border: 0; }
+[data-sketch] .sketch-outline { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: -1; overflow: visible; }
+[data-sketch] .sketch-outline path {
+  stroke: var(--sketch-ink); stroke-width: var(--sketch-stroke); fill: none;
+  stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke;
+}
+
+[data-sketch] .sketch-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; min-width: 44px; padding: 10px 16px; cursor: pointer; touch-action: manipulation;
+  background: var(--sketch-ink); color: var(--sketch-page); text-decoration: none;
+  border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: var(--sketch-wobble);
+}
+/* Filled in solid with the same marker, or left as the outline alone. */
+[data-sketch] .sketch-button.secondary { background: none; color: var(--sketch-ink); }
+[data-sketch] .sketch-button:hover:not(:disabled) { background: color-mix(in srgb, var(--sketch-ink) 84%, transparent); }
+[data-sketch] .sketch-button.secondary:hover:not(:disabled) { background: var(--sketch-wash); }
+[data-sketch] .sketch-button:active:not(:disabled) { transform: translateY(1px); }
+[data-sketch] .sketch-button:disabled { opacity: .4; cursor: not-allowed; }
+[data-sketch] .sketch-input {
+  min-height: 44px; width: 100%; padding: 10px 12px; background: none;
+  border: var(--sketch-stroke) solid var(--sketch-ink);
+  border-radius: 6px 16px 5px 15px / 15px 5px 17px 6px;
+}
+/* A choice of a few short values does not need the full line. */
+[data-sketch] :is(select, button).sketch-input { max-width: 320px; }
+/* The native clear button of a search field is blue. It is drawn again as a cross in the ink. */
+[data-sketch] input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none; width: 14px; height: 14px; cursor: pointer;
+  background: linear-gradient(45deg, transparent 43%, var(--sketch-ink) 43% 57%, transparent 57%),
+              linear-gradient(-45deg, transparent 43%, var(--sketch-ink) 43% 57%, transparent 57%);
+}
+[data-sketch] :is(.sketch-input, input):is(:-webkit-autofill, :autofill) {
+  -webkit-text-fill-color: var(--sketch-ink);
+  -webkit-box-shadow: inset 0 0 0 100px var(--sketch-page);
+}
+/* The mark stays 18px; the label around it is the target. */
+[data-sketch] .sketch-choice {
+  display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 10px 12px; cursor: pointer;
+}
+[data-sketch] .sketch-choice:hover { background: var(--sketch-wash); }
+[data-sketch] :focus-visible { outline: var(--sketch-stroke) solid var(--sketch-ink); outline-offset: 3px; }
+
+/* Layout: the spacing every sketch would otherwise write by hand. */
+[data-sketch] .sketch-stack { display: grid; gap: 16px; align-content: start; }
+[data-sketch] .sketch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+[data-sketch] .sketch-spacer { flex: 1; }
+[data-sketch] .sketch-muted { color: var(--sketch-muted); }
+
+/* An overlay covers what lies under it, so the page fills its drawn outline. The fill follows the
+   wobble: a rectangular background or a box shadow shows its corners outside the line. */
+[data-sketch] :is(.sketch-popover, .sketch-menu, .sketch-dialog, .sketch-toast) {
+  position: fixed; z-index: 40; isolation: isolate; margin: 0; border: 0; background: none; color: inherit; overflow: visible;
+}
+[data-sketch] :is(.sketch-popover, .sketch-menu, .sketch-dialog, .sketch-toast) > .sketch-outline path { fill: var(--sketch-page); }
+[data-sketch] [hidden] { display: none !important; }
+[data-sketch] .sketch-popover { width: max-content; max-width: min(360px, calc(100vw - 16px)); padding: 16px; display: grid; gap: 12px; }
+[data-sketch] .sketch-menu { min-width: 200px; max-width: calc(100vw - 16px); padding: 8px; display: grid; }
+[data-sketch] .sketch-menu-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 12px;
+  background: none; border: 0; border-radius: var(--sketch-wobble); text-align: left; text-decoration: none; cursor: pointer;
+}
+[data-sketch] .sketch-menu-item:is(:hover, :focus-visible):not(:disabled) { background: var(--sketch-wash); outline: 0; }
+/* A disabled row and a disabled group label take the muted ink, not opacity, so they keep 4.5:1 on the page. */
+[data-sketch] .sketch-menu-item:disabled { color: var(--sketch-muted); cursor: not-allowed; }
+[data-sketch] .sketch-menu-group-label { padding: 12px 12px 4px; font-weight: 600; }
+[data-sketch] .sketch-menu-group[aria-disabled="true"] > .sketch-menu-group-label { color: var(--sketch-muted); cursor: not-allowed; }
+[data-sketch] .sketch-menu-item[aria-selected="true"] { background: var(--sketch-wash); font-weight: 600; }
+/* A native dialog arrives with a filled box and a dark backdrop; both are taken back. */
+[data-sketch] .sketch-dialog { inset: 0; width: min(480px, calc(100vw - 32px)); height: fit-content; margin: auto; padding: 24px; }
+[data-sketch] .sketch-dialog[open] { display: grid; gap: 16px; }
+[data-sketch] .sketch-dialog::backdrop { background: color-mix(in srgb, var(--sketch-page) 72%, transparent); }
+[data-sketch] .sketch-toast { left: 50%; bottom: 24px; transform: translateX(-50%); max-width: calc(100vw - 32px); padding: 12px 16px; display: flex; align-items: center; gap: 12px; }
+
+/* Icons: one line set drawn with the marker. Write <i data-icon="close"></i>. */
+/* An icon in a line of words sits on the middle of the words. */
+[data-sketch] .sketch-icon { vertical-align: middle; width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+[data-sketch] .sketch-icon-button {
+  display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; flex: none;
+  background: none; border: 0; border-radius: var(--sketch-wobble); cursor: pointer; touch-action: manipulation;
+}
+[data-sketch] .sketch-icon-button:hover:not(:disabled) { background: var(--sketch-wash); }
+/* A hover rule outranks a state rule, so each state that fills names its own hover (#155). */
+[data-sketch] .sketch-icon-button:is([aria-pressed="true"], [aria-expanded="true"]),
+[data-sketch] .sketch-icon-button:is([aria-pressed="true"], [aria-expanded="true"]):hover:not(:disabled) { background: color-mix(in srgb, var(--sketch-ink) 18%, transparent); }
+[data-sketch] :is(.sketch-icon-button, .sketch-chip, .sketch-segmented label):active { transform: translateY(1px); }
+[data-sketch] :is(.sketch-icon-button, .sketch-chip):disabled { opacity: .4; cursor: not-allowed; }
+
+/* One of a few modes: native radios, so the arrow keys work. The chosen one is filled. */
+[data-sketch] .sketch-segmented {
+  display: inline-flex; gap: 2px; padding: 2px; border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: var(--sketch-wobble);
+}
+[data-sketch] .sketch-segmented label {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 44px; min-height: 44px; padding: 0 14px; cursor: pointer; border-radius: var(--sketch-wobble);
+}
+[data-sketch] .sketch-segmented input { position: absolute; opacity: 0; pointer-events: none; }
+[data-sketch] .sketch-segmented label:hover { background: var(--sketch-wash); }
+[data-sketch] .sketch-segmented label:has(input:checked) { background: var(--sketch-ink); color: var(--sketch-page); }
+[data-sketch] .sketch-segmented label:has(input:focus-visible) { outline: var(--sketch-stroke) solid var(--sketch-ink); outline-offset: 3px; }
+[data-sketch] .sketch-segmented label:has(input:disabled) { opacity: .4; cursor: not-allowed; }
+
+/* An immediate on or off setting. The label stays the same in both states. */
+[data-sketch] .sketch-switch { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+[data-sketch] .sketch-switch input[type="checkbox"] {
+  position: relative; width: 40px; height: 24px; border-radius: 13px 11px 12px 13px / 12px 13px 11px 12px;
+}
+[data-sketch] .sketch-switch input[type="checkbox"]::before {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 15px; height: 15px; border-radius: 50%;
+  background: var(--sketch-ink); transition: transform .16s;
+}
+[data-sketch] .sketch-switch input[type="checkbox"]:checked::before { background: var(--sketch-page); transform: translateX(16px); }
+@media (prefers-reduced-motion: reduce) { [data-sketch] .sketch-switch input::before { transition: none; } }
+
+/* A chip is a filter or a removable tag: a button. A badge is a passive status word. */
+[data-sketch] .sketch-chip {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px;
+  background: none; border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: 16px 14px 17px 13px / 14px 17px 13px 16px; cursor: pointer;
+}
+/* The pill is drawn 32px tall; its target reaches 44px. */
+[data-sketch] .sketch-chip::after { content: ""; position: absolute; inset: -7px -2px; }
+[data-sketch] .sketch-chip:hover:not(:disabled) { background: var(--sketch-wash); }
+[data-sketch] .sketch-chip[aria-pressed="true"] { background: var(--sketch-ink); color: var(--sketch-page); }
+/* Without this, a pressed chip on hover took the wash and kept the page as its words (#155). */
+[data-sketch] .sketch-chip[aria-pressed="true"]:hover:not(:disabled) { background: color-mix(in srgb, var(--sketch-ink) 84%, transparent); }
+[data-sketch] .sketch-badge {
+  display: inline-block; padding: 1px 8px; font-size: 13px; font-weight: 600; white-space: nowrap;
+  border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: 4px 9px 5px 8px / 8px 4px 9px 5px;
+}
+/* Only the state to act on first is filled. */
+[data-sketch] .sketch-badge.strong { background: var(--sketch-ink); color: var(--sketch-page); }
+
+/* A field: a permanent label, the control, then an error tied to it. */
+[data-sketch] .sketch-field { display: grid; gap: 6px; color: var(--sketch-muted); }
+[data-sketch] .sketch-field :is(input, textarea, select), [data-sketch] .sketch-error { color: var(--sketch-ink); }
+[data-sketch] textarea.sketch-input { min-height: 88px; resize: vertical; }
+[data-sketch] select.sketch-input {
+  appearance: none; -webkit-appearance: none; padding-right: 36px; cursor: pointer;
+  background: linear-gradient(45deg, transparent 50%, currentColor 50%) right 19px center / 6px 6px no-repeat,
+              linear-gradient(135deg, currentColor 50%, transparent 50%) right 13px center / 6px 6px no-repeat;
+}
+/* An open select is drawn as a sketch menu. A browser with appearance: base-select draws the list
+   from these rules. Every other browser gets a sketch-menu from sketch.js (#154). */
+@supports (appearance: base-select) {
+  [data-sketch] select.sketch-input, [data-sketch] select.sketch-input::picker(select) { appearance: base-select; }
+  [data-sketch] select.sketch-input::picker-icon, [data-sketch] select.sketch-input option::checkmark { display: none; }
+  /* The browser opened the list on the side with more space and shrank it to fit, so the list of a
+     lower field hid the row above it. The list now opens below at full height, and goes above when
+     it does not fit there. A list taller than both sides shrinks and scrolls (#173). */
+  @position-try --sketch-list-short { max-block-size: stretch; min-block-size: 160px; }
+  [data-sketch] select.sketch-input::picker(select) {
+    position-try: normal flip-block, flip-inline, flip-block flip-inline, --sketch-list-short, --sketch-list-short flip-block;
+    max-block-size: none;
+    min-width: max(200px, anchor-size(width)); max-width: calc(100vw - 16px); margin-block: 8px; padding: 8px;
+    color: var(--sketch-ink); background: var(--sketch-page); font: inherit;
+    border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: var(--sketch-wobble);
+  }
+  [data-sketch] select.sketch-input option {
+    display: flex; align-items: center; min-height: 44px; padding: 8px 12px; border-radius: var(--sketch-wobble); cursor: pointer;
+  }
+  [data-sketch] select.sketch-input option:is(:hover, :focus-visible):not(:disabled) { background: var(--sketch-wash); outline: 0; }
+  [data-sketch] select.sketch-input option:checked { background: var(--sketch-wash); font-weight: 600; }
+  [data-sketch] select.sketch-input optgroup { padding-top: 4px; color: var(--sketch-ink); font-weight: 600; }
+  [data-sketch] select.sketch-input optgroup option { font-weight: 400; }
+  [data-sketch] select.sketch-input :is(option, optgroup):disabled { color: var(--sketch-muted); cursor: not-allowed; }
+}
+[data-sketch] .sketch-input[aria-invalid="true"] { border-width: calc(var(--sketch-stroke) * 2); }
+[data-sketch] .sketch-error { font-weight: 600; }
+[data-sketch] .sketch-input:disabled { opacity: .4; cursor: not-allowed; }
+
+/* Tabs: the chosen tab is underlined with the marker. */
+[data-sketch] .sketch-tabs { display: flex; gap: 4px; overflow-x: auto; }
+[data-sketch] .sketch-tabs [role="tab"] {
+  min-height: 44px; padding: 0 12px; background: none; border: 0; border-bottom: 3px solid transparent; cursor: pointer; white-space: nowrap;
+}
+[data-sketch] .sketch-tabs [role="tab"]:hover { background: var(--sketch-wash); }
+[data-sketch] .sketch-tabs [role="tab"][aria-selected="true"] { border-bottom-color: var(--sketch-ink); font-weight: 600; }
+
+/* Records in a table. A wide table scrolls inside its own box, not the page. */
+[data-sketch] .sketch-table-box { overflow-x: auto; }
+[data-sketch] .sketch-table { width: 100%; border-collapse: collapse; }
+[data-sketch] .sketch-table th { text-align: left; font-weight: 600; color: var(--sketch-muted); padding: 8px 12px; border-bottom: var(--sketch-stroke) solid var(--sketch-ink); white-space: nowrap; }
+[data-sketch] .sketch-table td { padding: 10px 12px; border-bottom: 1px solid var(--sketch-wash); }
+
+/* A picture, an avatar or a chart that is not decided yet: a crossed box. */
+[data-sketch] .sketch-placeholder {
+  display: grid; place-items: center; min-height: 96px; color: var(--sketch-muted);
+  border: var(--sketch-stroke) solid var(--sketch-muted); border-radius: var(--sketch-wobble);
+  background: linear-gradient(to top right, transparent calc(50% - 1px), var(--sketch-wash) 50%, transparent calc(50% + 1px)),
+              linear-gradient(to bottom right, transparent calc(50% - 1px), var(--sketch-wash) 50%, transparent calc(50% + 1px));
+}
+/* Page layouts for templates/<category>/<name>.html. Phone first, then a tablet step at 600 px and a desktop step at 1000 px.
+   .sketch-phone-only, .sketch-from-tablet, .sketch-from-desktop and .sketch-until-desktop show an element only at those widths. */
+[data-sketch] :is(.sketch-main, .sketch-narrow, .sketch-stack) > :is(h1, h2, h3, p, fieldset) { margin: 0; }
+[data-sketch] .sketch-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: var(--sketch-stroke) solid var(--sketch-ink); }
+[data-sketch] .sketch-nav { display: flex; gap: 4px; padding: 8px 16px; overflow-x: auto; }
+[data-sketch] :is(.sketch-nav, .sketch-bar, .sketch-list, .sketch-main, .sketch-narrow) a:not(.sketch-button), [data-sketch] .sketch-split > * > a:not(.sketch-button) { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-width: 44px; min-height: 44px; }
+[data-sketch] :is(.sketch-main, .sketch-narrow, .sketch-split > *) > a:not(.sketch-button) { justify-self: start; }
+[data-sketch] :is(.sketch-tabs [role="tab"], .sketch-switch, input[type="range"]) { min-width: 44px; min-height: 44px; } /* Every touch target is at least 44 px. */
+[data-sketch] .sketch-nav a { padding: 0 12px; white-space: nowrap; text-decoration: none; border-radius: var(--sketch-wobble); }
+[data-sketch] .sketch-nav a:hover { background: var(--sketch-wash); }
+[data-sketch] .sketch-nav a[aria-current] { font-weight: 600; background: var(--sketch-wash); }
+/* An app shell: a bottom tab bar on a phone, an icon rail from 600 px with .sketch-rail, a side nav from 1000 px. */
+[data-sketch] .sketch-shell { display: grid; grid-template: auto 1fr auto / minmax(0, 1fr); min-height: 100vh; }
+[data-sketch] .sketch-shell > .sketch-bar { grid-column: 1 / -1; }
+[data-sketch] .sketch-shell > .sketch-nav { order: 1; position: sticky; bottom: 0; z-index: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 4px; background: var(--sketch-page); border-top: var(--sketch-stroke) solid var(--sketch-ink); }
+[data-sketch] .sketch-shell > .sketch-nav a { flex-direction: column; gap: 2px; padding: 4px; font-size: 12px; }
+[data-sketch] .sketch-main { display: grid; gap: 24px; align-content: start; width: 100%; min-width: 0; max-width: 1080px; margin: 0 auto; padding: 24px 16px; }
+[data-sketch] .sketch-narrow { display: grid; gap: 16px; align-content: start; width: 100%; max-width: var(--width, 440px); margin: 0 auto; padding: 48px 16px; }
+[data-sketch] .sketch-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px 48px; align-items: start; } /* Two columns from 1000 px; --cols sets them. */
+[data-sketch] .sketch-grid { display: grid; gap: 16px; grid-template-columns: repeat(var(--phone, 1), minmax(0, 1fr)); } /* 1, 2, then 4 columns; --phone, --tablet and --wide change them. */
+[data-sketch] .sketch-grid > :is(.sketch-span, .sketch-span + *) { grid-column: 1 / -1; }
+[data-sketch] .sketch-list { display: grid; align-content: start; margin: 0; padding: 0; list-style: none; }
+[data-sketch] .sketch-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-height: 56px; margin: 0 -8px; padding: 6px 8px; border-radius: var(--sketch-wobble); }
+[data-sketch] .sketch-list > li:has([aria-current]) { background: var(--sketch-wash); }
+/* An avatar: <span class="sketch-avatar"> with initials, a circle for a person. Add "square" for a group. */
+[data-sketch] .sketch-avatar, [data-sketch] .sketch-list > li.sketch-conversation > span:first-child { display: grid; place-items: center; flex: none; width: 36px; height: 36px; box-sizing: border-box; border: var(--sketch-stroke) solid currentColor; border-radius: 50% 46% 52% 48% / 48% 52% 46% 50%; font-size: 13px; font-weight: 600; }
+[data-sketch] .sketch-avatar.square, [data-sketch] .sketch-list > li.sketch-conversation > span.square:first-child { border-radius: var(--sketch-wobble); }
+/* An inbox row: <li class="sketch-conversation"> holds, in this order, an avatar <span>, a <div> with the name link and a <p> message,
+   and a <div> with the time and an unread count. The link covers the row. A count makes the name bold. Selected is the filled ink. */
+[data-sketch] .sketch-list > li.sketch-conversation { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: start; gap: 2px 12px; padding-block: 10px; }
+[data-sketch] .sketch-list > li.sketch-conversation > div { display: grid; gap: 2px; min-width: 0; }
+[data-sketch] .sketch-list > li.sketch-conversation > div:last-child { justify-items: end; gap: 6px; font-size: 13px; color: var(--sketch-muted); }
+[data-sketch] .sketch-list > li.sketch-conversation a { display: block; min-width: 0; min-height: 0; font-weight: 400; text-decoration: none; overflow-wrap: anywhere; }
+[data-sketch] .sketch-list > li.sketch-conversation:has(> div:last-child > .sketch-badge) a { font-weight: 600; }
+[data-sketch] .sketch-list > li.sketch-conversation a::after { content: ""; position: absolute; inset: 0; border-radius: var(--sketch-wobble); }
+[data-sketch] .sketch-list > li.sketch-conversation > div:nth-child(2) > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* An optional subject line between the name and the message. */
+[data-sketch] .sketch-list > li.sketch-conversation p { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+[data-sketch] .sketch-list > li.sketch-conversation a:focus-visible { outline: 0; }
+[data-sketch] .sketch-list > li.sketch-conversation:has(a:focus-visible) { outline: var(--sketch-stroke) solid var(--sketch-ink); outline-offset: 2px; }
+[data-sketch] .sketch-list > li.sketch-conversation:hover { background: var(--sketch-wash); }
+[data-sketch] .sketch-list > li.sketch-conversation:has([aria-current]) { background: var(--sketch-ink); color: var(--sketch-page); }
+[data-sketch] .sketch-list > li.sketch-conversation:has([aria-current]):hover { background: color-mix(in srgb, var(--sketch-ink) 84%, transparent); }
+[data-sketch] .sketch-list > li.sketch-conversation:has([aria-current]) > div:last-child, [data-sketch] .sketch-list > li.sketch-conversation:has([aria-current]) .sketch-muted { color: color-mix(in srgb, var(--sketch-page) 72%, transparent); }
+[data-sketch] .sketch-list > li.sketch-conversation:has([aria-current]) .sketch-badge.strong { background: var(--sketch-page); color: var(--sketch-ink); border-color: var(--sketch-page); }
+[data-sketch] fieldset { border: 0; padding: 0; margin: 0; } [data-sketch] legend { padding: 0; } [data-sketch] fieldset > .sketch-choice { margin: 0 -12px; }
+[data-sketch] .sketch-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 24px; margin: 0; }
+[data-sketch] .sketch-facts dt { color: var(--sketch-muted); } [data-sketch] .sketch-facts dd { margin: 0; }
+/* A bar chart: each <i> gets its value as a height. */
+[data-sketch] .sketch-bars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; align-items: end; height: 160px; text-align: center; }
+[data-sketch] .sketch-bars i { background: var(--sketch-ink); border-radius: 5px 3px 0 0; }
+[data-sketch] .sketch-split { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
+[data-sketch] .sketch-split.panes { align-content: stretch; } /* On a phone, the open column fills the screen, so its last form is at the foot. */
+/* A handle on the line between 2 columns of a split: <div class="sketch-split-handle" aria-label="Width of the list"></div>. A drag or an arrow key sets --pane on the split:
+   the width of the column before the handle, or with "end" the column after it. Below 600 px the columns stack, so the handle is gone. */
+[data-sketch] .sketch-split-handle { display: none; }
+/* A panel that slides in from the right edge each time it shows: <aside class="sketch-slide-in" hidden>. It covers what is under it,
+   and its left edge is the line. The parent must clip it, for example with overflow: clip. With reduced motion, it shows at once. */
+@keyframes sketch-slide-in { from { transform: translateX(100%); } }
+[data-sketch] .sketch-slide-in { background: var(--sketch-page); box-shadow: calc(-1 * var(--sketch-stroke)) 0 0 var(--sketch-ink); }
+@media (prefers-reduced-motion: no-preference) { [data-sketch] .sketch-slide-in { animation: sketch-slide-in 300ms cubic-bezier(0.2, 0, 0, 1); } }
+/* A board scrolls inside its own box until its columns fit. */
+[data-sketch] .sketch-board { display: grid; grid-auto-flow: column; grid-auto-columns: 85%; gap: 16px; align-items: start; overflow-x: auto; scroll-snap-type: x mandatory; }
+[data-sketch] .sketch-board > * { scroll-snap-align: start; } [data-sketch] .sketch-board .sketch-frame { padding: 12px 16px; }
+[data-sketch] .sketch-thread { display: grid; gap: 8px; align-content: end; }
+[data-sketch] .sketch-thread > p { margin: 0; justify-self: start; max-width: 80%; padding: 8px 12px; border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: var(--sketch-wobble); }
+[data-sketch] .sketch-thread > p.own { justify-self: end; background: var(--sketch-ink); color: var(--sketch-page); }
+/* A sparkline: an inline <svg viewBox="0 0 100 24" preserveAspectRatio="none"> with one <polyline>. */
+[data-sketch] .sketch-spark { width: 100%; height: 32px; fill: none; stroke: currentColor; stroke-width: var(--sketch-stroke); stroke-linejoin: round; } [data-sketch] .sketch-spark * { vector-effect: non-scaling-stroke; }
+/* A chart over time: a sketch-plot and a sketch-periods row, both with --n columns, one for each period. Each column of the plot gets its value as --v, a percent of the plot height.
+   An actual value is solid and a projected value is hatched, as in the IBCS notation. "projected" marks a future period. "partial" marks the current period, which is not complete:
+   its first <i class="rest"> is the projected rest of the period, and its second <i> is the actual value to date. Below 600 px, a "minor" column hides its value and its label. Nothing scrolls. */
+[data-sketch] .sketch-chart { display: grid; gap: 6px; min-width: 0; }
+[data-sketch] .sketch-chart:has(.sketch-tick) { padding-left: 44px; }
+[data-sketch] :is(.sketch-plot, .sketch-periods) { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin: 0; }
+[data-sketch] .sketch-plot { position: relative; height: var(--h, 180px); border-bottom: var(--sketch-stroke) solid var(--sketch-ink); }
+[data-sketch] .sketch-plot > div { position: relative; display: flex; flex-direction: column; justify-content: end; align-items: center; min-width: 0; padding: 0 clamp(1px, .6vw, 8px); }
+[data-sketch] .sketch-plot:has(> div > b) { margin-top: 20px; } /* Room for the value label of a full-height bar. */
+[data-sketch] .sketch-plot > div > i { flex-shrink: 0; width: 100%; max-width: 48px; height: var(--v); background: var(--sketch-ink); border-radius: 4px 4px 0 0; }
+[data-sketch] .sketch-plot > div > i + i { border-radius: 0; }
+[data-sketch] .sketch-plot > div > b { margin-bottom: 4px; font-size: 12px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+[data-sketch] .sketch-plot > div:last-child > b { align-self: end; } /* The last value stays inside the plot. */
+[data-sketch] .sketch-plot > :is(.projected, .partial) > i:is(.rest, :only-of-type) { background: repeating-linear-gradient(135deg, var(--sketch-ink) 0 2px, transparent 2px 6px); border: var(--sketch-stroke) solid var(--sketch-ink); border-bottom: 0; }
+/* In a line plot, each <i> is a point on the line, and the line is one <svg class="sketch-line" viewBox="0 0 <n × 10> 100" preserveAspectRatio="none">. Point k sits at x = 10k + 5 and y = 100 − value. */
+[data-sketch] .sketch-plot.line > div > i { position: absolute; left: 50%; bottom: var(--v); width: 10px; height: 10px; translate: -50% 50%; border-radius: 50%; z-index: 2; }
+[data-sketch] .sketch-plot.line > :is(.partial, .projected) > i { background: var(--sketch-page); border-bottom: var(--sketch-stroke) solid var(--sketch-ink); }
+[data-sketch] .sketch-plot.line > .projected > i { border-style: dashed; }
+[data-sketch] .sketch-plot.line > div > b { position: absolute; bottom: calc(var(--v) + 10px); margin: 0; }
+[data-sketch] .sketch-plot.line > div:last-child > b { right: 0; }
+[data-sketch] .sketch-line { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: currentColor; stroke-width: var(--sketch-stroke); stroke-linejoin: round; pointer-events: none; z-index: 1; }
+[data-sketch] .sketch-line .halo { stroke: var(--sketch-page); stroke-width: 6px; } /* A line that crosses filled bars keeps a gap of page around it. */
+[data-sketch] .sketch-line * { vector-effect: non-scaling-stroke; }
+[data-sketch] :is(.sketch-line, .sketch-spark) .projected { stroke-dasharray: 6 5; } /* A line cannot be hatched, so its projected part is dashed. */
+/* A grid line with its value outside the plot, on the left. */
+[data-sketch] .sketch-tick { position: absolute; left: 0; right: 0; bottom: var(--v); border-bottom: 1px dashed var(--sketch-muted); pointer-events: none; }
+[data-sketch] .sketch-tick > span { position: absolute; right: calc(100% + 8px); bottom: -.6em; font-size: 12px; line-height: 1.2; color: var(--sketch-muted); white-space: nowrap; }
+[data-sketch] .sketch-periods { padding: 0; list-style: none; font-size: 12px; line-height: 1.3; color: var(--sketch-muted); text-align: center; }
+[data-sketch] .sketch-periods > li { min-width: 0; white-space: nowrap; } [data-sketch] .sketch-periods small { display: block; font-size: inherit; }
+/* The key names each mark in words: a solid or a hatched sample, or a solid or a dashed line. */
+[data-sketch] .sketch-key { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--sketch-muted); }
+[data-sketch] .sketch-key i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; background: var(--sketch-ink); border-radius: 2px; }
+[data-sketch] .sketch-key i.projected { background: repeating-linear-gradient(135deg, var(--sketch-ink) 0 2px, transparent 2px 5px); border: 1px solid var(--sketch-ink); }
+[data-sketch] .sketch-key i.line { width: 18px; height: 0; border-radius: 0; background: none; border-top: var(--sketch-stroke) solid var(--sketch-ink); vertical-align: 3px; }
+[data-sketch] .sketch-key i.line.projected { border: 0; border-top: var(--sketch-stroke) dashed var(--sketch-ink); }
+/* A summary above a chart: <dl class="sketch-summary"> with one <div> of <dt> and <dd> for each value. The first value is the largest. A <span> after the value is its change. */
+[data-sketch] .sketch-summary { display: flex; flex-wrap: wrap; gap: 8px 48px; margin: 0; }
+[data-sketch] .sketch-summary dt { font-size: 12px; color: var(--sketch-muted); }
+[data-sketch] .sketch-summary dd { margin: 0; }
+[data-sketch] .sketch-summary dd > b { font-size: 18px; font-variant-numeric: tabular-nums; }
+[data-sketch] .sketch-summary > div:first-child dd > b { font-size: 30px; line-height: 1.2; }
+[data-sketch] .sketch-summary dd > span { display: block; font-size: 12px; }
+/* A bar of two parts: <i class="second"> is the upper part, in a thinned ink, with a gap of page below it. */
+[data-sketch] :is(.sketch-plot > div, .sketch-key) i.second { background: color-mix(in srgb, var(--sketch-ink) 55%, var(--sketch-page)); }
+[data-sketch] .sketch-plot > div > i.second { box-shadow: inset 0 -2px var(--sketch-page); }
+/* An area below a line: a <polygon class="area"> in a sketch-line or a sketch-spark. "compare" is a thin line for an earlier period. */
+[data-sketch] :is(.sketch-line, .sketch-spark) .area { fill: var(--sketch-wash); stroke: none; }
+[data-sketch] .sketch-line .compare { stroke: var(--sketch-muted); stroke-width: 1px; }
+[data-sketch] .sketch-key i.line.compare { border-top: 1px solid var(--sketch-muted); }
+/* A reference level in a plot, such as a minimum: <span class="sketch-ref" style="--v:25%"><span>Minimum €100k</span></span>. Its label is on the right. */
+[data-sketch] .sketch-ref { position: absolute; left: 0; right: 0; bottom: var(--v); border-bottom: var(--sketch-stroke) dotted var(--sketch-ink); pointer-events: none; }
+[data-sketch] .sketch-ref > span { position: absolute; right: 0; bottom: 3px; padding: 0 4px; font-size: 12px; line-height: 1.2; background: var(--sketch-page); }
+/* "ends" on a sketch-periods row keeps its first and last label inside the chart. A label that is wider than its period spills to both sides. */
+[data-sketch] .sketch-periods.ends > li { display: flex; flex-direction: column; align-items: center; }
+[data-sketch] .sketch-periods.ends > li:first-child { align-items: flex-start; }
+[data-sketch] .sketch-periods.ends > li:last-child { align-items: flex-end; }
+/* A trend cell in a table row: <td class="sketch-trend"> with the change in a <span> above a sketch-spark. */
+[data-sketch] .sketch-trend { text-align: right; white-space: nowrap; }
+[data-sketch] .sketch-trend > span { display: block; font-variant-numeric: tabular-nums; }
+[data-sketch] .sketch-trend > svg { width: 120px; height: 28px; }
+/* A plan or a target on a period: <span class="plan" style="--p:90%"></span> and <b class="plan-value" style="--t:95%">54k</b> before the bars of the period. The tick is dashed.
+   A band of page around it keeps it visible on a solid bar. "below" on a period draws its bar in the thinned ink, so a bar below its plan differs in tone and in its place against the tick. */
+[data-sketch] .sketch-plot:has(> div > .plan) { margin-top: 20px; }
+[data-sketch] .sketch-plot > div > .plan { position: absolute; left: 0; right: 0; bottom: var(--p); z-index: 1; height: 6px; translate: 0 50%; background: var(--sketch-page); }
+[data-sketch] .sketch-plot > div > .plan::before { content: ""; position: absolute; left: 0; right: 0; top: 2px; border-top: 2px dashed var(--sketch-ink); }
+[data-sketch] .sketch-plot > div > b.plan-value { position: absolute; bottom: calc(var(--t) + 4px); left: 50%; translate: -50%; margin: 0; font-size: 11px; } /* The plan value: --t is the top of the plan tick or of the bar, whichever is higher. */
+[data-sketch] .sketch-plot > div.below > i { background: color-mix(in srgb, var(--sketch-ink) 55%, var(--sketch-page)); }
+[data-sketch] .sketch-key i.plan { width: 18px; height: 0; border-radius: 0; background: none; border-top: 2px dashed var(--sketch-ink); vertical-align: 3px; }
+/* Today in a plot: <span class="sketch-today" style="--x:83.6%"><span>Today</span></span>. A dashed vertical line with its label on the left, above the plot and its value labels. */
+[data-sketch] .sketch-plot:has(> .sketch-today) { margin-top: 36px; } /* Room for the label of today above the plan values. */
+[data-sketch] .sketch-today { position: absolute; top: -36px; bottom: 0; left: var(--x); z-index: 2; border-left: var(--sketch-stroke) dashed var(--sketch-ink); pointer-events: none; }
+[data-sketch] .sketch-today > span { position: absolute; top: 0; right: 4px; font-size: 12px; line-height: 1.2; white-space: nowrap; }
+@media (max-width: 599px) {
+  [data-sketch] .sketch-plot > div > b.plan-value { display: none; } /* Below 600 px, a plan value is wider than its period. */
+}
+/* Stat tiles that choose a chart: <div class="sketch-tabs sketch-tiles"> with a <button role="tab"> for each tile. A tile holds a label, a <b> value, a change and a sketch-spark. The chosen tile has a drawn frame. */
+[data-sketch] .sketch-tabs.sketch-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; overflow: visible; }
+[data-sketch] .sketch-tiles [role="tab"] { display: grid; gap: 2px; align-content: start; justify-items: start; padding: 12px; text-align: left; white-space: normal; border-bottom: 0; border-radius: var(--sketch-wobble); }
+[data-sketch] .sketch-tiles [role="tab"] > b { font-size: 24px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+[data-sketch] .sketch-tiles [role="tab"] > span:not(.sketch-muted) { font-size: 12px; }
+[data-sketch] .sketch-tiles [role="tab"] > svg { justify-self: stretch; margin-top: 8px; }
+[data-sketch] .sketch-tiles [role="tab"][aria-selected="true"] { font-weight: inherit; box-shadow: inset 0 0 0 var(--sketch-stroke) var(--sketch-ink); }
+[data-sketch] .sketch-tiles [role="tab"]:focus-visible { outline: var(--sketch-stroke) solid var(--sketch-ink); outline-offset: 2px; }
+/* A value against a total: <div class="sketch-goal" role="meter"> with a <span class="mark" style="--v:68%"> label, a <div class="track"> with an <i style="--v:68%">, and a row of the two ends.
+   The actual part is solid and the projected rest is hatched. */
+[data-sketch] .sketch-goal { display: grid; gap: 4px; font-size: 12px; }
+[data-sketch] .sketch-goal > .mark { position: relative; left: var(--v); justify-self: start; translate: -50%; font-weight: 600; white-space: nowrap; }
+[data-sketch] .sketch-goal > .mark::after { content: ""; display: block; width: 0; margin: 2px auto 0; border: 5px solid transparent; border-bottom: 0; border-top-color: var(--sketch-ink); }
+[data-sketch] .sketch-goal > .track { height: 16px; overflow: hidden; border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: 4px; background: repeating-linear-gradient(135deg, var(--sketch-ink) 0 2px, transparent 2px 6px); }
+[data-sketch] .sketch-goal > .track > i { display: block; width: var(--v); height: 100%; background: var(--sketch-ink); }
+@media (min-width: 600px) {
+  [data-sketch] .sketch-tabs.sketch-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 599px) {
+  [data-sketch] .sketch-trend > svg { width: 80px; }
+}
+[data-sketch] details > summary { min-height: 44px; line-height: 44px; cursor: pointer; } [data-sketch] details > summary:hover { text-decoration: underline; }
+/* Step dots: one <i> for each step, the current one with class "on". */
+[data-sketch] .sketch-dots { display: flex; gap: 8px; margin: 0; } [data-sketch] .sketch-dots i { width: 10px; height: 10px; border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: 50%; } [data-sketch] .sketch-dots .on { background: var(--sketch-ink); }
+[data-sketch] .sketch-steps { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 0; padding: 0; list-style: decimal inside; } [data-sketch] .sketch-steps [aria-current] { font-weight: 600; }
+/* A meter: a drawn track with an <i> that gets its value as a width. Give the box role="meter" and the aria-value attributes. */
+[data-sketch] .sketch-meter { height: 12px; border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: 7px 5px 6px 4px; overflow: hidden; }
+[data-sketch] .sketch-meter i { display: block; height: 100%; background: var(--sketch-ink); }
+/* A chart's data table is for screen readers only. The chart's aria-label and key give the values to a sighted reader. */
+[data-sketch] .sketch-chart-data { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* A menu button shows or hides the element right after it, below 1000 px. */
+[data-sketch] .sketch-collapse { display: grid; flex-basis: 100%; }
+@media (max-width: 599px) {
+  [data-sketch] :is(.sketch-from-tablet, .sketch-from-desktop, .sketch-table thead) { display: none !important; }
+  [data-sketch] .sketch-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 12px 0; border-bottom: var(--sketch-stroke) solid var(--sketch-wash); }
+  [data-sketch] .sketch-table td { padding: 0; border: 0; }
+  [data-sketch] .sketch-data thead { display: table-header-group !important; } /* A data table keeps its headers and rows, so each value keeps its period and its series. */
+  [data-sketch] .sketch-data tr { display: table-row; padding: 0; }
+  [data-sketch] .sketch-data :is(th, td) { padding: 6px 8px; }
+  [data-sketch] .sketch-plot:not(.line) > div:last-child > b { position: absolute; top: -20px; right: 0; margin: 0; } /* A narrow last bar puts its value above the plot, clear of a taller bar before it. */
+  [data-sketch] :is(.sketch-plot > .minor > b, .sketch-periods > .minor, .sketch-periods small) { visibility: hidden; }
+  [data-sketch] .sketch-periods small { display: none; }
+}
+@media (max-width: 999px) {
+  [data-sketch] .sketch-from-desktop, [data-sketch] .sketch-menu-button[aria-expanded="false"] + .sketch-collapse { display: none !important; }
+  [data-sketch] .sketch-bar > .sketch-collapse { order: 1; }
+  [data-sketch] .sketch-split > :is(:has(+ .sketch-from-desktop:last-child), :has(+ .sketch-split-handle + .sketch-from-desktop:last-child)) { border-right: 0; } /* A desktop side panel is hidden, so its neighbour is the last column. */
+}
+@media (min-width: 600px) {
+  [data-sketch] .sketch-phone-only { display: none !important; }
+  [data-sketch] .sketch-rail { grid-template: auto 1fr / 88px minmax(0, 1fr); }
+  [data-sketch] .sketch-rail > .sketch-nav { order: 0; position: static; grid-auto-flow: row; align-content: start; padding: 16px 8px; border-top: 0; border-right: var(--sketch-stroke) solid var(--sketch-ink); }
+  [data-sketch] .sketch-grid { grid-template-columns: repeat(var(--tablet, 2), minmax(0, 1fr)); }
+  [data-sketch] .sketch-split { grid-template-columns: var(--pane, 260px) minmax(0, 1fr); min-height: calc(100vh - 62px); align-content: stretch; }
+  [data-sketch] .sketch-split > :not(:last-child) { border-right: var(--sketch-stroke) solid var(--sketch-ink); }
+  /* With "panes", the split fills the screen below the bar, each column scrolls on its own, and a column's last form stays at its foot. */
+  [data-sketch] .sketch-shell:has(> .sketch-split.panes) { height: 100vh; } [data-sketch] .sketch-split.panes { grid-template-rows: minmax(0, 1fr); min-height: 0; }
+  [data-sketch] .sketch-split.panes { grid-template-columns: var(--split, var(--pane, 260px) minmax(0, 1fr)); }
+  [data-sketch] .sketch-split.panes > * { min-height: 0; overflow-y: auto; }
+  [data-sketch] .sketch-split.panes > * > form:last-child { position: sticky; bottom: 0; padding-block: 8px; background: var(--sketch-page); }
+  [data-sketch] .sketch-split > .sketch-nav { flex-direction: column; padding: 24px 16px; } [data-sketch] .sketch-split > .sketch-nav a { justify-content: start; }
+  /* The handle takes no column. It lies on the line after the column before it, with a grip at the middle of the line. It is 16 px wide and not 44 px, so that it covers no control
+     at the edge of a column. --lead is its part before the line: the smaller part, because a scrollbar is there. */
+  [data-sketch] .sketch-split:has(> .sketch-split-handle) { position: relative; }
+  [data-sketch] .sketch-split > .sketch-split-handle { display: block; position: absolute; z-index: 2; grid-area: 1 / 2 / -1; --lead: 4px; top: 0; bottom: 0; left: calc(-1 * var(--lead)); width: 16px; min-height: 0; overflow: visible; border: 0; cursor: col-resize; touch-action: none; user-select: none; }
+  [data-sketch] .sketch-split > :nth-child(2 of :not(.sketch-split-handle, .sketch-outline)) + .sketch-split-handle { grid-column-start: 3; } /* The handle after the second column. */
+  [data-sketch] .sketch-split > .sketch-split-handle::after { content: ""; position: absolute; top: 50%; left: calc(var(--lead) - var(--sketch-stroke) / 2); width: 6px; height: 32px; translate: -50% -50%; background: var(--sketch-page); border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: 3px; }
+  [data-sketch] .sketch-split > .sketch-split-handle:is(:hover, :active, :focus-visible)::after { background: var(--sketch-ink); }
+  /* The focus outline goes around the grip. Around the handle it is 2 more lines next to the line of the split. */
+  [data-sketch] .sketch-split > .sketch-split-handle:focus-visible { outline: 0; }
+  [data-sketch] .sketch-split > .sketch-split-handle:focus-visible::after { outline: var(--sketch-stroke) solid var(--sketch-ink); outline-offset: 3px; }
+  @media (pointer: coarse) { [data-sketch] .sketch-split > .sketch-split-handle { --lead: 22px; width: 44px; } } /* A finger needs a target of 44 px. */
+  [data-sketch] .sketch-board { grid-auto-columns: 280px; }
+  [data-sketch] .sketch-main { padding: 32px; }
+}
+@media (min-width: 1000px) {
+  [data-sketch] :is(.sketch-menu-button, .sketch-until-desktop) { display: none !important; }
+  [data-sketch] .sketch-bar > .sketch-collapse { display: flex; flex-basis: auto; align-items: center; gap: 8px; }
+  [data-sketch] .sketch-shell { grid-template: auto 1fr / 220px minmax(0, 1fr); }
+  [data-sketch] .sketch-shell > .sketch-nav { order: 0; position: static; display: flex; flex-direction: column; padding: 24px 16px; border-top: 0; border-right: var(--sketch-stroke) solid var(--sketch-ink); }
+  [data-sketch] .sketch-shell > .sketch-nav a { flex-direction: row; justify-content: start; gap: 12px; padding: 0 12px; font-size: inherit; }
+  [data-sketch] .sketch-cols { grid-template-columns: var(--cols, minmax(0, 1fr) 300px); }
+  [data-sketch] .sketch-grid { grid-template-columns: repeat(var(--wide, 4), minmax(0, 1fr)); }
+  [data-sketch] .sketch-grid > .sketch-span { grid-column: span 3; } [data-sketch] .sketch-grid > .sketch-span + * { grid-column: auto; }
+  [data-sketch] .sketch-split { grid-template-columns: var(--split, var(--pane, 260px) minmax(0, 1fr)); }
+  [data-sketch] .sketch-split:has(> :nth-child(3 of :where(:not(.sketch-split-handle)))) { grid-template-columns: var(--split, 200px 300px minmax(0, 1fr)); }
+  [data-sketch] .sketch-board { grid-auto-columns: minmax(0, 1fr); }
+  [data-sketch] .sketch-steps { flex-direction: column; }
+  [data-sketch] .sketch-cols.flip > :first-child { order: 1; } /* A band with its picture on the other side. */
+}
+</style>
+<style>
+.review { max-width: 1180px; margin: 0 auto; padding: 32px 20px 96px; display: grid; gap: 44px; }
+.review h1 { margin: 0; font-size: 26px; letter-spacing: -.5px; }
+.lead { margin: 8px 0 0; max-width: 82ch; color: var(--sketch-muted); }
+.part { display: grid; gap: 14px; }
+.part > h2 { margin: 0; font-size: 20px; }
+.part > p, .part > ul { margin: 0; max-width: 86ch; }
+.part > ul { padding-left: 20px; display: grid; gap: 4px; }
+.st { display: grid; gap: 8px; }
+.st > h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--sketch-muted); }
+.pc { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 28px; max-width: 980px; }
+.pc ul { margin: 4px 0 0; padding-left: 18px; }
+@media (max-width: 760px) { .pc { grid-template-columns: 1fr; } }
+
+/* The entity map */
+.map { display: grid; gap: 10px; padding: 18px; }
+.lvl { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.ent { display: grid; gap: 2px; align-content: start; width: 200px; padding: 8px 11px; border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: var(--sketch-wobble); }
+.ent b { font-size: 14px; }
+.ent span { font-size: 12.5px; color: var(--sketch-muted); }
+.ent.main { width: 300px; border-width: 3px; }
+.ent.dash { border-style: dashed; }
+.down { font-size: 13px; color: var(--sketch-muted); }
+.wsbox { display: grid; gap: 10px; padding: 14px; border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: 22px 10px 18px 12px / 12px 18px 10px 22px; }
+.wsbox > b { font-size: 15px; }
+
+/* A window, drawn at 1120 x 640 and scaled to the column */
+.fit { width: 100%; overflow: hidden; }
+.win { width: 1120px; height: 640px; transform-origin: 0 0; display: grid; grid-template-rows: 44px minmax(0, 1fr); font-size: 13px; line-height: 1.45; }
+.tb { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0 14px; border-bottom: var(--sketch-stroke) solid var(--sketch-ink); }
+.tb > b { font-size: 14px; white-space: nowrap; }
+.lights { display: inline-flex; gap: 6px; margin-right: 14px; }
+.lights i { width: 11px; height: 11px; border: 1.5px solid var(--sketch-ink); border-radius: 50%; }
+.k { font-size: 12px; color: var(--sketch-muted); white-space: nowrap; }
+.bd { display: grid; min-height: 0; }
+.col { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; overflow: hidden; padding: 12px 16px; }
+.col + .col { border-left: var(--sketch-stroke) solid var(--sketch-ink); }
+.grow { flex: 1; min-height: 0; }
+.btn { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 1px 10px; border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: 7px; font-size: 12px; white-space: nowrap; }
+
+/* The rail of workspaces */
+.rail { align-items: center; gap: 10px; padding: 12px 0; }
+.tile { position: relative; display: grid; place-items: center; flex: none; width: 40px; height: 40px; border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: 11px 8px 10px 9px / 9px 10px 8px 11px; font-size: 14px; font-weight: 700; }
+.tile.on { background: var(--sketch-ink); color: var(--sketch-page); }
+.rail .tile.on::before { content: ""; position: absolute; left: -13px; top: 50%; width: 4px; height: 24px; margin-top: -12px; border-radius: 2px; background: var(--sketch-ink); }
+.tile.add { border-style: dashed; color: var(--sketch-muted); border-color: var(--sketch-muted); font-weight: 400; font-size: 18px; }
+.tile.home { border-radius: 50%; }
+.sep { width: 28px; border-top: var(--sketch-stroke) solid var(--sketch-ink); }
+.foot { margin-top: auto; display: grid; justify-items: center; gap: 2px; font-size: 11px; color: var(--sketch-muted); }
+.mac { width: 18px; height: 13px; border: 1.5px solid currentColor; border-radius: 2px; }
+.cnt { position: absolute; top: -7px; right: -9px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--sketch-ink); color: var(--sketch-page); font-size: 11px; font-style: normal; font-weight: 600; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px var(--sketch-page); }
+.grp { display: grid; justify-items: center; gap: 8px; padding: 6px 5px 8px; border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: 16px 12px 15px 13px / 13px 15px 12px 16px; }
+.grp .tile.on::before { left: -18px; }
+
+/* An agent */
+.av { position: relative; display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: 50% 46% 52% 48% / 48% 52% 46% 50%; font-size: 11px; font-weight: 700; }
+.av.sm { width: 24px; height: 24px; font-size: 9px; }
+.av.on { background: var(--sketch-ink); color: var(--sketch-page); }
+.av.busy { border-style: dashed; }
+.star { position: absolute; right: -6px; bottom: -5px; display: grid; place-items: center; width: 15px; height: 15px; border: 1.5px solid var(--sketch-ink); border-radius: 50%; background: var(--sketch-page); }
+.star::before { content: ""; width: 9px; height: 9px; background: var(--sketch-ink); clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
+
+/* The list of a workspace */
+.wsh { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700; }
+.grph { margin-top: 10px; font-size: 12px; font-weight: 600; color: var(--sketch-muted); }
+.row { display: flex; align-items: center; gap: 8px; min-height: 32px; margin: 0 -8px; padding: 3px 8px; border-radius: var(--sketch-wobble); white-space: nowrap; }
+.row.on { background: var(--sketch-wash); font-weight: 600; }
+.row .tail { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--sketch-muted); }
+.row .num { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 9px; background: var(--sketch-ink); color: var(--sketch-page); font-size: 11px; font-weight: 600; text-align: center; }
+.row.muted { color: var(--sketch-muted); }
+
+/* The team of a workspace, in a row */
+.team { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mate { display: inline-flex; align-items: center; gap: 7px; padding: 2px 11px 2px 2px; border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: 20px 16px 19px 17px / 17px 19px 16px 20px; }
+.mate.on { background: var(--sketch-ink); color: var(--sketch-page); }
+.mate.on .av { border-color: var(--sketch-page); }
+.mate .k { color: inherit; opacity: .75; }
+
+/* Content */
+.who { display: flex; align-items: center; gap: 10px; }
+.who > div { display: grid; }
+.who b { font-size: 15px; }
+.card { display: grid; gap: 6px; align-content: start; padding: 9px 12px; border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: var(--sketch-wobble); }
+.card.on { border-width: 3.5px; padding: 7px 10px; }
+.card h4 { margin: 0; font-size: 13px; }
+.line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.line > .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.opt { display: inline-flex; align-items: center; min-height: 24px; padding: 1px 10px; border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: 6px; font-size: 12px; white-space: nowrap; }
+.opt.rec { background: var(--sketch-ink); color: var(--sketch-page); }
+.doc { flex: none; width: 12px; height: 15px; border: 1.5px solid currentColor; border-radius: 2px 5px 2px 2px; }
+.g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-content: start; }
+.thread { display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; flex: 1; min-height: 0; overflow: hidden; }
+.thread > p { margin: 0; max-width: 80%; align-self: flex-start; padding: 6px 11px; border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: 14px 14px 14px 4px / 14px 14px 14px 4px; }
+.thread > p.own { align-self: flex-end; background: var(--sketch-ink); color: var(--sketch-page); border-radius: 14px 14px 4px 14px / 14px 14px 4px 14px; }
+.thread > .card { max-width: 88%; align-self: flex-start; }
+.from { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--sketch-muted); }
+.hints { display: flex; flex-wrap: wrap; gap: 6px; }
+.hint { padding: 1px 10px; border: 1.5px dashed var(--sketch-muted); border-radius: 12px; font-size: 12px; color: var(--sketch-muted); }
+.field { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 4px 5px 4px 14px; border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: 19px 15px 19px 15px / 15px 19px 15px 19px; color: var(--sketch-muted); }
+.send { margin-left: auto; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--sketch-ink); color: var(--sketch-page); }
+.narrow { width: 100%; max-width: 660px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1; }
+.sec { font-size: 12px; font-weight: 600; color: var(--sketch-muted); margin-top: 4px; }
+.tabs { display: flex; align-items: stretch; height: 38px; flex: none; border-bottom: var(--sketch-stroke) solid var(--sketch-ink); }
+.tab { flex: 1 1 0; max-width: 230px; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 0 12px; border-right: 1.5px solid var(--sketch-muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; }
+.tab.on { background: var(--sketch-wash); font-weight: 600; }
+.tab .num { margin-left: auto; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--sketch-ink); color: var(--sketch-page); font-size: 11px; font-weight: 600; text-align: center; }
+.tab.add { flex: none; padding: 0 14px; color: var(--sketch-muted); }
+.menu { position: absolute; z-index: 2; width: 300px; padding: 6px; background: var(--sketch-page); display: grid; font-size: 13px; }
+.mi { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px; border-radius: 5px; }
+.mi .k { margin-left: auto; }
+.mi.on { font-weight: 600; }
+.msep { margin: 4px 8px; border-top: 1.5px solid var(--sketch-muted); }
+.field .tg { margin-left: auto; padding: 1px 10px; border: 1.5px solid var(--sketch-ink); border-radius: 12px; font-size: 12px; color: var(--sketch-ink); }
+.field .tg + .send { margin-left: 6px; }
+.dim { position: absolute; inset: 44px 0 0 0; background: var(--sketch-page); opacity: .65; }
+[data-sketch] .pal.sketch-frame { position: absolute; z-index: 2; left: 50%; top: 64px; width: 560px; margin-left: -280px; padding: 10px; display: grid; gap: 2px; background: var(--sketch-page); font-size: 13px; }
+.pr { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 10px; border-radius: 6px; }
+.pr .k { margin-left: auto; }
+.pr.on { background: var(--sketch-wash); font-weight: 600; }
+.seg { display: inline-flex; border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: 7px; overflow: hidden; font-size: 12px; }
+.seg span { padding: 2px 12px; }
+.seg span + span { border-left: 1.5px solid var(--sketch-ink); }
+.seg .on { background: var(--sketch-ink); color: var(--sketch-page); }
+.search { display: inline-flex; align-items: center; gap: 6px; min-width: 240px; height: 28px; padding: 0 10px; border: 1.5px solid var(--sketch-ink); border-radius: 8px; font-size: 12px; }
+.hit { display: grid; gap: 1px; padding: 4px 8px; border-radius: var(--sketch-wobble); }
+.chip { padding: 1px 10px; border: 1.5px solid var(--sketch-ink); border-radius: 12px; font-size: 12px; }
+.chip.on { background: var(--sketch-ink); color: var(--sketch-page); }
+</style>
+<body data-sketch>
+<style>
+/* The switcher of workspaces, on top of the rail */
+.sw { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: 12px 9px 11px 10px / 10px 11px 9px 12px; font-size: 15px; font-weight: 700; cursor: pointer; background: none; color: inherit; font-family: inherit; }
+.sw::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
+.sw:hover, .tile.clk:hover, .tab.clk:hover, .prow.clk:hover, .go:hover { background: var(--sketch-wash); }
+.tile.clk, .tab.clk, .prow.clk, .go { cursor: pointer; }
+.tile.on:hover { background: var(--sketch-ink); }
+.tile.agent { border-radius: 50%; }
+.tile .star { right: -5px; bottom: -4px; }
+.wsname { font-size: 10.5px; color: var(--sketch-muted); margin-top: -6px; max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prow { display: flex; align-items: center; gap: 8px; min-height: 28px; margin: 0 -8px; padding: 2px 8px; border-radius: var(--sketch-wobble); white-space: nowrap; }
+.prow.on { background: var(--sketch-wash); font-weight: 600; }
+.prow .tail { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--sketch-muted); }
+.go { display: flex; align-items: center; gap: 8px; text-align: left; width: 100%; font: inherit; color: inherit; background: none; border: 0; padding: 0; }
+.go .k { margin-left: auto; }
+.inp { flex: 1; min-width: 0; border: 0; background: none; font: inherit; color: var(--sketch-ink); outline: none; }
+[data-sketch] .inp:focus-visible { outline: none; }
+.field:focus-within { box-shadow: 0 0 0 3px var(--sketch-wash); }
+.inp::placeholder { color: var(--sketch-muted); }
+.empty { margin: auto; max-width: 420px; text-align: center; display: grid; gap: 8px; color: var(--sketch-muted); }
+.empty b { color: var(--sketch-ink); font-size: 15px; }
+.ttl { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; margin-left: -8px; border: 0; border-radius: var(--sketch-wobble); background: none; color: inherit; font: inherit; cursor: pointer; }
+.ttl b { font-size: 14px; white-space: nowrap; }
+.ttl::after { content: ""; width: 5px; height: 5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); }
+.ttl:hover, .ttl[aria-expanded="true"] { background: var(--sketch-wash); }
+.ttl::after { transform: translateX(-1px) rotate(-45deg); }
+.settings { flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; gap: 0; padding-right: 8px; }
+.set { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 6px 16px; padding: 12px 0; border-bottom: 1px dashed var(--sketch-muted); }
+.set:last-child { border-bottom: 0; }
+.set h3 { margin: 0; padding-top: 6px; font-size: 12.5px; font-weight: 600; }
+.setv { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; min-width: 0; }
+.setv > .sketch-input, .setv textarea { flex-basis: 100%; max-width: none; font-size: 13px; }
+.setv .k { flex-basis: 100%; font-size: 11.5px; color: var(--sketch-muted); }
+.rrow { display: flex; gap: 8px; align-items: center; flex-basis: 100%; }
+.rrow .sketch-input { flex: 1; max-width: none; font-size: 13px; min-height: 34px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; }
+.x { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; padding: 0 2px; border-radius: 50%; line-height: 1; }
+.x:hover { background: var(--sketch-wash); }
+.addl, .lnk { border: 0; background: none; color: inherit; font: inherit; font-size: 12px; cursor: pointer; padding: 2px 6px; border-radius: var(--sketch-wobble); text-decoration: underline; text-underline-offset: 3px; }
+.addl:hover, .lnk:hover { background: var(--sketch-wash); }
+.inh { flex-basis: 100%; font-size: 12.5px; }
+.sreply { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: var(--sketch-stroke) solid var(--sketch-ink); }
+.sreply p { margin: 0; max-width: 80%; align-self: flex-start; padding: 6px 11px; border: var(--sketch-stroke) solid var(--sketch-ink); border-radius: 14px 14px 14px 4px / 14px 14px 14px 4px; }
+.sreply p.own { align-self: flex-end; background: var(--sketch-ink); color: var(--sketch-page); border-radius: 14px 14px 4px 14px / 14px 14px 4px 14px; }
+.sreply { border-top: 0; }
+.prow i[data-icon] { width: 14px; height: 14px; }
+.links { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 14px; }
+.levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 24px; max-width: 980px; }
+.levels p { margin: 0; }
+button.opt, button.hint, button.btn { background: none; cursor: pointer; font: inherit; color: inherit; }
+button.opt { font-size: 12px; }
+button.opt:hover, button.hint:hover, button.btn:hover { background: var(--sketch-wash); }
+button.opt.rec:hover { background: color-mix(in srgb, var(--sketch-ink) 84%, transparent); }
+button.send { border: 0; cursor: pointer; font: inherit; color: var(--sketch-page); }
+@media (max-width: 760px) { .levels { grid-template-columns: 1fr; } }
+</style>
+<main class="review">
+<header>
+  <h1>Magos: workspaces, projects and agents</h1>
+  <p class="lead">A clickable one-ink sketch: it shows the levels and the flow, not the look. Click the switcher on top of the rail, the main agent, the projects and the tabs. Type a message to a workspace’s main agent to see where it goes. The name in the title, or Settings in the panel, opens the agent’s settings. The names are sample data.</p>
+  <ul class="links" aria-label="States">
+    <li><a href="#work">Work: its main agent</a></li>
+    <li><a href="#switcher">The switcher open</a></li>
+    <li><a href="#shop">Project Shop</a></li>
+    <li><a href="#landings">Shop · Landings</a></li>
+    <li><a href="#personal">Personal: its main agent</a></li>
+    <li><a href="#health">Project Health</a></li>
+    <li><a href="#freelance">Freelance, no projects yet</a></li>
+    <li><a href="#new-project">New project</a></li>
+    <li><a href="#work-settings">Work: main agent’s settings</a></li>
+    <li><a href="#settings">Landings: its settings</a></li>
+  </ul>
+</header>
+<section class="part">
+  <div class="levels">
+    <p><b>Workspace</b> · an area, as Personal, Work, Freelance. It is the wall: nothing crosses to another workspace. The switcher on top of the rail changes it, and nothing of another workspace shows at rest. Its main agent ★ holds the whole workspace, and sends a message only to the projects of this workspace. It can also answer in Telegram. What is connected to the workspace, as all repositories of an organization, reaches each of its projects.</p>
+    <p><b>Project</b> · a direction inside the workspace, as Shop or Health: a tile on the rail. It holds its repositories and connectors, which each of its agents sees, and its memory. It also gets what its workspace has, and its own come first. A rule as “write only to the repositories of your project” is text in the settings of the workspace or the agent, as the rule for a new topic. “+” on the rail makes one, with its main agent.</p>
+    <p><b>Agent</b> · a tab of the project. The project’s main agent ★ comes first; more agents are added, as Landings for the experiments with landing pages. A session belongs to an agent. Its settings are a page in its tab, as the list page: its prompt, its rules, its rule for a new topic, what starts its work, its channels, what it gets from the project and the workspace, and what is its own. Each can be changed in place, or in words in the field under the page; the agent’s answer stands above the field.</p>
+  </div>
+  <div class="fit"><div class="win sketch-frame" id="win"><div id="win-in" style="display:contents"></div></div></div>
+</section>
+</main>
+
+<div class="sketch-menu" id="ws-menu" hidden><div id="ws-items" style="display:contents"></div></div>
+
+<dialog class="sketch-dialog" id="new-project" aria-labelledby="np-title">
+  <form class="sketch-stack" id="np-form" style="width:min(440px,86vw)">
+    <h2 id="np-title" style="margin:0">New project in <span id="np-ws">Work</span></h2>
+    <label class="sketch-field">Name <input class="sketch-input" id="np-name" autocomplete="off" autofocus></label>
+    <p class="sketch-error" id="np-error" hidden>Error: Give the project a name.</p>
+    <label class="sketch-field">Repositories <textarea class="sketch-input" id="np-repos" rows="3" placeholder="owner/name, one a line"></textarea></label>
+    <p class="sketch-muted" style="margin:0">The project starts with its main agent, named as the project. Its repositories go to the project, so each agent of the project sees them.</p>
+    <div class="sketch-row"><span class="sketch-spacer"></span><button type="button" class="sketch-button secondary" data-sketch-close>Cancel</button><button type="submit" class="sketch-button">Create</button></div>
+  </form>
+</dialog>
+<script data-sketch-kit="0.24.0">
+/* Local-only presentation helper. Load after markup; no network requests. */
+(() => {
+  const page = document.querySelector('[data-sketch]');
+  if (!page) return;
+  // A page can set html[data-theme] and may change it at any time; the CSS reads it.
+  // Until the page sets it, follow the system theme. Never overwrite a value the page set.
+  const root = document.documentElement;
+  const system = matchMedia('(prefers-color-scheme: dark)');
+  /* A gallery opens a page with ?theme=dark or ?theme=light. That counts as a value the page set. */
+  const asked = new URLSearchParams(location.search).get('theme');
+  if (!root.hasAttribute('data-theme') && ['light', 'dark'].includes(asked)) root.dataset.theme = asked;
+  let pageTheme = root.hasAttribute('data-theme');
+  const watch = new MutationObserver(() => { pageTheme = true; watch.disconnect(); });
+  if (!pageTheme) watch.observe(root, {attributeFilter: ['data-theme']});
+  function applyTheme() {
+    if (watch.takeRecords().length) { pageTheme = true; watch.disconnect(); }
+    if (pageTheme) return;
+    root.dataset.theme = system.matches ? 'dark' : 'light';
+    watch.takeRecords();
+  }
+  system.addEventListener('change', applyTheme);
+  const observer = new ResizeObserver(entries => entries.forEach(({target}) => {
+    const w = target.clientWidth, h = target.clientHeight;
+    const svg = target.querySelector(':scope > .sketch-outline');
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    svg.firstChild.setAttribute('d', `M7 3 Q${w*.18} -.5 ${w*.38} 2.5 T${w*.7} 2 Q${w*.9} .5 ${w-7} 3 Q${w-1} 1 ${w-2} 8 Q${w+1} ${h*.45} ${w-2} ${h-8} Q${w} ${h-2} ${w-8} ${h-2} Q${w*.7} ${h+1} ${w*.5} ${h-2} T7 ${h-2} Q1 ${h-1} 2 ${h-8} Q-1 ${h*.6} 2 9 Q1 2 7 3`);
+  }));
+  const outlined = '.sketch-frame, .sketch-popover, .sketch-menu, .sketch-dialog, .sketch-toast';
+  const outline = frame => {
+    if (frame.querySelector(':scope > .sketch-outline')) return;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'sketch-outline');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.append(document.createElementNS(svg.namespaceURI, 'path'));
+    frame.prepend(svg);
+    observer.observe(frame);
+  };
+  /* Line icons, drawn on a 24px grid. <i data-icon="close"></i> becomes the svg. */
+  const icons = {
+    close: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', check: 'M5 12.5l4.5 4.5L19 7',
+    'chevron-down': 'M6 9l6 6 6-6', 'chevron-up': 'M6 15l6-6 6 6', 'chevron-left': 'M15 6l-6 6 6 6', 'chevron-right': 'M9 6l6 6-6 6',
+    'arrow-left': 'M19 12H5M11 6l-6 6 6 6', 'arrow-right': 'M5 12h14M13 6l6 6-6 6',
+    search: 'M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13zM15.5 15.5L20 20', menu: 'M4 7h16M4 12h16M4 17h16',
+    more: 'M5 12h1M11.5 12h1M18 12h1', edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
+    trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', sliders: 'M4 7h10M18 7h2M16 5v4M4 17h4M12 17h8M10 15v4',
+    settings: 'M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1',
+    comment: 'M4 5h16v11H9l-5 4z', user: 'M12 4a4 4 0 1 0 0 8a4 4 0 1 0 0-8zM4 21c1-4 4-6 8-6s7 2 8 6',
+    home: 'M4 11l8-7 8 7M6 9.5V20h12V9.5', bell: 'M4 17h16c-1.3-1-2-2.5-2-4.5V10a6 6 0 0 0-12 0v2.5c0 2-.7 3.5-2 4.5zM10 20a2.3 2.3 0 0 0 4 0',
+    calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', copy: 'M8 8h12v12H8zM16 8V4H4v12h4',
+    link: 'M10 14l4-4M9 7l2-2a4 4 0 0 1 6 6l-2 2M15 17l-2 2a4 4 0 0 1-6-6l2-2',
+    upload: 'M12 16V4M7 9l5-5 5 5M4 20h16', download: 'M12 4v12M7 11l5 5 5-5M4 20h16',
+    eye: 'M2 12c3-5 6.5-7 10-7s7 2 10 7c-3 5-6.5 7-10 7S5 17 2 12zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z',
+    filter: 'M4 5h16l-6 8v6l-4 2v-8z', external: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+    info: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 11v6M12 7.5v.5', warning: 'M12 3L2 20h20zM12 10v5M12 17.5v.5',
+    image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4', send: 'M20 4L4 11l7 2 3 7zM11 13l9-9',
+    smile: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM8 14c1 1.5 2.4 2 4 2s3-.5 4-2M9 9.5v.5M15 9.5v.5', box: 'M4 7.5L12 3l8 4.5v9L12 21l-8-4.5zM4 7.5L12 12l8-4.5M12 12v9',
+  };
+  const drawIcon = slot => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'sketch-icon');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(svg.namespaceURI, 'path');
+    path.setAttribute('d', icons[slot.dataset.icon] || icons.image);
+    svg.append(path);
+    slot.replaceWith(svg);
+  };
+  /* A pattern that needs more icons sets window.sketchGlyphs before the kit loads. <i data-glyph="name"></i> becomes the svg. */
+  const drawGlyph = slot => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'sketch-icon');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(svg.namespaceURI, 'path');
+    path.setAttribute('d', window.sketchGlyphs[slot.dataset.glyph]);
+    svg.append(path);
+    slot.replaceWith(svg);
+  };
+
+  /* Popover and menu: a trigger with data-sketch-popover="id" opens the element with that id. */
+  let open = null;
+  const focusables = root => [...root.querySelectorAll('a[href], button:not(:disabled), input:not(:disabled), select, textarea, [tabindex="0"]')];
+  const place = (layer, trigger) => {
+    layer.style.maxHeight = `${innerHeight - 16}px`;
+    layer.style.overflowY = '';
+    if (layer.scrollHeight > layer.clientHeight) layer.style.overflowY = 'auto';
+    const t = trigger.getBoundingClientRect(), w = layer.offsetWidth, h = layer.offsetHeight;
+    const below = t.bottom + 8, above = t.top - h - 8;
+    const top = below + h > innerHeight - 8 && above > 8 ? above : below;
+    layer.style.top = `${Math.max(8, Math.min(top, innerHeight - h - 8))}px`;
+    const start = t.left + w > innerWidth - 8 ? t.right - w : t.left;
+    layer.style.left = `${Math.max(8, Math.min(start, innerWidth - w - 8))}px`;
+  };
+  const closeLayer = (returnFocus = true) => {
+    if (!open) return;
+    const {layer, trigger} = open;
+    open = null;
+    layer.hidden = true;
+    trigger.setAttribute('aria-expanded', 'false');
+    if (returnFocus) trigger.focus();
+  };
+  const openLayer = (layer, trigger, moveFocus = true) => {
+    closeLayer(false);
+    open = {layer, trigger};
+    layer.hidden = false;
+    trigger.setAttribute('aria-expanded', 'true');
+    place(layer, trigger);
+    if (moveFocus) focusables(layer)[0]?.focus();
+  };
+  const menuItems = menu => [...menu.querySelectorAll('.sketch-menu-item:not(:disabled)')];
+
+  /* An open select: sketch.css draws the list where the browser has appearance: base-select.
+     Every other browser paints its own list, so a sketch-menu of the options takes its place (#154). */
+  const drawnList = !CSS.supports('appearance', 'base-select');
+  const ownsList = target => drawnList && target.matches?.('select.sketch-input:not([multiple], :disabled)') && target.size <= 1;
+  /* The list takes the field's name: the select's aria-label, or its label's words without the options. */
+  const fieldName = select => select.getAttribute('aria-label') || [...select.labels].map(label => {
+    const copy = label.cloneNode(true);
+    copy.querySelectorAll('select, .sketch-menu').forEach(part => part.remove());
+    return copy.textContent.trim();
+  }).join(' ');
+  let lists = 0;
+  const openList = select => {
+    if (!select.sketchList) {
+      select.sketchList = Object.assign(document.createElement('div'), {className: 'sketch-menu', hidden: true, id: `sketch-list-${++lists}`});
+      select.sketchList.setAttribute('role', 'listbox');
+      select.setAttribute('aria-controls', select.sketchList.id);
+      /* Next to its field, so the list stays in the same dialog and landmark as the select. */
+      (select.closest('label') || select).after(select.sketchList);
+      outline(select.sketchList);
+    }
+    const list = select.sketchList;
+    list.setAttribute('aria-label', fieldName(select));
+    list.querySelectorAll(':scope > :is(.sketch-menu-item, .sketch-menu-group)').forEach(item => item.remove());
+    /* A hidden option stays out, and :disabled also covers an option in a disabled optgroup.
+       An optgroup becomes a group with its label as a heading. */
+    let group = null;
+    [...select.options].forEach((option, index) => {
+      if (option.hidden) return;
+      const optgroup = option.parentElement.closest('optgroup');
+      if (optgroup && optgroup !== group?.sketchGroup) {
+        group = Object.assign(document.createElement('div'), {className: 'sketch-menu-group', sketchGroup: optgroup});
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-label', optgroup.label);
+        if (optgroup.disabled) group.setAttribute('aria-disabled', 'true');
+        const label = Object.assign(document.createElement('div'), {className: 'sketch-menu-group-label', textContent: optgroup.label});
+        label.setAttribute('aria-hidden', 'true');
+        group.append(label);
+        list.append(group);
+      } else if (!optgroup) group = null;
+      const item = Object.assign(document.createElement('button'), {type: 'button', className: 'sketch-menu-item', textContent: option.text, disabled: option.matches(':disabled')});
+      item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', String(option.selected));
+      item.sketchIndex = index;
+      (group || list).append(item);
+    });
+    list.style.minWidth = `${select.offsetWidth}px`;
+    openLayer(list, select, false);
+    (list.querySelector('[aria-selected="true"]:not(:disabled)') || menuItems(list)[0])?.focus();
+  };
+  const chooseOption = (select, item) => {
+    if (select.selectedIndex === item.sketchIndex) return;
+    select.selectedIndex = item.sketchIndex;
+    select.dispatchEvent(new Event('input', {bubbles: true}));
+    select.dispatchEvent(new Event('change', {bubbles: true}));
+  };
+
+  /* A native dialog: data-sketch-open="id" shows it, data-sketch-close closes the nearest one. */
+  const showDialog = (dialog, opener) => {
+    if (dialog.open) return;
+    /* Focus goes back to something that stays visible: the trigger of a menu that held the opener. */
+    opener = opener || page.querySelector(`[data-sketch-open="${dialog.id}"]`);
+    dialog.sketchOpener = open?.layer.contains(opener) ? open.trigger : opener;
+    dialog.showModal();
+  };
+
+  /* One toast at a time, announced politely, gone after four seconds. */
+  let toastTimer, toastOpener;
+  const hideToast = () => {
+    const toast = page.querySelector(':scope > .sketch-toast:not([hidden])');
+    if (!toast) return false;
+    toast.hidden = true;
+    clearTimeout(toastTimer);
+    toastOpener?.focus();
+    return true;
+  };
+  window.sketchToast = (text, opener) => {
+    toastOpener = opener;
+    let toast = page.querySelector(':scope > .sketch-toast');
+    if (!toast) {
+      toast = Object.assign(document.createElement('div'), {className: 'sketch-toast', hidden: true});
+      toast.setAttribute('role', 'status');
+      toast.append(document.createElement('span'));
+      page.append(toast);
+      outline(toast);
+    }
+    toast.lastChild.textContent = text;
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.hidden = true; }, 4000);
+  };
+
+  const selectTab = (tab, moveFocus) => {
+    tab.closest('[role="tablist"]').querySelectorAll('[role="tab"]').forEach(other => {
+      const chosen = other === tab;
+      other.setAttribute('aria-selected', String(chosen));
+      other.tabIndex = chosen ? 0 : -1;
+      const panel = document.getElementById(other.getAttribute('aria-controls'));
+      if (panel) panel.hidden = !chosen;
+    });
+    if (moveFocus) tab.focus();
+  };
+
+  /* A split handle: the line between 2 columns of a sketch-split. It sets --pane on the split: the width of the
+     column before the handle, or with "end" the column after it. The other column takes the space that is left.
+     Each column keeps its --pane-min, a width in px. Without a value, the minimum is 240 px. */
+  const handlePanes = handle => {
+    const panes = [handle.previousElementSibling, handle.nextElementSibling];
+    return handle.classList.contains('end') ? panes.reverse() : panes;
+  };
+  const paneMin = pane => parseFloat(getComputedStyle(pane).getPropertyValue('--pane-min')) || 240;
+  const paneLimits = handle => {
+    const [pane, rest] = handlePanes(handle), min = paneMin(pane), now = pane.getBoundingClientRect().width;
+    return {min, max: Math.max(min, now + rest.getBoundingClientRect().width - paneMin(rest)), now};
+  };
+  /* Shows the width that the person chose, within the limits of the window. No chosen width shows the start width.
+     The handle shows only while the 2 columns next to it show. */
+  const fitPane = handle => {
+    const split = handle.parentElement;
+    if (handle.sketchPane == null) split.style.removeProperty('--pane');
+    handle.hidden = handlePanes(handle).some(pane => !pane.offsetWidth);
+    if (!handle.offsetWidth) return;
+    const {min, max} = paneLimits(handle);
+    if (handle.sketchPane != null) split.style.setProperty('--pane', `${Math.max(min, Math.min(handle.sketchPane, max))}px`);
+    handle.setAttribute('aria-valuemin', Math.round(min));
+    handle.setAttribute('aria-valuemax', Math.round(max));
+    handle.setAttribute('aria-valuenow', Math.round(paneLimits(handle).now));
+  };
+  const paneKey = handle => `sketch-pane:${location.pathname}:${handle.id || [...page.querySelectorAll('.sketch-split-handle')].indexOf(handle)}`;
+  /* A width from the person, or null for the start width. The browser keeps it for the next visit. */
+  const choosePane = (handle, width) => {
+    const {min, max} = paneLimits(handle);
+    handle.sketchPane = width == null ? null : Math.max(min, Math.min(width, max));
+    fitPane(handle);
+    try {
+      if (width == null) localStorage.removeItem(paneKey(handle)); else localStorage.setItem(paneKey(handle), handle.sketchPane);
+    } catch {}
+  };
+  let paneDrag = null;
+
+  page.addEventListener('click', event => {
+    const target = event.target;
+    /* A menu button opens or closes the .sketch-collapse right after it. */
+    const menu = target.closest('.sketch-menu-button');
+    if (menu) menu.setAttribute('aria-expanded', String(menu.getAttribute('aria-expanded') !== 'true'));
+    const layerTrigger = open?.layer.contains(target) ? open.trigger : null;
+    const popoverTrigger = target.closest('[data-sketch-popover]');
+    if (popoverTrigger) {
+      const layer = document.getElementById(popoverTrigger.dataset.sketchPopover);
+      if (open?.layer === layer) closeLayer(); else openLayer(layer, popoverTrigger);
+      return;
+    }
+    const opener = target.closest('[data-sketch-open]');
+    if (opener) showDialog(document.getElementById(opener.dataset.sketchOpen), opener);
+    if (target.closest('[data-sketch-close]')) {
+      const dialog = target.closest('dialog');
+      if (dialog) dialog.close(); else closeLayer();
+    }
+    if (target.matches('dialog.sketch-dialog')) {
+      const r = target.getBoundingClientRect();
+      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) target.close();
+    }
+    const option = open && target.closest('[role="option"].sketch-menu-item');
+    if (option) chooseOption(open.trigger, option);
+    if (open && target.closest('.sketch-menu-item')) closeLayer();
+    const chip = target.closest('.sketch-chip[aria-pressed]');
+    if (chip) chip.setAttribute('aria-pressed', String(chip.getAttribute('aria-pressed') !== 'true'));
+    const tab = target.closest('.sketch-tabs [role="tab"]');
+    if (tab) selectTab(tab, false);
+    const toast = target.closest('[data-sketch-toast]');
+    if (toast) sketchToast(toast.dataset.sketchToast, layerTrigger || toast);
+  });
+  page.addEventListener('pointerdown', event => {
+    if (open && !open.layer.contains(event.target) && !open.trigger.contains(event.target)) closeLayer(false);
+    const handle = event.target.closest('.sketch-split-handle');
+    if (!handle || event.button) return;
+    /* The width follows the pointer, with no duration. */
+    paneDrag = {handle, from: paneLimits(handle).now, x: event.clientX, way: handle.classList.contains('end') ? -1 : 1};
+    handle.setPointerCapture(event.pointerId);
+  });
+  page.addEventListener('pointermove', event => {
+    if (paneDrag) choosePane(paneDrag.handle, paneDrag.from + paneDrag.way * (event.clientX - paneDrag.x));
+  });
+  page.addEventListener('lostpointercapture', () => { paneDrag = null; });
+  page.addEventListener('dblclick', event => {
+    const handle = event.target.closest('.sketch-split-handle');
+    if (handle) choosePane(handle, null);
+  });
+  page.addEventListener('mousedown', event => {
+    if (!ownsList(event.target)) return;
+    event.preventDefault();
+    event.target.focus();
+    if (open?.trigger === event.target) closeLayer(); else openList(event.target);
+  });
+  page.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && open) { event.preventDefault(); closeLayer(); return; }
+    if (event.key === 'Escape' && !event.target.closest('dialog') && hideToast()) { event.preventDefault(); return; }
+    if (ownsList(event.target) && [' ', 'Enter', 'ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); openList(event.target); return; }
+    const menu = event.target.closest('.sketch-menu');
+    if (menu && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+      const items = menuItems(menu), at = items.indexOf(event.target);
+      const next = {ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1}[event.key];
+      items[(next + items.length) % items.length]?.focus();
+      event.preventDefault();
+    }
+    /* The arrow keys move the line by 16 px. Home and End give the column its smallest and its largest width. Enter gives the start width. */
+    const handle = event.target.closest('.sketch-split-handle');
+    if (handle && ['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter'].includes(event.key)) {
+      const {min, max, now} = paneLimits(handle), step = handle.classList.contains('end') ? -16 : 16;
+      choosePane(handle, {ArrowLeft: now - step, ArrowRight: now + step, Home: min, End: max, Enter: null}[event.key]);
+      event.preventDefault();
+    }
+    const tab = event.target.closest('.sketch-tabs [role="tab"]');
+    if (tab && ['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) {
+      const tabs = [...tab.parentElement.querySelectorAll('[role="tab"]')], at = tabs.indexOf(tab);
+      const next = {ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1}[event.key];
+      selectTab(tabs[(next + tabs.length) % tabs.length], true);
+      event.preventDefault();
+    }
+  });
+  addEventListener('resize', () => open && place(open.layer, open.trigger));
+
+  /* States: each [data-state="id"] is one screen. The address #id shows it; no address shows the
+     first. An overlay marked data-open inside a state opens with it, so a review can link to it. */
+  const showState = () => {
+    const states = [...page.querySelectorAll('[data-state]')];
+    if (!states.length) return;
+    const current = states.find(state => state.dataset.state === location.hash.slice(1)) || states[0];
+    closeLayer(false);
+    page.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
+    states.forEach(state => { state.hidden = state !== current; });
+    current.querySelectorAll('[data-open]').forEach(layer => {
+      if (layer.matches('dialog')) { showDialog(layer, null); return; }
+      const trigger = page.querySelector(`[data-sketch-popover="${layer.id}"]`);
+      if (trigger) openLayer(layer, trigger, false);
+    });
+  };
+  addEventListener('hashchange', showState);
+
+  window.initSketch = () => {
+    page.querySelectorAll('i[data-icon]').forEach(drawIcon);
+    page.querySelectorAll('i[data-glyph]').forEach(drawGlyph);
+    page.querySelectorAll(outlined).forEach(outline);
+    page.querySelectorAll('.sketch-popover, .sketch-menu').forEach(layer => {
+      if (!layer.matches('dialog')) layer.hidden = !open || open.layer !== layer;
+      if (!layer.sketchReady) {
+        layer.sketchReady = true;
+        /* A layer taller than the screen scrolls, and its outline stays on the visible box. */
+        layer.addEventListener('scroll', () => {
+          const svg = layer.querySelector(':scope > .sketch-outline');
+          if (svg) svg.style.transform = `translateY(${layer.scrollTop}px)`;
+        });
+      }
+      if (layer.matches('.sketch-menu:not([role="listbox"])')) {
+        layer.setAttribute('role', 'menu');
+        layer.querySelectorAll('.sketch-menu-item').forEach(item => item.setAttribute('role', 'menuitem'));
+      }
+    });
+    page.querySelectorAll('[data-sketch-popover]').forEach(trigger => {
+      trigger.setAttribute('aria-controls', trigger.dataset.sketchPopover);
+      trigger.setAttribute('aria-haspopup', document.getElementById(trigger.dataset.sketchPopover)?.matches('.sketch-menu') ? 'menu' : 'dialog');
+      if (!trigger.hasAttribute('aria-expanded')) trigger.setAttribute('aria-expanded', 'false');
+    });
+    page.querySelectorAll('dialog.sketch-dialog').forEach(dialog => {
+      if (dialog.sketchReady) return;
+      dialog.sketchReady = true;
+      dialog.addEventListener('close', () => dialog.sketchOpener?.focus());
+    });
+    page.querySelectorAll('.sketch-split > .sketch-split-handle').forEach(handle => {
+      if (handle.sketchReady) return;
+      handle.sketchReady = true;
+      handle.setAttribute('role', 'separator');
+      handle.setAttribute('aria-orientation', 'vertical');
+      if (!handle.hasAttribute('aria-label')) handle.setAttribute('aria-label', 'Column width');
+      handle.tabIndex = 0;
+      const [pane, rest] = handlePanes(handle);
+      if (pane.id) handle.setAttribute('aria-controls', pane.id);
+      try { handle.sketchPane = parseFloat(localStorage.getItem(paneKey(handle))) || null; } catch { handle.sketchPane = null; }
+      const fit = new ResizeObserver(() => fitPane(handle));
+      fit.observe(pane);
+      fit.observe(rest);
+    });
+    page.querySelectorAll('.sketch-tabs').forEach(list => {
+      list.setAttribute('role', 'tablist');
+      const tabs = [...list.querySelectorAll('[role="tab"]')];
+      const chosen = tabs.find(tab => tab.getAttribute('aria-selected') === 'true') || tabs[0];
+      if (chosen) selectTab(chosen, false);
+    });
+    applyTheme();
+    showState();
+  };
+  window.initSketch();
+})();
+</script>
+<script>
+{
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const agent = (id, name, i, extra = {}) => ({id, name, i, wait: 0, busy: false, ...extra});
+
+/* Sample data: three workspaces; Freelance has no project yet. */
+const workspaces = [
+  {id: 'personal', name: 'Personal', g: 'P', bot: '@personal_magos_bot', projects: [
+    {id: 'health', name: 'Health', g: 'HE', agents: [
+      agent('health', 'Health', 'HE', {pulse: 'Protein was low for the third day. Training: 3 of 4 sessions this week.', rule: 'a new one each day'}),
+      agent('food', 'Nutrition', 'NU', {pulse: 'Today: 1,120 of 2,000 kcal, 50 of 110 g protein.', rule: 'a new one each day', topics: ['Today, December 6', 'December 5', 'December 4']}),
+      agent('train', 'Training', 'TR', {pulse: 'Next: legs, Saturday 10:00.'})]},
+    {id: 'brand', name: 'Personal brand', g: 'PB', agents: [
+      agent('brand', 'Personal brand', 'PB', {pulse: 'Landing: 312 visits this week. One post waits for your review.'}),
+      agent('posts', 'Posts', 'PO', {wait: 1, pulse: 'The post “Agents as tabs” waits for your review.'}),
+      agent('site', 'Landing', 'LA', {pulse: 'The landing page is live; the form sent 4 leads.'})]}]},
+  {id: 'work', name: 'Work', g: 'W', bot: '@work_magos_bot', projects: [
+    {id: 'shop', name: 'Shop', g: 'SH', agents: [
+      agent('shop', 'Shop', 'SH', {pulse: '14 new signups. Development merged 2 pull requests. Landings: v2 costs $4.10 a lead.'}),
+      agent('dev', 'Development', 'DE', {wait: 1, pulse: '#21 Billing migration waits for your answer.', tasks: ['#21 Billing migration · waits for you', '#23 Faster search · working']}),
+      agent('landings', 'Landings', 'LA', {busy: true, pulse: 'v1 costs $6.30 a lead, v2 $4.10. Ads spent $120 yesterday. v3 is in work.', rule: 'a new one for each experiment', topics: ['Experiment v3: short form', 'Experiment v2: price on top', 'Experiment v1: long page'], tasks: ['#45 Landing v3 and its ads · working'], screens: ['Cost of a lead, by landing']}),
+      agent('support', 'Support', 'SU', {wait: 3, pulse: '5 tickets closed, 3 wait for you.'}),
+      agent('mkt', 'Marketing', 'MK', {pulse: 'The newsletter went to 1,240 people: 41% opened.'})]},
+    {id: 'crm', name: 'Clinic CRM', g: 'CC', agents: [
+      agent('crm', 'Clinic CRM', 'CC', {pulse: '2 bugs closed. The release of 1.4 waits for you.'}),
+      agent('crmdev', 'Development', 'DE', {pulse: '#8 Appointment reminders · in review.'}),
+      agent('crmsup', 'Support', 'SU', {pulse: 'No ticket waits.'})]}]},
+  {id: 'freelance', name: 'Freelance', g: 'F', bot: null, projects: []}];
+
+/* The settings of each agent. What the workspace has reaches each of its projects; a project's own come first.
+   A rule that narrows it, as "write only to your project's repositories", is text in the settings, not a grant. */
+const ws_info = {personal: ['Calendar', 'Reminders'], work: ['GitHub acme · all repositories', 'Mail', 'Calendar'], freelance: ['Mail']};
+const project_info = {
+  health: ['Apple Health'], brand: ['me/site', 'LinkedIn', 'Plausible'],
+  shop: ['acme/shop', 'acme/shop-landing', 'acme/shop-docs', 'Stripe', 'Analytics'], crm: ['acme/crm', 'acme/crm-site', 'Sentry']};
+const cfgs = {
+  'w:personal': {prompt: 'You hold the personal life of the person. Send each message to the right project of Personal, or keep it as your own topic.', rules: ['Keep health data inside Personal.'], starts: ['Weekly review · Sun']},
+  'w:work': {prompt: 'You hold the work of the person. Send each message to the right project of Work, or keep it as your own topic.', rules: ['Write only to the repositories of your project.'], starts: ['Weekly review · Fri']},
+  'w:freelance': {prompt: 'You hold the freelance work of the person.', rules: [], starts: []},
+  'a:food': {own: ['Food database · MCP'], starts: ['A message with food']},
+  'a:train': {own: ['Strava'], starts: ['A new workout']},
+  'a:posts': {own: ['post-style · skill'], starts: ['Mon, Thu 10:00']},
+  'a:dev': {own: ['code-review · skill'], starts: ['A new issue'], runs: '1 Mac · Claude Code, Codex'},
+  'a:landings': {prompt: 'You run the experiments with landing pages of Shop and their ads. Report the cost of a lead of each landing.', own: ['Google Ads', 'Meta Ads', 'Figma · MCP', 'landing-copy · skill'], starts: ['Ads report · daily 09:00'], rules: ['Spend at most $150 a day on ads.']},
+  'a:support': {own: ['Help desk'], starts: ['A new ticket']},
+  'a:mkt': {own: ['Newsletter'], starts: ['Weekly review · Fri']},
+  'a:crmdev': {own: ['code-review · skill'], starts: ['A new issue'], runs: '1 Mac · Claude Code'},
+  'a:crmsup': {own: ['Help desk'], starts: ['A new ticket']}};
+const cfg_key = (w, p, a) => p ? 'a:' + a.id : 'w:' + w.id;
+const cfg_of = key => {
+  const c = cfgs[key] = cfgs[key] || {};
+  c.own = c.own || []; c.rules = c.rules || []; c.starts = c.starts || [];
+  if (!c.pulsed) { c.starts.unshift('Pulse · daily 08:00'); c.pulsed = true; }
+  return c;
+};
+/* A list that a × removes from: its store and its key. */
+const list_of = (store, key) => store === 'ws' ? ws_info[key] : store === 'pi' ? (project_info[key] = project_info[key] || []) : cfg_of(key)[store];
+
+const chip_list = (list, store, key, editable) => list.map((x, n) => `<span class="chip">${esc(x)}${editable ? `<button class="x" data-rm="${store}|${key}|${n}" aria-label="Remove ${esc(x)}">×</button>` : ''}</span>`).join('');
+const add_btn = (label, toast) => `<button class="addl" data-sketch-toast="${esc(toast)}">+ ${esc(label)}</button>`;
+const row = (label, body, note) => `<div class="set"><h3>${label}</h3><div class="setv">${body}${note ? `<span class="k">${note}</span>` : ''}</div></div>`;
+
+const settings_page = (w, p, a) => {
+  const key = cfg_key(w, p, a), c = cfg_of(key);
+  const main = !p || a === p.agents[0];
+  const name = p ? a.name : w.name;
+  const role = !p ? `main agent of ${w.name} · the whole workspace` : main ? `main agent of ${p.name} · the whole project` : `agent of ${p.name}`;
+  const ws_link = `<button class="lnk" data-open-settings="main">Change in ${esc(w.name)} ★ ›</button>`;
+  const rules_body = c.rules.map((r, n) => `<span class="rrow"><input class="sketch-input" data-rule="${n}" value="${esc(r)}" aria-label="Rule ${n + 1}"><button class="x" data-rm="rules|${key}|${n}" aria-label="Remove the rule">×</button></span>`).join('')
+    + `<button class="addl" data-add-rule>+ Rule</button>`
+    + (p && cfg_of('w:' + w.id).rules.length ? `<span class="k">From ${esc(w.name)}, for each of its agents:</span>${cfg_of('w:' + w.id).rules.map(r => `<span class="inh">“${esc(r)}”</span>`).join('')}${ws_link}` : '');
+  const access = !p
+    ? row('Connected', chip_list(ws_info[w.id], 'ws', w.id, true) + add_btn('Connect', 'Connect: a code host, mail, a calendar, an MCP server (sample)'), `each project of ${esc(w.name)} gets them`)
+      + row('Sends to', w.projects.length ? w.projects.map(x => `<span class="chip">${esc(x.name)}</span>`).join('') : '<span class="k">no project yet</span>', `only the projects of ${esc(w.name)}`)
+    : row('From project', chip_list(project_info[p.id] || [], 'pi', p.id, main) + (main ? add_btn('Repository or connector', 'Connect to ' + p.name + ' (sample)') : `<button class="lnk" data-open-settings="${p.agents[0].id}">Change in ${esc(p.name)} ★ ›</button>`), `first: each agent of ${esc(p.name)} has them`)
+      + row('From workspace', chip_list(ws_info[w.id], 'ws', w.id, false) + ws_link, 'after the project’s own')
+      + row('Its own', chip_list(c.own, 'own', key, true) + add_btn('Tool, MCP server or skill', 'Add to ' + a.name + ': a connector, an MCP server, a skill from a link (sample)'), `only ${esc(a.name)} has them`);
+  const reply = state.set_reply[key];
+  return `<div class="settings">
+    ${row('Agent', `<span class="rrow"><span class="av">${p ? a.i : w.g}${main ? '<i class="star"></i>' : ''}</span><input class="sketch-input" data-name value="${esc(name)}" aria-label="Name"></span>`, esc(role))}
+    ${row('Prompt', `<textarea class="sketch-input" data-prompt rows="3" aria-label="Prompt">${esc(c.prompt || 'You are ' + name + ', an agent of ' + (p ? p.name : w.name) + '.')}</textarea>`, p ? '' : 'the base of each agent of ' + esc(w.name))}
+    ${row('Rules', rules_body, p ? '' : 'for each agent of ' + esc(w.name))}
+    ${row('New topic', `<input class="sketch-input" data-topic value="${esc((p ? a.rule : c.rule) || 'a new one on a change of subject')}" aria-label="Rule for a new topic">`, 'in your words: when a new topic starts')}
+    ${row('Starts work', chip_list(c.starts, 'starts', key, true) + add_btn('Schedule or event', 'Add: a schedule, or an event as a new ticket (sample)'))}
+    ${!p ? row('Channels', `<span class="chip">The app</span>${w.bot ? `<span class="chip">Telegram ${esc(w.bot)}<button class="x" data-sketch-toast="Disconnect Telegram (sample)" aria-label="Disconnect Telegram">×</button></span>` : add_btn('Telegram', 'Connect a Telegram bot (sample)')}`, 'where you talk to ' + esc(w.name)) : ''}
+    ${access}
+    ${row('Memory', `<span>${esc(p ? `project ${p.name} · workspace ${w.name}` : `workspace ${w.name}`)}</span><button class="lnk" data-sketch-toast="Memory of ${esc(name)} (#34, sample)">Open ›</button>`)}
+    ${row('Runs on', esc(c.runs || '1 Mac'))}
+    ${main ? '' : row('', `<button class="sketch-button secondary" data-sketch-toast="Archive: ${esc(a.name)} stops, its conclusions go to ${esc(p.name)} ★ (#114, sample)">Archive ${esc(a.name)}…</button>`)}
+  </div>
+  ${reply ? `<div class="sreply"><p class="own">${esc(reply.own)}</p><p>${reply.answer}</p></div>` : ''}
+  <form class="field" data-send-settings><input class="inp" name="t" placeholder="Tell ${esc(name)} what to change" aria-label="Tell ${esc(name)} what to change" autocomplete="off"><button class="send" aria-label="Send">↑</button></form>`;
+};
+
+/* A change in words: a sample parse, as the agent would do it. */
+const change_in_words = (w, p, a, text) => {
+  const key = cfg_key(w, p, a), c = cfg_of(key);
+  if (/\btopics?\b/i.test(text)) {
+    const rule = text.replace(/^.*?\btopics?\b\s*(rule)?\s*:?\s*/i, '') || text;
+    if (p) a.rule = rule; else c.rule = rule;
+    return `Changed the rule for a new topic: “${esc(rule)}”. <button class="lnk" data-sketch-toast="Undone (sample)">Undo</button>`;
+  }
+  if (/\b(daily|weekly|every (day|week|morning|evening|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|at \d{1,2}(:\d\d)?)\b/i.test(text)) {
+    c.starts.push(text);
+    return `Added to Starts work: “${esc(text)}”. <button class="lnk" data-sketch-toast="Undone (sample)">Undo</button>`;
+  }
+  c.rules.push(text);
+  return `Added the rule “${esc(text)}”. <button class="lnk" data-sketch-toast="Undone (sample)">Undo</button>`;
+};
+
+/* What each workspace's main agent says at the start: its pulse, a question, and routed messages. */
+const main_threads = {
+  personal: [
+    {kind: 'agent', html: '<b>Morning pulse.</b> Health: protein was low for the third day. Personal brand: one post waits for your review.'},
+    {kind: 'own', text: 'Oatmeal 80 g and a banana'},
+    {kind: 'route', to: ['health', 'food'], what: 'Logged in “Today, December 6”', tail: '380 kcal · Move'},
+    {kind: 'own', text: 'Dune: Part Two'},
+    {kind: 'agent', html: 'Added to your watch list.'}],
+  work: [
+    {kind: 'agent', html: '<b>Overnight pulse.</b> Shop: 14 new signups; Landings: v2 costs $4.10 a lead, v1 $6.30. Clinic CRM: 2 bugs closed, the release of 1.4 waits for you.'},
+    {kind: 'question', from: ['shop', 'dev'], head: '#21 Billing migration', text: 'Run the migration tonight, at 02:00?', opts: ['Tonight', 'Saturday']},
+    {kind: 'own', text: 'Idea: a referral program for the clinics'},
+    {kind: 'route', to: ['crm', 'crm'], what: 'New topic “Referral program”', tail: 'Undo · 2 replies'},
+    {kind: 'own', text: 'How many signups yesterday?'},
+    {kind: 'agent', html: '14 in Shop, 3 in Clinic CRM.'}],
+  freelance: []};
+
+const state = {ws: 'work', place: 'main', agent: {}, last: {}, panel: true, extra: {}, view: 'chat', set_reply: {}};
+const ws_of = id => workspaces.find(w => w.id === id);
+const project_of = (w, id) => w.projects.find(p => p.id === id);
+const waits = p => p.agents.reduce((n, a) => n + a.wait, 0);
+
+const route_text = (w, text) => {
+  const t = text.toLowerCase();
+  const rules = {
+    personal: [[/\d+\s*g\b|\bkcal\b|\boat|\blunch\b|\bbreakfast\b|\bdinner\b|\bate\b/, ['health', 'food'], 'Logged in “Today, December 6”'],
+      [/\brun\b|\bgym\b|\btrain|\blegs\b/, ['health', 'train'], 'New topic “' + text + '”'],
+      [/\bposts?\b|\bbrand\b|\blinkedin\b|\blanding/, ['brand', 'posts'], 'New topic “' + text + '”'],
+      [/\bfilms?\b|\bmovies?\b|\bwatch\b|\bseries\b/, null, 'Added to your watch list.']],
+    work: [[/\blanding|\bleads?\b|\bads?\b|\bexperiment/, ['shop', 'landings'], 'New topic “' + text + '”'],
+      [/\bclinic|\bcrm\b|\bappointment|\breferral/, ['crm', 'crm'], 'New topic “' + text + '”'],
+      [/\bbugs?\b|\bdeploy|\brelease|\bcode\b|\bmerge/, ['shop', 'dev'], 'New topic “' + text + '”'],
+      [/\btickets?\b|\bcustomers?\b|\bsupport\b/, ['shop', 'support'], 'New topic “' + text + '”'],
+      [/\bpric|\bnewsletter|\bmarketing\b/, ['shop', 'mkt'], 'New topic “' + text + '”']]};
+  for (const [re, to, what] of rules[w.id] || []) if (re.test(t)) return to ? {kind: 'route', to, what, tail: 'Undo · Move'} : {kind: 'agent', html: esc(what)};
+  if (!w.projects.length) return {kind: 'agent', html: '→ New topic “' + esc(text) + '” here, in ' + esc(w.name) + ' ★. Undo'};
+  return {kind: 'agent', html: '→ New topic “' + esc(text) + '” here: it fits no project, so ' + esc(w.name) + ' ★ keeps it. Move'};
+};
+
+const bubble = (m, w) => {
+  if (m.kind === 'own') return `<p class="own">${esc(m.text)}</p>`;
+  if (m.kind === 'agent') return `<p>${m.html}</p>`;
+  if (m.kind === 'route') {
+    const p = project_of(w, m.to[0]), a = p.agents.find(x => x.id === m.to[1]);
+    const where = a === p.agents[0] ? `${p.name} ★` : `${p.name} · ${a.name}`;
+    return `<div class="card on"><button class="go" data-go="${p.id}:${a.id}"><span class="t"><b>→ ${esc(where)}</b> · ${esc(m.what)}</span><span class="k">${esc(m.tail)} ›</span></button></div>`;
+  }
+  const from = m.from ? (() => { const p = project_of(w, m.from[0]), a = p.agents.find(x => x.id === m.from[1]); return `<span class="from"><span class="av sm">${a.i}</span>${esc(p.name)} · ${esc(a.name)} · ${esc(m.head)}</span>`; })() : `<span class="from">${esc(m.head)}</span>`;
+  return `<div class="card">${from}<h4>${esc(m.text)}</h4><div class="opts">${m.opts.map((o, n) => `<button class="opt${n ? '' : ' rec'}" data-sketch-toast="Answered “${esc(o)}” (sample)">${esc(o)}</button>`).join('')}<span class="opt">or type an answer</span></div></div>`;
+};
+
+const agent_thread = (p, a) => [
+  `<p><b>${esc(a.name)} pulse.</b> ${esc(a.pulse || 'Nothing new since yesterday.')}</p>`,
+  ...(a.id === 'landings' ? ['<div class="card"><div class="line"><span class="t"><b>#45 Landing v3 and its ads</b></span><span class="k">Working · 2 of 3 steps ›</span></div></div>', '<p class="own">Stop v1 and move its budget to v2</p>', '<p>Done: v1 is paused, v2 gets $80 a day.</p>'] : []),
+  ...(a.id === 'shop' ? ['<div class="card"><span class="from"><span class="av sm">SU</span>Support · #31 Refund</span><h4>Refund $240 to a customer who left after 3 days?</h4><div class="opts"><button class="opt rec" data-sketch-toast="Answered “Refund” (sample)">Refund</button><button class="opt" data-sketch-toast="Answered “Half” (sample)">Half</button><span class="opt">or type an answer</span></div></div>', '<p class="own">How did the prices page do this week?</p>', '<p>→ New topic “Prices page”: 2,140 visits, 3.1% went to checkout. Undo</p>'] : []),
+  ...(a.id === 'dev' ? ['<div class="card"><span class="from"><span class="av sm">DE</span>Development · #21 Billing migration</span><h4>Run the migration tonight, at 02:00?</h4><div class="opts"><button class="opt rec" data-sketch-toast="Answered “Tonight” (sample)">Tonight</button><button class="opt" data-sketch-toast="Answered “Saturday” (sample)">Saturday</button><span class="opt">or type an answer</span></div></div>'] : [])];
+
+const panel = (a, view) => {
+  const topics = a.topics || ['Plans for December', 'Questions from last week'];
+  const tasks = a.tasks || ['Pulse · daily 08:00'];
+  const screens = a.screens || [];
+  const rows = (list, tail) => list.map((t, n) => `<div class="prow"><span>${esc(t)}</span><span class="tail">${n === 0 ? tail : ''}</span></div>`).join('');
+  return `<div class="col">
+    <div class="prow clk${view === 'chat' ? ' on' : ''}" data-chat role="button" tabindex="0"><b>Chat</b><span class="tail">pulse · 08:00</span></div>
+    <div class="prow clk${view === 'settings' ? ' on' : ''}" data-settings role="button" tabindex="0"><i data-icon="settings"></i><b>Settings</b><span class="tail">prompt · rules · tools</span></div>
+    <div class="sec">Topics · ${esc(a.rule || 'new one on a change of subject')}</div>${rows(topics, 'now')}
+    <div class="sec">Tasks</div>${rows(tasks, '')}
+    ${screens.length ? `<div class="sec">Screens</div>${rows(screens, '›')}` : ''}
+  </div>`;
+};
+
+const field = placeholder => `<form class="field" data-send><input class="inp" name="t" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" autocomplete="off"><button class="hint" type="button" data-sketch-toast="The next message starts a new topic (sample)">+ New topic</button><button class="send" aria-label="Send">↑</button></form>`;
+
+const render = () => {
+  const w = ws_of(state.ws);
+  const p = state.place === 'main' ? null : project_of(w, state.place);
+  const a = p ? (p.agents.find(x => x.id === state.agent[p.id]) || p.agents[0]) : null;
+  const extra = state.extra[state.place === 'main' ? w.id : p.id + ':' + a.id] || [];
+  const title = p ? (a === p.agents[0] ? p.name : a.name) : w.name;
+  const sub = p ? (a === p.agents[0] ? `main agent of ${p.name} · the whole project` : `agent of ${p.name}`) : `main agent of ${w.name} · the whole workspace`;
+  const rail = `<div class="col rail">
+    <button class="sw" data-sketch-popover="ws-menu" aria-label="Workspace: ${esc(w.name)}">${w.g}</button><span class="wsname">${esc(w.name)}</span>
+    <span class="sep"></span>
+    <span class="tile agent clk${p ? '' : ' on'}" data-place="main" role="button" tabindex="0" aria-label="${esc(w.name)}, main agent">${w.g}<i class="star"></i></span>
+    <span class="sep"></span>
+    ${w.projects.map(x => `<span class="tile clk${p === x ? ' on' : ''}" data-place="${x.id}" role="button" tabindex="0" aria-label="${esc(x.name)}">${x.g}${waits(x) ? `<i class="cnt">${waits(x)}</i>` : ''}</span>`).join('')}
+    <span class="tile add clk" data-sketch-open="new-project" role="button" tabindex="0" aria-label="New project">+</span>
+    <span class="foot"><i class="mac"></i>1 Mac</span></div>`;
+  let center;
+  if (!p) {
+    const msgs = (main_threads[w.id] || []).concat(extra);
+    const body = msgs.length ? `<div class="thread">${msgs.map(m => bubble(m, w)).join('')}</div>`
+      : `<div class="empty"><b>Talk to ${esc(w.name)} right here</b><span>Its main agent keeps each subject as a topic. Make a project with “+” when a direction needs its own repositories, agents and memory.</span><button class="sketch-button secondary" data-sketch-open="new-project" style="justify-self:center">New project</button></div>`;
+    center = state.view === 'settings' ? `<div class="col">${settings_page(w, p, a)}</div>` : `<div class="col">${body}${field('Message ' + w.name)}</div>`;
+  } else {
+    const tabs = `<div class="tabs">${p.agents.map((x, n) => `<span class="tab clk${x === a ? ' on' : ''}" data-agent="${x.id}" role="button" tabindex="0" aria-pressed="${x === a}"><span class="av sm${x.busy ? ' busy' : ''}">${x.i}${n ? '' : '<i class="star"></i>'}</span>${esc(x.name)}${x.wait ? `<span class="num">${x.wait}</span>` : ''}</span>`).join('')}<span class="tab add clk" role="button" tabindex="0" data-sketch-toast="New agent: a chat with the Constructor (M2) (sample)">+</span></div>`;
+    const inner = state.view === 'settings' ? settings_page(w, p, a) : `<div class="thread">${agent_thread(p, a).join('')}${extra.map(m => bubble(m, w)).join('')}</div>${field('Message ' + a.name)}`;
+    center = `<div class="col" style="padding:0;gap:0">${tabs}<div class="col" style="flex:1">${inner}</div></div>`;
+  }
+  const side = state.panel ? panel(p ? a : {pulse: '', rule: (cfgs['w:' + w.id] || {}).rule || 'new one on a change of subject', topics: w.projects.length ? ['Week plan', 'Taxes'] : [], tasks: w.projects.length ? ['Pulse · daily 08:00', 'Weekly review · Fri'] : ['Pulse · daily 08:00']}, state.view) : '';
+  document.getElementById('win-in').innerHTML = `<div class="tb"><span class="lights"><i></i><i></i><i></i></span>${state.view === 'settings' ? `<button class="btn" data-chat aria-label="Back to the chat">‹</button><b>${esc(title)}</b><span class="k">settings · ${esc(sub)}</span>` : `<button class="ttl" data-settings aria-label="${esc(title)}: settings"><b>${esc(title)}</b></button><span class="k">${esc(sub)}</span>`}<span class="sketch-spacer"></span><button class="btn" data-panel aria-label="Show or hide the panel">◫</button></div>
+    <div class="bd" style="grid-template-columns:72px minmax(0,1fr)${state.panel ? ' 300px' : ''}">${rail}${center}${side}</div>`;
+  document.getElementById('ws-items').innerHTML = workspaces.map(x => `<button class="sketch-menu-item" data-ws="${x.id}">${x.id === w.id ? '✓ ' : ''}${esc(x.name)}${x.projects.length ? ` · ${x.projects.length} projects` : ''}</button>`).join('') + '<div class="msep"></div><button class="sketch-menu-item" data-sketch-toast="New Workspace… opens its sheet (sample)">New Workspace… ⇧⌘N</button>';
+  document.getElementById('np-ws').textContent = w.name;
+  window.initSketch();
+};
+
+const go = (ws, place, agent_id, view = 'chat') => {
+  state.last[state.ws] = {place: state.place};
+  state.view = view;
+  state.ws = ws;
+  state.place = place;
+  if (agent_id) state.agent[place] = agent_id;
+  render();
+};
+
+document.addEventListener('click', e => {
+  const t = e.target;
+  const item = t.closest('[data-ws]');
+  if (item) { const back = state.last[item.dataset.ws]; go(item.dataset.ws, back ? back.place : 'main'); return; }
+  const place = t.closest('[data-place]');
+  if (place) { go(state.ws, place.dataset.place); return; }
+  const tab = t.closest('[data-agent]');
+  if (tab) { state.agent[state.place] = tab.dataset.agent; state.view = 'chat'; render(); return; }
+  if (t.closest('[data-settings]')) { state.view = 'settings'; render(); return; }
+  if (t.closest('[data-chat]')) { state.view = 'chat'; render(); return; }
+  const open_settings = t.closest('[data-open-settings]');
+  if (open_settings) { const id = open_settings.dataset.openSettings; if (id === 'main') go(state.ws, 'main', null, 'settings'); else go(state.ws, state.place, id, 'settings'); return; }
+  const rm = t.closest('[data-rm]');
+  if (rm) { const [store, key, n] = rm.dataset.rm.split('|'); list_of(store, key).splice(Number(n), 1); render(); sketchToast('Removed (sample)'); return; }
+  if (t.closest('[data-add-rule]')) { const w = ws_of(state.ws); const p = state.place === 'main' ? null : project_of(w, state.place); const a = p && (p.agents.find(x => x.id === state.agent[p.id]) || p.agents[0]); cfg_of(cfg_key(w, p, a)).rules.push(''); render(); [...document.querySelectorAll('#win [data-rule]')].pop()?.focus(); return; }
+  const link = t.closest('[data-go]');
+  if (link) { const [pid, aid] = link.dataset.go.split(':'); go(state.ws, pid, aid); return; }
+  if (t.closest('[data-panel]')) { state.panel = !state.panel; render(); }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (!t.closest('#win .settings')) return;
+  const w = ws_of(state.ws);
+  const p = state.place === 'main' ? null : project_of(w, state.place);
+  const a = p && (p.agents.find(x => x.id === state.agent[p.id]) || p.agents[0]);
+  const c = cfg_of(cfg_key(w, p, a));
+  const v = t.value.trim();
+  if (t.matches('[data-rule]')) c.rules[Number(t.dataset.rule)] = v;
+  if (t.matches('[data-prompt]')) c.prompt = v;
+  if (t.matches('[data-topic]')) { if (p) a.rule = v; else c.rule = v; }
+  if (t.matches('[data-name]') && v) { if (p) a.name = v; else w.name = v; render(); }
+  sketchToast('Saved (sample)');
+});
+document.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="button"]')) { e.preventDefault(); e.target.click(); }
+});
+document.addEventListener('submit', e => {
+  const form = e.target.closest('[data-send]');
+  if (form) {
+    e.preventDefault();
+    const text = form.t.value.trim();
+    if (!text) return;
+    const w = ws_of(state.ws);
+    const key = state.place === 'main' ? w.id : state.place + ':' + (state.agent[state.place] || project_of(w, state.place).agents[0].id);
+    const reply = state.place === 'main' ? route_text(w, text) : {kind: 'agent', html: '→ New topic “' + esc(text) + '” · Undo'};
+    (state.extra[key] = state.extra[key] || []).push({kind: 'own', text}, reply);
+    render();
+    sketchToast(state.place === 'main' ? 'Routed (sample)' : 'Sent (sample)');
+    document.querySelector('#win [data-send] input')?.focus();
+    return;
+  }
+  if (e.target.matches('[data-send-settings]')) {
+    e.preventDefault();
+    const text = e.target.t.value.trim();
+    if (!text) return;
+    const w = ws_of(state.ws);
+    const p = state.place === 'main' ? null : project_of(w, state.place);
+    const a = p && (p.agents.find(x => x.id === state.agent[p.id]) || p.agents[0]);
+    state.set_reply[cfg_key(w, p, a)] = {own: text, answer: change_in_words(w, p, a, text)};
+    render();
+    document.querySelector('#win [data-send-settings] input')?.focus();
+    return;
+  }
+  if (e.target.id === 'np-form') {
+    e.preventDefault();
+    const name = document.getElementById('np-name').value.trim();
+    const error = document.getElementById('np-error');
+    document.getElementById('np-name').setAttribute('aria-invalid', String(!name));
+    error.hidden = !!name;
+    if (!name) return;
+    const w = ws_of(state.ws);
+    const id = 'p' + Date.now();
+    const g = name.split(/\s+/).filter(Boolean).map(s => [...s][0]).slice(0, 2).join('').toUpperCase();
+    w.projects.push({id, name, g, agents: [agent(id, name, g, {pulse: 'Made just now. Tell me what this project is about.', topics: []})]});
+    e.target.closest('dialog').close();
+    e.target.reset();
+    go(w.id, id);
+    sketchToast('Created “' + name + '” with its main agent (sample)');
+  }
+});
+
+const show_hash = () => {
+  const h = location.hash.slice(1);
+  document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+  document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  const map = {work: ['work', 'main'], switcher: ['work', 'main'], shop: ['work', 'shop', 'shop'], landings: ['work', 'shop', 'landings'], personal: ['personal', 'main'], health: ['personal', 'health', 'food'], freelance: ['freelance', 'main'], 'new-project': ['work', 'main'], settings: ['work', 'shop', 'landings'], 'work-settings': ['work', 'main']};
+  const [ws, place, aid] = map[h] || map.work;
+  state.ws = ws; state.place = place;
+  state.view = h.endsWith('settings') ? 'settings' : 'chat';
+  if (aid) state.agent[place] = aid;
+  render();
+  if (h === 'switcher') document.querySelector('#win .sw').click();
+  if (h === 'new-project') document.getElementById('new-project').showModal();
+};
+addEventListener('hashchange', show_hash);
+
+const fit_windows = () => {
+  document.querySelectorAll('.fit').forEach(box => {
+    const scale = Math.min(1, box.clientWidth / 1120);
+    box.firstElementChild.style.transform = `scale(${scale})`;
+    box.style.height = `${640 * scale}px`;
+  });
+};
+addEventListener('resize', fit_windows);
+fit_windows();
+show_hash();
+}
+</script>
+</body>
+</html>

@@ -9,6 +9,7 @@
 - 2026-12-03 #81: Decision. Added "A workspace has a name, a colour and a glyph, which the person picks. With none, the app makes "Personal" on its first run." Was: the Decision did not say what a workspace has.
 - 2026-12-04 #34: Decision. Was: "Above them stand only the router, Home and the search over threads (PDR 0008)."
 - 2026-12-06 #104: Decision. Was: "A project lives inside a workspace."
+- 2026-12-06 #104: Decision. Was: "A project lives inside a workspace, as one of its agents (PDR 0024).", and "With none, the app makes "Personal" on its first run."
 
 ## Decision
 
@@ -20,9 +21,13 @@ the search over threads and memory (PDR 0008), and the memory of the
 whole of Magos, which holds no data of a workspace (PDR 0019).
 
 A workspace has a name, a colour and a glyph, which the person picks.
-With none, the app makes "Personal" on its first run.
+With none, the app makes "Personal" on its first run, with its main
+agent and no project.
 
-A project lives inside a workspace, as one of its agents (PDR 0024).
+A workspace holds projects, and each project its agents (PDR 0024).
+A workspace has its own main agent, and works with no project. A
+switcher on top of the rail picks the workspace, and nothing of
+another workspace shows at rest (PDR 0026).
 
 In M1 the wall between workspaces is in Magos's data only: a session
 sees all that the macOS user sees, and the app says so. The session
@@ -32,6 +37,9 @@ sandbox comes in M3 (#24).
 
 - The owner's choice on 2026-11-26 (#40), on 2026-12-04 (#34) and on
   2026-12-06 (PDR 0024).
+- The owner's words on 2026-12-05: the person switches workspaces
+  rarely, and shares the screen; and on 2026-12-06 (#104): a workspace
+  is an area, as Personal, Work, Freelance or Personal Projects.
 
 ## Revisit when
 
@@ -46,4 +54,4 @@ summaries for Home (PDR 0008) do not cover it.
 
 ## Links
 
-PDR 0008, PDR 0009, PDR 0019, PDR 0024, #24, #34, #35
+PDR 0008, PDR 0009, PDR 0019, PDR 0024, PDR 0026, #24, #34, #35, #104

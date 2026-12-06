@@ -10,8 +10,8 @@ its ADRs in [`adr/`](adr/).
 - Magos is an open-source platform of AI agents for every area of one
   person's life: work, family and home, personal projects, career.
   Each area is a workspace with its own agents, connectors, memory and
-  data (PDR 0003). Inside a workspace, a project is an agent, and the
-  workspace opens on its main agent (PDR 0024).
+  data (PDR 0003). A workspace holds projects, each with its own
+  agents, and opens on its own main agent (PDR 0024).
 - The person talks to Magos in a chat or by voice, in native apps for
   the Mac and the iPhone (PDR 0015).
 - The first user is the owner, who builds Magos with Magos. Then
@@ -166,6 +166,12 @@ The closest products, checked again on 2026-11-28:
 - Blocks: #50, PDR 0011
 - Since: 2026-11-27
 
+### Q-9 Does Magos need a router above the workspaces, or does the person always pick the workspace?
+
+- Answers: person, after a test of routing on labelled real messages (PDR 0008)
+- Blocks: PDR 0008, Home (M4)
+- Since: 2026-12-06: the owner doubts that a model routes a message well among many similar projects of all the workspaces, while a message written inside the workspace that the person picked works (#104)
+
 ## Decisions
 
 - [0001 Apache-2.0 open core, with team and cloud as closed add-ons](pdr/0001-licence.md) — accepted; revisit when: the first add-on needs a part that one person needs too (#29), or a person from outside offers code for a team (#44)
@@ -180,7 +186,7 @@ The closest products, checked again on 2026-11-28:
 - [0010 A routine proposes, and a tap applies](pdr/0010-routines.md) — accepted; revisit when: most kinds of action run by themselves, or a core with a public address comes (M3)
 - [0011 An agent assembles its dashboards from primitives](pdr/0011-dashboards.md) — accepted; revisit when: #20 chooses the view language
 - [0012 Read, listen and talk on every document, question and task](pdr/0012-voice.md) — accepted; revisit when: #49 moves from Later into M1 to M6
-- [0013 Settings are a chat](pdr/0013-settings.md) — accepted; revisit when: the first place of settings is drawn (#37)
+- [0013 The settings of an agent are a page in its tab, changed in place or in words](pdr/0013-settings.md) — accepted; revisit when: the page is built (#115) and the owner walks it
 - [0014 A feature reaches every client at once](pdr/0014-client-releases.md) — accepted; revisit when: a client cannot draw the view language (#20)
 - [0015 Native apps for Apple devices only](pdr/0015-clients.md) — accepted; revisit when: people from outside ask for another platform, or a commercial version comes
 - [0016 Shared workspaces lead the commercial version](pdr/0016-commercial-version.md) — accepted; revisit when: the add-ons are planned (#29)
@@ -191,6 +197,6 @@ The closest products, checked again on 2026-11-28:
 - [0021 Built in public, with no code from outside yet](pdr/0021-outside-contributions.md) — accepted; revisit when: the first person from outside offers code, or the first release for other people is planned (#44)
 - [0022 One download, with no setup at the first start](pdr/0022-install.md) — accepted; revisit when: the app goes to other people (#33)
 - [0023 How agents look](pdr/0023-agent-look.md) — accepted; revisit when: the UI of the thread is designed (PDR 0018), or a person cannot tell two agents apart at 18 px
-- [0024 A project is an agent of its workspace](pdr/0024-projects-and-agents.md) — accepted; revisit when: a project needs two agents of its own, or an agent needs to work in two projects
+- [0024 A project is a direction inside its workspace, with its own agents](pdr/0024-projects-and-agents.md) — accepted; revisit when: an agent needs to work in two projects, or the projects of one workspace no longer fit on the rail
 - [0025 An agent's talk splits into topics, by the agent's own rule](pdr/0025-topics.md) — accepted; revisit when: the model that routes topics is picked (#105, #101), or the person turns the automatic routing off in most agents
-- [0026 The window: the rail, the agents as tabs, the chat, and the agent's panel](pdr/0026-main-window.md) — accepted; revisit when: the native window is built (#103) and the owner walks it
+- [0026 The window: the switcher and the projects on the rail, the agents of a project as tabs, the chat, and the agent's panel](pdr/0026-main-window.md) — accepted; revisit when: the native window is built (#103) and the owner walks it

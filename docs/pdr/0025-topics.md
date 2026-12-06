@@ -4,6 +4,12 @@
 - Level: project
 - Date: 2026-12-06
 
+## Updates
+
+- 2026-12-06 #104: Decision. Was: "written in words in its settings chat (PDR 0013)".
+- 2026-12-06 #104: Decision. Was: "where the settings chat of an agent opens in the window".
+- 2026-12-06 #104: Decision. Was: "the main agent of a workspace that runs one product".
+
 ## Decision
 
 - The person talks to one agent, and the talk splits into topics. A
@@ -20,9 +26,9 @@
   next message into a new topic.
 - A setting, global in Magos and for each agent, turns the automatic
   routing on or off.
-- Each agent has its own rule for a new topic, written in words in its
-  settings chat (PDR 0013) and shown beside the Topics heading of its
-  panel. The owner's examples: the main agent of a workspace that runs
+- Each agent has its own rule for a new topic, written in words on its
+  settings page (PDR 0013) and shown beside the Topics heading of its
+  panel. The owner's examples: the main agent of a project that runs
   one product starts one on a change of subject, as from the prices to
   the target audience; a Health agent that logs food starts one each
   day. A rule by time needs no model. "+ New topic" works under any
@@ -32,9 +38,9 @@
 - A topic is not the thread of PDR 0018: the thread stays the
   technical log of a harness session, one level down.
 
-Open in #105: who closes a topic, and when; where the settings chat of
-an agent opens in the window; how a topic maps to harness sessions; and
-the model that routes.
+Open in #105: who closes a topic, and when; how a topic maps to
+harness sessions; and the model that routes. The settings page of an
+agent opens in its tab (PDR 0013).
 
 ## Rests on
 
