@@ -242,12 +242,15 @@ shows it with the main agent of that workspace.
   - *The list goes in the welcome* and *No live update*: the agents, and
     the app gives a place that it adds its main agent;
   - *Consequences*, the line on ids across kinds: an id is now looked
-    up in two tables for an add.
+    up in two tables for an add;
+  - *Confirmation*: the new tests.
 - `docs/ARCHITECTURE.md`: the bird's-eye view says that the core keeps
   the agents too, and the index line of ADR 0009 gets its new title.
-- ADR 0008: a session carries its agent.
-- PDR 0024 and PDR 0007: "until then, the app shows one agent for each
-  workspace, Development" names #103, not #104.
+- ADR 0008: a session carries its agent, and the welcome carries the
+  agents of each workspace and project.
+- PDR 0024 and PDR 0007: the sentences on the one agent "Development"
+  of a workspace name #103, the window, as the end of it; PDR 0007 also
+  says that the core keeps the agents since #104.
 
 ## The checks
 
