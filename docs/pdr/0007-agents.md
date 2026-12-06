@@ -9,14 +9,17 @@
 - 2026-12-03 #81: Decision. Added "In M1 each workspace has one agent, Development, which the app shows". Was: the Decision said nothing of the agent that the app shows before #39.
 - 2026-12-06 #104: Decision. Added "Each workspace has one main agent". Was: the Decision said nothing of a main agent or of projects.
 - 2026-12-06 #104: Decision. Was: "In M1 each workspace has one agent, Development, which the app shows from the sessions of the workspace. The core has no agent until #39."
+- 2026-12-06 #104: Decision. Was: "Each workspace has one main agent, which holds the whole workspace, and each project is an agent of its workspace (PDR 0024)."
 
 ## Decision
 
 - A built-in agent is a base prompt, skills and tools, inside one
   workspace. Each of its connectors has a level: reads, writes with
   consent, or writes by itself.
-- Each workspace has one main agent, which holds the whole workspace,
-  and each project is an agent of its workspace (PDR 0024).
+- Each workspace has one main agent, which holds the whole workspace.
+  Each project has its main agent and more agents; each agent can have
+  connectors, MCP servers and skills of its own, on top of what its
+  project and its workspace have (PDR 0024).
 - Until the core keeps agents (#104), each workspace has one agent,
   Development, which the app shows from the sessions of the workspace.
   What else an agent is in the core waits for #39.
@@ -40,7 +43,7 @@ inside Magos and kept out of any public repository may cover them
 ## Rests on
 
 - The owner's choice on 2026-11-26 (#40), and on 2026-12-06 for the
-  main agent and the project agents (PDR 0024).
+  main agents and the agents of a project (PDR 0024).
 
 ## Revisit when
 
