@@ -4,6 +4,10 @@
 - Level: project
 - Date: 2026-12-06
 
+## Updates
+
+- 2026-12-06 #108: Decision. Was: "When the Constructor comes is open: Q-8 in `PRODUCT.md`."
+
 ## Decision
 
 - A project is an agent: one entity, not a project and an agent apart.
@@ -27,8 +31,9 @@
   only from a talk with the agent (PDR 0025).
 - The person makes a new agent in a chat with the Constructor (PDR
   0017), which opens in a new tab of the window, with the agent's
-  draft beside it (PDR 0026, #108). When the Constructor comes is
-  open: Q-8 in `PRODUCT.md`.
+  draft beside it (PDR 0026, #108). It comes in M2; in M1 a sheet
+  makes a project agent: its name and its repositories (PDR 0017,
+  #112).
 - The core keeps the agents of each workspace: its main agent, and
   each project as an agent (#104). Until then, the app shows one agent
   for each workspace, Development (PDR 0007).
@@ -59,4 +64,4 @@ projects.
 ## Links
 
 PDR 0003, PDR 0007, PDR 0008, PDR 0010, PDR 0011, PDR 0017, PDR 0025,
-PDR 0026, #39, #63, #103, #104, #108, #109, #110
+PDR 0026, #39, #63, #103, #104, #108, #109, #110, #112
