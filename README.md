@@ -5,15 +5,24 @@
 > it has no release. The control protocol, the stored data and the
 > apps can change at any time. Do not use it for work that you need.
 
-Magos is an open-source platform of AI agents for every area of one
-person's life: work, family and home, personal projects, career. Each
-area is a workspace with its own agents, connectors and memory.
-Nothing goes from one workspace into another.
+Magos is an open-source orchestrator of AI agents on your own
+computers. Its first job is development: the Development agent takes a
+task from a GitHub issue to a pull request, with coding agents such as
+Claude Code and Codex on your own subscriptions. The same orchestrator
+runs agents for each other area of one person's work and life: family
+and home, personal projects, career. Each area is a workspace with its
+own agents, connectors and memory. Nothing goes from one workspace
+into another.
 
 When it is ready, you talk to Magos in a chat or by voice, in native
-apps for Mac and iPhone. One of its agents, Development, takes a task
-from a GitHub issue to a pull request, with the coding agents on your
-own computers. *Features* below tells what works now.
+apps for Mac and iPhone. *Features* below tells what works now.
+
+![Sketches of the planned Mac app: the main agent of the workspace Work, the agents of its project Shop as tabs, the settings of the agent Landings, and the main agent of the workspace Personal](docs/images/magos-flow.gif)
+
+Sketches of the planned app, not screenshots:
+[#103](https://github.com/magos-ai/magos/issues/103),
+[#105](https://github.com/magos-ai/magos/issues/105),
+[#115](https://github.com/magos-ai/magos/issues/115).
 
 ## Features
 
