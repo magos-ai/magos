@@ -594,6 +594,7 @@ type Dispatched struct {
 	Workspace  *uuid.UUID `json:"workspace,omitzero"`
 	Project    *uuid.UUID `json:"project,omitzero"`
 	Repository *string    `json:"repository,omitzero"`
+	Agent      *uuid.UUID `json:"agent,omitzero"`
 }
 
 func (Dispatched) isEventBody() {}
@@ -751,6 +752,7 @@ type Session struct {
 	StartedAt int64      `json:"startedAt"`
 	EndedAt   *int64     `json:"endedAt,omitzero"`
 	Workspace *uuid.UUID `json:"workspace,omitzero"`
+	Agent     *uuid.UUID `json:"agent,omitzero"`
 }
 
 type Overview struct {
@@ -764,12 +766,20 @@ type Workspace struct {
 	Glyph    *string   `json:"glyph,omitzero"`
 	Grants   []Grant   `json:"grants"`
 	Projects []Project `json:"projects"`
+	Agent    *Agent    `json:"agent,omitzero"`
 }
 
 type Project struct {
 	ID     uuid.UUID `json:"id"`
 	Name   string    `json:"name"`
 	Grants []Grant   `json:"grants"`
+	Agents *[]Agent  `json:"agents,omitzero"`
+}
+
+type Agent struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+	Main bool      `json:"main"`
 }
 
 type Grant struct {

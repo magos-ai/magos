@@ -17,7 +17,7 @@ private func session(
   Session(
     id: UUID(), servo: UUID(), harness: "claude", status: status, connected: true,
     questions: questions, lastStep: step, title: title, model: nil, startedAt: 0,
-    endedAt: endedAt, workspace: nil)
+    endedAt: endedAt, workspace: nil, agent: nil)
 }
 
 private func agent(_ sessions: [Session], linked: Bool = true, online: Int = 1) -> WorkspaceAgent {

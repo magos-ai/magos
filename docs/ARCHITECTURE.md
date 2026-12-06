@@ -7,8 +7,8 @@ rules that the code keeps. The ADRs in `docs/adr/` record why.
 
 Magos is one Go program, `magos`, and native apps (ADR 0001). The
 program has two roles. `magos serve` is the core: it keeps the
-workspaces, the projects and the grants in SQLite, and the threads and
-the runs as the sessions of its log. `magos servo` is a Servo: it runs
+workspaces, the projects, their agents and the grants in SQLite, and
+the threads and the runs as the sessions of its log. `magos servo` is a Servo: it runs
 the harness sessions, Claude Code now and Codex with #11, and works
 with files. The Mac app shows the work to the person, and gives the macOS
 capabilities to the core as MCP tools. The core, the Servo and the app
@@ -17,7 +17,9 @@ talk through a small versioned control protocol (ADR 0003).
 So far the core and the Servo talk through protocol v1, over a socket
 in the data folder of the core. The core keeps the log of the sessions
 in SQLite (ADR 0005). Beside the log, it keeps the workspaces, their
-projects and the grants, which a client makes through commands. The
+projects, the main agent of each, and the grants, which a client makes
+through commands. Each session of a dispatch that names a place
+belongs to the main agent of that place. The
 core refuses a dispatch whose repository no grant of its project or of
 its workspace covers (ADR 0009). The Servo runs Claude Code sessions,
 isolated from the person's own setup, in a folder of their own or in
@@ -202,7 +204,7 @@ None yet: the code is too small to set them from its own sizes.
 - [0006 The core keeps the text of a thread as it is, on the Mac of its session](adr/0006-the-core-keeps-the-thread-as-it-is.md)
 - [0007 Themes: a data-only folder on a view model contract](adr/0007-themes.md)
 - [0008 A client gets the overview of the sessions at connect](adr/0008-a-client-gets-the-overview-at-connect.md)
-- [0009 The core keeps workspaces, projects and grants in tables beside its log](adr/0009-where-the-core-keeps-workspaces-projects-and-grants.md)
+- [0009 The core keeps workspaces, projects, their agents and grants in tables beside its log](adr/0009-where-the-core-keeps-workspaces-projects-and-grants.md)
 - [0010 The Go code passes golangci-lint, the race detector and a check of go generate](adr/0010-how-the-go-code-is-checked.md)
 - [0011 The Go program reads its flags with go-flags, logs through lgr, and tests with testify and moq](adr/0011-the-libraries-of-the-go-program.md)
 - [0012 The Servo starts the person's own harness CLI, isolated, in a folder that it chooses](adr/0012-how-the-servo-starts-a-harness-session.md)

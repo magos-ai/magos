@@ -1,4 +1,4 @@
-# 0009 The core keeps workspaces, projects and grants in tables beside its log
+# 0009 The core keeps workspaces, projects, their agents and grants in tables beside its log
 
 - Status: accepted
 - Date: 2026-12-03
@@ -10,6 +10,17 @@
 - 2026-12-03 #81: Decision, *No live update*. Was: "In M1 one app makes the changes, and knows from its results which of them the core took. A result gives no stored value: the core trims a name and a hint and writes a resource in lower case, and the app sees that form in the list of its next welcome."
 - 2026-12-03 #81: Decision, *The scope of a dispatch*. Was: "The fold does not read the three fields."
 - 2026-12-03 #81: Decision, *The id of a row is the id of its command*. Was: "So a resend is safe with no table of commands."
+- 2026-12-06 #104: Title. Was: "The core keeps workspaces, projects and grants in tables beside its log".
+- 2026-12-06 #104: Options considered. Was: "Three tables beside the log, commands of a client, and the list in the welcome: chosen."
+- 2026-12-06 #104: Context. Was: the context ended at "The rules of access that the person sees are in PDR 0009."
+- 2026-12-06 #104: Decision. Was: "We will keep the workspaces, the projects and the grants in three tables of `core.db`, beside the log, and the runs and the threads in the log."
+- 2026-12-06 #104: Decision, *The commands*. Was: "the removal of a grant that does not exist." as the last reason to refuse, and no main agent.
+- 2026-12-06 #104: Decision, *The id of a row is the id of its command*. Was: "An add looks up its id first, with a select, in the table of its own kind only."
+- 2026-12-06 #104: Decision, *The scope of a dispatch*. Was: "The Go fold and the Swift fold read only the workspace, into the session (ADR 0008)."
+- 2026-12-06 #104: Decision, *The list goes in the welcome*. Was: "each workspace with its colour, its glyph, its projects, and the live grants of each, in the order of the adds."
+- 2026-12-06 #104: Decision, *No live update*. Was: "appends a workspace that it adds from its own result, with the trimmed name and the two keys,"
+- 2026-12-06 #104: Consequences. Was: "An id is looked up only in the table of its own kind, so the core makes no rule for an id that a client uses twice across kinds.", and "The welcome holds every workspace, project and live grant"
+- 2026-12-06 #104: Confirmation. Was: no test of the agents.
 
 ## Context
 
@@ -32,10 +43,17 @@ runs; the commands of the protocol that make a workspace and a project
 and add and remove a grant; and the list of them in the welcome. The
 rules of access that the person sees are in PDR 0009.
 
+On 2026-12-06 (#104) the owner chose a table of agents. Magos has three
+levels (PDR 0024): a workspace, its projects, and the agents of each
+project. A workspace has a main agent, a project has a main agent with
+its name, and a session belongs to an agent. The window of #103 shows
+them, and a project gets more agents in M2 (#108).
+
 ## Options considered
 
-- Three tables beside the log, commands of a client, and the list in
-  the welcome: chosen. The current state has its foreign keys, its
+- Four tables beside the log, for the workspaces, the projects, their
+  agents and the grants, commands of a client, and the list in the
+  welcome: chosen. #8 chose the first three, and #104 added the agents. The current state has its foreign keys, its
   check and its unique indexes, and one query tells whether a grant
   covers the repository of a dispatch.
 - Five tables, as #8 was first written: the same, and tables of threads
@@ -57,12 +75,19 @@ rules of access that the person sees are in PDR 0009.
 - The colour and the glyph kept on each Mac, not in the core: dropped.
   A second Mac and the iPhone app would show other ones; the core
   keeps them beside the name.
+- No table of agents in M1, as #104 was first planned: the row of a
+  workspace or of a project is its main agent, and a session gets only
+  its project. Dropped in #104: the sessions of M1 would carry no
+  agent in the log, which is permanent, and the window of #103 would
+  move from places to agents in M2.
+- Agents as entries of the log: dropped for the reasons that dropped
+  the places as entries.
 
 ## Decision
 
-We will keep the workspaces, the projects and the grants in three
-tables of `core.db`, beside the log, and the runs and the threads in
-the log.
+We will keep the workspaces, the projects, their agents and the grants
+in four tables of `core.db`, beside the log, and the runs and the
+threads in the log.
 
 - **The tables.** The migration `0002_workspaces.sql` adds
   `workspaces`, `projects` and `grants`. A project has one workspace. A
@@ -79,6 +104,16 @@ the log.
   stores an empty one as NULL. The core keeps no list of the keys: a
   client shows a key that it does not know as its default. The DSN
   turns on `foreign_keys` (ADR 0005).
+- **The agents.** The migration `0004_agents.sql` adds `agents`. An
+  agent has a name and is in a workspace or in a project: a check keeps
+  exactly one of the two. An agent of a workspace is its main agent,
+  and a second check keeps it so. A unique index keeps one agent for
+  each workspace, and another one main agent for each project. The
+  migration gives each workspace and each project of an older
+  `core.db` its main agent, with the id and the name of the place. A
+  `core.db` that holds a workspace and a project with one id fails the
+  migration, and the core does not start. A later rename of a place
+  writes its main agent too.
 - **The runs and the threads.** A run is a session of the log, and in
   M1 a thread is one session. So they get no tables of their own. #14
   adds the harness session id that it needs, and a thread of several
@@ -98,14 +133,27 @@ the log.
   - a resource that is not a GitHub `owner` or `owner/name`;
   - a hint longer than 1000 characters;
   - a live grant of the same resource on the same workspace or project;
-  - the removal of a grant that does not exist.
+  - the removal of a grant that does not exist;
+  - an add of a workspace or a project whose id an agent has
+    ("the id is in use").
+
+  `addWorkspace` inserts the workspace and its main agent in one
+  transaction, and `addProject` the project and its main agent. No
+  command adds an agent in M1: #108 adds one for a second agent of a
+  project.
 
   A length counts Unicode code points, after the white space at both
   ends is cut off, and the core stores the cut text. Names may repeat,
   and a hint may be empty.
 - **The id of a row is the id of its command.** An add looks up its id
-  first, with a select, in the table of its own kind only. When the row
-  exists, the add gets `alreadyDone` and changes nothing. It does not
+  first, with a select, in the table of its own kind. When the row
+  exists, the add gets `alreadyDone` and changes nothing. An add of a
+  workspace or a project then looks its id up in `agents`, and is
+  refused when an agent has it. The main agent that the add makes has
+  the id of the add, so a client knows it with no new field in the
+  command or its result. The core itself finds a main agent by a query
+  on its place, never by that equality, so a later main agent, after
+  an archive (#114), can have an id of its own. It does not
   compare its fields with the row, as a resend of a dispatch does not.
   The core does not use `INSERT OR IGNORE` here: it would also swallow
   a unique index, and give `alreadyDone` for a refusal. The id of
@@ -141,15 +189,19 @@ the log.
   same id starts its session after the person adds the grant.
   `Dispatched` records the workspace and the project, and the
   repository in lower case. When the dispatch names only the project,
-  `Dispatched` records the workspace of the project. The Go fold and the
-  Swift fold read only the workspace, into the session (ADR 0008).
+  `Dispatched` records the workspace of the project. `Dispatched` also
+  records the agent: the main agent of the project, or of the workspace
+  when the dispatch names no project. A dispatch with neither has no
+  agent. The Go fold and the Swift fold read the workspace and the
+  agent into the session (ADR 0008). A `Dispatched` entry from before
+  #104 has no agent, and its session has none.
 - **The refusal is narrow** (PDR 0009). It is in `scope` only. So it
   can become a question to the person, or more freedom for an agent, in
   that one function, with no change of the tables.
 - **The list goes in the welcome.** A client that asks for the overview
   (ADR 0008) gets `Welcome.workspaces`: each workspace with its
-  colour, its glyph, its projects, and the live grants of each, in the
-  order of the adds. A core with none sends `[]`. A client that does not
+  colour, its glyph, its main agent, its projects with their agents,
+  and the live grants of each, in the order of the adds. A core with none sends `[]`. A client that does not
   ask for the overview gets no list. This adds to the welcome of ADR
   0008.
 - **No live update.** A second client sees a change at its next
@@ -157,7 +209,8 @@ the log.
   results which of them the core took; two copies of it can run on one
   core. The Mac app (#81) reads the list of the
   welcome, and appends a workspace that it adds from its own result,
-  with the trimmed name and the two keys, until the next welcome gives
+  with the trimmed name, the two keys and its main agent (the id of the
+  add, the trimmed name, and `main`), until the next welcome gives
   the stored form. A result gives no stored value: the core trims a name
   and a hint and writes a resource in lower case, and the app sees that
   form in the list of its next welcome. A live update
@@ -181,10 +234,12 @@ Good:
 - One query of the store tells whether a grant covers the repository
   of a dispatch, with no network.
 - A new connector needs new rules in the logic, not a new table.
+- Each session of a dispatch that names a place carries its agent from
+  its first entry, so each client folds the same agent for it.
 
 Bad:
 
-- The welcome holds every workspace, project and live grant, beside the
+- The welcome holds every workspace, project, agent and live grant, beside the
   sessions of ADR 0008, in one message of at most 16 MiB. A grant with
   a hint of 1000 control characters as U+0001, which JSON writes as
   `\u0001` in six bytes each, is about 6 KB of JSON, so about 2,700
@@ -196,8 +251,10 @@ Bad:
 - A removed grant never leaves its table.
 - The core checks a grant only at the dispatch. A removed grant does
   not stop a session that started under it.
-- An id is looked up only in the table of its own kind, so the core
-  makes no rule for an id that a client uses twice across kinds.
+- An add of a workspace or a project looks its id up in its own table
+  and in `agents`, so a workspace and a project never share an id. A
+  grant id is looked up only in `grants`, so the core makes no rule for
+  a grant id that a client also uses for a place.
 - In M1 the wall between workspaces is in Magos's data only (PDR 0003).
   The core checks the repository that a dispatch names, and does not
   keep the session out of another repository.
@@ -215,8 +272,10 @@ None.
 `TestDispatchAfterTheGrant`, `TestWorkspacesInTheWelcome` and
 `TestWorkspaceLook` in `apps/magos/internal/core/workspaces_test.go`;
 `TestVersionOneKeepsItsLog`, `TestVersionTwoKeepsItsWorkspaces`,
-`TestForeignKeysHold`, `TestWorkspacesInOrder` and
-`TestLiveGrantIsUnique` in `apps/magos/internal/core/store_test.go`;
-and a line of each new message kind in
-`packages/protocol/samples.jsonl`, which the Go and the Swift tests
-decode and encode back.
+`TestVersionThreeGetsMainAgents`, `TestForeignKeysHold`,
+`TestWorkspacesInOrder`, `TestOneMainAgent`, `TestMainAgentOfAPlace`
+and `TestLiveGrantIsUnique` in
+`apps/magos/internal/core/store_test.go`; a line of each new message
+kind in `packages/protocol/samples.jsonl`, which the Go and the Swift
+tests decode and encode back; and `packages/protocol/cases/hand-agent.json`,
+which both folds read.

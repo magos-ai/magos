@@ -64,9 +64,12 @@ final class WorkspaceStore: ObservableObject {
   /// `cancelSelect` came; the next welcome gives its stored form.
   @discardableResult
   func add(id: UUID = UUID(), name: String, color: String, glyph: String, select: Bool) -> UUID {
+    let cut = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    // The core makes the main agent of a workspace with the id of its add
+    // (ADR 0009).
     let workspace = Workspace(
-      id: id, name: name.trimmingCharacters(in: .whitespacesAndNewlines), color: color,
-      glyph: glyph, grants: [], projects: [])
+      id: id, name: cut, color: color, glyph: glyph, grants: [], projects: [],
+      agent: Agent(id: id, name: cut, main: true))
     waiting.insert(workspace.id)
     if select {
       selecting = workspace.id

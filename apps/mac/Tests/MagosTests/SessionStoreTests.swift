@@ -12,7 +12,7 @@ import Testing
     Session(
       id: UUID(), servo: UUID(), harness: "claude", status: status, connected: true,
       questions: [], lastStep: nil, title: "T", model: nil, startedAt: 0,
-      endedAt: status == .done ? 1 : nil, workspace: nil)
+      endedAt: status == .done ? 1 : nil, workspace: nil, agent: nil)
   }
   func ended(_ seq: Int, _ session: Session, _ outcome: Ending) -> LogEntry {
     LogEntry(

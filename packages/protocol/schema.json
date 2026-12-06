@@ -38,7 +38,7 @@
     "Taken": {"command": "uuid"},
     "TurnEnded": {},
     "Ended": {"outcome": "Ending", "text": "string"},
-    "Dispatched": {"command": "uuid", "servo": "uuid", "harness": "string", "prompt": "string", "workspace": "uuid?", "project": "uuid?", "repository": "string?"},
+    "Dispatched": {"command": "uuid", "servo": "uuid", "harness": "string", "prompt": "string", "workspace": "uuid?", "project": "uuid?", "repository": "string?", "agent": "uuid?"},
     "Sent": {"command": "uuid", "text": "string"},
     "Answered": {"command": "uuid", "question": "uuid", "options": "[int]", "text": "string?"},
     "CancelRequested": {"command": "uuid"},
@@ -49,10 +49,11 @@
     "FreeText": {},
     "Cursor": {"core": "uuid", "seq": "int"},
     "Option": {"label": "string", "description": "string", "recommended": "bool"},
-    "Session": {"id": "uuid", "servo": "uuid", "harness": "string", "status": "Status", "connected": "bool", "questions": "[Question]", "lastStep": "string?", "title": "string", "model": "string?", "startedAt": "int", "endedAt": "int?", "workspace": "uuid?"},
+    "Session": {"id": "uuid", "servo": "uuid", "harness": "string", "status": "Status", "connected": "bool", "questions": "[Question]", "lastStep": "string?", "title": "string", "model": "string?", "startedAt": "int", "endedAt": "int?", "workspace": "uuid?", "agent": "uuid?"},
     "Overview": {"sessions": "[Session]"},
-    "Workspace": {"id": "uuid", "name": "string", "color": "string?", "glyph": "string?", "grants": "[Grant]", "projects": "[Project]"},
-    "Project": {"id": "uuid", "name": "string", "grants": "[Grant]"},
+    "Workspace": {"id": "uuid", "name": "string", "color": "string?", "glyph": "string?", "grants": "[Grant]", "projects": "[Project]", "agent": "Agent?"},
+    "Project": {"id": "uuid", "name": "string", "grants": "[Grant]", "agents": "[Agent]?"},
+    "Agent": {"id": "uuid", "name": "string", "main": "bool"},
     "Grant": {"id": "uuid", "connector": "string", "resource": "string", "hint": "string"}
   },
   "unions": {

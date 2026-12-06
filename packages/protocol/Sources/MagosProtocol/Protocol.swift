@@ -443,8 +443,9 @@ public struct Dispatched: Codable, Sendable, Equatable {
   public var workspace: UUID?
   public var project: UUID?
   public var repository: String?
+  public var agent: UUID?
 
-  public init(command: UUID, servo: UUID, harness: String, prompt: String, workspace: UUID?, project: UUID?, repository: String?) {
+  public init(command: UUID, servo: UUID, harness: String, prompt: String, workspace: UUID?, project: UUID?, repository: String?, agent: UUID?) {
     self.command = command
     self.servo = servo
     self.harness = harness
@@ -452,6 +453,7 @@ public struct Dispatched: Codable, Sendable, Equatable {
     self.workspace = workspace
     self.project = project
     self.repository = repository
+    self.agent = agent
   }
 }
 
@@ -554,8 +556,9 @@ public struct Session: Codable, Sendable, Equatable {
   public var startedAt: Int
   public var endedAt: Int?
   public var workspace: UUID?
+  public var agent: UUID?
 
-  public init(id: UUID, servo: UUID, harness: String, status: Status, connected: Bool, questions: [Question], lastStep: String?, title: String, model: String?, startedAt: Int, endedAt: Int?, workspace: UUID?) {
+  public init(id: UUID, servo: UUID, harness: String, status: Status, connected: Bool, questions: [Question], lastStep: String?, title: String, model: String?, startedAt: Int, endedAt: Int?, workspace: UUID?, agent: UUID?) {
     self.id = id
     self.servo = servo
     self.harness = harness
@@ -568,6 +571,7 @@ public struct Session: Codable, Sendable, Equatable {
     self.startedAt = startedAt
     self.endedAt = endedAt
     self.workspace = workspace
+    self.agent = agent
   }
 }
 
@@ -586,14 +590,16 @@ public struct Workspace: Codable, Sendable, Equatable {
   public var glyph: String?
   public var grants: [Grant]
   public var projects: [Project]
+  public var agent: Agent?
 
-  public init(id: UUID, name: String, color: String?, glyph: String?, grants: [Grant], projects: [Project]) {
+  public init(id: UUID, name: String, color: String?, glyph: String?, grants: [Grant], projects: [Project], agent: Agent?) {
     self.id = id
     self.name = name
     self.color = color
     self.glyph = glyph
     self.grants = grants
     self.projects = projects
+    self.agent = agent
   }
 }
 
@@ -601,11 +607,25 @@ public struct Project: Codable, Sendable, Equatable {
   public var id: UUID
   public var name: String
   public var grants: [Grant]
+  public var agents: [Agent]?
 
-  public init(id: UUID, name: String, grants: [Grant]) {
+  public init(id: UUID, name: String, grants: [Grant], agents: [Agent]?) {
     self.id = id
     self.name = name
     self.grants = grants
+    self.agents = agents
+  }
+}
+
+public struct Agent: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var name: String
+  public var main: Bool
+
+  public init(id: UUID, name: String, main: Bool) {
+    self.id = id
+    self.name = name
+    self.main = main
   }
 }
 

@@ -9,7 +9,8 @@ import Testing
 @Test func aWelcomeWithAMissingListIsOlder() {
   let overview = Overview(sessions: [])
   let list = [
-    Workspace(id: UUID(), name: "Personal", color: nil, glyph: nil, grants: [], projects: [])
+    Workspace(
+      id: UUID(), name: "Personal", color: nil, glyph: nil, grants: [], projects: [], agent: nil)
   ]
   let servos = [UUID()]
   func welcome(_ overview: Overview?, _ workspaces: [Workspace]?, _ servos: [UUID]?) -> Welcome {
@@ -24,6 +25,22 @@ import Testing
   #expect(full?.0 == overview)
   #expect(full?.1 == list)
   #expect(full?.2 == servos)
+}
+
+/// A welcome of a core from before #104 has no agents: the app reads them as
+/// missing, not as an error.
+@Test func aWelcomeOfAnOlderCoreHasNoAgents() throws {
+  let line = Data(
+    #"{"t":"welcome","version":1,"core":"019ac6a0-0000-7000-8000-000000000002","stored":0,"reset":false,"overview":{"sessions":[]},"workspaces":[{"id":"019ac6a0-0000-7000-8000-000000000050","name":"Work","grants":[],"projects":[{"id":"019ac6a0-0000-7000-8000-000000000051","name":"Magos","grants":[]}]}],"servos":[]}"#
+      .utf8)
+  guard case .welcome(let welcome) = try JSONDecoder().decode(Message.self, from: line),
+    let workspace = welcome.workspaces?.first
+  else {
+    Issue.record("no welcome with a workspace")
+    return
+  }
+  #expect(workspace.agent == nil)
+  #expect(workspace.projects.first?.agents == nil)
 }
 
 /// The commands wait in the order of their sends, each one until its result.

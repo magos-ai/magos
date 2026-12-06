@@ -164,6 +164,15 @@ func (c *core) addWorkspace(m protocol.AddWorkspace) (protocol.Outcome, string, 
 	if found {
 		return protocol.OutcomeAlreadyDone, "", nil
 	}
+	// A main agent has the id of its place, so a place of another kind with
+	// this id would need a second agent with it.
+	inUse, err := c.store.agentExists(m.ID)
+	if err != nil {
+		return "", "", err
+	}
+	if inUse {
+		return refuse("the id is in use")
+	}
 	name, why := cleanName(m.Name)
 	if why != "" {
 		return refuse(why)
@@ -190,6 +199,15 @@ func (c *core) addProject(m protocol.AddProject) (protocol.Outcome, string, erro
 	}
 	if found {
 		return protocol.OutcomeAlreadyDone, "", nil
+	}
+	// A main agent has the id of its place, so a place of another kind with
+	// this id would need a second agent with it.
+	inUse, err := c.store.agentExists(m.ID)
+	if err != nil {
+		return "", "", err
+	}
+	if inUse {
+		return refuse("the id is in use")
 	}
 	exists, err := c.store.workspaceExists(m.Workspace)
 	if err != nil {

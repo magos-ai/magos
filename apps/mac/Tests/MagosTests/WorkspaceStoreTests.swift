@@ -34,7 +34,7 @@ private final class FakeCore {
 }
 
 private func workspace(_ name: String, id: UUID = UUID()) -> Workspace {
-  Workspace(id: id, name: name, color: nil, glyph: nil, grants: [], projects: [])
+  Workspace(id: id, name: name, color: nil, glyph: nil, grants: [], projects: [], agent: nil)
 }
 
 private func session(
@@ -47,7 +47,7 @@ private func session(
     id: UUID(), servo: UUID(), harness: "claude", status: status, connected: true,
     questions: Array(repeating: question, count: questions), lastStep: nil,
     title: "Fix the login bug", model: nil, startedAt: startedAt, endedAt: nil,
-    workspace: workspace)
+    workspace: workspace, agent: nil)
 }
 
 /// Defaults kept in memory: a test writes no file, and no other process reads
@@ -98,6 +98,10 @@ final class WorkspaceStoreTests {
     #expect(add.glyph == "sparkle")
     #expect(store.workspaces.map(\.name) == ["Personal"])
     #expect(store.current == .workspace(add.id))
+    // The core makes the main agent with the id of the add (ADR 0009).
+    #expect(
+      store.workspaces.first?.agent
+        == Agent(id: WorkspaceStore.personal, name: "Personal", main: true))
   }
 
   /// A welcome with no workspace while an add of the sheet waits adds
@@ -228,6 +232,7 @@ final class WorkspaceStoreTests {
     core.answer(.done)
     await store.adding?.value
     #expect(store.workspaces.map(\.name) == ["Work"])
+    #expect(store.workspaces.first?.agent?.name == "Work")
   }
 
   /// The current workspace is kept on this Mac; an id that the list does not

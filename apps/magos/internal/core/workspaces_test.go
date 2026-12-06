@@ -64,6 +64,9 @@ func TestWorkspaceCommands(t *testing.T) {
 	proj := protocol.AddProject{ID: uuid.NewV7(), Workspace: l.w[0], Name: "p"}
 	expect(proj, "done")
 	expect(proj, "alreadyDone")
+	// A main agent has the id of its place, so one id makes one place.
+	expect(protocol.AddProject{ID: w, Workspace: l.w[0], Name: "x"}, "refused: the id is in use")
+	expect(protocol.AddWorkspace{ID: proj.ID, Name: "x"}, "refused: the id is in use")
 
 	g := uuid.NewV7()
 	grant := protocol.AddGrant{ID: g, Workspace: &l.w[0], Connector: "github", Resource: "Magos-AI"}
@@ -115,8 +118,12 @@ func TestWorkspaceCommands(t *testing.T) {
 		if x.ID == w {
 			named++
 			require.Equal(t, "Work", x.Name, "the name")
+			same(t, x.Agent, mainAgent(w, "Work"))
 		}
 		if x.ID == l.w[0] {
+			last := x.Projects[len(x.Projects)-1]
+			require.Equal(t, proj.ID, last.ID, "the project of proj")
+			same(t, last.Agents, &[]protocol.Agent{*mainAgent(proj.ID, "p")})
 			require.Len(t, x.Grants, 1, "grants of the first workspace")
 			require.Equal(t, g2, x.Grants[0].ID, "grant of the first workspace")
 			require.Equal(t, "magos-ai", x.Grants[0].Resource, "grant of the first workspace")
@@ -281,6 +288,12 @@ func TestDispatchScope(t *testing.T) {
 			if row.wantW != "" {
 				want.Workspace = l.ref(row.wantW)
 			}
+			// The core records the main agent of the project, or of the
+			// workspace when the dispatch has no project.
+			want.Agent = d.Project
+			if want.Agent == nil {
+				want.Agent = want.Workspace
+			}
 			same(t, es[1].Body, want)
 		})
 	}
@@ -328,17 +341,21 @@ func TestWorkspacesInTheWelcome(t *testing.T) {
 
 	_, w = overviewClient(t, sock, nil)
 	none := []protocol.Grant{}
+	// Each place has the main agent that its add made.
+	agents := func(p uuid.UUID) *[]protocol.Agent { return &[]protocol.Agent{*mainAgent(p, "p")} }
 	same(t, w.Workspaces, &[]protocol.Workspace{
 		{ID: l.w[0], Name: "w",
 			Grants: []protocol.Grant{{ID: g0, Connector: "github", Resource: "magos-ai"}},
 			Projects: []protocol.Project{
-				{ID: l.p[0][0], Name: "p", Grants: []protocol.Grant{{ID: g1, Connector: "github", Resource: "magos-ai/magos"}}},
-				{ID: l.p[0][1], Name: "p", Grants: none},
-			}},
+				{ID: l.p[0][0], Name: "p", Grants: []protocol.Grant{{ID: g1, Connector: "github", Resource: "magos-ai/magos"}},
+					Agents: agents(l.p[0][0])},
+				{ID: l.p[0][1], Name: "p", Grants: none, Agents: agents(l.p[0][1])},
+			},
+			Agent: mainAgent(l.w[0], "w")},
 		{ID: l.w[1], Name: "w", Grants: none, Projects: []protocol.Project{
-			{ID: l.p[1][0], Name: "p", Grants: none},
-			{ID: l.p[1][1], Name: "p", Grants: none},
-		}},
+			{ID: l.p[1][0], Name: "p", Grants: none, Agents: agents(l.p[1][0])},
+			{ID: l.p[1][1], Name: "p", Grants: none, Agents: agents(l.p[1][1])},
+		}, Agent: mainAgent(l.w[1], "w")},
 	})
 
 	b, err := protocol.Marshal(protocol.Workspace{ID: l.w[0], Name: "a"})
