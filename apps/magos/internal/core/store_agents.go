@@ -47,14 +47,13 @@ func (s *store) readAgents(out []protocol.Workspace, byID map[uuid.UUID]int, pro
 	defer rows.Close()
 	for rows.Next() {
 		var (
-			id, name           string
+			id                 string
 			workspace, project sql.NullString
 			a                  protocol.Agent
 		)
-		if err = rows.Scan(&id, &workspace, &project, &name, &a.Main); err != nil {
+		if err = rows.Scan(&id, &workspace, &project, &a.Name, &a.Main); err != nil {
 			return fmt.Errorf("read the agents: %w", err)
 		}
-		a.Name = name
 		if a.ID, err = uuid.Parse(id); err != nil {
 			return fmt.Errorf("read the agents: %w", err)
 		}
