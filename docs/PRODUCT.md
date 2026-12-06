@@ -10,7 +10,8 @@ its ADRs in [`adr/`](adr/).
 - Magos is an open-source platform of AI agents for every area of one
   person's life: work, family and home, personal projects, career.
   Each area is a workspace with its own agents, connectors, memory and
-  data (PDR 0003).
+  data (PDR 0003). Inside a workspace, a project is an agent, and the
+  workspace opens on its main agent (PDR 0024).
 - The person talks to Magos in a chat or by voice, in native apps for
   the Mac and the iPhone (PDR 0015).
 - The first user is the owner, who builds Magos with Magos. Then
@@ -165,6 +166,12 @@ The closest products, checked again on 2026-11-28:
 - Blocks: #50, PDR 0011
 - Since: 2026-11-27
 
+### Q-8 When does the Constructor come: in M6, or with the first project agent?
+
+- Answers: person
+- Blocks: #108, PDR 0017, PDR 0024
+- Since: 2026-12-06
+
 ## Decisions
 
 - [0001 Apache-2.0 open core, with team and cloud as closed add-ons](pdr/0001-licence.md) — accepted; revisit when: the first add-on needs a part that one person needs too (#29), or a person from outside offers code for a team (#44)
@@ -190,3 +197,6 @@ The closest products, checked again on 2026-11-28:
 - [0021 Built in public, with no code from outside yet](pdr/0021-outside-contributions.md) — accepted; revisit when: the first person from outside offers code, or the first release for other people is planned (#44)
 - [0022 One download, with no setup at the first start](pdr/0022-install.md) — accepted; revisit when: the app goes to other people (#33)
 - [0023 How agents look](pdr/0023-agent-look.md) — accepted; revisit when: the UI of the thread is designed (PDR 0018), or a person cannot tell two agents apart at 18 px
+- [0024 A project is an agent of its workspace](pdr/0024-projects-and-agents.md) — accepted; revisit when: a project needs two agents of its own, or an agent needs to work in two projects
+- [0025 An agent's talk splits into topics, by the agent's own rule](pdr/0025-topics.md) — accepted; revisit when: the test of routing models runs (M4), or the person turns the automatic routing off in most agents
+- [0026 The window: the rail, the agents as tabs, the chat, and the agent's panel](pdr/0026-main-window.md) — accepted; revisit when: the native window is built (#103) and the owner walks it

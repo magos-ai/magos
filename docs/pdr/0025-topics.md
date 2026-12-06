@@ -1,0 +1,57 @@
+# 0025 An agent's talk splits into topics, by the agent's own rule
+
+- Status: accepted
+- Level: project
+- Date: 2026-12-06
+
+## Decision
+
+- The person talks to one agent, and the talk splits into topics. A
+  topic is a separate talk with the same agent about one thing. It
+  shares the agent's memory (the project level, PDR 0019) and has its
+  own context.
+- A task is a topic with steps and a result.
+- The main chat of each agent routes. The person writes about
+  anything; the message goes into a new topic or into one that exists,
+  and the person goes into it. A one-line link stays in the main chat.
+  A short question gets its answer in place. Move and Undo fix a wrong
+  route.
+- "+ New topic" in the field, and New Topic in the menu bar, send the
+  next message into a new topic.
+- A setting, global in Magos and for each agent, turns the automatic
+  routing on or off.
+- Each agent has its own rule for a new topic, written in words in its
+  settings chat (PDR 0013) and shown beside the Topics heading of its
+  panel. The owner's examples: the main agent of a project starts one on
+  a change of subject, as from the prices to the target audience; a
+  Health agent that logs food starts one each day. A rule by time needs
+  no model. "+ New topic" works under any rule.
+- A topic is not the thread of PDR 0018: the thread stays the
+  technical log of a harness session, one level down.
+
+The work is #105.
+
+## Rests on
+
+- The owner's choice on 2026-12-06: the owner wanted one agent with
+  separate topics, took the automatic topics, and asked for a rule of
+  each agent, with the two examples above.
+- The owner: the quality of the routes depends on the implementation
+  and on the model, so a button that starts a new topic, and a setting,
+  stand beside the automatic routing.
+
+## Revisit when
+
+The test of routing models runs (M4), or the person turns the automatic
+routing off in most agents.
+
+## Options considered
+
+- One chat with each agent, and no topics: dropped, because talks about
+  different things mix.
+- Topics that only the person starts: kept as "+ New topic" and the
+  setting, beside the automatic routing.
+
+## Links
+
+PDR 0013, PDR 0018, PDR 0019, PDR 0024, PDR 0026, #15, #101, #105

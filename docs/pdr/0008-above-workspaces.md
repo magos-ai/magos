@@ -7,6 +7,7 @@
 ## Updates
 
 - 2026-12-04 #34: Decision, a new line for the memory of the whole of Magos, and the title. Was: no line, and the title "Only the router, Home and search stand above the workspaces".
+- 2026-12-06 #106: Decision, a new line for the search inside one workspace. Was: no line.
 
 ## Decision
 
@@ -36,6 +37,10 @@
   person as cards, by workspace. No model reads the text of another
   workspace: a question about a found thread goes to the agent of its
   workspace (M4).
+- Inside one workspace, the list page of an agent finds its topics,
+  tasks and screens by name and by text, and passes a question in
+  words to that agent (PDR 0026, #106). It reads no other workspace,
+  so it is no search above the workspaces.
 - The memory of the whole of Magos stands above the workspaces
   (PDR 0019). It holds no data of a workspace: only facts about the
   person and lessons about harnesses and models, as keys from a closed
@@ -66,4 +71,4 @@ routing models runs (M4).
 
 ## Links
 
-PDR 0003, PDR 0019, PDR 0020, #34, #35, #53
+PDR 0003, PDR 0019, PDR 0020, PDR 0026, #34, #35, #53, #106

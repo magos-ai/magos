@@ -19,9 +19,12 @@ M6 gets its `Done when`.
 
 ## Links
 
-PDR 0007, PDR 0013
+PDR 0007, PDR 0013, PDR 0024, PDR 0026, #108
 
 ## Got in the way
 
 - 2026-12-03 #81: the approved mockup's first run opens the Constructor;
   M1 makes "Personal" itself, with no Constructor.
+- 2026-12-06 #108: a project is an agent (PDR 0024), so the person
+  makes agents from the window, in a tab with the Constructor's chat,
+  long before M6. When the Constructor comes is Q-8 in `PRODUCT.md`.
