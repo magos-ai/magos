@@ -10,7 +10,8 @@ its ADRs in [`adr/`](adr/).
 - Magos is an open-source platform of AI agents for every area of one
   person's life: work, family and home, personal projects, career.
   Each area is a workspace with its own agents, connectors, memory and
-  data (PDR 0003).
+  data (PDR 0003). Inside a workspace, a project is an agent, and the
+  workspace opens on its main agent (PDR 0024).
 - The person talks to Magos in a chat or by voice, in native apps for
   the Mac and the iPhone (PDR 0015).
 - The first user is the owner, who builds Magos with Magos. Then
@@ -165,6 +166,12 @@ The closest products, checked again on 2026-11-28:
 - Blocks: #50, PDR 0011
 - Since: 2026-11-27
 
+### Q-8 When does the Constructor come: in M6, or with the first project agent?
+
+- Answers: person
+- Blocks: #108, PDR 0017, PDR 0024, PDR 0026
+- Since: 2026-12-06
+
 ## Decisions
 
 - [0001 Apache-2.0 open core, with team and cloud as closed add-ons](pdr/0001-licence.md) — accepted; revisit when: the first add-on needs a part that one person needs too (#29), or a person from outside offers code for a team (#44)
@@ -177,7 +184,7 @@ The closest products, checked again on 2026-11-28:
 - [0008 Only the router, Home, search and the memory of the whole of Magos stand above the workspaces](pdr/0008-above-workspaces.md) — accepted; revisit when: #35 is settled, or the test of routing models runs (M4)
 - [0009 Access is granted per resource](pdr/0009-access.md) — accepted; revisit when: a service cannot grant one resource only
 - [0010 A routine proposes, and a tap applies](pdr/0010-routines.md) — accepted; revisit when: most kinds of action run by themselves, or a core with a public address comes (M3)
-- [0011 The workspace's agent assembles its dashboard from primitives](pdr/0011-dashboards.md) — accepted; revisit when: #20 chooses the view language
+- [0011 An agent assembles its dashboards from primitives](pdr/0011-dashboards.md) — accepted; revisit when: #20 chooses the view language
 - [0012 Read, listen and talk on every document, question and task](pdr/0012-voice.md) — accepted; revisit when: #49 moves from Later into M1 to M6
 - [0013 Settings are a chat](pdr/0013-settings.md) — accepted; revisit when: the first place of settings is drawn (#37)
 - [0014 A feature reaches every client at once](pdr/0014-client-releases.md) — accepted; revisit when: a client cannot draw the view language (#20)
@@ -190,3 +197,6 @@ The closest products, checked again on 2026-11-28:
 - [0021 Built in public, with no code from outside yet](pdr/0021-outside-contributions.md) — accepted; revisit when: the first person from outside offers code, or the first release for other people is planned (#44)
 - [0022 One download, with no setup at the first start](pdr/0022-install.md) — accepted; revisit when: the app goes to other people (#33)
 - [0023 How agents look](pdr/0023-agent-look.md) — accepted; revisit when: the UI of the thread is designed (PDR 0018), or a person cannot tell two agents apart at 18 px
+- [0024 A project is an agent of its workspace](pdr/0024-projects-and-agents.md) — accepted; revisit when: a project needs two agents of its own, or an agent needs to work in two projects
+- [0025 An agent's talk splits into topics, by the agent's own rule](pdr/0025-topics.md) — accepted; revisit when: the model that routes topics is picked (#105, #101), or the person turns the automatic routing off in most agents
+- [0026 The window: the rail, the agents as tabs, the chat, and the agent's panel](pdr/0026-main-window.md) — accepted; revisit when: the native window is built (#103) and the owner walks it
