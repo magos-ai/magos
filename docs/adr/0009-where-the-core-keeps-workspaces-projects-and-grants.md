@@ -19,7 +19,7 @@
 - 2026-12-06 #104: Decision, *The scope of a dispatch*. Was: "The Go fold and the Swift fold read only the workspace, into the session (ADR 0008)."
 - 2026-12-06 #104: Decision, *The list goes in the welcome*. Was: "each workspace with its colour, its glyph, its projects, and the live grants of each, in the order of the adds."
 - 2026-12-06 #104: Decision, *No live update*. Was: "appends a workspace that it adds from its own result, with the trimmed name and the two keys,"
-- 2026-12-06 #104: Consequences. Was: "An id is looked up only in the table of its own kind, so the core makes no rule for an id that a client uses twice across kinds."
+- 2026-12-06 #104: Consequences. Was: "An id is looked up only in the table of its own kind, so the core makes no rule for an id that a client uses twice across kinds.", and "The welcome holds every workspace, project and live grant"
 - 2026-12-06 #104: Confirmation. Was: no test of the agents.
 
 ## Context
@@ -239,7 +239,7 @@ Good:
 
 Bad:
 
-- The welcome holds every workspace, project and live grant, beside the
+- The welcome holds every workspace, project, agent and live grant, beside the
   sessions of ADR 0008, in one message of at most 16 MiB. A grant with
   a hint of 1000 control characters as U+0001, which JSON writes as
   `\u0001` in six bytes each, is about 6 KB of JSON, so about 2,700

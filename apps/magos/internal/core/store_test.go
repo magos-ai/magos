@@ -298,16 +298,38 @@ func TestOneMainAgent(t *testing.T) {
 	w, p := uuid.NewV7(), uuid.NewV7()
 	require.NoError(t, s.insertWorkspace(w, "W", nil, nil))
 	require.NoError(t, s.insertProject(p, w, "P"))
-	fails := func(workspace, project any, main int) bool {
+	added := func(id uuid.UUID, workspace, project any, main int) bool {
 		_, err := s.db.Exec(`INSERT INTO agents (id, workspace, project, name, main) VALUES (?, ?, ?, 'a', ?)`,
-			uuid.NewV7().String(), workspace, project, main)
-		return err != nil
+			id.String(), workspace, project, main)
+		return err == nil
 	}
-	assert.True(t, fails(w.String(), nil, 1), "a second agent of a workspace must fail")
-	assert.True(t, fails(nil, p.String(), 1), "a second main agent of a project must fail")
-	assert.False(t, fails(nil, p.String(), 0), "a second agent of a project that is not main")
-	assert.True(t, fails(uuid.NewV7().String(), nil, 1), "an agent of a missing workspace must fail")
-	assert.True(t, fails(nil, uuid.NewV7().String(), 0), "an agent of a missing project must fail")
+	assert.False(t, added(uuid.NewV7(), w.String(), nil, 1), "a second agent of a workspace")
+	assert.False(t, added(uuid.NewV7(), nil, p.String(), 1), "a second main agent of a project")
+	second := uuid.NewV7()
+	require.True(t, added(second, nil, p.String(), 0), "a second agent of a project that is not main")
+	assert.False(t, added(uuid.NewV7(), uuid.NewV7().String(), nil, 1), "an agent of a missing workspace")
+	assert.False(t, added(uuid.NewV7(), nil, uuid.NewV7().String(), 0), "an agent of a missing project")
+
+	ws, err := s.workspaces()
+	require.NoError(t, err)
+	same(t, ws[0].Projects[0].Agents, &[]protocol.Agent{*mainAgent(p, "P"), {ID: second, Name: "a"}})
+}
+
+// A place and its main agent are added together or not at all: an agent id in
+// use fails the add, and leaves no place behind.
+func TestAPlaceAndItsAgentAddTogether(t *testing.T) {
+	s := newStore(t)
+	w, p := uuid.NewV7(), uuid.NewV7()
+	require.NoError(t, s.insertWorkspace(w, "W", nil, nil))
+	require.NoError(t, s.insertProject(p, w, "P"))
+	require.Error(t, s.insertWorkspace(p, "X", nil, nil), "a workspace with the id of an agent")
+	found, err := s.workspaceExists(p)
+	require.NoError(t, err)
+	assert.False(t, found, "the workspace of a failed add")
+	require.Error(t, s.insertProject(w, w, "Y"), "a project with the id of an agent")
+	_, found, err = s.projectWorkspace(w)
+	require.NoError(t, err)
+	assert.False(t, found, "the project of a failed add")
 }
 
 func TestMainAgentOfAPlace(t *testing.T) {

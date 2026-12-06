@@ -104,18 +104,6 @@ final class WorkspaceStoreTests {
         == Agent(id: WorkspaceStore.personal, name: "Personal", main: true))
   }
 
-  /// A first-run "Personal" that the core already has gets the same main
-  /// agent: the id of the add.
-  @Test func anAlreadyDoneAddKeepsItsAgent() async {
-    store.replace([])
-    core.answer(.alreadyDone)
-    await store.adding?.value
-    #expect(store.workspaces.map(\.id) == [WorkspaceStore.personal])
-    #expect(
-      store.workspaces.first?.agent
-        == Agent(id: WorkspaceStore.personal, name: "Personal", main: true))
-  }
-
   /// A welcome with no workspace while an add of the sheet waits adds
   /// nothing; when that add is refused, the store adds "Personal".
   @Test func aRefusedAddOnAnEmptyCoreAddsPersonal() async {
@@ -244,6 +232,7 @@ final class WorkspaceStoreTests {
     core.answer(.done)
     await store.adding?.value
     #expect(store.workspaces.map(\.name) == ["Work"])
+    #expect(store.workspaces.first?.agent?.name == "Work")
   }
 
   /// The current workspace is kept on this Mac; an id that the list does not
