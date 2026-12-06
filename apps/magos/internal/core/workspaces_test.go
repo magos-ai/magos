@@ -64,6 +64,9 @@ func TestWorkspaceCommands(t *testing.T) {
 	proj := protocol.AddProject{ID: uuid.NewV7(), Workspace: l.w[0], Name: "p"}
 	expect(proj, "done")
 	expect(proj, "alreadyDone")
+	// A main agent has the id of its place, so one id makes one place.
+	expect(protocol.AddProject{ID: w, Workspace: l.w[0], Name: "x"}, "refused: the id is in use")
+	expect(protocol.AddWorkspace{ID: proj.ID, Name: "x"}, "refused: the id is in use")
 
 	g := uuid.NewV7()
 	grant := protocol.AddGrant{ID: g, Workspace: &l.w[0], Connector: "github", Resource: "Magos-AI"}
@@ -115,8 +118,12 @@ func TestWorkspaceCommands(t *testing.T) {
 		if x.ID == w {
 			named++
 			require.Equal(t, "Work", x.Name, "the name")
+			same(t, x.Agent, mainAgent(w, "Work"))
 		}
 		if x.ID == l.w[0] {
+			last := x.Projects[len(x.Projects)-1]
+			require.Equal(t, proj.ID, last.ID, "the project of proj")
+			same(t, last.Agents, &[]protocol.Agent{*mainAgent(proj.ID, "p")})
 			require.Len(t, x.Grants, 1, "grants of the first workspace")
 			require.Equal(t, g2, x.Grants[0].ID, "grant of the first workspace")
 			require.Equal(t, "magos-ai", x.Grants[0].Resource, "grant of the first workspace")
@@ -280,6 +287,12 @@ func TestDispatchScope(t *testing.T) {
 				Project: d.Project, Workspace: d.Workspace, Repository: wantRepo}
 			if row.wantW != "" {
 				want.Workspace = l.ref(row.wantW)
+			}
+			// The core records the main agent of the project, or of the
+			// workspace when the dispatch has no project.
+			want.Agent = d.Project
+			if want.Agent == nil {
+				want.Agent = want.Workspace
 			}
 			same(t, es[1].Body, want)
 		})

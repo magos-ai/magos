@@ -118,10 +118,18 @@ func (c *core) check(m protocol.Message) (protocol.LogEntry, string, error) {
 		if why != "" {
 			return protocol.LogEntry{}, why, nil
 		}
+		var agent *uuid.UUID
+		if d.Workspace != nil {
+			a, err := c.store.mainAgent(*d.Workspace, d.Project)
+			if err != nil {
+				return protocol.LogEntry{}, "", err
+			}
+			agent = &a
+		}
 		s := uuid.NewV7()
 		return protocol.LogEntry{At: now(), Servo: &v, Session: &s, Body: protocol.Dispatched{
 			Command: m.ID, Servo: v, Harness: m.Harness, Prompt: m.Prompt,
-			Workspace: d.Workspace, Project: m.Project, Repository: d.Repository,
+			Workspace: d.Workspace, Project: d.Project, Repository: d.Repository, Agent: agent,
 		}}, "", nil
 	case protocol.Send:
 		e, why := c.toSession(m.Session, protocol.Sent{Command: m.ID, Text: m.Text})
