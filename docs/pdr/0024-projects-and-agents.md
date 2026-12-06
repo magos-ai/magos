@@ -8,13 +8,17 @@
 
 - A project is an agent: one entity, not a project and an agent apart.
 - Each workspace has one main agent. It holds the whole workspace, and
-  the window opens the workspace on it (PDR 0026). The other agents of
-  the workspace are project agents, as Marketing, Support and
-  Compliance for a product.
-- An agent writes into its main chat by itself: the pulse of its
-  project, what is done, what matters, the changes and the news of the
-  night or the week (#110). A question that waits for the person shows
-  under the pulse as a card.
+  the window opens the workspace on it (PDR 0026). It is the agent to
+  which the router of PDR 0008 hands a message for its workspace. The
+  other agents of the workspace are project agents, as Marketing,
+  Support and Compliance in the workspace of one product.
+- An agent writes into its chat by itself: the pulse of its work, what
+  is done, what matters, the changes and the news of the night or the
+  week. A pulse is a routine with a schedule (PDR 0010, #110). The
+  pulse of the main agent covers the whole workspace. A question that
+  waits for the person shows as a card in the main agent's chat, under
+  its pulse, as the sketches draw a question of Compliance. Where else
+  it shows is open in #63.
 - An agent shows parts of a UI in its chat, and makes separate screens
   or dashboards from primitives (PDR 0011, #109), so that the person
   can look at the work with their eyes.
@@ -23,10 +27,11 @@
   only from a talk with the agent (PDR 0025).
 - The person makes a new agent in a chat with the Constructor (PDR
   0017), which opens in a new tab of the window, with the agent's
-  draft beside it (#108). When the Constructor comes is open: Q-8 in
-  `PRODUCT.md`.
+  draft beside it (PDR 0026, #108). When the Constructor comes is
+  open: Q-8 in `PRODUCT.md`.
 - The core keeps the agents of each workspace: its main agent, and
-  each project as an agent (#104).
+  each project as an agent (#104). Until then, the app shows one agent
+  for each workspace, Development (PDR 0007).
 
 ## Rests on
 
@@ -53,5 +58,5 @@ projects.
 
 ## Links
 
-PDR 0003, PDR 0007, PDR 0011, PDR 0017, PDR 0019, PDR 0025, PDR 0026,
-#39, #103, #104, #108, #109, #110
+PDR 0003, PDR 0007, PDR 0008, PDR 0010, PDR 0011, PDR 0017, PDR 0025,
+PDR 0026, #39, #63, #103, #104, #108, #109, #110
