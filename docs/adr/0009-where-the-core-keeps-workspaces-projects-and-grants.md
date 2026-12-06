@@ -11,6 +11,7 @@
 - 2026-12-03 #81: Decision, *The scope of a dispatch*. Was: "The fold does not read the three fields."
 - 2026-12-03 #81: Decision, *The id of a row is the id of its command*. Was: "So a resend is safe with no table of commands."
 - 2026-12-06 #104: Title. Was: "The core keeps workspaces, projects and grants in tables beside its log".
+- 2026-12-06 #104: Options considered. Was: "Three tables beside the log, commands of a client, and the list in the welcome: chosen."
 - 2026-12-06 #104: Context. Was: the context ended at "The rules of access that the person sees are in PDR 0009."
 - 2026-12-06 #104: Decision. Was: "We will keep the workspaces, the projects and the grants in three tables of `core.db`, beside the log, and the runs and the threads in the log."
 - 2026-12-06 #104: Decision, *The commands*. Was: "the removal of a grant that does not exist." as the last reason to refuse, and no main agent.
@@ -50,8 +51,9 @@ them, and a project gets more agents in M2 (#108).
 
 ## Options considered
 
-- Three tables beside the log, commands of a client, and the list in
-  the welcome: chosen. The current state has its foreign keys, its
+- Four tables beside the log, for the workspaces, the projects, their
+  agents and the grants, commands of a client, and the list in the
+  welcome: chosen. #8 chose the first three, and #104 added the agents. The current state has its foreign keys, its
   check and its unique indexes, and one query tells whether a grant
   covers the repository of a dispatch.
 - Five tables, as #8 was first written: the same, and tables of threads

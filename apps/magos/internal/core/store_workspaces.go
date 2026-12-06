@@ -56,18 +56,20 @@ func (s *store) grantState(id uuid.UUID) (found, removed bool, err error) {
 // insertWorkspace stores a workspace and its main agent, which has the id
 // and the name of the workspace.
 func (s *store) insertWorkspace(id uuid.UUID, name string, color, glyph *string) error {
-	err := s.inTx(func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`INSERT INTO workspaces (id, name, color, glyph) VALUES (?, ?, ?, ?)`,
-			id.String(), name, color, glyph); err != nil {
-			return fmt.Errorf("insert the workspace: %w", err)
-		}
-		if _, err := tx.Exec(`INSERT INTO agents (id, workspace, name, main) VALUES (?, ?, ?, 1)`,
-			id.String(), id.String(), name); err != nil {
-			return fmt.Errorf("insert its main agent: %w", err)
-		}
-		return nil
-	})
+	tx, err := s.db.Begin()
 	if err != nil {
+		return fmt.Errorf("add workspace %v: %w", id, err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO workspaces (id, name, color, glyph) VALUES (?, ?, ?, ?)`,
+		id.String(), name, color, glyph); err != nil {
+		return fmt.Errorf("add workspace %v: %w", id, err)
+	}
+	if _, err := tx.Exec(`INSERT INTO agents (id, workspace, name, main) VALUES (?, ?, ?, 1)`,
+		id.String(), id.String(), name); err != nil {
+		return fmt.Errorf("add the main agent of workspace %v: %w", id, err)
+	}
+	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("add workspace %v: %w", id, err)
 	}
 	return nil
@@ -76,18 +78,20 @@ func (s *store) insertWorkspace(id uuid.UUID, name string, color, glyph *string)
 // insertProject stores a project and its main agent, which has the id and the
 // name of the project.
 func (s *store) insertProject(id, workspace uuid.UUID, name string) error {
-	err := s.inTx(func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`INSERT INTO projects (id, workspace, name) VALUES (?, ?, ?)`,
-			id.String(), workspace.String(), name); err != nil {
-			return fmt.Errorf("insert the project: %w", err)
-		}
-		if _, err := tx.Exec(`INSERT INTO agents (id, project, name, main) VALUES (?, ?, ?, 1)`,
-			id.String(), id.String(), name); err != nil {
-			return fmt.Errorf("insert its main agent: %w", err)
-		}
-		return nil
-	})
+	tx, err := s.db.Begin()
 	if err != nil {
+		return fmt.Errorf("add project %v: %w", id, err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO projects (id, workspace, name) VALUES (?, ?, ?)`,
+		id.String(), workspace.String(), name); err != nil {
+		return fmt.Errorf("add project %v: %w", id, err)
+	}
+	if _, err := tx.Exec(`INSERT INTO agents (id, project, name, main) VALUES (?, ?, ?, 1)`,
+		id.String(), id.String(), name); err != nil {
+		return fmt.Errorf("add the main agent of project %v: %w", id, err)
+	}
+	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("add project %v: %w", id, err)
 	}
 	return nil

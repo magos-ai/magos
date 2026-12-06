@@ -83,23 +83,6 @@ func (s *store) Close() error {
 
 func (s *store) coreID() uuid.UUID { return s.id }
 
-// inTx runs f in one transaction, and commits when f gives no error.
-func (s *store) inTx(f func(tx *sql.Tx) error) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("begin: %w", err)
-	}
-	defer tx.Rollback()
-	err = f(tx)
-	if err != nil {
-		return err
-	}
-	if err = tx.Commit(); err != nil {
-		return fmt.Errorf("commit: %w", err)
-	}
-	return nil
-}
-
 func migrationNames() ([]string, error) {
 	files, err := migrationFiles.ReadDir("migrations")
 	if err != nil {
