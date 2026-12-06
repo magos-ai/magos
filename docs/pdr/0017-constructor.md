@@ -11,19 +11,23 @@
 ## Decision
 
 - The Constructor is a separate helper that creates and edits agents
-  and workspaces through chat. It comes in M2 (#108): "+" at the end of
-  the agent tabs, New Agent (⌘T) or words to the main agent open a new
-  tab with its chat, and the agent's draft beside it (PDR 0026).
-- In M1 a sheet makes a project agent: its name and its repositories
-  (#112), as a sheet makes a workspace now. The first run makes
-  "Personal" by itself, with no Constructor (#81).
+  and workspaces through chat. It comes in M2, first for agents
+  (#108): "+" at the end of the agent tabs, New Agent (⌘T) or words to
+  the main agent open a new tab with its chat, and the agent's draft
+  beside it (PDR 0026). Until it makes workspaces too, a sheet makes a
+  workspace, from "+" on the rail and New Workspace… (#81).
+- In M1 only a sheet makes a project agent: its name and its
+  repositories (#112), as a sheet makes a workspace now. The
+  repositories are connected as #37 connects them (PDR 0013). The
+  first run makes "Personal" by itself, with no Constructor (#81).
 
 ## Rests on
 
 - The owner's choice in an earlier session, recorded in #2 and #40.
 - The owner's choice on 2026-12-06: a project is an agent (PDR 0024),
-  so the person makes agents long before M6; M1 needs only a project
-  agent with its name and its repositories (#37).
+  so the person makes agents long before M6. M1 needs only a project
+  agent with its name and its repositories; #37 connects repositories
+  and organizations to a workspace or to a project agent.
 
 ## Revisit when
 
@@ -35,9 +39,9 @@ The spec of the Constructor (#108) starts.
   agent now, and the person makes agents from the first milestone.
 - The Constructor's tab in M1: dropped, because M1 needs only a name and
   repositories, and the chat needs a session that fills the draft.
-- A sheet until M6: dropped, because work is asked of an agent in words
-  (PDR 0024).
+- A sheet until M6: dropped, because the owner chose the Constructor's
+  chat as soon as M2.
 
 ## Links
 
-PDR 0007, PDR 0013, PDR 0024, PDR 0026, #81, #108, #112
+PDR 0007, PDR 0013, PDR 0024, PDR 0026, #37, #81, #108, #112

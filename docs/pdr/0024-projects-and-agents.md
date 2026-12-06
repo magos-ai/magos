@@ -31,9 +31,9 @@
   only from a talk with the agent (PDR 0025).
 - The person makes a new agent in a chat with the Constructor (PDR
   0017), which opens in a new tab of the window, with the agent's
-  draft beside it (PDR 0026, #108). It comes in M2; in M1 a sheet
-  makes a project agent: its name and its repositories (PDR 0017,
-  #112).
+  draft beside it (PDR 0026, #108). It comes in M2; in M1 only a
+  sheet makes a project agent: its name and its repositories (PDR
+  0017, #112).
 - The core keeps the agents of each workspace: its main agent, and
   each project as an agent (#104). Until then, the app shows one agent
   for each workspace, Development (PDR 0007).
