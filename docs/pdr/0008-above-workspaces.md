@@ -8,6 +8,7 @@
 
 - 2026-12-04 #34: Decision, a new line for the memory of the whole of Magos, and the title. Was: no line, and the title "Only the router, Home and search stand above the workspaces".
 - 2026-12-06 #106: Decision, a new line for the search inside one workspace. Was: no line.
+- 2026-12-06 #104: Decision, a new line for Q-9. Was: no line.
 - 2026-12-06 #104: Decision, the names. Was: "hands the message to the default agent of the workspace that fits. The default agent answers, or hands the task to another agent of its own workspace", "The router is the main agent of the main chat", "beside the main agent and Home" and "The main agent turns the person's words into a query".
 
 ## Decision
@@ -49,6 +50,8 @@
   sessions only read it.
 
 Which model provider the router may use is open: Q-2 in `PRODUCT.md`.
+Whether the router is needed at all, or the person always picks the
+workspace, is open: Q-9 in `PRODUCT.md`.
 
 ## Rests on
 

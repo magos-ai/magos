@@ -7,7 +7,7 @@
 ## Updates
 
 - 2026-12-03 #8: Decision. Was: "A grant goes to a workspace or to one of its projects. In M1 a resource is a GitHub repository or a GitHub organization, which covers all of its repositories, and the person connects them in the app (#8, #37). Other connectors join the same place later."
-- 2026-12-06 #104: Decision, a new line for the order of the grants and for the rules that narrow them. Was: no line, and in Options considered "later, as a column, with no new model".
+- 2026-12-06 #104: Decision, the order of the grants and a new line for the rules that narrow them. Was: "a workspace or to one of its projects. A grant of a workspace covers all of its projects. A grant of a project adds to that project only.", no line for the rules, and in Options considered "A choice of repositories in each project, or a switch that keeps the grants of the workspace from a project: later, as a column, with no new model (#8)".
 
 ## Decision
 
@@ -16,11 +16,12 @@
   model on what it is. One workspace can hold two accounts of one
   service.
 - A grant names its connector, its resource and its hint, and goes to
-  a workspace or to one of its projects, never to an agent. A grant of
-  a workspace covers all of its projects. A grant of a project adds to
+  a workspace or to one of its projects. A grant of a workspace covers
+  all of its projects. A grant of a project adds to
   that project only, and comes first for its agents: a workspace can
   hold a whole organization, and a project of it only a few of its
-  repositories.
+  repositories. An agent's own connectors, MCP servers and skills, on
+  top of those of its project, come with the research of agents (#39).
 - A rule that narrows the access, as "an agent reads and writes only
   the repositories of its project", is no grant: the person writes it
   in the settings of the workspace or of the agent, in its prompt or
@@ -58,9 +59,9 @@ A connector's service cannot grant access to one resource only.
 
 - A grant of a workspace that covers all of its projects, and a grant
   of a project that adds to that project: chosen on 2026-12-03 (#8).
-- A choice of repositories in each project, or a switch that keeps the
-  grants of the workspace from a project, as a column: dropped on
-  2026-12-06 (#104) for a rule in the settings, in the person's words.
+- A switch or a column that keeps some grants of the workspace from a
+  project: dropped on 2026-12-06 (#104) for a rule in the settings, in
+  the person's words.
 - A grant tied to GitHub, with the kinds of GitHub as its fields:
   dropped, because a workspace may have no GitHub, and mail or a
   calendar must go in the same place (#8).

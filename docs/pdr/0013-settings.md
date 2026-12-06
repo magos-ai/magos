@@ -11,13 +11,16 @@
 ## Decision
 
 - The settings of an agent are a page in the agent's tab, as the list
-  page (PDR 0026), not a popover. The agent's name in the title of the
-  window, or Settings in its panel, opens the page; ‹ goes back to its
-  chat.
+  page (PDR 0026), not a popover. The main agent of a workspace has no
+  strip of tabs; its page opens in its place in the same way. The
+  agent's name in the title of the window, or Settings in its panel,
+  opens the page; ‹ goes back to its chat.
 - The page holds the agent's name and look, its prompt, its rules in
   the person's words, its rule for a new topic (PDR 0025), what starts
-  its work, its channels, what it gets from its project and from its
-  workspace, what is its own, its memory, and the computers it runs on.
+  its work, what it gets from its project and from its workspace, what
+  is its own, its memory, and the computers it runs on. The page of a
+  workspace's main agent also holds its channels, as its Telegram bot
+  (#28).
 - Each changes in place. The field under the page changes them in
   words, as "never run ads on weekends", and the agent's answer, with
   Undo, stands above the field.

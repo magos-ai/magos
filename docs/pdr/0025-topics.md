@@ -8,6 +8,7 @@
 
 - 2026-12-06 #104: Decision. Was: "written in words in its settings chat (PDR 0013)".
 - 2026-12-06 #104: Decision. Was: "where the settings chat of an agent opens in the window".
+- 2026-12-06 #104: Decision. Was: "the main agent of a workspace that runs one product".
 
 ## Decision
 
@@ -27,7 +28,7 @@
   routing on or off.
 - Each agent has its own rule for a new topic, written in words on its
   settings page (PDR 0013) and shown beside the Topics heading of its
-  panel. The owner's examples: the main agent of a workspace that runs
+  panel. The owner's examples: the main agent of a project that runs
   one product starts one on a change of subject, as from the prices to
   the target audience; a Health agent that logs food starts one each
   day. A rule by time needs no model. "+ New topic" works under any

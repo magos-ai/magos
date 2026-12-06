@@ -7,7 +7,7 @@
 ## Updates
 
 - 2026-12-06 #108: Decision. Was: "When the Constructor comes is Q-8 in `PRODUCT.md`."
-- 2026-12-06 #104: Decision and title. Was: "The workspace rail, as it is built: a tile for each workspace, "+" after them, and the runners button at its foot.", "The agents of the workspace as tabs above the chat.", and the title "The window: the rail, the agents as tabs, the chat, and the agent's panel".
+- 2026-12-06 #104: Decision and title. Was: "The workspace rail, as it is built: a tile for each workspace, "+" after them, and the runners button at its foot. The sketches also draw a tile for Home on top; Home comes with the main chat above the workspaces (PDR 0008, M4).", "The agents of the workspace as tabs above the chat.", "In M1, "+" and New Agent open a sheet of the agent's name and its repositories, and only that sheet makes an agent (PDR 0017, #112).", and the title "The window: the rail, the agents as tabs, the chat, and the agent's panel".
 
 ## Decision
 
@@ -18,13 +18,16 @@ The window follows Safari. Left to right:
   another workspace shows at rest. Under it, the main agent ★ of the
   workspace, then a tile for each project of the workspace, with the
   count of what waits for the person, and "+", which makes a project.
-  The runners button stays at its foot (PDR 0003, PDR 0024).
+  The runners button stays at its foot (PDR 0003, PDR 0024). No tile
+  for Home: whether Home and the router stand above the workspaces is
+  Q-9 in `PRODUCT.md` (PDR 0008).
 - The agents of the open project as tabs above the chat. The project's
   main agent is the first tab, marked ★ and named as the project. A
   tab's label is the agent's name, with the count of what waits for
   the person. "+" ends the strip. With many agents the tabs scroll, and
   the main agent stays pinned. The main agent of the workspace has no
-  tabs.
+  strip of tabs: its place works as one tab, and what this PDR says of
+  an agent's tab holds there too.
 - The chat with the agent of the open tab, right after the rail. No
   list panel stands between the rail and the chat. The chat with the
   agent is the navigation.
@@ -54,7 +57,9 @@ its settings page:
   by text. Enter sends the text to the agent, which answers across
   kinds: topics, a screen, a task. The page finds what its agent
   holds: a project agent's own topics, tasks and screens, and for the
-  main agent of a workspace those of the whole workspace. It reads no other
+  main agent of a workspace those of the whole workspace. Whether the
+  page of a project's main agent finds those of each agent of its
+  project is open in #106. It reads no other
   workspace.
 
 No search field stands in the toolbar, anywhere.
@@ -74,20 +79,21 @@ commands of the menu bar. With no match, Enter sends the text to the
 agent of the open tab.
 
 A new agent of a project: "+" at the end of the tabs, New Agent (⌘T,
-also found with ⌘K), or words to a main agent open a new tab of the
-project with the Constructor's chat, and the agent's draft beside it.
+also found with ⌘K), or words to a main agent open a new tab with the
+Constructor's chat, and the agent's draft beside it, in the open
+project or in the project that the words name.
 The tab takes the agent's name once the agent is made. The Constructor
 comes in M2. A new project: "+" on the rail and New Project… open a
 sheet of the project's name and its repositories, which makes the
-project with its main agent; in M1 only that sheet makes an agent
-(PDR 0017, #112).
+project with its main agent. In M1 an agent comes only with a new
+project or a new workspace, as its main agent (PDR 0017, #112).
 
 The sketches of the rail, the tabs and the settings page are in
 [`2026-12-06-workspaces-projects-agents-sketches.html`](../superpowers/specs/2026-12-06-workspaces-projects-agents-sketches.html),
 and those of a topic, a screen, the list page and ⌘K in
 [`2026-12-06-project-is-an-agent-sketches.html`](../superpowers/specs/2026-12-06-project-is-an-agent-sketches.html),
-whose rail and tabs are out of date. A PNG of each state is beside
-them. They show the layout and the flow, not the look.
+whose rail and tabs are out of date. PNGs of the main states are
+beside them. They show the layout and the flow, not the look.
 
 The work: the window #103, topics #105, the list page #106, ⌘K #107, a
 new agent #108, a new project in M1 #112, screens #109, the settings

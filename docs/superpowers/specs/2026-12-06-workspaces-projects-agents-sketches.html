@@ -1213,12 +1213,12 @@ const settings_page = (w, p, a) => {
 /* A change in words: a sample parse, as the agent would do it. */
 const change_in_words = (w, p, a, text) => {
   const key = cfg_key(w, p, a), c = cfg_of(key);
-  if (/topic/i.test(text)) {
-    const rule = text.replace(/^.*?topic\s*(rule)?\s*:?\s*/i, '') || text;
+  if (/\btopics?\b/i.test(text)) {
+    const rule = text.replace(/^.*?\btopics?\b\s*(rule)?\s*:?\s*/i, '') || text;
     if (p) a.rule = rule; else c.rule = rule;
     return `Changed the rule for a new topic: “${esc(rule)}”. <button class="lnk" data-sketch-toast="Undone (sample)">Undo</button>`;
   }
-  if (/\b(daily|every|weekly|at \d|mon|tue|wed|thu|fri|sat|sun)/i.test(text)) {
+  if (/\b(daily|weekly|every (day|week|morning|evening|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|at \d{1,2}(:\d\d)?)\b/i.test(text)) {
     c.starts.push(text);
     return `Added to Starts work: “${esc(text)}”. <button class="lnk" data-sketch-toast="Undone (sample)">Undo</button>`;
   }
@@ -1251,15 +1251,15 @@ const waits = p => p.agents.reduce((n, a) => n + a.wait, 0);
 const route_text = (w, text) => {
   const t = text.toLowerCase();
   const rules = {
-    personal: [[/\d+\s*g\b|kcal|oat|lunch|breakfast|dinner|ate/, ['health', 'food'], 'Logged in “Today, December 6”'],
-      [/run|gym|train|legs/, ['health', 'train'], 'New topic “' + text + '”'],
-      [/post|brand|linkedin|landing/, ['brand', 'posts'], 'New topic “' + text + '”'],
-      [/film|movie|book|watch|read/, null, 'Added to your watch list.']],
-    work: [[/landing|lead|ads?\b|experiment/, ['shop', 'landings'], 'New topic “' + text + '”'],
-      [/clinic|crm|appointment|referral/, ['crm', 'crm'], 'New topic “' + text + '”'],
-      [/bug|deploy|release|code|merge/, ['shop', 'dev'], 'New topic “' + text + '”'],
-      [/ticket|customer|support/, ['shop', 'support'], 'New topic “' + text + '”'],
-      [/price|pricing|newsletter|marketing/, ['shop', 'mkt'], 'New topic “' + text + '”']]};
+    personal: [[/\d+\s*g\b|\bkcal\b|\boat|\blunch\b|\bbreakfast\b|\bdinner\b|\bate\b/, ['health', 'food'], 'Logged in “Today, December 6”'],
+      [/\brun\b|\bgym\b|\btrain|\blegs\b/, ['health', 'train'], 'New topic “' + text + '”'],
+      [/\bposts?\b|\bbrand\b|\blinkedin\b|\blanding/, ['brand', 'posts'], 'New topic “' + text + '”'],
+      [/\bfilms?\b|\bmovies?\b|\bwatch\b|\bseries\b/, null, 'Added to your watch list.']],
+    work: [[/\blanding|\bleads?\b|\bads?\b|\bexperiment/, ['shop', 'landings'], 'New topic “' + text + '”'],
+      [/\bclinic|\bcrm\b|\bappointment|\breferral/, ['crm', 'crm'], 'New topic “' + text + '”'],
+      [/\bbugs?\b|\bdeploy|\brelease|\bcode\b|\bmerge/, ['shop', 'dev'], 'New topic “' + text + '”'],
+      [/\btickets?\b|\bcustomers?\b|\bsupport\b/, ['shop', 'support'], 'New topic “' + text + '”'],
+      [/\bpric|\bnewsletter|\bmarketing\b/, ['shop', 'mkt'], 'New topic “' + text + '”']]};
   for (const [re, to, what] of rules[w.id] || []) if (re.test(t)) return to ? {kind: 'route', to, what, tail: 'Undo · Move'} : {kind: 'agent', html: esc(what)};
   if (!w.projects.length) return {kind: 'agent', html: '→ New topic “' + esc(text) + '” here, in ' + esc(w.name) + ' ★. Undo'};
   return {kind: 'agent', html: '→ New topic “' + esc(text) + '” here: it fits no project, so ' + esc(w.name) + ' ★ keeps it. Move'};
@@ -1280,7 +1280,7 @@ const bubble = (m, w) => {
 const agent_thread = (p, a) => [
   `<p><b>${esc(a.name)} pulse.</b> ${esc(a.pulse || 'Nothing new since yesterday.')}</p>`,
   ...(a.id === 'landings' ? ['<div class="card"><div class="line"><span class="t"><b>#45 Landing v3 and its ads</b></span><span class="k">Working · 2 of 3 steps ›</span></div></div>', '<p class="own">Stop v1 and move its budget to v2</p>', '<p>Done: v1 is paused, v2 gets $80 a day.</p>'] : []),
-  ...(a.id === 'shop' ? ['<div class="card"><span class="from"><span class="av sm">SU</span>Support · #31 Refund</span><h4>Refund $240 to a customer who left after 3 days?</h4><div class="opts"><button class="opt rec" data-sketch-toast="Answered “Refund” (sample)">Refund</button><button class="opt" data-sketch-toast="Answered “Half” (sample)">Half</button><span class="opt">or type an answer</span></div></div>', '<p class="own">Let us test a landing for the Pro plan</p>', '<div class="card on"><button class="go" data-go="shop:landings"><span class="t"><b>→ Shop · Landings</b> · New topic “Pro landing”</span><span class="k">Undo · 1 reply ›</span></button></div>'] : []),
+  ...(a.id === 'shop' ? ['<div class="card"><span class="from"><span class="av sm">SU</span>Support · #31 Refund</span><h4>Refund $240 to a customer who left after 3 days?</h4><div class="opts"><button class="opt rec" data-sketch-toast="Answered “Refund” (sample)">Refund</button><button class="opt" data-sketch-toast="Answered “Half” (sample)">Half</button><span class="opt">or type an answer</span></div></div>', '<p class="own">How did the prices page do this week?</p>', '<p>→ New topic “Prices page”: 2,140 visits, 3.1% went to checkout. Undo</p>'] : []),
   ...(a.id === 'dev' ? ['<div class="card"><span class="from"><span class="av sm">DE</span>Development · #21 Billing migration</span><h4>Run the migration tonight, at 02:00?</h4><div class="opts"><button class="opt rec" data-sketch-toast="Answered “Tonight” (sample)">Tonight</button><button class="opt" data-sketch-toast="Answered “Saturday” (sample)">Saturday</button><span class="opt">or type an answer</span></div></div>'] : [])];
 
 const panel = (a, view) => {
@@ -1414,7 +1414,7 @@ document.addEventListener('submit', e => {
     if (!name) return;
     const w = ws_of(state.ws);
     const id = 'p' + Date.now();
-    const g = name.split(/\s+/).map(s => s[0]).join('').slice(0, 2).toUpperCase();
+    const g = name.split(/\s+/).filter(Boolean).map(s => [...s][0]).slice(0, 2).join('').toUpperCase();
     w.projects.push({id, name, g, agents: [agent(id, name, g, {pulse: 'Made just now. Tell me what this project is about.', topics: []})]});
     e.target.closest('dialog').close();
     e.target.reset();

@@ -17,9 +17,9 @@
   workspace. Each of its connectors has a level: reads, writes with
   consent, or writes by itself.
 - Each workspace has one main agent, which holds the whole workspace.
-  Each project has its main agent and more agents; each agent can have
-  connectors, MCP servers and skills of its own, on top of what its
-  project and its workspace have (PDR 0024).
+  Each project has its main agent, and later more agents. Each agent
+  can have connectors, MCP servers and skills of its own, on top of
+  what its project and its workspace have (PDR 0024).
 - Until the core keeps agents (#104), each workspace has one agent,
   Development, which the app shows from the sessions of the workspace.
   What else an agent is in the core waits for #39.
