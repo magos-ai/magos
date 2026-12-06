@@ -66,7 +66,7 @@ final class WorkspaceStore: ObservableObject {
   func add(id: UUID = UUID(), name: String, color: String, glyph: String, select: Bool) -> UUID {
     let workspace = Workspace(
       id: id, name: name.trimmingCharacters(in: .whitespacesAndNewlines), color: color,
-      glyph: glyph, grants: [], projects: [])
+      glyph: glyph, grants: [], projects: [], agent: nil)
     waiting.insert(workspace.id)
     if select {
       selecting = workspace.id

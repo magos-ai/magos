@@ -34,7 +34,7 @@ private final class FakeCore {
 }
 
 private func workspace(_ name: String, id: UUID = UUID()) -> Workspace {
-  Workspace(id: id, name: name, color: nil, glyph: nil, grants: [], projects: [])
+  Workspace(id: id, name: name, color: nil, glyph: nil, grants: [], projects: [], agent: nil)
 }
 
 private func session(
@@ -47,7 +47,7 @@ private func session(
     id: UUID(), servo: UUID(), harness: "claude", status: status, connected: true,
     questions: Array(repeating: question, count: questions), lastStep: nil,
     title: "Fix the login bug", model: nil, startedAt: startedAt, endedAt: nil,
-    workspace: workspace)
+    workspace: workspace, agent: nil)
 }
 
 /// Defaults kept in memory: a test writes no file, and no other process reads

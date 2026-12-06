@@ -7,6 +7,7 @@
 
 - 2026-12-03 #8: Decision. Was: "`Hello.overview` asks for it.", before ADR 0009 added `Welcome.workspaces`.
 - 2026-12-03 #81: Decision. Was: "A `Session` carries what the list shows: its title, the first line of the prompt, cut at 100 scalars; the model; the time of its start and of its end."; the welcome had no list of the Servos.
+- 2026-12-06 #104: Decision. Was: "and its workspace, which both folds take from `Dispatched.workspace`", and "for the workspaces of ADR 0009 in `Welcome.workspaces`."
 
 ## Context
 
@@ -65,7 +66,8 @@ that asks for it. This adds to the hello, the welcome and the cursors of
 ADR 0003: a client that does not ask gets what ADR 0003 says.
 
 - `Hello.overview` asks for it, and for the workspaces of ADR 0009 in
-  `Welcome.workspaces`. The core reads it only in the hello of a
+  `Welcome.workspaces`, each with its main agent and the agents of
+  each of its projects. The core reads it only in the hello of a
   client; it then does not read the cursor, and `reset` is false.
 - `Welcome.overview` is a copy of the overview of the core, and
   `Welcome.stored` is the number of the last entry that it holds. The
@@ -77,8 +79,9 @@ ADR 0003: a client that does not ask gets what ADR 0003 says.
   (`protocol.Folder`), and copies the overview only for a welcome.
 - A `Session` carries what the list shows: its title, the first line
   of the prompt, cut at 100 scalars; the model; the time of its start
-  and of its end, and its workspace, which both folds take from
-  `Dispatched.workspace` (a session of a dispatch with none has none).
+  and of its end, and its workspace and its agent, which both folds
+  take from `Dispatched.workspace` and `Dispatched.agent` (a session of
+  a dispatch with none has none).
   The Go fold and the Swift fold give the same overview on each case
   file.
 - `Welcome.servos` is the list of the Servos that are connected now, in

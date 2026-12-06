@@ -1,0 +1,6 @@
+{
+  "entries": [
+    {"seq": 1, "at": 1795873000000, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000010", "body": {"kind": "dispatched", "command": "019ac6a0-0000-7000-8000-0000000000c1", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "prompt": "Fix the build", "workspace": "019ac6a0-0000-7000-8000-000000000050", "project": "019ac6a0-0000-7000-8000-000000000051", "agent": "019ac6a0-0000-7000-8000-000000000051"}}
+  ],
+  "overview": {"sessions": [{"id": "019ac6a0-0000-7000-8000-000000000010", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "starting", "connected": true, "title": "Fix the build", "startedAt": 1795873000000, "questions": [], "workspace": "019ac6a0-0000-7000-8000-000000000050", "agent": "019ac6a0-0000-7000-8000-000000000051"}]}
+}
