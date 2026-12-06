@@ -166,12 +166,6 @@ The closest products, checked again on 2026-11-28:
 - Blocks: #50, PDR 0011
 - Since: 2026-11-27
 
-### Q-8 When does the Constructor come: in M6, or with the first project agent?
-
-- Answers: person
-- Blocks: #108, PDR 0017, PDR 0024, PDR 0026
-- Since: 2026-12-06
-
 ## Decisions
 
 - [0001 Apache-2.0 open core, with team and cloud as closed add-ons](pdr/0001-licence.md) — accepted; revisit when: the first add-on needs a part that one person needs too (#29), or a person from outside offers code for a team (#44)
@@ -190,7 +184,7 @@ The closest products, checked again on 2026-11-28:
 - [0014 A feature reaches every client at once](pdr/0014-client-releases.md) — accepted; revisit when: a client cannot draw the view language (#20)
 - [0015 Native apps for Apple devices only](pdr/0015-clients.md) — accepted; revisit when: people from outside ask for another platform, or a commercial version comes
 - [0016 Shared workspaces lead the commercial version](pdr/0016-commercial-version.md) — accepted; revisit when: the add-ons are planned (#29)
-- [0017 The Constructor creates agents and workspaces through chat](pdr/0017-constructor.md) — accepted; revisit when: M6 gets its `Done when`
+- [0017 The Constructor creates agents and workspaces through chat](pdr/0017-constructor.md) — accepted; revisit when: the spec of the Constructor (#108) starts
 - [0018 What the thread shows in M1](pdr/0018-thread.md) — accepted; revisit when: the UI of the thread is designed
 - [0019 Memory at three levels, which the system fills by itself](pdr/0019-memory.md) — accepted; revisit when: #34 recommends
 - [0020 Personal data comes in only after its rules](pdr/0020-personal-data.md) — accepted; revisit when: #35 is settled, or M5 starts

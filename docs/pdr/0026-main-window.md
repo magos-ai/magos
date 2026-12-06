@@ -4,6 +4,10 @@
 - Level: feature
 - Date: 2026-12-06
 
+## Updates
+
+- 2026-12-06 #108: Decision. Was: "When the Constructor comes is Q-8 in `PRODUCT.md`."
+
 ## Decision
 
 The window follows Safari. Left to right:
@@ -63,8 +67,9 @@ agent of the open tab.
 A new agent: "+" at the end of the tabs, New Agent (⌘T, also found
 with ⌘K), or words to the main agent open a new tab with the
 Constructor's chat, and the agent's draft beside it. The tab takes the
-agent's name once the agent is made. When the Constructor comes is
-Q-8 in `PRODUCT.md`.
+agent's name once the agent is made. The Constructor comes in M2. In
+M1, "+" and New Agent open a sheet of the agent's name and its
+repositories, and only that sheet makes an agent (PDR 0017, #112).
 
 The sketches of each state are in
 [`2026-12-06-project-is-an-agent-sketches.html`](../superpowers/specs/2026-12-06-project-is-an-agent-sketches.html),
@@ -72,7 +77,7 @@ with a PNG of each beside it. They show the layout and the flow, not
 the look.
 
 The work: the window #103, topics #105, the list page #106, ⌘K #107, a
-new agent #108, screens #109.
+new agent #108, and its sheet in M1 #112, screens #109.
 
 ## Rests on
 
@@ -112,4 +117,4 @@ The native window is built (#103) and the owner walks it.
 ## Links
 
 PDR 0003, PDR 0008, PDR 0010, PDR 0013, PDR 0017, PDR 0023, PDR 0024,
-PDR 0025, #15, #63, #81, #103, #105, #106, #107, #108, #109
+PDR 0025, #15, #63, #81, #103, #105, #106, #107, #108, #109, #112
