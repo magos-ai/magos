@@ -7,11 +7,15 @@ its ADRs in [`adr/`](adr/).
 
 ## What Magos is, and for whom
 
-- Magos is an open-source platform of AI agents for every area of one
-  person's life: work, family and home, personal projects, career.
-  Each area is a workspace with its own agents, connectors, memory and
-  data (PDR 0003). A workspace holds projects, each with its own
-  agents, and opens on its own main agent (PDR 0024).
+- Magos is an open-source orchestrator of AI agents on the person's
+  own computers. Its first job is development: an agent takes a task
+  from a GitHub issue to a pull request, with coding agents such as
+  Claude Code and Codex on the person's own subscriptions (PDR 0004,
+  PDR 0006). The same orchestrator runs agents for each other area of
+  one person's work and life: family and home, personal projects,
+  career. Each area is a workspace with its own agents, connectors,
+  memory and data (PDR 0003). A workspace holds projects, each with
+  its own agents, and opens on its own main agent (PDR 0024).
 - The person talks to Magos in a chat or by voice, in native apps for
   the Mac and the iPhone (PDR 0015).
 - The first user is the owner, who builds Magos with Magos. Then
