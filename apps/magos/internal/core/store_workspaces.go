@@ -53,18 +53,40 @@ func (s *store) grantState(id uuid.UUID) (found, removed bool, err error) {
 	return true, removed, nil
 }
 
+// insertWorkspace stores a workspace and its main agent, which has the id
+// and the name of the workspace.
 func (s *store) insertWorkspace(id uuid.UUID, name string, color, glyph *string) error {
-	_, err := s.db.Exec(`INSERT INTO workspaces (id, name, color, glyph) VALUES (?, ?, ?, ?)`,
-		id.String(), name, color, glyph)
+	err := s.inTx(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`INSERT INTO workspaces (id, name, color, glyph) VALUES (?, ?, ?, ?)`,
+			id.String(), name, color, glyph); err != nil {
+			return fmt.Errorf("insert the workspace: %w", err)
+		}
+		if _, err := tx.Exec(`INSERT INTO agents (id, workspace, name, main) VALUES (?, ?, ?, 1)`,
+			id.String(), id.String(), name); err != nil {
+			return fmt.Errorf("insert its main agent: %w", err)
+		}
+		return nil
+	})
 	if err != nil {
 		return fmt.Errorf("add workspace %v: %w", id, err)
 	}
 	return nil
 }
 
+// insertProject stores a project and its main agent, which has the id and the
+// name of the project.
 func (s *store) insertProject(id, workspace uuid.UUID, name string) error {
-	_, err := s.db.Exec(`INSERT INTO projects (id, workspace, name) VALUES (?, ?, ?)`,
-		id.String(), workspace.String(), name)
+	err := s.inTx(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`INSERT INTO projects (id, workspace, name) VALUES (?, ?, ?)`,
+			id.String(), workspace.String(), name); err != nil {
+			return fmt.Errorf("insert the project: %w", err)
+		}
+		if _, err := tx.Exec(`INSERT INTO agents (id, project, name, main) VALUES (?, ?, ?, 1)`,
+			id.String(), id.String(), name); err != nil {
+			return fmt.Errorf("insert its main agent: %w", err)
+		}
+		return nil
+	})
 	if err != nil {
 		return fmt.Errorf("add project %v: %w", id, err)
 	}
@@ -132,6 +154,9 @@ func (s *store) workspaces() ([]protocol.Workspace, error) {
 		return nil, err
 	}
 	if err := s.readGrants(out, byID, projects); err != nil {
+		return nil, err
+	}
+	if err := s.readAgents(out, byID, projects); err != nil {
 		return nil, err
 	}
 	return out, nil

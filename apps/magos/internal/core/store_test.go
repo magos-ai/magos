@@ -272,17 +272,63 @@ func TestWorkspacesInOrder(t *testing.T) {
 	got, err := s.workspaces()
 	require.NoError(t, err)
 	same(t, got, []protocol.Workspace{
-		{ID: w2, Name: "W2", Grants: []protocol.Grant{}, Projects: []protocol.Project{}},
+		{ID: w2, Name: "W2", Grants: []protocol.Grant{}, Projects: []protocol.Project{}, Agent: mainAgent(w2, "W2")},
 		{ID: w1, Name: "W1",
 			Grants: []protocol.Grant{
 				{ID: g1, Connector: "github", Resource: "a/b", Hint: "h1"},
 				{ID: g0, Connector: "github", Resource: "e", Hint: "h0"},
 			},
 			Projects: []protocol.Project{
-				{ID: p2, Name: "P2", Grants: []protocol.Grant{{ID: g2, Connector: "github", Resource: "c", Hint: "h2"}}},
-				{ID: p1, Name: "P1", Grants: []protocol.Grant{}},
-			}},
+				{ID: p2, Name: "P2", Grants: []protocol.Grant{{ID: g2, Connector: "github", Resource: "c", Hint: "h2"}},
+					Agents: &[]protocol.Agent{*mainAgent(p2, "P2")}},
+				{ID: p1, Name: "P1", Grants: []protocol.Grant{}, Agents: &[]protocol.Agent{*mainAgent(p1, "P1")}},
+			},
+			Agent: mainAgent(w1, "W1")},
 	})
+}
+
+// mainAgent is the main agent that the add of a place makes: it has the id
+// and the name of the place.
+func mainAgent(id uuid.UUID, name string) *protocol.Agent {
+	return &protocol.Agent{ID: id, Name: name, Main: true}
+}
+
+func TestOneMainAgent(t *testing.T) {
+	s := newStore(t)
+	w, p := uuid.NewV7(), uuid.NewV7()
+	require.NoError(t, s.insertWorkspace(w, "W", nil, nil))
+	require.NoError(t, s.insertProject(p, w, "P"))
+	fails := func(workspace, project any, main int) bool {
+		_, err := s.db.Exec(`INSERT INTO agents (id, workspace, project, name, main) VALUES (?, ?, ?, 'a', ?)`,
+			uuid.NewV7().String(), workspace, project, main)
+		return err != nil
+	}
+	assert.True(t, fails(w.String(), nil, 1), "a second agent of a workspace must fail")
+	assert.True(t, fails(nil, p.String(), 1), "a second main agent of a project must fail")
+	assert.False(t, fails(nil, p.String(), 0), "a second agent of a project that is not main")
+	assert.True(t, fails(uuid.NewV7().String(), nil, 1), "an agent of a missing workspace must fail")
+	assert.True(t, fails(nil, uuid.NewV7().String(), 0), "an agent of a missing project must fail")
+}
+
+func TestMainAgentOfAPlace(t *testing.T) {
+	s := newStore(t)
+	w, p := uuid.NewV7(), uuid.NewV7()
+	require.NoError(t, s.insertWorkspace(w, "W", nil, nil))
+	require.NoError(t, s.insertProject(p, w, "P"))
+	got, err := s.mainAgent(w, &p)
+	require.NoError(t, err)
+	assert.Equal(t, p, got, "the main agent of the project")
+	got, err = s.mainAgent(w, nil)
+	require.NoError(t, err)
+	assert.Equal(t, w, got, "the main agent of the workspace")
+	_, err = s.mainAgent(uuid.NewV7(), nil)
+	require.Error(t, err, "a workspace that does not exist")
+	found, err := s.agentExists(p)
+	require.NoError(t, err)
+	assert.True(t, found, "the agent of the project")
+	found, err = s.agentExists(uuid.NewV7())
+	require.NoError(t, err)
+	assert.False(t, found, "an id of no agent")
 }
 
 func TestLiveGrantIsUnique(t *testing.T) {
@@ -328,4 +374,37 @@ func TestVersionTwoKeepsItsWorkspaces(t *testing.T) {
 	require.Equal(t, "old", ws[0].Name)
 	require.Nil(t, ws[0].Color)
 	require.Nil(t, ws[0].Glyph)
+}
+
+func TestVersionThreeGetsMainAgents(t *testing.T) {
+	dir := t.TempDir()
+	db, err := sql.Open("sqlite", filepath.Join(dir, "core.db"))
+	require.NoError(t, err)
+	qs := make([]string, 0, 7)
+	for _, f := range []string{"0001_log.sql", "0002_workspaces.sql", "0003_workspace_look.sql"} {
+		text, rerr := migrationFiles.ReadFile("migrations/" + f)
+		require.NoError(t, rerr)
+		qs = append(qs, string(text))
+	}
+	w, p := uuid.NewV7(), uuid.NewV7()
+	qs = append(qs,
+		`INSERT INTO core (id) VALUES ('`+uuid.NewV7().String()+`')`,
+		`INSERT INTO workspaces (id, name) VALUES ('`+w.String()+`', 'old')`,
+		`INSERT INTO projects (id, workspace, name) VALUES ('`+p.String()+`', '`+w.String()+`', 'proj')`,
+		`PRAGMA user_version = 3`)
+	for _, q := range qs {
+		_, err = db.Exec(q)
+		require.NoError(t, err, q)
+	}
+	db.Close()
+
+	s, err := openStore(dir)
+	require.NoError(t, err)
+	defer s.Close()
+	ws, err := s.workspaces()
+	require.NoError(t, err)
+	require.Len(t, ws, 1, "workspaces")
+	same(t, ws[0].Agent, mainAgent(w, "old"))
+	require.Len(t, ws[0].Projects, 1, "projects")
+	same(t, ws[0].Projects[0].Agents, &[]protocol.Agent{*mainAgent(p, "proj")})
 }

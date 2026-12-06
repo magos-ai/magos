@@ -141,7 +141,7 @@ linters:
       # ends, as the servoLost of a connection that the stop closes, and each
       # query is a short call to a local SQLite file.
       - linters: [noctx]
-        path: ^internal/core/store(_workspaces)?\.go$
+        path: ^internal/core/store(_workspaces|_agents)?\.go$
         text: database/sql
       # The data folder comes from the flag --data, a setting of the program
       # (G703), and the paths of the Servo are its data folder and a UUID
