@@ -24,6 +24,9 @@ struct MagosApp: App {
     .commands {
       WorkspaceCommands(workspaces: delegate.workspaces, store: delegate.store)
     }
+    Settings {
+      AppSettings()
+    }
     MenuBarExtra {
       TrayMenu(store: delegate.store)
     } label: {
