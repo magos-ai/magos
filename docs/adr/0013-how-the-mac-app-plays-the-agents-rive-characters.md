@@ -3,14 +3,21 @@
 - Status: accepted
 - Date: 2026-12-04
 
+## Updates
+
+- 2026-12-07 #103: Context. Was: "#19 plays the built-in theme `themes/flame/` in the toolbar (36 pt), the card of an agent (18 pt) and an empty workspace (112 pt)."
+- 2026-12-07 #103: Decision, the values. Was: "The state comes from the sessions of the workspace, by the map of PDR 0023.", "The toolbar and the empty workspace set `hovered` and fire `poke` on a click; the card sets neither. A live `done` of a session in the shown workspace fires `nudge`; the finishes of one moment play one nudge." and "The app reads the slot of an agent from the manifest".
+- 2026-12-07 #103: Confirmation. Was: "The map of the states by `WorkspaceAgentTests`".
+
 ## Context
 
 ADR 0007 keeps the agents' characters as a theme on a Rive view model
 contract, and PDR 0023 says how they look and move: the pose of the
 state, motion only on a trigger, still at rest. Until #19 the Mac app
-drew a still SwiftUI flame in their place. #19 plays the built-in theme
-`themes/flame/` in the toolbar (36 pt), the card of an agent (18 pt)
-and an empty workspace (112 pt). The character in a session's thread
+drew a still SwiftUI flame in their place. #19 played the built-in theme
+`themes/flame/` first. Since #103 the window plays it on the rail
+(32 pt), on the tabs of a project (18 pt) and in the centre (112 pt,
+until #15). The character in a session's thread
 comes with #15, and themes from outside with #93.
 
 ## Options considered
@@ -51,20 +58,24 @@ We will play the characters with RiveRuntime of rive-ios, as follows.
   new value can come after that value, and pause the view before the
   value plays. So after a new value or a trigger, the view starts once
   more 50 ms after the next settle, and settles again.
-- **The values.** The state comes from the sessions of the workspace,
-  by the map of PDR 0023. The pointer comes from one tracking area on
+- **The values.** The state of an agent comes from its own sessions,
+  and that of a project's tile from all the sessions of the project, by
+  the map of PDR 0023. The pointer comes from one tracking area on
   the window (`Pointer.swift`): `lookX` and `lookY` are the offset from
   the character's centre over 240 pt, clamped to −1…1, and 0, 0 when
-  the pointer leaves the window. The toolbar and the empty workspace
-  set `hovered` and fire `poke` on a click; the card sets neither. A
-  live `done` of a session in the shown workspace fires `nudge`; the
-  finishes of one moment play one nudge.
+  the pointer leaves the window. Only the character of the centre
+  follows the pointer: each move of the pointer wakes each character
+  that follows it, so those of the rail and the tabs keep 0, 0. The
+  rail, the tabs and the centre set `hovered` and fire `poke` on a
+  click. A live `done` of a session in the shown workspace fires
+  `nudge` on its agent's tab, its tile on the rail and the centre, where
+  they show; the finishes of one moment play one nudge.
 - **The files of the theme.** `Sources/Magos/Characters/flame/` holds
   two links, to `themes/flame/manifest.json` and
   `themes/flame/characters.riv`, which the target copies as resources.
   SwiftPM copies the files that they point to, so `Bundle.module`
-  holds real files. The app reads the slot of an agent from the
-  manifest, and its words from `strings.json` once #93 brings it.
+  holds real files. The app reads the pair of an agent's slot from the
+  manifest (ADR 0007), and its words from `strings.json` once #93 brings it.
 - **The bundle.** The executable has the rpaths `@executable_path`, for
   the unbundled build, and `@executable_path/../Frameworks`, for
   `Magos.app`; `make check-mac` fails without them. `make app` copies
@@ -113,7 +124,8 @@ None.
 The rpaths by `make check-mac`. The manifest, contract 1 in the
 committed `.riv`, the values before the first frame and a theme without
 its files by `CharacterThemeTests`, where there is a Metal device. The
-map of the states by `WorkspaceAgentTests`, the live finish by
+map of the states by `AgentStatusTests`, the pairs of the slots by
+`ThemeManifestTests`, the live finish by
 `SessionStoreTests`, the look by `PointerTests`. The motion and the
 cost by a walk of the app at each move of the pin. The rest is review
 only.

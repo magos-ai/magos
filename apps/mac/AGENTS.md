@@ -28,6 +28,10 @@ root of the repository.
   a login item; at login the app opens no window, only the tray. Then
   it connects to the core (#16). System Settings, General, Login Items
   turns the app and the agents off.
+- A debug build, as `swift run --package-path apps/mac`, connects to the
+  core whose data folder `MAGOS_CORE_DATA` names, when it is set: a
+  scratch core, as `magos serve --data <folder>`, with made-up data for
+  a walk. A release build ignores it.
 - `swift format --in-place --recursive apps/mac/Package.swift apps/mac/Sources apps/mac/Tests`
   formats the code.
 
@@ -35,7 +39,7 @@ The app plays the agents' characters with RiveRuntime of rive-ios, at
 the exact version in `Package.swift` (ADR 0013). The first build
 fetches it from GitHub, so it needs the network. To move the pin, read
 the release notes of rive-ios from the pinned version, walk the
-toolbar, the card and the empty workspace again, and commit
+rail, the tabs and the centre of the window again, and commit
 `Package.resolved`. The four tests of the runtime in
 `CharacterThemeTests` run only where there is a Metal device, as on
 the macOS runner of CI.
@@ -70,8 +74,8 @@ target folders, and what stays at its root, are our own.
   `SessionDisplay.swift` in `Sessions/`: there is no shared folder.
 - A file holds one main type, first, and has its name, as
   `SessionStore.swift`. The subviews of a view and the small types that
-  serve the main type stay in its file, as `SessionRow` in
-  `SessionList.swift`.
+  serve the main type stay in its file, as `RailTile` in
+  `WorkspaceRail.swift`.
 - An extension that adds a conformance goes into
   `<Type>+<Protocol>.swift`.
 - A file of free functions only has the name of what they do, as

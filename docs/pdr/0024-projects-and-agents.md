@@ -9,6 +9,7 @@
 - 2026-12-06 #108: Decision. Was: "When the Constructor comes is open: Q-8 in `PRODUCT.md`."
 - 2026-12-06 #104: Decision and title. Was: "A project is an agent: one entity, not a project and an agent apart.", and the title "A project is an agent of its workspace".
 - 2026-12-06 #104: Decision. Was: "(#104). Until then, the app shows one agent for each workspace, Development (PDR 0007)."
+- 2026-12-07 #103: Decision. Was: "Until the window of #103, the app shows one agent for each workspace, Development (PDR 0007)."
 
 ## Decision
 
@@ -54,8 +55,8 @@
   in M1 only a sheet makes a project with its main agent: its name and
   its repositories (PDR 0017, #112).
 - The core keeps the agents: the main agent of each workspace, and the
-  agents of each project (#104). Until the window of #103, the app
-  shows one agent for each workspace, Development (PDR 0007).
+  agents of each project (#104), and the window shows them (PDR 0026,
+  #103).
 
 ## Rests on
 

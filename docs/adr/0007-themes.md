@@ -12,12 +12,14 @@
 - 2026-12-04 #19: Decision, the folder. Was: no word on when the app reads `strings.json`.
 - 2026-12-04 #19: Decision, data only. Was: "the app refuses one that breaks it (#19)."
 - 2026-12-04 #19: Consequences and Confirmation, the test of the Mac app. Was: no `swift test` that loads the committed `characters.riv`.
+- 2026-12-07 #103: Context. Was: "The Mac app plays it in the toolbar, the card of an agent and an empty workspace (ADR 0013)".
+- 2026-12-07 #103: Decision, the slots. Was: "The app stores a slot number for each agent, in the order the agents are made: the main agent is slot 0, Development slot 1. A theme maps slot n to the n-th pair of its `order`, then to a free pair, one whose detail and colour both differ from the slot before when there is such a pair; when no pair is free, the pairs are reused."
 
 ## Context
 
 Each agent shows as a small live character (PDR 0023). The Mac app
-plays it in the toolbar, the card of an agent and an empty workspace
-(ADR 0013), and in the thread with #15; the person will install other
+plays it on the rail, on the tabs of a project and in the centre of the
+window (ADR 0013), and in the thread with #15; the person will install other
 themes and remove them (#93). The characters are drawn in Rive and
 played by its runtime. Rive's paid plan, which
 exports a `.riv` with no splash screen, is paid until 2027-01-20 (#18).
@@ -26,6 +28,11 @@ themes that live outside this repository.
 
 ## Options considered
 
+- Slot 0 in a pair of the theme, crown and violet: dropped on
+  2026-12-07 (#103), because an indigo switcher over a violet crown read
+  as two things.
+- A map of slots that the app stores: dropped on 2026-12-07 (#103),
+  because each Mac would keep its own map and could give another order.
 - A Rive file on a view model contract, in a folder with a manifest:
   chosen. One rig serves every agent: colour, detail and state are
   properties, so a new agent needs no new export.
@@ -98,12 +105,23 @@ contract.
   `listening` (#62), the app sets `idle` on a theme of a lower contract.
   A theme with a higher contract than the app knows, or one that fails to
   load, falls back to the built-in theme, which cannot be removed.
-- **The slots.** The app stores a slot number for each agent, in the
-  order the agents are made: the main agent is slot 0, Development
-  slot 1. A theme maps slot n to the n-th pair of its `order`, then to a
-  free pair, one whose detail and colour both differ from the slot before
-  when there is such a pair; when no pair is free, the pairs are reused.
-  The person can pick another pair, per theme. So no agent id enters the
+- **The slots.** Each agent of a workspace has a slot, in the order
+  the agents are made. Slot 0 is the workspace's main agent: the detail
+  of the first pair of `order`, in the workspace's own colour, with the
+  `on` colour of the palette entry of that key. Slots 1 and up are the
+  agents of the workspace's projects, in the order of the welcome: the
+  projects in their order, the agents of each in their order. The core
+  deletes no project, so that order is the order of making, and the app
+  keeps no map of slots; #108, which adds agents, makes the slot a field
+  of the agent from the core. A theme maps slot n, while `order` has an
+  entry n, to that entry, and each later slot to a fixed sequence, the
+  same for every workspace. The sequence never uses the detail of slot
+  0, differs in both detail and colour from the slot before, and uses
+  each pair without that detail once before any pair repeats. It steps
+  the detail and the colour at once; when their counts have a common
+  factor, the colour shifts by one more after each full round. With one
+  detail or one colour, the rule of the slot before gives way. The
+  person can pick another pair, per theme. So no agent id enters the
   format.
 - **The binaries.** `characters.riv` and `characters.rev` are committed:
   building them needs a login to a paid Rive workspace, which anyone with

@@ -42,13 +42,16 @@ piece by piece; an earlier private prototype is its reference.
   No app starts one yet: the thread comes next.
 - The Mac app holds `magos` and registers the core and the Servo as
   two LaunchAgents, so launchd keeps them running.
-- The app's window shows a rail of workspaces, the agent of the
-  workspace in the toolbar, its sessions, and how many runners are
-  online. The menu bar shows the running
+- The app's window has three levels: a switcher of workspaces on top
+  of a rail, the main agent and the projects of the open workspace on
+  the rail, and the agents of a project as tabs. The sessions of the
+  open agent are its tasks, in an inspector. The menu bar shows the
+  running
   sessions, and each question of an agent gives a notification.
-- The app plays the agents' Rive characters of the built-in theme in
-  the toolbar, the card of an agent and an empty workspace. Themes
-  that you install and remove come later (#93).
+- The app plays the agents' Rive characters of the built-in theme on
+  the rail, the tabs and in the centre of the window, or shows the
+  agents' initials by a setting. Themes that you install and remove
+  come later (#93).
 
 ### Next: M1 · Tasks run through Magos
 
