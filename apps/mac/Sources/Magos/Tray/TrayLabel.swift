@@ -4,7 +4,7 @@ import SwiftUI
 /// person. It exists from the start of the app, so it opens the window when
 /// the store asks for it.
 struct TrayLabel: View {
-  @ObservedObject var store: SessionStore
+  let store: SessionStore
   @Environment(\.openWindow) private var openWindow
 
   var body: some View {
@@ -15,12 +15,10 @@ struct TrayLabel: View {
         Image(systemName: "sparkles")
       }
     }
-    // onReceive gives the current value at once, so a request made before
-    // the label appeared is not lost. @Published sends in willSet, so a reset
-    // inside the send would be overwritten: it waits for the next turn.
-    .onReceive(store.$wantsWindow) { wants in
+    // `initial` takes a request made before the label appeared.
+    .onChange(of: store.wantsWindow, initial: true) { _, wants in
       guard wants else { return }
-      DispatchQueue.main.async { store.wantsWindow = false }
+      store.wantsWindow = false
       openWindow(id: "main")
       NSApp.activate()
     }

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The menu of the tray: the sessions that run, and the window.
 struct TrayMenu: View {
-  @ObservedObject var store: SessionStore
+  let store: SessionStore
 
   var body: some View {
     // The list is the last that the core sent: the line says whether the

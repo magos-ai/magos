@@ -7,9 +7,9 @@ struct MainView: View {
   /// The rail, 68 wide, with 8 on each side.
   private static let leading: CGFloat = 84
 
-  @ObservedObject var workspaces: WorkspaceStore
-  @ObservedObject var store: SessionStore
-  @ObservedObject var agents: Agents
+  @Bindable var workspaces: WorkspaceStore
+  @Bindable var store: SessionStore
+  let agents: Agents
   /// The frame of the flame in the window while its card shows.
   @State private var card: CGRect?
   @State private var cardWidth: CGFloat = 300

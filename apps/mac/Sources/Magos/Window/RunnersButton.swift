@@ -3,8 +3,8 @@ import SwiftUI
 /// The foot of the rail: the number of runners online, and a popover with
 /// the state of the helper and of the connection.
 struct RunnersButton: View {
-  @ObservedObject var store: SessionStore
-  @ObservedObject var agents: Agents
+  let store: SessionStore
+  let agents: Agents
   @State private var shown = false
 
   private var status: (line: String, dot: Color) {

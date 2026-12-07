@@ -1,39 +1,40 @@
 import Combine
 import Foundation
 import MagosProtocol
+import Observation
 
 /// The state of the sessions that the window, the tray, the badge and the
 /// notifications read: the overview of the last welcome, and each entry after
 /// it folded in.
-@MainActor
-final class SessionStore: ObservableObject {
-  @Published private(set) var overview = Overview(sessions: [])
+@MainActor @Observable
+final class SessionStore {
+  private(set) var overview = Overview(sessions: [])
   /// False until the first welcome: an empty overview before it says nothing.
-  @Published private(set) var loaded = false
+  private(set) var loaded = false
   /// The line about the connection: under the spinner before the first
   /// welcome, in the bar over the content while there is no link, and in the
   /// runners popover.
-  @Published var connection = "Connecting to the core…"
+  var connection = "Connecting to the core…"
   /// True from a welcome to the end of its connection.
-  @Published var linked = false
+  var linked = false
   /// The Servos that are connected to the core now.
-  @Published private(set) var online: Set<UUID> = []
-  @Published var selected: UUID?
+  private(set) var online: Set<UUID> = []
+  var selected: UUID?
   /// The selected session, while the overview holds it.
   var selectedSession: Session? {
     overview.sessions.first { $0.id == selected }
   }
   /// True when code that is no view asks for the window: the tray label opens
   /// it and sets this back to false.
-  @Published var wantsWindow = false
+  var wantsWindow = false
   /// Each one runs after each welcome and each entry.
-  var changed: [(Overview) -> Void] = []
+  @ObservationIgnored var changed: [(Overview) -> Void] = []
   /// Each entry that ends a session `done`, as it comes: the agent's
   /// character nudges for it. A subject, not a value: the entries of one read
   /// of the link fold in one turn, and a view sees only the last value of a
   /// turn. A welcome sends none, so a session that ended while the app had
   /// no link plays nothing.
-  let finished = PassthroughSubject<LogEntry, Never>()
+  @ObservationIgnored let finished = PassthroughSubject<LogEntry, Never>()
 
   /// The number of the last entry in the overview.
   private var last = 0

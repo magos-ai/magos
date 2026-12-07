@@ -4,9 +4,9 @@ import SwiftUI
 /// The floating rail of the window: a tile for each workspace, "+", and at
 /// the foot the runners button.
 struct WorkspaceRail: View {
-  @ObservedObject var workspaces: WorkspaceStore
-  @ObservedObject var store: SessionStore
-  @ObservedObject var agents: Agents
+  let workspaces: WorkspaceStore
+  let store: SessionStore
+  let agents: Agents
 
   var body: some View {
     let places = workspaces.places(in: store.overview)

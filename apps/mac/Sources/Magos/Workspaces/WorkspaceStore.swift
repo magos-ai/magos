@@ -1,20 +1,21 @@
 import Foundation
 import MagosProtocol
+import Observation
 
 /// The workspaces of the last welcome, the current one, and the adds of new
 /// ones. The current workspace is state of this Mac, kept in `UserDefaults`.
-@MainActor
-final class WorkspaceStore: ObservableObject {
+@MainActor @Observable
+final class WorkspaceStore {
   private static let currentKey = "currentWorkspace"
   /// The id of the first-run "Personal", the same in each copy of the app:
   /// when two apps add it on one empty core, the core makes it once and
   /// answers the second add `alreadyDone` (ADR 0009).
   static let personal = UUID(uuidString: "B3E9754C-587A-4215-BCB2-009203716C31")!
 
-  @Published private(set) var workspaces: [Workspace] = []
+  private(set) var workspaces: [Workspace] = []
   /// The workspace of the window, as the person picked it last. `shown`
   /// gives the one to show.
-  @Published var current: Place? {
+  var current: Place? {
     didSet {
       if case .workspace(let id) = current {
         defaults.set(id.uuidString, forKey: Self.currentKey)
@@ -22,16 +23,16 @@ final class WorkspaceStore: ObservableObject {
     }
   }
   /// The reason of each refused add, by its id.
-  @Published private(set) var refusals: [UUID: String] = [:]
+  private(set) var refusals: [UUID: String] = [:]
   /// True while the sheet of a new workspace is open.
-  @Published var composing = false
+  var composing = false
   /// The task of the last add: a test awaits it.
   private(set) var adding: Task<Void, Never>?
 
   private let defaults: UserDefaults
   private let send: @MainActor (Message, UUID) async -> CommandResult
   /// The ids of the adds that wait for their result.
-  @Published private(set) var waiting: Set<UUID> = []
+  private(set) var waiting: Set<UUID> = []
   /// The add that selects its workspace when it is made.
   private var selecting: UUID?
 

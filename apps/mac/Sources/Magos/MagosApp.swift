@@ -34,8 +34,8 @@ struct MagosApp: App {
 
 /// File › New Workspace…, and View › one item for each workspace.
 private struct WorkspaceCommands: Commands {
-  @ObservedObject var workspaces: WorkspaceStore
-  @ObservedObject var store: SessionStore
+  let workspaces: WorkspaceStore
+  let store: SessionStore
 
   var body: some Commands {
     CommandGroup(after: .newItem) {
