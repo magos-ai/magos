@@ -5,10 +5,9 @@ struct WorkspaceTileFace: View {
   let name: String
   let color: String?
   let glyph: String?
-  var radius: CGFloat = 11
 
   var body: some View {
-    RoundedRectangle(cornerRadius: radius, style: .continuous)
+    RoundedRectangle(cornerRadius: 11, style: .continuous)
       .fill(WorkspaceLook.color(color))
       .frame(width: 38, height: 38)
       .overlay {

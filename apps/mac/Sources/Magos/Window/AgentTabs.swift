@@ -84,9 +84,10 @@ private struct AgentTab: View {
       action()
     } label: {
       content
-        .frame(maxWidth: pinned ? 28 : .infinity, minHeight: 24, maxHeight: 24)
-        .frame(width: pinned ? 28 : nil)
-        .frame(minWidth: pinned ? 28 : 112)
+        .frame(
+          minWidth: pinned ? 28 : 112, maxWidth: pinned ? 28 : .infinity, minHeight: 24,
+          maxHeight: 24
+        )
         .background(fill, in: Capsule())
         .shadow(color: open ? .black.opacity(0.12) : .clear, radius: 0.75, y: 0.5)
         .contentShape(Capsule())

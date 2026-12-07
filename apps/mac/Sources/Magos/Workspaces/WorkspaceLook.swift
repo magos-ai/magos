@@ -43,7 +43,7 @@ enum WorkspaceLook {
 
   /// The colour of the glyph on a tile of that colour.
   static func onColor(_ key: String?) -> Color {
-    rgb(UInt32(onHex(key).dropFirst(), radix: 16) ?? 0xFFFFFF)
+    rgb(argb(onHex(key)))
   }
 
   private static func value(_ key: String?) -> UInt32 {

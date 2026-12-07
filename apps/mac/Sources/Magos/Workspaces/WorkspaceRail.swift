@@ -19,9 +19,7 @@ struct WorkspaceRail: View {
       // no place to switch.
       if store.loaded, let shown = places.shown {
         WorkspaceSwitcher(workspaces: workspaces, store: store, places: places, shown: shown)
-        if case .workspace(let id) = shown,
-          let workspace = workspaces.workspaces.first(where: { $0.id == id })
-        {
+        if let workspace = places.shownWorkspace {
           hairline.padding(.top, 8).padding(.bottom, 4)
           tiles(of: workspace)
         }
@@ -99,10 +97,7 @@ private struct WorkspaceSwitcher: View {
   let shown: Place
 
   var body: some View {
-    let open: Workspace? = {
-      guard case .workspace(let id) = shown else { return nil }
-      return workspaces.workspaces.first { $0.id == id }
-    }()
+    let open = places.shownWorkspace
     let name = open?.name ?? "Other"
     Menu {
       ForEach(Array(workspaces.workspaces.enumerated()), id: \.element.id) { index, workspace in
