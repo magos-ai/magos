@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The hover card of an agent: 200 to 300 wide, its text at most 4 lines.
 struct AgentCard: View {
-  let agent: WorkspaceAgent
+  let agent: AgentStatus
 
   /// The caption of `waiting` takes the agent's colour from the theme.
   private var accent: AnyShapeStyle {
@@ -17,7 +17,7 @@ struct AgentCard: View {
       HStack(spacing: 7) {
         // The card takes no hit: its character is never hovered nor poked.
         AgentCharacter(state: agent.state, size: 18)
-        Text(WorkspaceAgent.name).fontWeight(.semibold)
+        Text(AgentStatus.name).fontWeight(.semibold)
       }
       Text(agent.caption).foregroundStyle(accent)
       if !agent.line.isEmpty {

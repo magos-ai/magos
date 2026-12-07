@@ -21,7 +21,7 @@ struct MainView: View {
   var body: some View {
     let shown = workspaces.shown(in: store.overview)
     let sessions = shown.map { workspaces.sessions(at: $0, in: store.overview) } ?? []
-    let agent = WorkspaceAgent.of(
+    let agent = AgentStatus.of(
       sessions, linked: store.linked, runnersOnline: store.online.count)
     let name = self.name(of: shown)
     let ready = store.loaded && shown != nil
@@ -164,7 +164,7 @@ struct MainView: View {
 /// A workspace with no session: its agent, and a line that says so.
 private struct EmptyWorkspace: View {
   let name: String
-  let agent: WorkspaceAgent
+  let agent: AgentStatus
   @State private var hovering = false
   @State private var poke = 0
 
@@ -174,7 +174,7 @@ private struct EmptyWorkspace: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture { poke += 1 }
-      Text(WorkspaceAgent.name).font(.system(size: 20, weight: .semibold))
+      Text(AgentStatus.name).font(.system(size: 20, weight: .semibold))
       Text(agent.caption).foregroundStyle(.secondary)
       Text("No sessions in “\(name)” yet.").foregroundStyle(.tertiary)
     }

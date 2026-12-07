@@ -6,7 +6,7 @@ import SwiftUI
 /// toolbar item that changes its size after it shows moves out of the row.
 struct AgentStrip: View {
   let name: String
-  let agent: WorkspaceAgent
+  let agent: AgentStatus
   /// Each change nudges the flame once: a session of the workspace ended
   /// `done`.
   let nudge: Int
@@ -33,7 +33,7 @@ struct AgentStrip: View {
 /// it. Under the pointer the flame grows and perks up, and its card opens
 /// after a pause; at keyboard focus the card opens at once. A press pokes it.
 private struct AgentButton: View {
-  let agent: WorkspaceAgent
+  let agent: AgentStatus
   let nudge: Int
   @Binding var card: CGRect?
   @State private var hovering = false
@@ -68,7 +68,7 @@ private struct AgentButton: View {
       try? await Task.sleep(for: .seconds(0.3))
       cardOpen = !Task.isCancelled
     }
-    .accessibilityLabel("\(WorkspaceAgent.name), \(agent.caption)")
+    .accessibilityLabel("\(AgentStatus.name), \(agent.caption)")
     .onGeometryChange(for: CGRect.self) {
       $0.frame(in: .global)
     } action: {
