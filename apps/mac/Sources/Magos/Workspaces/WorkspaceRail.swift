@@ -67,8 +67,10 @@ struct WorkspaceRail: View {
               name: project.name,
               pair: workspace.slot(of: face.id).flatMap { CharacterTheme.manifest?.pair($0) },
               status: status(of: sessions), round: false, open: open,
-              // The tabs beside the open project show its counts.
-              count: open ? 0 : countOpenQuestions(sessions),
+              count: countOpenQuestions(sessions),
+              // The tabs beside the open project show its counts; with one
+              // agent there is no tab row, and the tile keeps them.
+              badge: !(open && project.allAgents.count > 1),
               nudge: nudges[.project(project.id), default: 0],
               help: index < 8 ? "\(project.name) · ⌘\(index + 2)" : project.name
             ) {
@@ -161,6 +163,8 @@ private struct RailTile: View {
   let round: Bool
   let open: Bool
   let count: Int
+  /// False hides the count and the dot of the tile.
+  var badge = true
   let nudge: Int
   let help: String
   let action: () -> Void
@@ -190,7 +194,9 @@ private struct RailTile: View {
             name: name, pair: pair, state: status.state, size: 32, flameOnly: round,
             hovered: hovering, poke: poke, nudge: nudge)
         }
-        .cornerBadge(count: count, waits: waits, offset: CGSize(width: 4, height: -4))
+        .cornerBadge(
+          count: badge ? count : 0, waits: badge && waits, offset: CGSize(width: 4, height: -4)
+        )
         .frame(width: 82, height: 48)
         .overlay(alignment: .leading) {
           UnevenRoundedRectangle(bottomTrailingRadius: 3, topTrailingRadius: 3)
