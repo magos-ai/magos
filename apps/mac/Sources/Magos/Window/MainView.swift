@@ -36,9 +36,17 @@ struct MainView: View {
     let sessions = self.sessions(of: agent, in: workspace)
     let title = project?.name ?? workspace?.name ?? (places.shown == .other ? "Other" : "Magos")
     NavigationStack(path: $places[path: key]) {
-      centre(agent: agent, in: workspace, sessions: sessions)
-        .navigationTitle(title)
-        .navigationDestination(for: Page.self) { page($0).navigationTitle(title) }
+      // A scroll view, as the chat of #15 will be: macOS draws the toolbar
+      // over it as a scroll edge, not as a bar, so the rail shows under the
+      // window buttons.
+      ScrollView {
+        centre(agent: agent, in: workspace, sessions: sessions)
+          .frame(maxWidth: .infinity)
+          .containerRelativeFrame(.vertical)
+      }
+      .scrollBounceBehavior(.basedOnSize)
+      .navigationTitle(title)
+      .navigationDestination(for: Page.self) { page($0).navigationTitle(title) }
     }
     // Over the chat column only: the inspector keeps its full height.
     .safeAreaBar(edge: .top, spacing: 0) {
