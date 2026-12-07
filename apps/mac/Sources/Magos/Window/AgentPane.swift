@@ -1,0 +1,91 @@
+import MagosProtocol
+import SwiftUI
+
+/// The centre of an agent until #15: its character at 112, which follows the
+/// pointer, and one state line under it. At "Other", which has no agent, the
+/// tray glyph.
+struct AgentPane: View {
+  let pair: CharacterPair?
+  /// Nil at "Other".
+  let status: AgentStatus?
+  /// Each change fires `nudge` once.
+  var nudge = 0
+  @State private var hovering = false
+  @State private var poke = 0
+
+  var body: some View {
+    VStack(spacing: 8) {
+      if let status {
+        AgentCharacter(
+          state: status.state, pair: pair, size: 112, hovered: hovering, poke: poke, nudge: nudge
+        )
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture { poke += 1 }
+        Text(status.line.isEmpty ? status.caption : "\(status.caption) · \(status.line)")
+          .foregroundStyle(.secondary)
+          .lineLimit(2)
+      } else {
+        Image(systemName: "tray")
+          .font(.system(size: 64))
+          .foregroundStyle(.tertiary)
+        Text("Tasks of no workspace").foregroundStyle(.secondary)
+      }
+    }
+    .font(.system(size: 13))
+    .multilineTextAlignment(.center)
+    .frame(maxWidth: 440)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+}
+
+/// The page of a task until #15 fills it: its title, and the fields that the
+/// row of a session showed.
+struct TaskPage: View {
+  let session: Session
+
+  var body: some View {
+    Form {
+      Section {
+        LabeledContent("State", value: stateTitle(session.status))
+        LabeledContent("Harness", value: session.harness)
+        if let model = session.model {
+          LabeledContent("Model", value: model)
+        }
+        LabeledContent("Time") { SessionTime(session: session) }
+        if let step = session.lastStep {
+          LabeledContent("Last step", value: step)
+        }
+        if !session.connected && !hasEnded(session.status) {
+          Label("Its computer is not connected", systemImage: "bolt.horizontal.circle")
+            .foregroundStyle(.secondary)
+        }
+      } header: {
+        Text(displayTitle(session))
+          .font(.title2.weight(.semibold))
+          .foregroundStyle(.primary)
+      }
+    }
+    .formStyle(.grouped)
+  }
+}
+
+/// From the start to now while the session runs, and to its end after it
+/// ended. A resume (#14) changes the status, so endedAt counts only while the
+/// status says that the session ended.
+private struct SessionTime: View {
+  let session: Session
+
+  var body: some View {
+    let start = Date(timeIntervalSince1970: Double(session.startedAt) / 1000)
+    if !hasEnded(session.status) {
+      Text(timerInterval: start...Date.distantFuture, countsDown: false)
+    } else if let end = session.endedAt {
+      // The same form as the timer: 0:07 under an hour, 1:00:07 after.
+      let length = max(0, end - session.startedAt)
+      Text(
+        Duration.milliseconds(length)
+          .formatted(.time(pattern: length < 3_600_000 ? .minuteSecond : .hourMinuteSecond)))
+    }
+  }
+}
