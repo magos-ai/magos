@@ -8,8 +8,9 @@ struct MainView: View {
   private static let leading: CGFloat = 84
 
   @Bindable var workspaces: WorkspaceStore
-  @Bindable var store: SessionStore
+  let store: SessionStore
   let agents: Agents
+  @State private var places: WindowPlaces
   /// The frame of the flame in the window while its card shows.
   @State private var card: CGRect?
   @State private var cardWidth: CGFloat = 300
@@ -18,21 +19,27 @@ struct MainView: View {
   /// Each change nudges the flame in the toolbar once.
   @State private var nudge = 0
 
+  init(workspaces: WorkspaceStore, store: SessionStore, agents: Agents) {
+    self.workspaces = workspaces
+    self.store = store
+    self.agents = agents
+    places = WindowPlaces(workspaces: workspaces, sessions: store)
+  }
+
   var body: some View {
-    let shown = workspaces.shown(in: store.overview)
+    let shown = places.shown
     let sessions = shown.map { workspaces.sessions(at: $0, in: store.overview) } ?? []
     let agent = AgentStatus.of(
       sessions, linked: store.linked, runnersOnline: store.online.count)
     let name = self.name(of: shown)
     let ready = store.loaded && shown != nil
-    let selected = store.selectedSession
     // The content spans the window under the rail, so the edge of the
     // toolbar is the same over the list and over the empty state; what it
     // shows starts 84 from the left edge, right of the rail.
     ZStack(alignment: .leading) {
       Group {
         if ready, !sessions.isEmpty {
-          SessionList(sessions: sessions, selection: $store.selected, leading: Self.leading)
+          SessionList(sessions: sessions, selection: .constant(nil), leading: Self.leading)
         } else if ready {
           // A character of another workspace is another character: it
           // loads in its pose, and no change plays at a switch.
@@ -76,7 +83,7 @@ struct MainView: View {
             .padding(.leading, Self.leading)
         }
       }
-      WorkspaceRail(workspaces: workspaces, store: store, agents: agents)
+      WorkspaceRail(workspaces: workspaces, store: store, agents: agents, places: places)
         .padding(8)
     }
     // The card of the flame: 6 under it, centred on it, but at least 8 from
@@ -116,33 +123,20 @@ struct MainView: View {
     .sheet(isPresented: $workspaces.composing) {
       NewWorkspaceSheet(workspaces: workspaces)
     }
-    // The tray and a notification set the selection, also before they open
+    // The tray and a notification ask for a session, also before they open
     // a closed window, and at a cold start before the first welcome: the
-    // window switches to the workspace of the session once the overview
-    // holds it.
-    .onChange(of: selected?.id, initial: true) { _, id in
-      if let session = store.overview.sessions.first(where: { $0.id == id }) {
-        workspaces.follow(session)
-      }
-    }
-    // A selection that the window no longer shows would switch it back when
-    // it opens again. `choose` clears it for the rail and the View menu, also
-    // with the window closed; this clears it when an add selects its
-    // workspace. The first welcome gives the first place, and clears nothing.
-    .onChange(of: shown) { old, place in
-      if old != nil, let session = store.selectedSession,
-        workspaces.place(of: session) != place
-      {
-        store.selected = nil
-      }
-    }
+    // window opens it once the overview holds it. An add that selects its
+    // workspace asks the same way.
+    .onChange(of: store.requestedSession?.id, initial: true) { places.follow() }
+    .onChange(of: workspaces.selectRequest, initial: true) { places.follow() }
+    .focusedSceneValue(\.windowPlaces, places)
     // A finish nudges only the flame that shows it: a finish in another
     // workspace, or while the window is closed, plays nothing, also later.
     // It runs inside the fold, before the next render: it reads the place of
     // now, not `shown` of the last render.
     .onReceive(store.finished) { entry in
       if let session = store.overview.sessions.first(where: { $0.id == entry.session }),
-        workspaces.place(of: session) == workspaces.shown(in: store.overview)
+        workspaces.place(of: session) == places.shown
       {
         nudge += 1
       }

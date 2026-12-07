@@ -36,6 +36,7 @@ struct MagosApp: App {
 private struct WorkspaceCommands: Commands {
   let workspaces: WorkspaceStore
   let store: SessionStore
+  @FocusedValue(\.windowPlaces) private var places
 
   var body: some Commands {
     CommandGroup(after: .newItem) {
@@ -50,8 +51,9 @@ private struct WorkspaceCommands: Commands {
     CommandGroup(before: .toolbar) {
       ForEach(Array(workspaces.workspaces.enumerated()), id: \.element.id) { index, workspace in
         Button(workspace.name) {
-          store.choose(.workspace(workspace.id), in: workspaces)
+          places?.choose(.workspace(workspace.id))
         }
+        .disabled(places == nil)
         .keyboardShortcut(
           index < 9
             ? KeyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)

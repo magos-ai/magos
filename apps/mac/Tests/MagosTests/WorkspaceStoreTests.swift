@@ -28,12 +28,11 @@ private func project(_ name: String, agents: [Agent]?, id: UUID = UUID()) -> Pro
 
 @MainActor
 final class WorkspaceStoreTests {
-  private let defaults = MemoryDefaults()
   private let core = FakeCore()
   private let store: WorkspaceStore
 
   init() {
-    store = WorkspaceStore(defaults: defaults) { [core] in await core.send($0, $1) }
+    store = WorkspaceStore { [core] in await core.send($0, $1) }
   }
 
   /// With no workspace, the store adds "Personal" once and selects it, also
@@ -58,7 +57,7 @@ final class WorkspaceStoreTests {
     #expect(add.color == "green")
     #expect(add.glyph == "sparkle")
     #expect(store.workspaces.map(\.name) == ["Personal"])
-    #expect(store.current == .workspace(add.id))
+    #expect(store.selectRequest == add.id)
     // The core makes the main agent with the id of the add (ADR 0009).
     #expect(
       store.workspaces.first?.agent
@@ -96,58 +95,13 @@ final class WorkspaceStoreTests {
     #expect(core.sent.count == 1)
   }
 
-  /// A session opened from outside while "Personal" waits keeps its place:
-  /// the result of the add no longer selects "Personal".
-  @Test func followBeatsTheFirstRunSelect() async {
-    store.replace([])
-    store.follow(session(nil))
-    core.answer(.done)
-    await store.adding?.value
-    #expect(store.workspaces.map(\.id) == [WorkspaceStore.personal])
-    #expect(store.current == .other)
-  }
-
-  /// A place that the person picks becomes current, beats an add that
-  /// waits to select, and clears a selection of another place.
-  @Test func aChoiceBeatsTheSelectAndClearsAnotherPlace() async {
-    let work = workspace("Work")
-    let home = workspace("Home")
-    store.replace([work, home])
-    store.add(name: "New", color: "blue", glyph: "book", select: true)
-    let selected = session(work.id)
-    #expect(store.choose(.workspace(home.id), selected: selected))
-    #expect(store.current == .workspace(home.id))
-    core.answer(.done)
-    await store.adding?.value
-    #expect(store.current == .workspace(home.id))
-    #expect(!store.choose(.workspace(work.id), selected: selected))
-    #expect(!store.choose(.workspace(home.id), selected: nil))
-  }
-
-  /// The rail and the View menu choose through the session store, which
-  /// clears a selection of another place, and keeps one of the same place.
-  @Test func aChoiceThroughTheSessionStoreClearsAnotherPlace() {
-    let work = workspace("Work")
-    let home = workspace("Home")
-    store.replace([work, home])
-    let mine = session(work.id)
-    let sessions = SessionStore()
-    sessions.replace(Overview(sessions: [mine]), stored: 0, servos: [])
-    sessions.selected = mine.id
-    sessions.choose(.workspace(work.id), in: store)
-    #expect(sessions.selected == mine.id)
-    sessions.choose(.workspace(home.id), in: store)
-    #expect(sessions.selected == nil)
-    #expect(store.current == .workspace(home.id))
-  }
-
   /// A cancel with the id of another add keeps the select of "Personal".
   @Test func cancelOfAnotherAddKeepsTheSelect() async {
     store.replace([])
     store.cancelSelect(UUID())
     core.answer(.done)
     await store.adding?.value
-    #expect(store.current == .workspace(WorkspaceStore.personal))
+    #expect(store.selectRequest == WorkspaceStore.personal)
   }
 
   /// An add answered `alreadyDone` appends its workspace once, and selects
@@ -157,7 +111,7 @@ final class WorkspaceStoreTests {
     core.answer(.alreadyDone)
     await store.adding?.value
     #expect(store.workspaces.map(\.id) == [work])
-    #expect(store.current == .workspace(work))
+    #expect(store.selectRequest == work)
 
     let home = store.add(name: "Home", color: "amber", glyph: "house", select: false)
     store.replace([workspace("Work", id: work), workspace("Home", id: home)])
@@ -172,20 +126,19 @@ final class WorkspaceStoreTests {
     await store.adding?.value
     #expect(store.refusals[id] == "the name is empty")
     #expect(store.workspaces.isEmpty)
-    #expect(store.current == nil)
+    #expect(store.selectRequest == nil)
   }
 
   /// Cancel in the sheet keeps the add going, but it no longer selects.
   @Test func cancelKeepsTheAddButNotTheSelect() async {
     let personal = workspace("Personal")
     store.replace([personal])
-    store.current = .workspace(personal.id)
     let id = store.add(name: "Work", color: "blue", glyph: "briefcase", select: true)
     store.cancelSelect(id)
     core.answer(.done)
     await store.adding?.value
     #expect(store.workspaces.map(\.id) == [personal.id, id])
-    #expect(store.current == .workspace(personal.id))
+    #expect(store.selectRequest == nil)
   }
 
   @Test func trimmedName() async {
@@ -194,23 +147,6 @@ final class WorkspaceStoreTests {
     await store.adding?.value
     #expect(store.workspaces.map(\.name) == ["Work"])
     #expect(store.workspaces.first?.agent?.name == "Work")
-  }
-
-  /// The current workspace is kept on this Mac; an id that the list does not
-  /// hold shows the first workspace.
-  @Test func currentIsKeptOnThisMac() {
-    let personal = workspace("Personal")
-    let work = workspace("Work")
-    store.replace([personal, work])
-    store.current = .workspace(work.id)
-
-    let next = WorkspaceStore(defaults: defaults) { [core] in await core.send($0, $1) }
-    next.replace([personal, work])
-    #expect(next.current == .workspace(work.id))
-    #expect(next.shown(in: Overview(sessions: [])) == .workspace(work.id))
-
-    next.current = .workspace(UUID())
-    #expect(next.shown(in: Overview(sessions: [])) == .workspace(personal.id))
   }
 
   /// "Other" holds the sessions with no workspace and those of a workspace
@@ -230,18 +166,6 @@ final class WorkspaceStoreTests {
     #expect(store.places(in: Overview(sessions: [mine])) == [.workspace(personal.id)])
     #expect(store.sessions(at: .other, in: all).map(\.id) == [unknown.id, none.id])
     #expect(store.sessions(at: .workspace(personal.id), in: all).map(\.id) == [mine.id])
-  }
-
-  /// A session opened from outside switches to its workspace, or to "Other".
-  @Test func followSwitches() {
-    let personal = workspace("Personal")
-    let work = workspace("Work")
-    store.replace([personal, work])
-    store.current = .workspace(personal.id)
-    store.follow(session(work.id))
-    #expect(store.current == .workspace(work.id))
-    store.follow(session(UUID()))
-    #expect(store.current == .other)
   }
 
   /// A tile counts the open questions of the waiting sessions, as the badge.

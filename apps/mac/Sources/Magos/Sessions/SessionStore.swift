@@ -19,10 +19,12 @@ final class SessionStore {
   var linked = false
   /// The Servos that are connected to the core now.
   private(set) var online: Set<UUID> = []
-  var selected: UUID?
-  /// The selected session, while the overview holds it.
-  var selectedSession: Session? {
-    overview.sessions.first { $0.id == selected }
+  /// A session that the tray or a notification asks the window to open,
+  /// once: the window takes it and sets it back to nil.
+  var request: UUID?
+  /// The requested session, once the overview holds it.
+  var requestedSession: Session? {
+    overview.sessions.first { $0.id == request }
   }
   /// True when code that is no view asks for the window: the tray label opens
   /// it and sets this back to false.
@@ -74,18 +76,11 @@ final class SessionStore {
     }
   }
 
-  /// Switches to a place that the person picks, on the rail or in the View
-  /// menu (`WorkspaceStore.choose`), and clears a selection of another
-  /// place.
-  func choose(_ place: Place, in workspaces: WorkspaceStore) {
-    if workspaces.choose(place, selected: selectedSession) {
-      selected = nil
-    }
-  }
-
-  /// Selects a session, or none, and asks for the window.
+  /// Asks for the window, and for a session in it when one is given.
   func show(_ session: UUID?) {
-    selected = session
+    if let session {
+      request = session
+    }
     wantsWindow = true
   }
 

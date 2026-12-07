@@ -2,26 +2,19 @@ import Foundation
 import MagosProtocol
 import Observation
 
-/// The workspaces of the last welcome, the current one, and the adds of new
-/// ones. The current workspace is state of this Mac, kept in `UserDefaults`.
+/// The workspaces of the last welcome and the adds of new ones, and the
+/// lookups of the sessions of a workspace, an agent or a project.
 @MainActor @Observable
 final class WorkspaceStore {
-  private static let currentKey = "currentWorkspace"
   /// The id of the first-run "Personal", the same in each copy of the app:
   /// when two apps add it on one empty core, the core makes it once and
   /// answers the second add `alreadyDone` (ADR 0009).
   static let personal = UUID(uuidString: "B3E9754C-587A-4215-BCB2-009203716C31")!
 
   private(set) var workspaces: [Workspace] = []
-  /// The workspace of the window, as the person picked it last. `shown`
-  /// gives the one to show.
-  var current: Place? {
-    didSet {
-      if case .workspace(let id) = current {
-        defaults.set(id.uuidString, forKey: Self.currentKey)
-      }
-    }
-  }
+  /// The workspace that an add made and selects, once: the window takes it
+  /// and sets it back to nil.
+  var selectRequest: UUID?
   /// The reason of each refused add, by its id.
   private(set) var refusals: [UUID: String] = [:]
   /// True while the sheet of a new workspace is open.
@@ -29,20 +22,14 @@ final class WorkspaceStore {
   /// The task of the last add: a test awaits it.
   private(set) var adding: Task<Void, Never>?
 
-  private let defaults: UserDefaults
   private let send: @MainActor (Message, UUID) async -> CommandResult
   /// The ids of the adds that wait for their result.
   private(set) var waiting: Set<UUID> = []
   /// The add that selects its workspace when it is made.
   private var selecting: UUID?
 
-  init(
-    defaults: UserDefaults = .standard,
-    send: @escaping @MainActor (Message, UUID) async -> CommandResult
-  ) {
-    self.defaults = defaults
+  init(send: @escaping @MainActor (Message, UUID) async -> CommandResult) {
     self.send = send
-    current = defaults.string(forKey: Self.currentKey).flatMap(UUID.init).map(Place.workspace)
   }
 
   /// Takes the list of a welcome.
@@ -84,10 +71,14 @@ final class WorkspaceStore {
   }
 
   /// The add of the sheet goes on, but no longer selects its workspace. An
-  /// id of another add changes nothing.
-  func cancelSelect(_ id: UUID) {
-    if selecting == id {
+  /// id of another add changes nothing. With no id, as at a choice of the
+  /// person, no add selects, and a select that waits for the window goes.
+  func cancelSelect(_ id: UUID? = nil) {
+    if id == nil || selecting == id {
       selecting = nil
+    }
+    if id == nil {
+      selectRequest = nil
     }
   }
 
@@ -99,7 +90,7 @@ final class WorkspaceStore {
         workspaces.append(workspace)
       }
       if selecting == workspace.id {
-        current = .workspace(workspace.id)
+        selectRequest = workspace.id
       }
     default:
       refusals[workspace.id] = result.reason ?? "The core did not make the workspace."
@@ -110,24 +101,6 @@ final class WorkspaceStore {
     addPersonalIfNone()
   }
 
-  /// Switches to the place of a session that the tray or a notification
-  /// opens. As each choice of the person, it beats an add that waits to
-  /// select its workspace.
-  func follow(_ session: Session) {
-    selecting = nil
-    current = place(of: session)
-  }
-
-  /// Switches to a place that the person picks, on the rail or in the View
-  /// menu, also while the window is closed. Gives true when the selected
-  /// session is in another place: `SessionStore.choose` clears the
-  /// selection, or it would switch the window back when it opens.
-  func choose(_ place: Place, selected: Session?) -> Bool {
-    selecting = nil
-    current = place
-    return selected.map { self.place(of: $0) != place } ?? false
-  }
-
   /// The workspace of a session, or "Other" when it has none or one that the
   /// list does not hold.
   func place(of session: Session) -> Place {
@@ -135,15 +108,6 @@ final class WorkspaceStore {
       return .other
     }
     return .workspace(id)
-  }
-
-  /// The current place while it exists, else the first one.
-  func shown(in overview: Overview) -> Place? {
-    let places = places(in: overview)
-    if let current, places.contains(current) {
-      return current
-    }
-    return places.first
   }
 
   /// Each workspace, then "Other" while a session belongs to it.

@@ -7,14 +7,15 @@ struct WorkspaceRail: View {
   let workspaces: WorkspaceStore
   let store: SessionStore
   let agents: Agents
+  let places: WindowPlaces
 
   var body: some View {
-    let places = workspaces.places(in: store.overview)
-    let shown = workspaces.shown(in: store.overview)
+    let list = workspaces.places(in: store.overview)
+    let shown = places.shown
     VStack(spacing: 0) {
       ScrollView {
         VStack(spacing: 0) {
-          ForEach(Array(places.enumerated()), id: \.element) { index, place in
+          ForEach(Array(list.enumerated()), id: \.element) { index, place in
             tile(place, index: index, current: place == shown)
           }
           if store.linked {
@@ -45,7 +46,7 @@ struct WorkspaceRail: View {
       shortcut: workspace != nil && index < 9 ? "⌘\(index + 1)" : nil,
       current: current
     ) {
-      store.choose(place, in: workspaces)
+      places.choose(place)
     }
   }
 }
