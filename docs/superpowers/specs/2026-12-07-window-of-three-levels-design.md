@@ -89,8 +89,8 @@ workspace: each agent shows its own state, from its own sessions.
 - The rail: the switcher of workspaces, the main agent of the open
   workspace, a tile for each of its projects with the count of what
   waits, and the runners button at the foot.
-- The tabs in the toolbar: the agents of the open project, from the
-  data, the project's main agent first.
+- The tabs in a row under the toolbar: the agents of the open project,
+  from the data, the project's main agent first.
 - The centre of a tab: its agent, as a large character with its state,
   until #15 brings the agent's chat.
 - The panel on the right, as an inspector: Chat, and Tasks, the
@@ -106,8 +106,8 @@ workspace: each agent shows its own state, from its own sessions.
 
 ## Non-goals
 
-- Tab scroll, the pinned main tab, reorder, ⌃Tab and Open in New Window
-  (#108, M2).
+- Tab scroll, with the main agent's tab in place while the others
+  scroll, reorder, ⌃Tab and Open in New Window (#108, M2).
 - Settings, Topics and Screens in the panel (#115, #105, #109, M2), the
   pulse of the Chat row (#110, M2), the list page (#106), ⌘K (#107).
 - The agent's chat and its field (#15). The page of a task here is a
@@ -149,22 +149,29 @@ workspace: each agent shows its own state, from its own sessions.
 - 2026-12-07, after the design review of the canvas: the tabs stand in
   the toolbar row, as in Safari, not in a strip under it. The same day,
   the owner asked for tabs that look native: they take the look of the
-  window tabs of macOS 27 (*The tabs*). No ★ marks a
-  main agent, on the rail, on the tabs or in text: its shape and its
-  first place say it.
+  window tabs of macOS 27. No ★ marks a main agent, on the rail, on the
+  tabs or in text: its shape and its first place say it.
+- 2026-12-07, later: the owner moved the tabs to a row under the
+  toolbar, as Safari's separate tab bar, and found the top untidy: the
+  title, the tabs and the rail stood out of line. A second design review
+  measured macOS 27 on this Mac and gave one grid (*The grid*): the rail
+  runs to the top of the window and holds the window buttons; the main
+  agent's tab is pinned, its icon alone, under the title, which names
+  the project. The owner approved it on the canvas.
 
 ## Approaches
 
 1. **(taken) The app's own frame in SwiftUI.** The glass rail stands in
-   `safeAreaBar(edge: .leading)`, the tabs are one toolbar item where
-   the title stands, each agent holds a `NavigationStack(path:)`, and
-   the panel is a system `.inspector`. It keeps the floating glass rail
+   `safeAreaBar(edge: .leading)` and holds the window buttons, the tabs
+   are a bar over the chat column, each agent holds a
+   `NavigationStack(path:)`, and the panel is a system `.inspector`. It keeps the floating glass rail
    of #81, which the owner chose, and the system's inspector, toolbar,
    back button and scroll edge.
 2. **`NavigationSplitView` with the rail as its sidebar.** The system
-   sidebar is a list of rows, at least about 180 pt wide, that the
-   person resizes. A 60 pt column of tiles fights it, and the projects
-   would need a second column. Dropped.
+   sidebar is a list of rows that the person resizes, and its glass
+   touches the window's edges (measured on 2026-12-07), not the rail
+   inset from them that the owner chose. A column of tiles fights its
+   list. Dropped.
 3. **AppKit, `NSSplitViewController` and `NSTabViewController`.** It
    gives real tabs, but brings a second UI framework into the app for
    one strip, and `NSTabView` tabs do not hold a character view.
@@ -173,10 +180,10 @@ workspace: each agent shows its own state, from its own sessions.
 ## What the person sees
 
 The window opens a workspace on its main agent. The sizes are in points,
-from the apple-design consult and review of 2026-12-07. The canvas
-(`#103 · The M1 window`, https://claude.ai/artifact/WXdLYHPSzwvAySaZkNBx2F,
-the owner's; two boards: flames and initials) draws them, with the parts
-of M2 that M1 hides. Where the text and the canvas differ, the text
+from the apple-design consult and the two reviews of 2026-12-07. The
+canvas (https://claude.ai/artifact/WXdLYHPSzwvAySaZkNBx2F, the owner's;
+boards: flames, initials, and two references from this Mac) draws them,
+with the parts of M2 that M1 hides. Where the text and the canvas differ, the text
 wins. A size that the text leaves out, such as the padding of a tab,
 comes from the canvas. The review held the canvas to one
 rule: nothing repeats what the screen or a menu already shows.
@@ -186,29 +193,55 @@ styles, `.separator`). The only fixed colours are those of the theme and
 of the workspaces. Glass stands on two surfaces only: the rail and the
 toolbar.
 
+### The grid
+
+The second review measured macOS 27 on this Mac and set one grid, so
+that the top of the window reads as one line. In points, on a window
+1140 wide:
+
+- **Across:** the rail from 8 to 90, with the window buttons inside it
+  at 19, 42 and 65; the title's text from 108, where macOS puts it
+  beside a sidebar; the chat column from 98, the rail's edge and 8, to
+  872 with the inspector shown, 8 before it, or to 1132; the inspector
+  from 880 to the edge, at full height, with its toggle at 1096 to 1132.
+- **Down:** the window buttons, the title and the toggle centred on 26;
+  the switcher and the track of the tabs from 52; the inspector's first
+  row on the track's band, 52 to 80; the hairline under the tabs at 88;
+  the chat from 88 with a tab row, else from 52.
+- The pinned tab's icon stands under the title's first letter, and the
+  tiles of the rail centre on the middle window button.
+- The window's corner is 16 (measured), the rail's 18.
+
 ### The toolbar
 
-- `.unified`, with no subtitle anywhere.
-- At the main agent of a workspace, the title is its name, "Work":
-  plain text, with no chevron, until the settings page (#37, #115).
-- In a project with two agents or more, the tabs stand where the title
-  was. The window still sets `navigationTitle` to the open agent's name,
-  for the Window menu, and keeps it out of the toolbar. A project with
-  one agent shows its name as the title (*The tabs*).
-- At "Other", the title is "Other".
+- `.unified`, with no subtitle anywhere. Its background is hidden
+  (`toolbarBackgroundVisibility(.hidden, for: .windowToolbar)`), so
+  the rail's glass runs under the window buttons.
+- The title names the place: the workspace's name at its main agent
+  ("Work"), the project's name in a project ("Shop"), whichever of its
+  agents is open, and "Other" at "Other". It is plain text, with no
+  chevron, until the settings page (#37, #115). It is also the
+  `navigationTitle`, so the Window menu names the place.
+- The title stands where macOS puts it, beside the rail; the app does
+  not move it. On a task page, ‹ stands before it.
 - The trailing item shows and hides the inspector, as the system draws
-  it.
-- The window is at least about 680 wide.
+  it, above the inspector when it is shown. Topics (#105) adds New Topic
+  (`square.and.pencil`) before it, at the trailing edge of the chat
+  column; M1 has none.
+- The window is at least about 700 wide: 680 before, and the rail is 22
+  wider.
 
 ### The rail
 
-- A floating glass column (`.glassEffect(.regular)`), 60 wide, 8 from
-  the leading and bottom edges, from under the toolbar to the bottom.
-  Its corners are concentric with the window's (`ConcentricRectangle`;
-  radius 18 if that does not apply). The tiles on it have no glass of
-  their own, and there is no `GlassEffectContainer`.
-- From the top: the switcher, a hairline, the main agent of the
-  workspace, a hairline, a tile for each project, a gap, and the
+- A floating glass column (`.glassEffect(.regular)`), 82 wide, 8 from
+  the leading, top and bottom edges of the window, out of the top safe
+  area (`ignoresSafeArea`). It holds the window buttons at its top,
+  11 from its edges, as the sidebar of macOS 27 does: 82 is the
+  narrowest rail that holds them with even margins. Its radius is 18,
+  so its corner curve is centred on the close button. The tiles on it
+  have no glass of their own, and there is no `GlassEffectContainer`.
+- From the top, under the window buttons: the switcher at 52, a
+  hairline, the main agent of the workspace, a hairline, a tile for each project, a gap, and the
   runners button. A hairline is 24×1 in the separator colour. "+" comes
   with #112.
 - **The switcher** is 40×40, radius 10, in the workspace's colour. On
@@ -259,38 +292,46 @@ toolbar.
 
 ### The tabs
 
-The tabs look as the window tabs of macOS 27 do: the owner wants them
+The tabs stand in a row under the toolbar, as Safari's separate tab bar
+does, and look as the window tabs of macOS 27: the owner wants them
 native. A test app with four window tabs on this Mac gave the measures
-(2026-12-07; its screenshot is a board of the canvas). Only their place
-differs: they stand in the toolbar row, as the owner chose, not in a
-row under it.
+(2026-12-07; its screenshot is a board of the canvas).
 
-- In a project with two agents or more, the toolbar holds them as tabs:
-  the main agent first, then the others in the order of the welcome.
-- With one agent, there are no tabs: the toolbar's title is the agent's
-  name, as macOS shows no tab bar for a window with one tab. So in M1,
-  where a project has one agent, a project shows its title.
-- **The track:** one capsule 28 tall, which fills the toolbar from
-  after the leading items to before the trailing ones. Its fill is the
-  system's (#EDEDED on a white window, about 7% black), with a 0.5 pt
-  edge.
-- **The tabs** stand flush inside the track and share its width
-  equally, at least 112 each; past that, #108 makes them scroll. The
-  name is centred, 13 regular. With flames, the flame at 18 stands
-  before the name. With initials, the name stands alone: a monogram
-  beside its own name would repeat it. The count badge, as on the rail,
-  stands at the trailing end.
+- In a project with two agents or more, the row holds them as tabs: the
+  main agent first, then the others in the order of the welcome.
+- With one agent there is no row, as macOS shows no tab bar for a
+  window with one tab: the chat column starts under the toolbar. So in
+  M1, where a project has one agent, no tab row shows.
+- **The row** stands over the chat column only, from the rail to the
+  inspector: macOS puts its tab bar over the content column and leaves
+  the inspector its full height (measured). It is 36 tall, with a
+  hairline in the separator colour at its foot.
+- **The track:** one capsule 28 tall, 8 from the column's edges, whose
+  width follows the window. Its fill is the system's (#EDEDED on a white
+  window, about 7% black), with a 0.5 pt edge.
+- **The main agent's tab** is first and pinned, as Safari's pinned tabs:
+  28 wide, with its icon alone, the flame at 18 or its initials at 11
+  semibold. The title over it names the project, so it labels the tab.
+  Its help tag is "Shop, the main agent of the project". Its count badge
+  stands on its top-trailing corner, inside the row.
+- **The other tabs** share the rest of the track equally, at least 112
+  each; past that, #108 makes them scroll. The name is centred, 13
+  regular. With flames, the flame at 18 stands before the name. With
+  initials, the name stands alone: a monogram beside its own name would
+  repeat it. The count badge, as on the rail, stands 6 after the name,
+  in the centred group, so it stays by its name at any width.
 - **The open tab** is a white capsule, 24 tall, 2 inside the track, with
   a faint shadow, and its name in the primary colour. It is no glass:
   the system's tab bar has none.
 - **The closed tabs** are clear, with their names in the secondary
-  colour. A separator 15 tall stands between two closed tabs, and none
-  beside the open one. On hover, a closed tab shows a fill of about 5%
-  in the shape of the open tab.
+  colour at 4.5:1 or more on the track (#636366 on #EDEDED is 5.1:1;
+  the system's own bar is lighter, but these tabs are the app's). A
+  separator 15 tall stands between two closed tabs, and none beside the
+  open one. On hover, a closed tab shows a fill of about 5% in the shape
+  of the open tab.
 - The builder takes the colours from the system's own controls where
-  it can (the track and the open tab are those of a segmented control
-  in the toolbar), not from these numbers.
-- The main tab's help tag is "Shop, the main agent of the project".
+  it can (the track and the open tab are those of a segmented control),
+  not from these numbers, and keeps the contrast above.
 - There is no "+" in M1 (#108).
 
 ### The centre
@@ -299,9 +340,9 @@ row under it.
   line under it in the secondary colour: the caption and the line of
   its state, in the words of `WorkspaceAgent` today, as "1 question ·
   Run the migration tonight?", "Working · Running the tests", "Free".
-  No new state words. The name stays in
-  the toolbar only (my call: the owner's centre named it, but the rule
-  against repeats came later the same day).
+  No new state words. The name stays in the title or the tab only (my
+  call: the owner's centre named it, but the rule against repeats came
+  later the same day).
 - The page of a task shows its title as a heading, then its state,
   harness and model, its time (the running time, or the length of an
   ended session, as the row of a session shows it today) and its last
@@ -316,16 +357,19 @@ row under it.
 ### The inspector
 
 - A system `.inspector`: 260 wide by default (220 to 360), flush with
-  the window, under the toolbar, as the canvas draws it. The toolbar
-  spans the whole window, so the tabs keep their room and do not reflow
-  when the inspector shows or hides. So the inspector is attached to the
-  content, not to the root of the window.
+  the window, at full height beside the rail and the tab row, with its
+  toggle above it, as macOS puts an inspector beside its own window
+  tabs (measured). Its first row stands on the track's band. So the
+  inspector is attached outside the content that holds the tab row:
+  outside the navigation container, it takes the full height (WWDC23,
+  session 10161).
 - Its rows:
   - Chat, on top, lit while the agent's centre shows.
-  - The section Tasks: the agent's sessions, newest first. Each row,
-    28 tall, holds the title and the state words of `stateWords` in the
-    secondary colour; "waiting for you" is in the accent colour, which
-    marks the person's move.
+  - The section Tasks: the agent's sessions, newest first. Each row
+    holds two lines: the title, and under it the state words of
+    `stateWords` at 11 in the secondary colour, so a long title is not
+    cut for them. "Waiting for you" is in the accent colour, which marks
+    the person's move.
   - A click on a task opens its page in the tab, and the row stays lit.
 - A row has no tail that repeats another row. Settings, Topics and
   Screens come in M2 (#115, #105, #109).
@@ -372,7 +416,10 @@ welcome gives them.
   - Workspace ›, a submenu as the switcher's menu: each workspace
     (⌃⌘1–9) with a check on the open one, and "Other" while it exists.
 - View: Show Inspector and Hide Inspector, from the system's
-  `InspectorCommands`.
+  `InspectorCommands`. Settings and Topics get View commands too when
+  they come (#115, #105), so the person reaches them with the inspector
+  hidden (the second review). In M1, Chat is the agent itself: its tab,
+  its tile and ⌘[ reach it.
 - File: New Workspace… (⇧⌘N), as built. New Project… and New Agent come
   with #112 and #108.
 
@@ -501,8 +548,9 @@ Moves that change no behaviour come first, each its own commit:
 in-memory `UserDefaults` of `WorkspaceStoreTests` into a helper that
 the new tests share.
 
-- `Window/MainView.swift`: the frame only: the rail, the content of the
-  open agent, the inspector, the toolbar, the sheets. The list of
+- `Window/MainView.swift`: the frame only: the rail with the window
+  buttons, the content of the open agent under its tab row, the
+  inspector, the toolbar, the sheets. The list of
   sessions leaves the window.
 - `Window/WindowPlaces.swift` (new): the places of the window, an
   `@Observable` model with no shared instance, so that #108 can give
@@ -518,13 +566,14 @@ the new tests share.
 - `Workspaces/WorkspaceStore.swift`: the workspaces from the welcome,
   and the lookups of the data: the sessions of an agent and of a
   project, the agent and the project of a session, and the counts.
-- `Window/AgentTabs.swift` (new): the tabs, as one toolbar item.
+- `Window/AgentTabs.swift` (new): the tab row, a bar over the chat
+  column.
 - `Window/AgentPane.swift` (new): the centre of an agent: its character
   and state line, and the stand-in task page, with the fields that the
   row of a session shows today.
 - `Window/AgentInspector.swift` (new): Chat and Tasks.
-- `Sessions/SessionRow.swift`, after its move: the row of Tasks, 28
-  tall, with the title and the state words; its other fields and its
+- `Sessions/SessionRow.swift`, after its move: the row of Tasks, with
+  the title and the state words under it; its other fields and its
   timer go to the task page.
 - `Workspaces/WorkspaceRail.swift`: rewritten: the switcher (from
   `WorkspaceTileFace`, given a size), the main agent, the project
@@ -561,29 +610,32 @@ the new tests share.
 One throwaway build before the plan's tasks, to settle four facts of
 macOS 27:
 
-1. Does an `.inspector` attached to the content stand under a
-   `.unified` toolbar that spans the whole window, beside the rail in
-   `safeAreaBar(edge: .leading)`?
+1. Does an `.inspector` outside the content stand at full height, with
+   its toggle above it, beside the rail and the tab row, as the review's
+   probe measured for window tabs?
 2. Does ⌘[ reach the back of a `NavigationStack(path:)` in the content,
-   and does the back button stand before the tabs in the toolbar?
-3. Does a glass rail in `safeAreaBar(edge: .leading)` float with 8 pt
-   insets, or does it need the `ZStack` of today?
-4. Can the tabs be one toolbar item: the track of *The tabs*, with no
-   shared glass behind it (`sharedBackgroundVisibility(.hidden)`, as
-   `AgentStrip` does today), filling the room between the leading and
-   the trailing items as the window's width changes? What does the
-   toolbar do when they do not fit?
+   and does the back button stand before the title?
+3. Does the glass rail run from the top of the window, 8 from its edges,
+   with the window buttons inside it (*The toolbar*, *The rail*), and
+   does the title then stand at 108 by itself? Does the rail stay in
+   `safeAreaBar(edge: .leading)`, so the content starts at 98, or does
+   it need the `ZStack` of today? The review's probe (a board of the
+   canvas) shows the rail and the title in a plain window.
+4. Does the tab row stand in `safeAreaBar(edge: .top)` over the chat
+   column only, with the content scrolling under it, and its track
+   following the window's width?
    It passes when, at the window's minimum width with the inspector
-   shown, two to four tabs of 112 stand in the toolbar with no overflow
-   menu, and the track looks as the test app's tab bar does. More tabs
-   are for #108, which makes them scroll.
+   shown, the pinned tab and two tabs of 112 stand in the row, and the
+   track looks as the test app's tab bar does. More tabs are for #108,
+   which makes them scroll.
 
 Each answer goes into the plan. A "no" on 1 makes the panel the app's
-own trailing column, 260 wide, under the toolbar, shown and hidden by
-the same commands. A "no" on 2 adds the app's own ‹ button and Back
-command. A "no" on 3 keeps the `ZStack` of today. A "no" on 4 puts the tabs in a strip under the toolbar
-(`safeAreaBar(edge: .top)`), where macOS puts its own tab bar, with
-the same track; the owner hears of it before the plan.
+own trailing column, 260 wide, at full height, shown and hidden by the
+same commands. A "no" on 2 adds the app's own ‹ button and Back
+command. A "no" on 3 starts the rail under the toolbar, at 52, still 82
+wide so that its tiles centre under the window buttons; the owner hears
+of it before the plan. A "no" on 4 puts the row in a `VStack` above the
+content, with its hairline.
 
 ### Tests
 
@@ -616,8 +668,8 @@ call). A script outside the repository fills the scratch core with two workspace
 one with no project and one with two projects, four sessions: one with
 a waiting question, one whose turn ended with no question, one working,
 and one old session with no agent. If the store
-takes them, one project gets three agents, to see the tabs share the
-toolbar. The walk: the
+takes them, one project gets three agents, to see the tab row. The
+walk: the grid of *The grid*, the
 counts on the right agent and project, the tray to the exact session, a
 switch of workspaces and back to the same tab and page, no name of the
 other workspace at rest, both kinds of icons, the inspector shown and
@@ -627,9 +679,11 @@ characters on screen, against the 0% at rest of ADR 0013.
 
 ## Documents that change
 
-- PDR 0026: ⌘1–9 and ⌃⌘1–9 and the Go menu; the tabs in the toolbar,
-  with no ★ and no line under the name; the look of the window and the
-  setting of the icons; M1 has no "+" after the tabs.
+- PDR 0026: ⌘1–9 and ⌃⌘1–9 and the Go menu; the tabs in a row under
+  the toolbar, the main agent's tab pinned with its icon alone, no ★ and
+  no line under the name; the rail with the window buttons; the look of
+  the window and the setting of the icons; M1 has no "+" after the
+  tabs.
 - PDR 0023: the state of an agent from its own sessions; the main agent
   in the workspace's colour, not crown and violet; the sequence past
   `order`; the initials as a setting.
@@ -638,8 +692,8 @@ characters on screen, against the 0% at rest of ADR 0013.
   the welcome, with no map in the app; the sequence past `order` and
   its rule for counts with a common factor; "Development slot 1" goes;
   its text on where the characters show today.
-- ADR 0013: where the characters play: the rail (32), the tabs in the
-  toolbar (18) and the centre (112, until #15); no flame row and no
+- ADR 0013: where the characters play: the rail (32), the tabs (18)
+  and the centre (112, until #15); no flame row and no
   card; the source of each one's state; which ones follow the pointer;
   the name of the renamed test.
 - `docs/ARCHITECTURE.md`: the bird's-eye view and the codemap of
