@@ -307,8 +307,8 @@ native. A test app with four window tabs on this Mac gave the measures
   inspector: macOS puts its tab bar over the content column and leaves
   the inspector its full height (measured). It is 36 tall, with a
   hairline in the separator colour at its foot.
-- **The track:** one capsule 28 tall, 8 from the column's edges, whose
-  width follows the window. Its fill is the system's (#EDEDED on a white
+- **The track:** one capsule 28 tall, as wide as the chat column (98
+  to 872), whose width follows the window. Its fill is the system's (#EDEDED on a white
   window, about 7% black), with a 0.5 pt edge.
 - **The main agent's tab** is first and pinned, as Safari's pinned tabs:
   28 wide, with its icon alone, the flame at 18 or its initials at 11
