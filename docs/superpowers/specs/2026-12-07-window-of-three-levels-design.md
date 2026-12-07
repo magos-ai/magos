@@ -147,7 +147,9 @@ workspace: each agent shows its own state, from its own sessions.
   by a setting, to judge both in the live app. No name under the
   switcher: it repeats the menu and the title.
 - 2026-12-07, after the design review of the canvas: the tabs stand in
-  the toolbar row, as in Safari, not in a strip under it. No ★ marks a
+  the toolbar row, as in Safari, not in a strip under it. The same day,
+  the owner asked for tabs that look native: they take the look of the
+  window tabs of macOS 27 (*The tabs*). No ★ marks a
   main agent, on the rail, on the tabs or in text: its shape and its
   first place say it.
 
@@ -189,9 +191,10 @@ toolbar.
 - `.unified`, with no subtitle anywhere.
 - At the main agent of a workspace, the title is its name, "Work":
   plain text, with no chevron, until the settings page (#37, #115).
-- In a project, the tabs stand where the title was. The window still
-  sets `navigationTitle` to the open agent's name, for the Window menu,
-  and keeps it out of the toolbar.
+- In a project with two agents or more, the tabs stand where the title
+  was. The window still sets `navigationTitle` to the open agent's name,
+  for the Window menu, and keeps it out of the toolbar. A project with
+  one agent shows its name as the title (*The tabs*).
 - At "Other", the title is "Other".
 - The trailing item shows and hides the inspector, as the system draws
   it.
@@ -256,19 +259,37 @@ toolbar.
 
 ### The tabs
 
-- In a project, the toolbar holds its agents as tabs: the main agent
-  first, then the others in the order of the welcome. In M1 a project
-  has one agent, so its single tab reads as the title.
-- A tab is a capsule 32 tall. All tabs have the same width: the room
-  divided by their count, from 112 to 200.
-  - With flames: the flame at 22, then the name, 13 medium.
-  - With initials: the name alone, centred. A monogram beside its own
-    name would repeat it.
-  - The count badge, as on the rail, stands at the trailing end.
-- The open tab is a glass capsule (`.glassEffect(.regular, in:
-  .capsule)`), with its name in the primary colour.
-- The others are clear, with their names in the secondary colour and a
-  5% fill on hover. A 1×14 separator stands between two closed tabs.
+The tabs look as the window tabs of macOS 27 do: the owner wants them
+native. A test app with four window tabs on this Mac gave the measures
+(2026-12-07; its screenshot is a board of the canvas). Only their place
+differs: they stand in the toolbar row, as the owner chose, not in a
+row under it.
+
+- In a project with two agents or more, the toolbar holds them as tabs:
+  the main agent first, then the others in the order of the welcome.
+- With one agent, there are no tabs: the toolbar's title is the agent's
+  name, as macOS shows no tab bar for a window with one tab. So in M1,
+  where a project has one agent, a project shows its title.
+- **The track:** one capsule 28 tall, which fills the toolbar from
+  after the leading items to before the trailing ones. Its fill is the
+  system's (#EDEDED on a white window, about 7% black), with a 0.5 pt
+  edge.
+- **The tabs** stand flush inside the track and share its width
+  equally, at least 112 each; past that, #108 makes them scroll. The
+  name is centred, 13 regular. With flames, the flame at 18 stands
+  before the name. With initials, the name stands alone: a monogram
+  beside its own name would repeat it. The count badge, as on the rail,
+  stands at the trailing end.
+- **The open tab** is a white capsule, 24 tall, 2 inside the track, with
+  a faint shadow, and its name in the primary colour. It is no glass:
+  the system's tab bar has none.
+- **The closed tabs** are clear, with their names in the secondary
+  colour. A separator 15 tall stands between two closed tabs, and none
+  beside the open one. On hover, a closed tab shows a fill of about 5%
+  in the shape of the open tab.
+- The builder takes the colours from the system's own controls where
+  it can (the track and the open tab are those of a segmented control
+  in the toolbar), not from these numbers.
 - The main tab's help tag is "Shop, the main agent of the project".
 - There is no "+" in M1 (#108).
 
@@ -547,23 +568,22 @@ macOS 27:
    and does the back button stand before the tabs in the toolbar?
 3. Does a glass rail in `safeAreaBar(edge: .leading)` float with 8 pt
    insets, or does it need the `ZStack` of today?
-4. Can the tabs be one toolbar item: with no shared glass behind it
-   (`sharedBackgroundVisibility(.hidden)`, as `AgentStrip` does today),
-   with a glass capsule on the open tab, and with equal widths that
-   follow the window's width? What does the toolbar do when they do not
-   fit?
+4. Can the tabs be one toolbar item: the track of *The tabs*, with no
+   shared glass behind it (`sharedBackgroundVisibility(.hidden)`, as
+   `AgentStrip` does today), filling the room between the leading and
+   the trailing items as the window's width changes? What does the
+   toolbar do when they do not fit?
    It passes when, at the window's minimum width with the inspector
-   shown, one to four tabs of 112 stand in the toolbar with no overflow
-   menu, and the open tab is a glass capsule. More tabs are for #108,
-   which makes them scroll.
+   shown, two to four tabs of 112 stand in the toolbar with no overflow
+   menu, and the track looks as the test app's tab bar does. More tabs
+   are for #108, which makes them scroll.
 
 Each answer goes into the plan. A "no" on 1 makes the panel the app's
 own trailing column, 260 wide, under the toolbar, shown and hidden by
 the same commands. A "no" on 2 adds the app's own ‹ button and Back
 command. A "no" on 3 keeps the `ZStack` of today. A "no" on 4 puts the tabs in a strip under the toolbar
-(`safeAreaBar(edge: .top)`), the other layout the canvas drew, with the
-same tabs, 30 tall and radius 8, and the selected one on a fill, not
-glass; the owner hears of it before the plan.
+(`safeAreaBar(edge: .top)`), where macOS puts its own tab bar, with
+the same track; the owner hears of it before the plan.
 
 ### Tests
 
@@ -619,7 +639,7 @@ characters on screen, against the 0% at rest of ADR 0013.
   its rule for counts with a common factor; "Development slot 1" goes;
   its text on where the characters show today.
 - ADR 0013: where the characters play: the rail (32), the tabs in the
-  toolbar (22) and the centre (112, until #15); no flame row and no
+  toolbar (18) and the centre (112, until #15); no flame row and no
   card; the source of each one's state; which ones follow the pointer;
   the name of the renamed test.
 - `docs/ARCHITECTURE.md`: the bird's-eye view and the codemap of
