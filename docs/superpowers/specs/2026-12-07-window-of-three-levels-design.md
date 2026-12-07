@@ -214,9 +214,10 @@ that the top of the window reads as one line. In points, on a window
 
 ### The toolbar
 
-- `.unified`, with no subtitle anywhere. Its background is hidden
-  (`toolbarBackgroundVisibility(.hidden, for: .windowToolbar)`), so
-  the rail's glass runs under the window buttons.
+- `.unified`, with no subtitle anywhere. Its background stays as the
+  system draws it: the rail's glass runs under the window buttons all
+  the same, and a hidden background drops the scroll edge effect, so a
+  scrolled chat would show through the title (spike 3).
 - The title names the place: the workspace's name at its main agent
   ("Work"), the project's name in a project ("Shop"), whichever of its
   agents is open, and "Other" at "Other". It is plain text, with no
@@ -629,7 +630,8 @@ macOS 27:
    track looks as the test app's tab bar does. More tabs are for #108,
    which makes them scroll.
 
-Each answer goes into the plan. A "no" on 1 makes the panel the app's
+They ran on 2026-12-07, and each one passed; the plan holds what they
+measured. Each answer goes into the plan. A "no" on 1 makes the panel the app's
 own trailing column, 260 wide, at full height, shown and hidden by the
 same commands. A "no" on 2 adds the app's own ‹ button and Back
 command. A "no" on 3 starts the rail under the toolbar, at 52, still 82
