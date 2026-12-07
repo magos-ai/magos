@@ -46,13 +46,16 @@ struct WorkspaceRail: View {
     let main = workspace.mainAgent
     let mainSessions = workspaces.sessions(of: main.id, in: workspace, overview: overview)
     RailTile(
-      name: main.name, pair: CharacterTheme.manifest?.mainPair(color: workspace.color),
+      name: main.name, pair: workspace.pair(of: main.id),
       status: status(of: mainSessions), round: true, open: item == .main,
       count: countOpenQuestions(mainSessions), nudge: nudges[.main, default: 0],
       help: "\(workspace.name), the main agent · ⌘1"
     ) {
       places.choose(.main, in: workspace)
     }
+    // Another workspace's main agent is another character: it loads in its
+    // pose, and no change plays at a switch.
+    .id(workspace.id)
     if !workspace.projects.isEmpty {
       hairline.padding(.vertical, 4)
       ScrollView {
@@ -63,7 +66,7 @@ struct WorkspaceRail: View {
             let open = item == .project(project.id)
             RailTile(
               name: project.name,
-              pair: workspace.slot(of: face.id).flatMap { CharacterTheme.manifest?.pair($0) },
+              pair: workspace.pair(of: face.id),
               status: status(of: sessions), round: false, open: open,
               count: countOpenQuestions(sessions),
               // The tabs beside the open project show its counts; with one

@@ -193,6 +193,24 @@ final class WorkspaceStoreTests {
     #expect(site.allAgents == [Agent(id: site.id, name: "Website", main: true)])
   }
 
+  /// The main agent of a project comes first, whatever the order of the
+  /// welcome.
+  @Test func theMainAgentOfAProjectComesFirst() {
+    let main = Agent(id: UUID(), name: "Shop", main: true)
+    let dev = Agent(id: UUID(), name: "Development", main: false)
+    #expect(project("Shop", agents: [dev, main]).allAgents == [main, dev])
+  }
+
+  @Test func theSessionsOfAnAgentComeNewestFirst() {
+    let work = workspace("Work")
+    store.replace([work])
+    let old = session(work.id, startedAt: 1)
+    let new = session(work.id, startedAt: 2)
+    let o = Overview(sessions: [old, new])
+    #expect(
+      store.sessions(of: work.mainAgent.id, in: work, overview: o).map(\.id) == [new.id, old.id])
+  }
+
   /// One waiting session of an agent lights that agent, its project's tile,
   /// and nothing else.
   @Test func oneWaitingSessionLightsOnlyItsAgent() {

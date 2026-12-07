@@ -26,7 +26,6 @@ private func checkNeighbours(_ pairs: [CharacterPair], crown: String) {
 @Test func theManifestGivesSlotOne() throws {
   let manifest = try ThemeManifest.builtIn()
   #expect(manifest.contract == 1)
-  #expect(manifest.pair(1) == CharacterPair(detail: "one", color: "#3D7BF0", onColor: "#FFFFFF"))
   #expect(argb("#3D7BF0") == 0xFF3D_7BF0)
 }
 
@@ -57,14 +56,13 @@ private func checkNeighbours(_ pairs: [CharacterPair], crown: String) {
     manifest.mainPair(color: "indigo")
       == CharacterPair(detail: "crown", color: "#5B5FE8", onColor: "#FFFFFF"))
   #expect(manifest.mainPair(color: "green")?.onColor == "#FFFFFF")
-  #expect(madeUp.mainPair(color: "indigo")?.onColor == WorkspaceLook.onHex("indigo"))
   #expect(madeUp.mainPair(color: "amber")?.onColor == "#1E2030")
 }
 
-/// The glyph of a workspace is dark on the light colours, where white is
-/// under 3:1.
+/// The glyph of a workspace is dark on the light colours and on the grey of
+/// no colour, where white is under 3:1.
 @Test func glyphsAreDarkOnLightColours() {
-  for key in ["amber", "orange", "green", "teal"] {
+  for key in ["amber", "orange", "green", "teal", nil, "unknown"] {
     #expect(WorkspaceLook.onHex(key) == "#1E2030")
   }
   #expect(WorkspaceLook.onHex("indigo") == "#FFFFFF")

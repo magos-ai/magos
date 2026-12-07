@@ -5,9 +5,9 @@ import SwiftUI
 
 /// Where a window stands: the open workspace, the rail item of each
 /// workspace, the open tab of each project, and the page stack of each
-/// agent. Each window owns one (#108). The open workspace and the rail
-/// items are state of this Mac, kept in `UserDefaults`; the tabs and the
-/// stacks last while the app runs.
+/// agent. The app holds the one of its window; #108 gives each window its
+/// own. The open workspace and the rail items are state of this Mac, kept in
+/// `UserDefaults`; the tabs and the stacks last while the app runs.
 @MainActor @Observable
 final class WindowPlaces {
   /// The stack key of "Other", which has no agent.
@@ -185,28 +185,6 @@ final class WindowPlaces {
     }
     defaults.set(kept, forKey: Self.itemsKey)
   }
-}
-
-/// A place of the rail: a workspace, or "Other", which holds the sessions of
-/// no workspace that the list holds.
-enum Place: Hashable {
-  case workspace(UUID)
-  case other
-}
-
-/// An item of the rail under the switcher: the main agent of the workspace,
-/// or a project.
-enum RailItem: Hashable {
-  case main
-  case project(UUID)
-}
-
-/// Where a session belongs: its place, and in a workspace its rail item and
-/// its agent.
-struct SessionLocation: Equatable {
-  let place: Place
-  let item: RailItem?
-  let agent: UUID?
 }
 
 /// A page over an agent's chat. Until #15 a task page is a stand-in.

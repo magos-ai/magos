@@ -95,6 +95,7 @@ final class WindowPlacesTests {
     sessions.show(none.id)
     places.follow()
     #expect(places.current == .other)
+    #expect(places.shownKey == WindowPlaces.otherKey)
     #expect(places.stacks[WindowPlaces.otherKey] == [.task(none.id)])
   }
 
@@ -136,6 +137,49 @@ final class WindowPlacesTests {
     places.stacks[dev.id] = [.task(UUID())]
     places.choose(dev, in: shop)
     #expect(places.stacks[dev.id] == [])
+  }
+
+  /// A choice of another tile or tab keeps the page of the one it leaves.
+  @Test func aChoiceOfAnotherTileOrTabKeepsTheStacks() {
+    workspaces.replace([work])
+    let page = [Page.task(UUID())]
+    places.stacks[work.mainAgent.id] = page
+    places.choose(.project(shop.id), in: work)
+    #expect(places.stacks[work.mainAgent.id] == page)
+    places.stacks[dev.id] = page
+    places.choose(shopMain, in: shop)
+    places.choose(dev, in: shop)
+    #expect(places.stacks[dev.id] == page)
+  }
+
+  /// A tile or a tab that the person picks beats an add that waits to
+  /// select, as a place does.
+  @Test func aTileOrTabBeatsAnAddThatWaitsToSelect() async {
+    workspaces.replace([work, home])
+    places.choose(.workspace(work.id))
+    workspaces.add(name: "New", color: "blue", glyph: "book", select: true)
+    places.choose(.project(shop.id), in: work)
+    core.answer(.done)
+    await workspaces.adding?.value
+    places.follow()
+    #expect(places.current == .workspace(work.id))
+    workspaces.add(name: "Two", color: "blue", glyph: "book", select: true)
+    places.choose(dev, in: shop)
+    core.answer(.done)
+    await workspaces.adding?.value
+    places.follow()
+    #expect(places.current == .workspace(work.id))
+  }
+
+  /// A choice drops the select that an add left for a closed window.
+  @Test func aChoiceDropsASelectThatWaitsForTheWindow() async {
+    workspaces.replace([work, home])
+    workspaces.add(name: "New", color: "blue", glyph: "book", select: true)
+    core.answer(.done)
+    await workspaces.adding?.value
+    places.choose(.workspace(home.id))
+    places.follow()
+    #expect(places.current == .workspace(home.id))
   }
 
   /// A place that the person picks beats an add that waits to select.

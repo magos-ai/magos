@@ -36,9 +36,11 @@ enum WorkspaceLook {
   }
 
   /// The colour of the glyph on a tile of that colour, as `#RRGGBB`: dark on
-  /// the light colours, where white is under the 3:1 of a glyph.
+  /// the light colours and on the grey of no colour, where white is under
+  /// the 3:1 of a glyph.
   static func onHex(_ key: String?) -> String {
-    ["amber", "orange", "green", "teal"].contains(key) ? "#1E2030" : "#FFFFFF"
+    let light = ["amber", "orange", "green", "teal"].contains(key)
+    return light || !palette.contains { $0.key == key } ? "#1E2030" : "#FFFFFF"
   }
 
   /// The colour of the glyph on a tile of that colour.

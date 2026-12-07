@@ -12,7 +12,9 @@ struct MagosApp: App {
 
   var body: some Scene {
     Window("Magos", id: "main") {
-      MainView(workspaces: delegate.workspaces, store: delegate.store, agents: delegate.agents)
+      MainView(
+        workspaces: delegate.workspaces, store: delegate.store, agents: delegate.agents,
+        places: delegate.places)
     }
     // The title of the open workspace or project stands in the toolbar.
     .windowToolbarStyle(.unified)

@@ -23,7 +23,7 @@ struct AgentTabs: View {
         let next = index + 1 < agents.count ? agents[index + 1] : nil
         AgentTab(
           agent: agent, pinned: index == 0, project: project.name,
-          pair: workspace.slot(of: agent.id).flatMap { CharacterTheme.manifest?.pair($0) },
+          pair: workspace.pair(of: agent.id),
           status: AgentStatus.of(
             sessions, linked: store.linked, runnersOnline: store.online.count),
           count: countOpenQuestions(sessions), open: agent == open,

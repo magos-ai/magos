@@ -10,7 +10,7 @@ struct MainView: View {
   @Bindable var workspaces: WorkspaceStore
   let store: SessionStore
   let agents: Agents
-  @State private var places: WindowPlaces
+  @Bindable var places: WindowPlaces
   /// The pointer over the window, for the look of the centre's character.
   @State private var pointer = Pointer()
   /// Each change nudges an agent once: its tab and its centre.
@@ -21,11 +21,11 @@ struct MainView: View {
   /// Shown at the first start, then as the person left it.
   @AppStorage("inspectorShown") private var inspectorShown = true
 
-  init(workspaces: WorkspaceStore, store: SessionStore, agents: Agents) {
+  init(workspaces: WorkspaceStore, store: SessionStore, agents: Agents, places: WindowPlaces) {
     self.workspaces = workspaces
     self.store = store
     self.agents = agents
-    places = WindowPlaces(workspaces: workspaces, sessions: store)
+    self.places = places
   }
 
   var body: some View {
@@ -140,14 +140,10 @@ struct MainView: View {
   @ViewBuilder
   private func centre(agent: Agent?, in workspace: Workspace?, sessions: [Session]) -> some View {
     if store.loaded, let agent, let workspace {
-      let pair =
-        agent == workspace.mainAgent
-        ? CharacterTheme.manifest?.mainPair(color: workspace.color)
-        : workspace.slot(of: agent.id).flatMap { CharacterTheme.manifest?.pair($0) }
       // Another agent is another character: it loads in its pose, and no
       // change plays at a switch.
       AgentPane(
-        pair: pair,
+        pair: workspace.pair(of: agent.id),
         status: AgentStatus.of(sessions, linked: store.linked, runnersOnline: store.online.count),
         nudge: nudges[agent.id, default: 0]
       )

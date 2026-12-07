@@ -113,14 +113,17 @@ contract.
   projects in their order, the agents of each in their order. The core
   deletes no project, so that order is the order of making, and the app
   keeps no map of slots; #108, which adds agents, makes the slot a field
-  of the agent from the core. A theme maps slot n, while `order` has an
-  entry n, to that entry, and each later slot to a fixed sequence, the
-  same for every workspace. The sequence never uses the detail of slot
-  0, differs in both detail and colour from the slot before, and uses
-  each pair without that detail once before any pair repeats. It steps
-  the detail and the colour at once; when their counts have a common
-  factor, the colour shifts by one more after each full round. With one
-  detail or one colour, the rule of the slot before gives way. The
+  of the agent from the core. A theme maps a slot n from 1, while
+  `order` has an entry n, to that entry, and each later slot to a fixed
+  sequence, the same for every workspace. The sequence never uses the
+  detail of slot 0, differs in both detail and colour from the slot
+  before, and uses each pair without that detail once before any pair
+  repeats. It steps the detail and the colour at once; when their counts
+  have a common factor, the colour shifts by one more after each full
+  round. With one detail or one colour, the rule of the slot before
+  gives way. The sequence starts after the last entry of `order`, so
+  with more than one entry past the crown a pair of `order` can come
+  again before all pairs came: no theme has more than one yet. The
   person can pick another pair, per theme. So no agent id enters the
   format.
 - **The binaries.** `characters.riv` and `characters.rev` are committed:

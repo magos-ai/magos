@@ -178,6 +178,16 @@ extension Workspace {
     }
     return projects.flatMap(\.allAgents).firstIndex { $0.id == agent }.map { $0 + 1 }
   }
+
+  /// The look of an agent of this workspace: the main agent wears the
+  /// workspace's colour, the others the pair of their slot.
+  @MainActor func pair(of agent: UUID) -> CharacterPair? {
+    guard let manifest = CharacterTheme.manifest else { return nil }
+    if agent == mainAgent.id {
+      return manifest.mainPair(color: color)
+    }
+    return slot(of: agent).flatMap { manifest.pair($0) }
+  }
 }
 
 extension Project {
@@ -189,4 +199,26 @@ extension Project {
     }
     return agents.filter(\.main) + agents.filter { !$0.main }
   }
+}
+
+/// A place of the rail: a workspace, or "Other", which holds the sessions of
+/// no workspace that the list holds.
+enum Place: Hashable {
+  case workspace(UUID)
+  case other
+}
+
+/// An item of the rail under the switcher: the main agent of the workspace,
+/// or a project.
+enum RailItem: Hashable {
+  case main
+  case project(UUID)
+}
+
+/// Where a session belongs: its place, and in a workspace its rail item and
+/// its agent.
+struct SessionLocation: Equatable {
+  let place: Place
+  let item: RailItem?
+  let agent: UUID?
 }

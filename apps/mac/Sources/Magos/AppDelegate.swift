@@ -13,6 +13,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
   private(set) lazy var link = CoreLink(store: store, workspaces: workspaces, agents: agents)
   private(set) lazy var notifier = Notifier(store: store)
+  /// The places of the window. The app holds them, so that the tabs and the
+  /// page stacks outlive a close of the window.
+  private(set) lazy var places = WindowPlaces(workspaces: workspaces, sessions: store)
 
   /// The delegate of the notifications is set before the launch ends, so
   /// that a click on a notification that opens the app reaches it.

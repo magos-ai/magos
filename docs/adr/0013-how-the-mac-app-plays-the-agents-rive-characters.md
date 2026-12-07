@@ -33,6 +33,9 @@ comes with #15, and themes from outside with #93.
   triggers need the live view anyway.
 - The still SwiftUI flame of #81: dropped, because a theme then is
   code, as ADR 0007 says.
+- Each character follows the pointer, as the agent card did before
+  #103: dropped in #103, because each move of the pointer then wakes
+  each character on the rail and the tabs, not one.
 
 ## Decision
 
