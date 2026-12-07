@@ -160,11 +160,69 @@ final class WorkspaceStore {
   func openQuestions(at place: Place, in overview: Overview) -> Int {
     countOpenQuestions(sessions(at: place, in: overview))
   }
+
+  /// The place, the rail item and the agent of a session. A session whose
+  /// agent is none of its workspace's projects belongs to the main agent of
+  /// that workspace.
+  func location(of session: Session) -> SessionLocation {
+    guard let id = session.workspace, let workspace = workspaces.first(where: { $0.id == id })
+    else {
+      return SessionLocation(place: .other, item: nil, agent: nil)
+    }
+    if let agent = session.agent,
+      let project = workspace.projects.first(where: { $0.allAgents.contains { $0.id == agent } })
+    {
+      return SessionLocation(place: .workspace(id), item: .project(project.id), agent: agent)
+    }
+    return SessionLocation(place: .workspace(id), item: .main, agent: workspace.mainAgent.id)
+  }
+
+  /// The sessions of an agent of a workspace, the newest first.
+  func sessions(of agent: UUID, in workspace: Workspace, overview: Overview) -> [Session] {
+    newestFirst(
+      overview.sessions.filter {
+        $0.workspace == workspace.id && location(of: $0).agent == agent
+      })
+  }
+
+  /// The sessions of all agents of a project, the newest first.
+  func sessions(of project: Project, in workspace: Workspace, overview: Overview) -> [Session] {
+    newestFirst(
+      overview.sessions.filter {
+        $0.workspace == workspace.id && location(of: $0).item == .project(project.id)
+      })
+  }
+
+  private func newestFirst(_ sessions: [Session]) -> [Session] {
+    sessions.sorted { $0.startedAt > $1.startedAt }
+  }
 }
 
-/// A place of the rail: a workspace, or "Other", which holds the sessions of
-/// no workspace that the list holds.
-enum Place: Hashable {
-  case workspace(UUID)
-  case other
+extension Workspace {
+  /// The main agent. A core from before #119 sends none: then it has the id
+  /// and the name of the workspace, as the core makes it.
+  var mainAgent: Agent {
+    agent ?? Agent(id: id, name: name, main: true)
+  }
+
+  /// The slot of an agent's look: 0 for the main agent, then the agents of
+  /// the projects in the order of the welcome; nil for an agent of no
+  /// project of this workspace.
+  func slot(of agent: UUID) -> Int? {
+    if agent == mainAgent.id {
+      return 0
+    }
+    return projects.flatMap(\.allAgents).firstIndex { $0.id == agent }.map { $0 + 1 }
+  }
+}
+
+extension Project {
+  /// The agents, the main one first. A core from before #119 sends none:
+  /// then the main agent has the id and the name of the project.
+  var allAgents: [Agent] {
+    guard let agents, !agents.isEmpty else {
+      return [Agent(id: id, name: name, main: true)]
+    }
+    return agents.filter(\.main) + agents.filter { !$0.main }
+  }
 }

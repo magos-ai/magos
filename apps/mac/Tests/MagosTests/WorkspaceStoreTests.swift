@@ -9,7 +9,8 @@ private func workspace(_ name: String, id: UUID = UUID()) -> Workspace {
 }
 
 private func session(
-  _ workspace: UUID?, status: Status = .done, questions: Int = 0, startedAt: Int = 0
+  _ workspace: UUID?, status: Status = .done, questions: Int = 0, startedAt: Int = 0,
+  agent: UUID? = nil
 ) -> Session {
   let question = Question(
     id: UUID(), header: "", text: "Merge it?", form: .text(FreeText()), secret: false,
@@ -18,7 +19,11 @@ private func session(
     id: UUID(), servo: UUID(), harness: "claude", status: status, connected: true,
     questions: Array(repeating: question, count: questions), lastStep: nil,
     title: "Fix the login bug", model: nil, startedAt: startedAt, endedAt: nil,
-    workspace: workspace, agent: nil)
+    workspace: workspace, agent: agent)
+}
+
+private func project(_ name: String, agents: [Agent]?, id: UUID = UUID()) -> Project {
+  Project(id: id, name: name, grants: [], agents: agents)
 }
 
 @MainActor
@@ -250,5 +255,84 @@ final class WorkspaceStoreTests {
       session(nil, status: .waiting, questions: 4),
     ])
     #expect(store.openQuestions(at: .workspace(personal.id), in: overview) == 3)
+  }
+
+  /// A core from before #119 sends no main agents: the app takes them from
+  /// the places, with their ids and names, also for `agents: []`.
+  @Test func anOlderWelcomeGetsMainAgentsFromItsPlaces() {
+    let shop = project("Shop", agents: nil)
+    let site = project("Website", agents: [])
+    var work = workspace("Work")
+    work.projects = [shop, site]
+    #expect(work.mainAgent == Agent(id: work.id, name: "Work", main: true))
+    #expect(shop.allAgents == [Agent(id: shop.id, name: "Shop", main: true)])
+    #expect(site.allAgents == [Agent(id: site.id, name: "Website", main: true)])
+  }
+
+  /// One waiting session of an agent lights that agent, its project's tile,
+  /// and nothing else.
+  @Test func oneWaitingSessionLightsOnlyItsAgent() {
+    let shopMain = Agent(id: UUID(), name: "Shop", main: true)
+    let dev = Agent(id: UUID(), name: "Development", main: false)
+    let shop = project("Shop", agents: [shopMain, dev], id: shopMain.id)
+    var work = workspace("Work")
+    work.projects = [shop]
+    store.replace([work])
+    let waiting = session(work.id, status: .waiting, questions: 1, agent: dev.id)
+    let o = Overview(sessions: [waiting])
+    let devs = store.sessions(of: dev.id, in: work, overview: o)
+    #expect(countOpenQuestions(devs) == 1)
+    #expect(AgentStatus.of(devs, linked: true, runnersOnline: 1).state == .waiting)
+    let mains = store.sessions(of: shopMain.id, in: work, overview: o)
+    #expect(mains.isEmpty)
+    #expect(AgentStatus.of(mains, linked: true, runnersOnline: 1).state == .idle)
+    #expect(countOpenQuestions(store.sessions(of: work.mainAgent.id, in: work, overview: o)) == 0)
+    #expect(countOpenQuestions(store.sessions(of: shop, in: work, overview: o)) == 1)
+    #expect(
+      store.location(of: waiting)
+        == SessionLocation(place: .workspace(work.id), item: .project(shop.id), agent: dev.id))
+  }
+
+  /// A session with no agent, an unknown one, or one of another workspace's
+  /// project counts for the main agent of its own workspace.
+  @Test func aSessionWithNoOrAnUnknownAgentGoesToTheMainAgent() {
+    let theirs = Agent(id: UUID(), name: "Support", main: false)
+    var other = workspace("Home")
+    other.projects = [project("Garden", agents: [theirs])]
+    var work = workspace("Work")
+    work.projects = [project("Shop", agents: nil)]
+    store.replace([work, other])
+    let o = Overview(sessions: [
+      session(work.id, agent: nil), session(work.id, agent: UUID()),
+      session(work.id, agent: theirs.id),
+    ])
+    #expect(store.sessions(of: work.mainAgent.id, in: work, overview: o).count == 3)
+    #expect(store.sessions(of: theirs.id, in: other, overview: o).isEmpty)
+    #expect(store.sessions(of: other.mainAgent.id, in: other, overview: o).isEmpty)
+  }
+
+  @Test func aSessionOfNoWorkspaceIsOther() {
+    store.replace([workspace("Work")])
+    #expect(
+      store.location(of: session(nil)) == SessionLocation(place: .other, item: nil, agent: nil))
+    #expect(
+      store.location(of: session(UUID())) == SessionLocation(place: .other, item: nil, agent: nil))
+  }
+
+  /// Slot 0 is the main agent; the agents of the projects follow in the
+  /// order of the welcome. A project with no agents takes one slot, as the
+  /// main agent that the core will send for it.
+  @Test func slotsFollowTheWelcomeOrder() {
+    let a1 = Agent(id: UUID(), name: "Shop", main: true)
+    let a2 = Agent(id: UUID(), name: "Development", main: false)
+    let p1 = project("Shop", agents: [a1, a2], id: a1.id)
+    let p2 = project("Website", agents: nil)
+    var work = workspace("Work")
+    work.projects = [p1, p2]
+    #expect(work.slot(of: work.mainAgent.id) == 0)
+    #expect(work.slot(of: a1.id) == 1)
+    #expect(work.slot(of: a2.id) == 2)
+    #expect(work.slot(of: p2.id) == 3)
+    #expect(work.slot(of: UUID()) == nil)
   }
 }
