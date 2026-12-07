@@ -2,8 +2,9 @@ import SwiftUI
 
 /// The Mac app of Magos. At its start it registers the helper
 /// (`Helper.swift`) and connects to the core (`CoreLink.swift`). Its window
-/// shows the workspaces, the agent of the current one and its sessions, and
-/// the tray the sessions that run. The window opens at a start by hand, and
+/// shows the open workspace: its main agent and projects on the rail, the
+/// agents of a project as tabs, and an agent's tasks in the inspector; the
+/// tray shows the sessions that run. The window opens at a start by hand, and
 /// not at login (`AppDelegate.swift`).
 @main
 struct MagosApp: App {
@@ -13,16 +14,16 @@ struct MagosApp: App {
     Window("Magos", id: "main") {
       MainView(workspaces: delegate.workspaces, store: delegate.store, agents: delegate.agents)
     }
-    // The toolbar row holds the traffic lights, and no title.
-    .windowToolbarStyle(.unified(showsTitle: false))
-    // The toolbar holds a custom view, not a label, so its menu offers no
-    // display modes. Icon only keeps it 52 high: with text it is 66.
+    // The title of the open workspace or project stands in the toolbar.
+    .windowToolbarStyle(.unified)
+    // Icon only keeps the toolbar 52 high: with text it is 66.
     .windowToolbarLabelStyle(fixed: .iconOnly)
     .defaultLaunchBehavior(.suppressed)
     // A restored window would open at login too.
     .restorationBehavior(.disabled)
     .commands {
       WorkspaceCommands(workspaces: delegate.workspaces, store: delegate.store)
+      InspectorCommands()
     }
     Settings {
       AppSettings()
@@ -35,7 +36,8 @@ struct MagosApp: App {
   }
 }
 
-/// File › New Workspace…, and View › one item for each workspace.
+/// File › New Workspace…, and the Go menu: back, the main agent and the
+/// projects of the open workspace, and the workspaces.
 private struct WorkspaceCommands: Commands {
   let workspaces: WorkspaceStore
   let store: SessionStore
@@ -48,20 +50,53 @@ private struct WorkspaceCommands: Commands {
         store.wantsWindow = true
       }
       .keyboardShortcut("n", modifiers: [.command, .shift])
-      // As "+" on the rail: with no link to the core, no add.
+      // As the switcher: with no link to the core, no add.
       .disabled(!store.linked)
     }
-    CommandGroup(before: .toolbar) {
-      ForEach(Array(workspaces.workspaces.enumerated()), id: \.element.id) { index, workspace in
-        Button(workspace.name) {
-          places?.choose(.workspace(workspace.id))
-        }
-        .disabled(places == nil)
-        .keyboardShortcut(
-          index < 9
-            ? KeyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
-            : nil)
+    CommandMenu("Go") {
+      let key = places?.shownKey
+      Button("Back") {
+        if let key { places?.back(for: key) }
       }
+      .keyboardShortcut("[", modifiers: .command)
+      .disabled(key.flatMap { places?.stacks[$0]?.isEmpty == false } != true)
+      let workspace = places?.shownWorkspace
+      Button("Main Agent") {
+        if let workspace { places?.choose(.main, in: workspace) }
+      }
+      .keyboardShortcut("1", modifiers: .command)
+      .disabled(workspace == nil)
+      if let workspace {
+        ForEach(Array(workspace.projects.enumerated()), id: \.element.id) { index, project in
+          Button(project.name) {
+            places?.choose(.project(project.id), in: workspace)
+          }
+          .keyboardShortcut(
+            index < 8 ? KeyboardShortcut(KeyEquivalent(Character("\(index + 2)"))) : nil)
+        }
+      }
+      Divider()
+      Menu("Workspace") {
+        ForEach(Array(workspaces.workspaces.enumerated()), id: \.element.id) { index, workspace in
+          item(workspace.name, place: .workspace(workspace.id))
+            .keyboardShortcut(
+              index < 9
+                ? KeyboardShortcut(
+                  KeyEquivalent(Character("\(index + 1)")), modifiers: [.control, .command])
+                : nil)
+        }
+        if workspaces.places(in: store.overview).contains(.other) {
+          item("Other", place: .other)
+        }
+      }
+      .disabled(places == nil)
     }
+  }
+
+  /// A place of the Workspace menu, with a check on the open one.
+  private func item(_ title: String, place: Place) -> some View {
+    Toggle(
+      title,
+      isOn: Binding(get: { places?.shown == place }, set: { _ in places?.choose(place) }))
   }
 }

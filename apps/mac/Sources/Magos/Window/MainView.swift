@@ -1,23 +1,25 @@
 import MagosProtocol
 import SwiftUI
 
-/// The window: the rail of workspaces, the name and the agent of the current
-/// one in the toolbar, and its sessions, the newest first.
+/// The window of three levels: the rail with the window buttons, the
+/// switcher, the main agent and the projects of the open workspace; the
+/// agents of the open project as tabs over the chat column; the open agent
+/// in the centre, with its page stack; and its Chat and Tasks in the
+/// inspector, at full height.
 struct MainView: View {
-  /// The rail, 68 wide, with 8 on each side.
-  private static let leading: CGFloat = 84
-
   @Bindable var workspaces: WorkspaceStore
   let store: SessionStore
   let agents: Agents
   @State private var places: WindowPlaces
-  /// The frame of the flame in the window while its card shows.
-  @State private var card: CGRect?
-  @State private var cardWidth: CGFloat = 300
-  /// The pointer over the window, for the look of the characters.
+  /// The pointer over the window, for the look of the centre's character.
   @State private var pointer = Pointer()
-  /// Each change nudges the flame in the toolbar once.
-  @State private var nudge = 0
+  /// Each change nudges an agent once: its tab and its centre.
+  @State private var nudges: [UUID: Int] = [:]
+  /// Each change nudges a tile of the rail once. Not by agent id: the main
+  /// agent of a project has the id of the project.
+  @State private var tileNudges: [RailItem: Int] = [:]
+  /// Shown at the first start, then as the person left it.
+  @AppStorage("inspectorShown") private var inspectorShown = true
 
   init(workspaces: WorkspaceStore, store: SessionStore, agents: Agents) {
     self.workspaces = workspaces
@@ -27,101 +29,57 @@ struct MainView: View {
   }
 
   var body: some View {
-    let shown = places.shown
-    let sessions = shown.map { workspaces.sessions(at: $0, in: store.overview) } ?? []
-    let agent = AgentStatus.of(
-      sessions, linked: store.linked, runnersOnline: store.online.count)
-    let name = self.name(of: shown)
-    let ready = store.loaded && shown != nil
-    // The content spans the window under the rail, so the edge of the
-    // toolbar is the same over the list and over the empty state; what it
-    // shows starts 84 from the left edge, right of the rail.
-    ZStack(alignment: .leading) {
-      Group {
-        if ready, !sessions.isEmpty {
-          SessionList(sessions: sessions, selection: .constant(nil), leading: Self.leading)
-        } else if ready {
-          // A character of another workspace is another character: it
-          // loads in its pose, and no change plays at a switch.
-          EmptyWorkspace(name: name, agent: agent).padding(.leading, Self.leading).id(shown)
-        } else if store.loaded && workspaces.waiting.isEmpty {
-          // A welcome with no place, and no add that waits: the core
-          // refused "Personal".
-          Text("No workspaces yet.")
-            .font(.system(size: 13))
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.leading, Self.leading)
-        } else {
-          // Before the first welcome, and while the first add waits. Before
-          // the first welcome, the lines of the helper say why the core may
-          // not answer; after it, the runners popover shows them, and the bar
-          // the approval.
-          VStack(spacing: 8) {
-            ProgressView()
-            if !store.loaded {
-              Text(store.connection).foregroundStyle(.secondary)
-              HelperNotice(state: agents.state)
-            } else {
-              Text(
-                workspaces.waiting.contains(WorkspaceStore.personal)
-                  ? "Making “Personal”…" : "Making the workspace…"
-              )
-              .font(.system(size: 13))
-              .foregroundStyle(.secondary)
-            }
-          }
-          .multilineTextAlignment(.center)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .padding(.leading, Self.leading)
+    let workspace = places.shownWorkspace
+    let project = places.shownProject
+    let agent = workspace.map { places.openAgent(in: $0) }
+    let key = places.shownKey ?? WindowPlaces.otherKey
+    let sessions = self.sessions(of: agent, in: workspace)
+    let title = project?.name ?? workspace?.name ?? (places.shown == .other ? "Other" : "Magos")
+    NavigationStack(path: $places[path: key]) {
+      centre(agent: agent, in: workspace, sessions: sessions)
+        .navigationTitle(title)
+        .navigationDestination(for: Page.self) { page($0).navigationTitle(title) }
+    }
+    // Over the chat column only: the inspector keeps its full height.
+    .safeAreaBar(edge: .top, spacing: 0) {
+      VStack(spacing: 0) {
+        if let project, let workspace, project.allAgents.count > 1 {
+          AgentTabs(
+            project: project, workspace: workspace, workspaces: workspaces, store: store,
+            places: places, nudges: nudges)
         }
-      }
-      .safeAreaInset(edge: .top, spacing: 0) {
-        // Before the first welcome the content shows these lines.
+        // Before the first welcome the centre shows these lines.
         if store.loaded {
           ContentBar(helper: agents.state, connection: store.linked ? nil : store.connection)
-            .padding(.leading, Self.leading)
         }
       }
+    }
+    // The rail runs to the top of the window and holds its buttons.
+    .safeAreaBar(edge: .leading, spacing: 0) {
       WorkspaceRail(
-        workspaces: workspaces, store: store, agents: agents, places: places, nudges: [:]
+        workspaces: workspaces, store: store, agents: agents, places: places, nudges: tileNudges
       )
       .padding(8)
+      .ignoresSafeArea(edges: .top)
     }
-    // The card of the flame: 6 under it, centred on it, but at least 8 from
-    // the left edge of the window. It never takes a click.
-    .overlay(alignment: .topLeading) {
-      if let card {
-        GeometryReader { space in
-          let origin = space.frame(in: .global).origin
-          AgentCard(agent: agent)
-            .onGeometryChange(for: CGFloat.self) {
-              $0.size.width
-            } action: {
-              cardWidth = $0
-            }
-            .frame(width: 300, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .offset(
-              x: max(8, card.midX - cardWidth / 2) - origin.x, y: card.maxY + 6 - origin.y)
-        }
-        .allowsHitTesting(false)
-      }
+    .inspector(isPresented: $inspectorShown) {
+      AgentInspector(
+        showsChat: agent != nil, sessions: sessions, path: $places[path: key]
+      )
+      .inspectorColumnWidth(min: 220, ideal: 260, max: 360)
     }
     .toolbar {
-      ToolbarItem(placement: .navigation) {
-        if store.loaded, case .workspace = shown {
-          AgentStrip(name: name, agent: agent, nudge: nudge, card: $card).id(shown)
-        } else {
-          // "Other" and the time before the first welcome show an empty
-          // row, as high as the row of flames: the toolbar keeps its height.
-          Color.clear.frame(width: 1, height: 46)
+      ToolbarItem(placement: .primaryAction) {
+        Button {
+          inspectorShown.toggle()
+        } label: {
+          Label(
+            inspectorShown ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing")
         }
+        .help(inspectorShown ? "Hide Inspector" : "Show Inspector")
       }
-      .sharedBackgroundVisibility(.hidden)
     }
-    // The rail, the flame and the runners button stay visible.
-    .frame(minWidth: 520, minHeight: 320)
+    .frame(minWidth: 700, minHeight: 320)
     .sheet(isPresented: $workspaces.composing) {
       NewWorkspaceSheet(workspaces: workspaces)
     }
@@ -132,55 +90,91 @@ struct MainView: View {
     .onChange(of: store.requestedSession?.id, initial: true) { places.follow() }
     .onChange(of: workspaces.selectRequest, initial: true) { places.follow() }
     .focusedSceneValue(\.windowPlaces, places)
-    // A finish nudges only the flame that shows it: a finish in another
-    // workspace, or while the window is closed, plays nothing, also later.
-    // It runs inside the fold, before the next render: it reads the place of
-    // now, not `shown` of the last render.
+    // A finish nudges its agent and its tile, if the window shows its
+    // workspace: a finish in another workspace, or while the window is
+    // closed, plays nothing, also later.
     .onReceive(store.finished) { entry in
-      if let session = store.overview.sessions.first(where: { $0.id == entry.session }),
-        workspaces.place(of: session) == places.shown
-      {
-        nudge += 1
-      }
+      guard let session = store.overview.sessions.first(where: { $0.id == entry.session })
+      else { return }
+      let location = workspaces.location(of: session)
+      guard location.place == places.shown, let agent = location.agent, let item = location.item
+      else { return }
+      nudges[agent, default: 0] += 1
+      tileNudges[item, default: 0] += 1
     }
     // The theme loads when the window first opens, before the first
     // welcome shows a character.
     .task { _ = CharacterTheme.shared }
     .background(PointerTracking(pointer: pointer))
-    // Outermost, so that the toolbar and the card read it too.
+    // Outermost, so that the centre reads it.
     .environment(pointer)
   }
 
-  private func name(of place: Place?) -> String {
-    guard case .workspace(let id) = place else { return "Other" }
-    return workspaces.workspaces.first { $0.id == id }?.name ?? ""
-  }
-}
-
-/// A workspace with no session: its agent, and a line that says so.
-private struct EmptyWorkspace: View {
-  let name: String
-  let agent: AgentStatus
-  @State private var hovering = false
-  @State private var poke = 0
-
-  var body: some View {
-    VStack(spacing: 8) {
-      AgentCharacter(
-        state: agent.state, pair: CharacterTheme.manifest?.pair(1), size: 112, hovered: hovering,
-        poke: poke
-      )
-      .contentShape(Rectangle())
-      .onHover { hovering = $0 }
-      .onTapGesture { poke += 1 }
-      Text(AgentStatus.name).font(.system(size: 20, weight: .semibold))
-      Text(agent.caption).foregroundStyle(.secondary)
-      Text("No sessions in “\(name)” yet.").foregroundStyle(.tertiary)
+  /// The sessions of the open agent, or of "Other".
+  private func sessions(of agent: Agent?, in workspace: Workspace?) -> [Session] {
+    if let agent, let workspace {
+      return workspaces.sessions(of: agent.id, in: workspace, overview: store.overview)
     }
-    .font(.system(size: 13))
-    .multilineTextAlignment(.center)
-    .frame(maxWidth: 440)
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    return places.shown == .other ? workspaces.sessions(at: .other, in: store.overview) : []
+  }
+
+  @ViewBuilder private func page(_ page: Page) -> some View {
+    switch page {
+    case .task(let id):
+      if let session = store.overview.sessions.first(where: { $0.id == id }) {
+        TaskPage(session: session)
+      } else {
+        Text("This task is gone.").foregroundStyle(.secondary)
+      }
+    }
+  }
+
+  @ViewBuilder
+  private func centre(agent: Agent?, in workspace: Workspace?, sessions: [Session]) -> some View {
+    if store.loaded, let agent, let workspace {
+      let pair =
+        agent == workspace.mainAgent
+        ? CharacterTheme.manifest?.mainPair(color: workspace.color)
+        : workspace.slot(of: agent.id).flatMap { CharacterTheme.manifest?.pair($0) }
+      // Another agent is another character: it loads in its pose, and no
+      // change plays at a switch.
+      AgentPane(
+        pair: pair,
+        status: AgentStatus.of(sessions, linked: store.linked, runnersOnline: store.online.count),
+        nudge: nudges[agent.id, default: 0]
+      )
+      .id(agent.id)
+    } else if store.loaded, places.shown == .other {
+      AgentPane(pair: nil, status: nil)
+    } else if store.loaded && workspaces.waiting.isEmpty {
+      // A welcome with no place, and no add that waits: the core refused
+      // "Personal".
+      Text("No workspaces yet.")
+        .font(.system(size: 13))
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    } else {
+      // Before the first welcome, and while the first add waits. Before the
+      // first welcome, the lines of the helper say why the core may not
+      // answer; after it, the runners popover shows them, and the bar the
+      // approval.
+      VStack(spacing: 8) {
+        ProgressView()
+        if !store.loaded {
+          Text(store.connection).foregroundStyle(.secondary)
+          HelperNotice(state: agents.state)
+        } else {
+          Text(
+            workspaces.waiting.contains(WorkspaceStore.personal)
+              ? "Making “Personal”…" : "Making the workspace…"
+          )
+          .font(.system(size: 13))
+          .foregroundStyle(.secondary)
+        }
+      }
+      .multilineTextAlignment(.center)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
   }
 }
 

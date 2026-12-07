@@ -3,8 +3,6 @@ import MagosProtocol
 
 /// The state of one agent, made from its sessions.
 struct AgentStatus: Equatable {
-  static let name = "Development"
-
   let state: AgentState
   let caption: String
   let line: String

@@ -26,6 +26,12 @@ final class WindowPlaces {
   }
   /// The pages over each agent's chat, by the agent's id.
   var stacks: [UUID: [Page]] = [:]
+  /// The page stack of one agent, for a binding: a key path cannot take the
+  /// `default:` of a dictionary.
+  subscript(path agent: UUID) -> [Page] {
+    get { stacks[agent] ?? [] }
+    set { stacks[agent] = newValue }
+  }
   /// The rail item of each workspace, by the workspace's id.
   private var items: [UUID: RailItem]
   /// The open tab of each project: the agent's id, by the project's id.
@@ -55,6 +61,30 @@ final class WindowPlaces {
       return current
     }
     return places.first
+  }
+
+  /// The workspace that the window shows; nil at "Other" and before the
+  /// first place.
+  var shownWorkspace: Workspace? {
+    guard case .workspace(let id) = shown else { return nil }
+    return workspaces.workspaces.first { $0.id == id }
+  }
+
+  /// The project that the window shows, if its rail item is one.
+  var shownProject: Project? {
+    guard let workspace = shownWorkspace, case .project(let id) = item(in: workspace) else {
+      return nil
+    }
+    return workspace.projects.first { $0.id == id }
+  }
+
+  /// The key of the page stack that the window shows: the open agent's id,
+  /// or `otherKey` at "Other".
+  var shownKey: UUID? {
+    if let workspace = shownWorkspace {
+      return openAgent(in: workspace).id
+    }
+    return shown == .other ? Self.otherKey : nil
   }
 
   /// The rail item of a workspace: the kept one while its project exists,
