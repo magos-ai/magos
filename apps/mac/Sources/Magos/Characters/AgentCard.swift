@@ -6,7 +6,7 @@ struct AgentCard: View {
 
   /// The caption of `waiting` takes the agent's colour from the theme.
   private var accent: AnyShapeStyle {
-    guard agent.state == .waiting, let pair = CharacterTheme.slot1 else {
+    guard agent.state == .waiting, let pair = CharacterTheme.manifest?.pair(1) else {
       return AnyShapeStyle(.secondary)
     }
     return AnyShapeStyle(WorkspaceLook.rgb(argb(pair.color)))
@@ -16,7 +16,7 @@ struct AgentCard: View {
     VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 7) {
         // The card takes no hit: its character is never hovered nor poked.
-        AgentCharacter(state: agent.state, size: 18)
+        AgentCharacter(state: agent.state, pair: CharacterTheme.manifest?.pair(1), size: 18)
         Text(AgentStatus.name).fontWeight(.semibold)
       }
       Text(agent.caption).foregroundStyle(accent)

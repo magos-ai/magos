@@ -49,7 +49,8 @@ private struct AgentButton: View {
     } label: {
       VStack(spacing: 2) {
         AgentCharacter(
-          state: agent.state, size: 36, hovered: hovering, poke: poke, nudge: nudge
+          state: agent.state, pair: CharacterTheme.manifest?.pair(1), size: 36, hovered: hovering,
+          poke: poke, nudge: nudge
         )
         .scaleEffect(hovering ? 1.2 : 1)
         .offset(y: hovering ? -3 : 0)

@@ -7,8 +7,8 @@ import os
 /// character made from it.
 @MainActor
 final class CharacterTheme {
-  /// The pair of slot 1, the agent Development, read at its first use.
-  static let slot1: CharacterPair? = try? ThemeManifest.builtIn().pair(1)
+  /// The manifest of the built-in theme, read at its first use.
+  static let manifest: ThemeManifest? = try? ThemeManifest.builtIn()
 
   /// The built-in theme, loaded at its first read, which the window makes
   /// when it first opens, and kept for the life of the app. `nil` when it

@@ -164,10 +164,13 @@ private struct EmptyWorkspace: View {
 
   var body: some View {
     VStack(spacing: 8) {
-      AgentCharacter(state: agent.state, size: 112, hovered: hovering, poke: poke)
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .onTapGesture { poke += 1 }
+      AgentCharacter(
+        state: agent.state, pair: CharacterTheme.manifest?.pair(1), size: 112, hovered: hovering,
+        poke: poke
+      )
+      .contentShape(Rectangle())
+      .onHover { hovering = $0 }
+      .onTapGesture { poke += 1 }
       Text(AgentStatus.name).font(.system(size: 20, weight: .semibold))
       Text(agent.caption).foregroundStyle(.secondary)
       Text("No sessions in “\(name)” yet.").foregroundStyle(.tertiary)

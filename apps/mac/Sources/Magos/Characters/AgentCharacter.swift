@@ -7,6 +7,8 @@ import SwiftUI
 /// the theme fails.
 struct AgentCharacter: View {
   let state: AgentState
+  /// The detail and the colour of the agent; nil leaves its place empty.
+  let pair: CharacterPair?
   let size: CGFloat
   /// With `false`, the character looks ahead: a place may leave out the
   /// pointer.
@@ -28,7 +30,7 @@ struct AgentCharacter: View {
   @State private var centre = CGPoint.zero
 
   private var values: CharacterValues? {
-    CharacterTheme.slot1.map {
+    pair.map {
       CharacterValues(
         state: state, pair: $0, reduceMotion: reduceMotion,
         look: look ? Pointer.look(pointer?.location, from: centre) : .zero, hovered: hovered)

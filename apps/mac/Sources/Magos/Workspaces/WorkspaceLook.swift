@@ -27,12 +27,27 @@ enum WorkspaceLook {
 
   /// The colour of a key; an unknown or missing key is grey.
   static func color(_ key: String?) -> Color {
-    rgb(palette.first { $0.key == key }?.hex ?? 0xC4C4CA)
+    rgb(value(key))
+  }
+
+  /// The colour of a key as `#RRGGBB`, for the theme of the characters.
+  static func hex(_ key: String?) -> String {
+    String(format: "#%06X", value(key))
+  }
+
+  /// The colour of the glyph on a tile of that colour, as `#RRGGBB`: dark on
+  /// the light colours, where white is under the 3:1 of a glyph.
+  static func onHex(_ key: String?) -> String {
+    ["amber", "orange", "green", "teal"].contains(key) ? "#1E2030" : "#FFFFFF"
   }
 
   /// The colour of the glyph on a tile of that colour.
   static func onColor(_ key: String?) -> Color {
-    key == "amber" ? rgb(0x1E2030) : .white
+    rgb(UInt32(onHex(key).dropFirst(), radix: 16) ?? 0xFFFFFF)
+  }
+
+  private static func value(_ key: String?) -> UInt32 {
+    palette.first { $0.key == key }?.hex ?? 0xC4C4CA
   }
 
   /// The outline of a glyph, or for an unknown key the first letter of the
