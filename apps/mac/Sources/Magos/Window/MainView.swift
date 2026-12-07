@@ -83,8 +83,10 @@ struct MainView: View {
             .padding(.leading, Self.leading)
         }
       }
-      WorkspaceRail(workspaces: workspaces, store: store, agents: agents, places: places)
-        .padding(8)
+      WorkspaceRail(
+        workspaces: workspaces, store: store, agents: agents, places: places, nudges: [:]
+      )
+      .padding(8)
     }
     // The card of the flame: 6 under it, centred on it, but at least 8 from
     // the left edge of the window. It never takes a click.

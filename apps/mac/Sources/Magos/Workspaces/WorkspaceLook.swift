@@ -53,15 +53,15 @@ enum WorkspaceLook {
   /// The outline of a glyph, or for an unknown key the first letter of the
   /// name. The caller sets the colour.
   @ViewBuilder
-  static func glyph(_ key: String?, name: String) -> some View {
+  static func glyph(_ key: String?, name: String, size: CGFloat = 20) -> some View {
     Group {
       if let symbol = symbol(key) {
-        Image(systemName: symbol).font(.system(size: 20))
+        Image(systemName: symbol).font(.system(size: size))
       } else {
         Text(name.first.map { String($0).uppercased() } ?? "")
-          .font(.system(size: 20, weight: .semibold))
+          .font(.system(size: size, weight: .semibold))
       }
     }
-    .frame(width: 20, height: 20)
+    .frame(width: size, height: size)
   }
 }

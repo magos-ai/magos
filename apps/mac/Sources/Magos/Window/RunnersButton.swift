@@ -1,18 +1,20 @@
 import SwiftUI
 
-/// The foot of the rail: the number of runners online, and a popover with
-/// the state of the helper and of the connection.
+/// The foot of the rail: an icon with a dot when no runner is online or the
+/// core is not linked, and a popover with the state of the helper and of the
+/// connection.
 struct RunnersButton: View {
   let store: SessionStore
   let agents: Agents
   @State private var shown = false
 
-  private var status: (line: String, dot: Color) {
+  private var status: (line: String, dot: Color?) {
     let online = store.online.count
     switch (store.linked, online) {
     case (false, _): return ("No link to the core", .gray)
-    case (_, 0): return ("None online", .red)
-    default: return ("\(online) online", .green)
+    case (_, 0): return ("No Mac online", .red)
+    case (_, 1): return ("1 Mac online", nil)
+    default: return ("\(online) Macs online", nil)
     }
   }
 
@@ -20,24 +22,20 @@ struct RunnersButton: View {
     Button {
       shown.toggle()
     } label: {
-      VStack(spacing: 2) {
-        Image(systemName: "desktopcomputer")
-          .font(.system(size: 20))
-          .overlay(alignment: .topTrailing) {
-            Circle().fill(status.dot).frame(width: 8, height: 8).offset(x: 3, y: -2)
+      Image(systemName: "desktopcomputer")
+        .font(.system(size: 17))
+        .foregroundStyle(.secondary)
+        .overlay(alignment: .topTrailing) {
+          if let dot = status.dot {
+            Circle().fill(dot).frame(width: 8, height: 8).offset(x: 3, y: -2)
           }
-        Text("\(store.online.count)")
-          .font(.system(size: 11, weight: .semibold))
-          .monospacedDigit()
-          // With no link the count is old: it keeps its place, unseen.
-          .opacity(store.linked ? 1 : 0)
-      }
-      .foregroundStyle(.secondary)
-      .frame(width: 68, height: 48)
-      .contentShape(Rectangle())
+        }
+        .frame(width: 28, height: 28)
+        .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityLabel("Runners, \(status.line)")
+    .help(status.line)
+    .accessibilityLabel(status.line)
     .popover(isPresented: $shown, arrowEdge: .trailing) { popover }
   }
 
