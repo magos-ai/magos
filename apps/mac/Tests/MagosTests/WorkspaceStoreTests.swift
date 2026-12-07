@@ -4,35 +4,6 @@ import Testing
 
 @testable import Magos
 
-/// A core that records each command and answers it when the test says so.
-/// An answer before the command comes waits for it.
-@MainActor
-private final class FakeCore {
-  private(set) var sent: [Message] = []
-  private var calls: [(id: UUID, continuation: CheckedContinuation<CommandResult, Never>)] = []
-  private var answers: [(Outcome, String?)] = []
-
-  func send(_ message: Message, _ id: UUID) async -> CommandResult {
-    sent.append(message)
-    if !answers.isEmpty {
-      let (outcome, reason) = answers.removeFirst()
-      return CommandResult(id: id, outcome: outcome, reason: reason, session: nil)
-    }
-    return await withCheckedContinuation { calls.append((id, $0)) }
-  }
-
-  /// Answers the oldest command that waits, or the next one to come.
-  func answer(_ outcome: Outcome, reason: String? = nil) {
-    guard !calls.isEmpty else {
-      answers.append((outcome, reason))
-      return
-    }
-    let call = calls.removeFirst()
-    call.continuation.resume(
-      returning: CommandResult(id: call.id, outcome: outcome, reason: reason, session: nil))
-  }
-}
-
 private func workspace(_ name: String, id: UUID = UUID()) -> Workspace {
   Workspace(id: id, name: name, color: nil, glyph: nil, grants: [], projects: [], agent: nil)
 }
@@ -48,21 +19,6 @@ private func session(
     questions: Array(repeating: question, count: questions), lastStep: nil,
     title: "Fix the login bug", model: nil, startedAt: startedAt, endedAt: nil,
     workspace: workspace, agent: nil)
-}
-
-/// Defaults kept in memory: a test writes no file, and no other process reads
-/// them. A file that `removePersistentDomain` empties stays, and cfprefsd
-/// writes it again after a delete.
-private final class MemoryDefaults: UserDefaults {
-  private var values: [String: Any] = [:]
-
-  override func object(forKey key: String) -> Any? {
-    values[key]
-  }
-
-  override func set(_ value: Any?, forKey key: String) {
-    values[key] = value
-  }
 }
 
 @MainActor
