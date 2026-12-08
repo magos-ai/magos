@@ -9,8 +9,17 @@ import Network
 /// welcome until its result comes (ADR 0003).
 @MainActor
 final class CoreLink {
-  private static let folder = FileManager.default.homeDirectoryForCurrentUser
-    .appending(path: "Library/Application Support/Magos/core")
+  private static let folder: URL = {
+    #if DEBUG
+      // A debug build can talk to a scratch core, for a walk with made-up
+      // data.
+      if let path = ProcessInfo.processInfo.environment["MAGOS_CORE_DATA"] {
+        return URL(filePath: path, directoryHint: .isDirectory)
+      }
+    #endif
+    return FileManager.default.homeDirectoryForCurrentUser
+      .appending(path: "Library/Application Support/Magos/core")
+  }()
   private let store: SessionStore
   private let workspaces: WorkspaceStore
   private let agents: Agents
@@ -209,7 +218,7 @@ final class CoreLink {
       if pending.failures >= 3 {
         store.connection =
           "The core closed the connection \(pending.failures) times in a row. Its log: "
-          + "~/Library/Application Support/Magos/core/log"
+          + Self.folder.appending(path: "log").path(percentEncoded: false)
         // The core fails at each connect: wait longer each time, up to a
         // minute, as after a mismatch.
         delay = min(60, pow(2, Double(pending.failures - 2)))

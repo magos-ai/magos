@@ -12,6 +12,7 @@
 - 2026-12-04 #19: Decision, the map of the states. Was: no map from the sessions to the states.
 - 2026-12-04 #19: Decision, themes. Was: "stays (#19, PDR 0005)."
 - 2026-12-06 #104: Decision, which main agent. Was: "The main agent starts as crown and violet".
+- 2026-12-07 #103: Decision. Was: "The main agent of a workspace starts as crown and violet, Development as one tongue and blue, and each new agent gets the next free pair.", "The state of an agent comes from the sessions of its workspace", and "every agent is its flame, at every size from 18 px up."
 
 ## Decision
 
@@ -22,16 +23,19 @@
   tongue, crown, twin, curl, with an ember, blaze. Its colour is one of
   nine: red, orange, amber, green, teal, blue, indigo, violet, pink. The
   pair of shape and colour names the agent. The main agent of a
-  workspace starts as crown and violet, Development as one tongue and
-  blue, and each new agent gets the next free pair. The person can pick another pair.
+  workspace is the crown in the workspace's own colour, so the switcher
+  and its main agent are one colour. The agents of its projects take
+  the theme's pairs in order, then a fixed sequence that uses each pair
+  without the crown once before any repeats (ADR 0007). The person can
+  pick another pair.
 - The pose and the mark of each state show what the agent does: idle,
   working, waiting for you, PR open, merged, failed, stuck and off. A
   change of state plays one cycle of the new state, a short nudge plays
   when the agent finishes, and the character loads in its pose; at rest
   it holds still. With the system's Reduce Motion, each change is
   instant (2026-12-03).
-- The state of an agent comes from the sessions of its workspace, by
-  the first row that holds: no link to the core, off; a session waits,
+- The state of an agent comes from its own sessions, by the first row
+  that holds: no link to the core, off; a session waits,
   waiting; a session starts or works, working; no runner online, off;
   the session that ended last by its end time failed or was lost,
   failed; else idle. A session that ends done while the app runs plays
@@ -45,7 +49,10 @@
   neither in off nor with Reduce Motion; the turn always follows the
   pointer (2026-11-29).
 - There is no separate circle avatar: every agent is its flame, at every
-  size from 18 px up.
+  size from 18 px up. By the setting Agent icons in Settings, the tiles
+  of projects and the tabs show an agent's initials instead, in its
+  colour; the main agent of a workspace and the centre keep the flame
+  (#103).
 - Themes change the look: a theme is data only, a manifest, the
   characters and some of the words that the app uses. The person
   installs a theme and removes it in the settings; the built-in theme
@@ -72,6 +79,9 @@ agents apart at 18 px.
 
 ## Options considered
 
+- The main agent as crown and violet in every workspace: dropped on
+  2026-12-07 (#103), because an indigo switcher over a violet crown
+  read as two things.
 - Four directions: a sphere with a visor, a blob with eyes, a servo
   head, and a circle with eyes only. The circle with eyes led to the
   four cute variants, and the flame was chosen.

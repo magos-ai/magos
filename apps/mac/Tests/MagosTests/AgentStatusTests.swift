@@ -20,8 +20,8 @@ private func session(
     endedAt: endedAt, workspace: nil, agent: nil)
 }
 
-private func agent(_ sessions: [Session], linked: Bool = true, online: Int = 1) -> WorkspaceAgent {
-  WorkspaceAgent.of(sessions, linked: linked, runnersOnline: online)
+private func agent(_ sessions: [Session], linked: Bool = true, online: Int = 1) -> AgentStatus {
+  AgentStatus.of(sessions, linked: linked, runnersOnline: online)
 }
 
 @Test func noLinkIsOffEvenWithAWaitingSession() {

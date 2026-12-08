@@ -29,13 +29,14 @@ holds `magos` as its helper, and at its start registers the core and
 the Servo as two LaunchAgents, so launchd runs them also when the app
 is closed (#12). The app connects to the core, gets the overview of the
 sessions in its welcome and each new entry after it (ADR 0008). Its
-window shows the workspaces of the core on a rail, the agent of the
-current workspace in the toolbar, the sessions of that workspace, and
-how many runners are online (#81). The running sessions are in the
+window has three levels (#103): a switcher of the workspaces on top of
+a rail, the main agent and the projects of the open workspace on the
+rail, and the agents of the open project as tabs. The open agent shows
+in the centre, and its sessions as tasks in an inspector. The running sessions are in the
 tray, the open questions on the Dock badge, and each question has a
 notification (#16). The window plays the agents' characters of the
-built-in theme (ADR 0007) in the Rive runtime, in the toolbar, the card
-of an agent and an empty workspace (ADR 0013).
+built-in theme (ADR 0007) in the Rive runtime, on the rail, the tabs
+and in the centre (ADR 0013).
 
 ## Codemap
 
@@ -61,22 +62,29 @@ of an agent and an empty workspace (ADR 0013).
   - `apps/mac`: the Mac app, a Swift package of its own, with the
     `Info.plist` of `Magos.app`, and in `LaunchAgents/` the plists of
     the core and the Servo. `Helper.swift` registers them.
-    `Window/MainView.swift` holds the toolbar and the content of the
-    window, and `Window/RunnersButton.swift` is the runners button,
-    which the rail draws. `Workspaces/` holds the rail, the face of a
-    tile (`WorkspaceTileFace.swift`), which the rail and the sheet
-    draw, the sheet that makes a workspace, and `WorkspaceStore.swift`,
-    the workspaces of the last welcome and the current one.
+    `Window/MainView.swift` holds the frame of the window: the rail,
+    the tab row (`AgentTabs.swift`), the centre (`AgentPane.swift`)
+    over a page stack for each agent, and the inspector
+    (`AgentInspector.swift`). `WindowPlaces.swift` keeps where the
+    window is: the open workspace, the rail item and the tab of each,
+    and the page stacks. `Window/RunnersButton.swift` is the runners
+    button, which the rail draws. `Workspaces/` holds the rail with its
+    switcher, the face of a workspace (`WorkspaceTileFace.swift`),
+    which the sheet that makes a workspace draws, and
+    `WorkspaceStore.swift`, the workspaces of the last welcome, with the
+    agents and the sessions of each place. `Settings/` holds the
+    Settings window.
     `Characters/` plays the Rive characters: `CharacterTheme.swift`
     loads the built-in theme, whose two files `flame/` links from
     `themes/flame/`, `AgentCharacter.swift` is the view of one
     character, and `Pointer.swift` follows the pointer in the window.
-    It also holds the row of agents in the toolbar (`AgentStrip.swift`)
-    and the card of an agent (`AgentCard.swift`); the agent of a
-    workspace is made from its sessions (`WorkspaceAgent.swift`). `Sessions/` holds
+    It also holds the face of an agent on the rail and the tabs, its
+    flame or its initials by the setting (`AgentFace.swift`), the pair
+    of each slot (`ThemeManifest.swift`), and the state of an agent,
+    made from its sessions (`AgentStatus.swift`). `Sessions/` holds
     `SessionStore.swift`, the state of the sessions and of the Servos
     online that the views, the badge and `Notifier.swift` read, and the
-    list of the sessions. `CoreLink.swift` is its one connection to the
+    row of a task in the inspector. `CoreLink.swift` is its one connection to the
     core. `Notices.swift` decides which questions `Notifier.swift` posts
     and takes away, apart from the calls to macOS, so that `Tests/` can
     test it. It depends on

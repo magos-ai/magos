@@ -11,6 +11,7 @@
 - 2026-12-06 #104: Decision. Was: "In M1 each workspace has one agent, Development, which the app shows from the sessions of the workspace. The core has no agent until #39."
 - 2026-12-06 #104: Decision. Was: "Each workspace has one main agent, which holds the whole workspace, and each project is an agent of its workspace (PDR 0024)."
 - 2026-12-06 #104: Decision. Was: "Until the core keeps agents (#104), each workspace has one agent, Development, which the app shows from the sessions of the workspace."
+- 2026-12-07 #103: Decision. Was: "until the window of #103, the app shows one agent for each workspace, Development, from the sessions of the workspace."
 
 ## Decision
 
@@ -21,9 +22,8 @@
   Each project has its main agent, and later more agents. Each agent
   can have connectors, MCP servers and skills of its own, on top of
   what its project and its workspace have (PDR 0024).
-- The core keeps the agents since #104; until the window of #103, the
-  app shows one agent for each workspace, Development, from the
-  sessions of the workspace.
+- The core keeps the agents since #104, and the app shows them since
+  the window of #103, each from its own sessions.
   What else an agent is in the core waits for #39.
 - A person's own agents are connectors plus data. Only the connectors
   can be public; the prompts, the skills and the data stay private.

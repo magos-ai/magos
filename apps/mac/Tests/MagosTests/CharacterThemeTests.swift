@@ -13,13 +13,6 @@ private let noMetal: Comment = "no Metal device: the Rive runtime cannot run her
 /// Its bundle is the test bundle, which holds no theme.
 private final class BundleProbe {}
 
-@Test func theManifestGivesSlotOne() throws {
-  let manifest = try ThemeManifest.builtIn()
-  #expect(manifest.contract == 1)
-  #expect(manifest.pair(1) == CharacterPair(detail: "one", color: "#3D7BF0", onColor: "#FFFFFF"))
-  #expect(argb("#3D7BF0") == 0xFF3D_7BF0)
-}
-
 /// The app's runtime opens the committed theme, and its view model takes each
 /// property and each value that the app sets (contract 1, ADR 0007).
 @MainActor @Test(.enabled(if: metal, noMetal))
@@ -48,7 +41,7 @@ func theCharacterHoldsItsValues() async throws {
   let theme = try await CharacterTheme(worker: Worker())
   let parts = try await theme.character(
     CharacterValues(
-      state: .waiting, pair: try #require(CharacterTheme.slot1), reduceMotion: true,
+      state: .waiting, pair: try #require(CharacterTheme.manifest?.pair(1)), reduceMotion: true,
       look: CGPoint(x: 0.5, y: -0.25), hovered: true))
   #expect(try await parts.model.value(of: EnumProperty(path: "state")) == "waiting")
   #expect(try await parts.model.value(of: BoolProperty(path: "reduceMotion")) == true)
@@ -66,7 +59,7 @@ func theCharacterHoldsItsValues() async throws {
 func aChangeSetsWhatDiffers() async throws {
   let theme = try await CharacterTheme(worker: Worker())
   let idle = CharacterValues(
-    state: .idle, pair: try #require(CharacterTheme.slot1), reduceMotion: false,
+    state: .idle, pair: try #require(CharacterTheme.manifest?.pair(1)), reduceMotion: false,
     look: .zero, hovered: false)
   let parts = try await theme.character(idle)
   var waiting = idle

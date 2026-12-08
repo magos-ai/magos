@@ -16,3 +16,9 @@ func stateWords(_ status: Status) -> String {
   case .lost: "lost"
   }
 }
+
+/// The state words with a capital first letter, for a line of their own.
+func stateTitle(_ status: Status) -> String {
+  let words = stateWords(status)
+  return words.prefix(1).uppercased() + words.dropFirst()
+}

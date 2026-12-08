@@ -6,6 +6,7 @@
 
 ## Updates
 
+- 2026-12-07 #103: Decision. Was: "Under it, the main agent ★ of the workspace, then a tile for each project of the workspace, with the count of what waits for the person, and "+", which makes a project.", "The agents of the open project as tabs above the chat. The project's main agent is the first tab, marked ★ and named as the project.", ""+" ends the strip.", "⌃Tab switches the agents of the open project; ⌘1–9 switch workspaces.", and "The menu bar holds movement and windows: Back, the agents, the projects, the workspaces, the panel, and Open in New Window."
 - 2026-12-06 #108: Decision. Was: "When the Constructor comes is Q-8 in `PRODUCT.md`."
 - 2026-12-06 #104: Decision and title. Was: "The workspace rail, as it is built: a tile for each workspace, "+" after them, and the runners button at its foot. The sketches also draw a tile for Home on top; Home comes with the main chat above the workspaces (PDR 0008, M4).", "The agents of the workspace as tabs above the chat.", "In M1, "+" and New Agent open a sheet of the agent's name and its repositories, and only that sheet makes an agent (PDR 0017, #112).", and the title "The window: the rail, the agents as tabs, the chat, and the agent's panel".
 
@@ -13,19 +14,26 @@
 
 The window follows Safari. Left to right:
 
-- The rail. On top, the switcher of workspaces: a pull-down with the
-  workspaces, a check on the open one, and New Workspace…. Nothing of
-  another workspace shows at rest. Under it, the main agent ★ of the
-  workspace, then a tile for each project of the workspace, with the
-  count of what waits for the person, and "+", which makes a project.
+- The rail: a floating glass column from the top of the window, which
+  holds the window buttons. Under them, the switcher of workspaces: a
+  pull-down with the workspaces, a check on the open one, and New
+  Workspace…. Nothing of another workspace shows at rest. Under it, the
+  main agent of the workspace on a round plate, then a tile for each
+  project of the workspace, on a square plate, with the count of what
+  waits for the person, and "+", which makes a project (#112).
   The runners button stays at its foot (PDR 0003, PDR 0024). No tile
   for Home: whether Home and the router stand above the workspaces is
   Q-9 in `PRODUCT.md` (PDR 0008).
-- The agents of the open project as tabs above the chat. The project's
-  main agent is the first tab, marked ★ and named as the project. A
-  tab's label is the agent's name, with the count of what waits for
-  the person. "+" ends the strip. With many agents the tabs scroll, and
-  the main agent stays pinned. The main agent of the workspace has no
+- The agents of the open project as tabs, in a row under the toolbar
+  over the chat, in the look of the window tabs of macOS 27. The
+  project's main agent is the first tab, pinned, with its icon alone:
+  the title above it names the project. No ★ marks a main agent, on the
+  rail, on the tabs or in text: its shape and its first place say it.
+  A tab's label is the agent's name, with no line under it, and the
+  count of what waits for the person. With one agent there is no row,
+  as macOS shows no tab bar for a window with one tab. From M2, "+"
+  ends the row (#108). With many agents the tabs scroll, and the main
+  agent stays pinned. The main agent of the workspace has no
   strip of tabs: its place works as one tab, and what this PDR says of
   an agent's tab holds there too.
 - The chat with the agent of the open tab, right after the rail. No
@@ -37,7 +45,12 @@ The window follows Safari. Left to right:
   schedule (PDR 0010), as its pulse; and Screens. What is open is lit.
   Each section shows the first rows that fit the window's height, and
   its last row, as "All topics · 27 ›", opens the list page. ◫ and the
-  View menu show and hide the panel.
+  View menu show and hide the panel. In M1 the panel holds Chat and
+  Tasks, the agent's sessions.
+
+An agent shows as its character's flame, or as its initials by the
+setting Agent icons in Settings (⌘,). The main agent of a workspace is
+its flame in the workspace's colour in both (PDR 0023).
 
 The window opens a workspace on its main agent. A switch back to a
 workspace shows the project and the tab that were open in it last, and
@@ -48,8 +61,9 @@ inside the agent's tab; a click on the agent's name in the title opens
 its settings page:
 
 - ‹ or ⌘[ goes back. A second click on the open tab goes to the
-  agent's chat. ⌃Tab switches the agents of the open project; ⌘1–9
-  switch workspaces.
+  agent's chat. ⌃Tab switches the agents of the open project (#108).
+  ⌘1 opens the main agent of the workspace, and ⌘2–9 its projects in
+  rail order. ⌃⌘1–9 switch workspaces, as the switcher does.
 - A screen has a field under it that changes it in words; the agent's
   answer stands above the field.
 - The list page holds one field and filters by kind: All, Topics,
@@ -64,8 +78,10 @@ its settings page:
 
 No search field stands in the toolbar, anywhere.
 
-The menu bar holds movement and windows: Back, the agents, the
-projects, the workspaces, the panel, and Open in New Window. Beside
+The menu bar holds movement and windows. A Go menu, as Finder's, holds
+Back, Main Agent, the projects and a Workspace submenu with the
+workspaces; View holds the panel; and Open in New Window comes with
+#108. Beside
 them stand only the commands that make a place to talk in: New
 Workspace… (⇧⌘N, as built), New Project…, New Agent (⌘T) and New
 Topic. A command that cannot run is
@@ -101,6 +117,10 @@ page #115.
 
 ## Rests on
 
+- The owner's choices on 2026-12-07, in the spec of #103: ⌘1 for the
+  main agent and ⌘2–9 for the projects, because the person switches
+  workspaces rarely; the floating glass rail; tabs that look native;
+  the icons by a setting, to judge both in the live app.
 - The owner's choices on 2026-12-06, in the brainstorm of #104: three
   levels, a workspace, its projects and the agents of a project; the
   switcher of workspaces on top of the rail, and the projects on the
@@ -128,6 +148,13 @@ The native window is built (#103) and the owner walks it.
 
 ## Options considered
 
+- ⌘1–9 for the workspaces: dropped on 2026-12-07 (#103), for the
+  projects, which the person switches more often. The workspaces took
+  ⌃⌘1–9.
+- ★ on a main agent: dropped on 2026-12-07 (#103), because its shape and
+  its first place say it.
+- The tabs in the toolbar row, as Safari's compact tabs: dropped on
+  2026-12-07 (#103). The title, the tabs and the rail stood out of line.
 - A list of projects, agents or topics left of the chat: dropped,
   because it separates the person from the chat.
 - A tile for each workspace on the rail, and the agents of the whole

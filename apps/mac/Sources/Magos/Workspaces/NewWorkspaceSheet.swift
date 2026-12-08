@@ -3,7 +3,7 @@ import SwiftUI
 /// The sheet "New Workspace": a preview, the name, the colour and the glyph.
 /// It closes itself when the list of workspaces holds its workspace.
 struct NewWorkspaceSheet: View {
-  @ObservedObject var workspaces: WorkspaceStore
+  let workspaces: WorkspaceStore
   @State private var name = ""
   @State private var color = "red"
   @State private var glyph = "heart"
