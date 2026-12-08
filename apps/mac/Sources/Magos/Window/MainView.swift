@@ -76,9 +76,10 @@ struct MainView: View {
       )
       .inspectorColumnWidth(min: 220, ideal: 260, max: 360)
       // In the inspector's part of the toolbar, which stays while it hides.
-      // An item of the chat column moves to the inspector at each hide or
-      // show, and then macOS 27 draws the toolbar of the active window as a
-      // bar over the rail.
+      // An item of the outer view stands above the inspector while it shows
+      // and above the chat column while it hides, and after such a move
+      // macOS 27 draws the toolbar of the active window as a bar over the
+      // rail.
       .toolbar {
         ToolbarSpacer(.flexible)
         ToolbarItem {
