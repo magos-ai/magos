@@ -75,16 +75,22 @@ struct MainView: View {
         showsChat: agent != nil, sessions: sessions, path: $places[path: key]
       )
       .inspectorColumnWidth(min: 220, ideal: 260, max: 360)
-    }
-    .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        Button {
-          inspectorShown.toggle()
-        } label: {
-          Label(
-            inspectorShown ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing")
+      // In the inspector's part of the toolbar, which stays while it hides.
+      // An item of the chat column moves to the inspector at each hide or
+      // show, and then macOS 27 draws the toolbar of the active window as a
+      // bar over the rail.
+      .toolbar {
+        ToolbarSpacer(.flexible)
+        ToolbarItem {
+          Button {
+            inspectorShown.toggle()
+          } label: {
+            Label(
+              inspectorShown ? "Hide Inspector" : "Show Inspector",
+              systemImage: "sidebar.trailing")
+          }
+          .help(inspectorShown ? "Hide Inspector" : "Show Inspector")
         }
-        .help(inspectorShown ? "Hide Inspector" : "Show Inspector")
       }
     }
     .frame(minWidth: 700, minHeight: 320)

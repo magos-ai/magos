@@ -364,6 +364,11 @@ native. A test app with four window tabs on this Mac gave the measures
   inspector is attached outside the content that holds the tab row:
   outside the navigation container, it takes the full height (WWDC23,
   session 10161).
+- The toggle is an item of the inspector's own toolbar, after a
+  flexible space, so it stays at the right edge while the inspector
+  hides. An item of the chat column moves to the inspector at each hide
+  or show, and then macOS 27 draws the toolbar of the active window as
+  an opaque bar over the rail (measured on 2026-12-08).
 - Its rows:
   - Chat, on top, lit while the agent's centre shows.
   - The section Tasks: the agent's sessions, newest first. Each row
