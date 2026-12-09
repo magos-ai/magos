@@ -211,7 +211,8 @@ two sheets are never asked at once, and an entry does nothing while a
 sheet is open, as ⇧⌘N over the project sheet (my call: SwiftUI would
 queue a second sheet). The entry of a project takes the shown
 workspace, so a switch while the sheet is open does not move the
-project. `addProject(name:color:detail:in:)` sends `AddProject` with a
+project. `addProject(name:look:in:)`, the look as the two keys,
+sends `AddProject` with a
 new id, the trimmed name and the two keys, and keeps the add in
 `waiting` as an add of a workspace. On `done` or `alreadyDone` it
 appends the project to its workspace, unless the list holds it, with
