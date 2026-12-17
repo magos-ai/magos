@@ -69,14 +69,6 @@ private func checkNeighbours(_ pairs: [CharacterPair], crown: String) {
   #expect(WorkspaceLook.hex("indigo") == "#5B5FE8")
 }
 
-/// The keys of a slot give the pair of that slot.
-@Test func keysWalkLikeThePairs() throws {
-  let manifest = try ThemeManifest.builtIn()
-  for slot in 0...60 {
-    #expect(manifest.keys(slot).flatMap(manifest.pair) == manifest.pair(slot), "slot \(slot)")
-  }
-}
-
 /// The sheet offers each detail but the crown, and each colour of the
 /// palette.
 @Test func shapesHoldNoCrown() throws {

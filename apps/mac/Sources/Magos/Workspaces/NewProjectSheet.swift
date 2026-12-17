@@ -74,11 +74,7 @@ struct NewProjectSheet: View {
     .padding(20)
     .frame(width: 440)
     .presentationCornerRadius(18)
-    .onAppear {
-      if look == nil, let manifest {
-        look = place?.freeKeys(manifest)
-      }
-    }
+    .onAppear { look = manifest.flatMap { place?.freeKeys($0) } }
     .onChange(of: workspaces.workspaces) {
       if let adding, place?.projects.contains(where: { $0.id == adding }) == true {
         workspaces.sheet = nil
