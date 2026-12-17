@@ -44,7 +44,7 @@ struct NewWorkspaceSheet: View {
               Circle().fill(WorkspaceLook.color(key)).frame(width: 22, height: 22)
                 .overlay {
                   if color == key {
-                    Circle().strokeBorder(.primary, lineWidth: 2).padding(-4)
+                    Circle().strokeBorder(.tertiary, lineWidth: 2).padding(-4)
                   }
                 }
             }
@@ -63,16 +63,15 @@ struct NewWorkspaceSheet: View {
             Button {
               glyph = key
             } label: {
-              RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(glyph == key ? AnyShapeStyle(.primary) : AnyShapeStyle(.quaternary))
+              // As the rail: the glyph alone, and a grey plate when picked.
+              WorkspaceLook.glyph(key, name: "")
                 .frame(width: 34, height: 34)
-                .overlay {
-                  WorkspaceLook.glyph(key, name: "")
-                    .foregroundStyle(
-                      glyph == key
-                        ? AnyShapeStyle(Color(nsColor: .windowBackgroundColor))
-                        : AnyShapeStyle(.primary))
+                .background {
+                  if glyph == key {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.quaternary)
+                  }
                 }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(key)

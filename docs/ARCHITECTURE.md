@@ -70,8 +70,10 @@ and in the centre (ADR 0013).
     and the page stacks. `Window/RunnersButton.swift` is the runners
     button, which the rail draws. `Workspaces/` holds the rail with its
     switcher, the face of a workspace (`WorkspaceTileFace.swift`),
-    which the sheet that makes a workspace draws, the sheet that makes a
-    project (`NewProjectSheet.swift`), and `WorkspaceStore.swift`, the
+    which the sheet that makes a workspace draws, the face of an agent
+    on a tile (`AgentTileFace.swift`), which the rail and the sheet that
+    makes a project draw, the sheet that makes a project
+    (`NewProjectSheet.swift`), and `WorkspaceStore.swift`, the
     workspaces of the last welcome, with the agents and the sessions of
     each place, the adds and the open sheet. `Settings/` holds the
     Settings window.

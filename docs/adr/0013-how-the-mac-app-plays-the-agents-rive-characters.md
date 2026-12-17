@@ -16,7 +16,7 @@ contract, and PDR 0023 says how they look and move: the pose of the
 state, motion only on a trigger, still at rest. Until #19 the Mac app
 drew a still SwiftUI flame in their place. #19 played the built-in theme
 `themes/flame/` first. Since #103 the window plays it on the rail
-(32 pt), on the tabs of a project (18 pt) and in the centre (112 pt,
+(48 pt), on the tabs of a project (18 pt) and in the centre (112 pt,
 until #15). The character in a session's thread
 comes with #15, and themes from outside with #93.
 
