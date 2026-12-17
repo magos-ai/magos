@@ -116,10 +116,12 @@ The owner can correct them in the review of this design:
   different skills. One process cost about 200 MiB in #3.
 - **The id of the Codex thread** stays in the harness log, in the
   response of `thread/start`. #14 gives it a field.
-- **The trust of a checkout.** Codex marks the git checkout of a session
-  as trusted in the person's `~/.codex/config.toml` (*Checked*). The
-  Servo lets it: the person listed the checkout in `checkouts`, and the
-  session runs with full access anyway. ADR 0012 says so.
+- **The trust of a checkout.** `thread/start` with a `cwd` in a git
+  repository marks it as trusted in the person's `~/.codex/config.toml`.
+  The Servo sends no `cwd`, and a session in a checkout wrote nothing
+  there (*Checked*). When a release of Codex writes it, the Servo lets
+  it: the person listed the checkout in `checkouts`, and the session
+  runs with full access anyway. ADR 0012 says so.
 
 ## Checked
 
