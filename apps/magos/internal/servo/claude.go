@@ -25,11 +25,11 @@ type claudeHarness struct {
 	calls map[string]*askCall
 }
 
-func (c *claudeHarness) command(m protocol.Start) (string, []string) {
-	return "claude", append(slices.Clone(claudeArgs), "--session-id", m.Session.String())
+func (*claudeHarness) command(m protocol.Start) []string {
+	return append(append([]string{"claude"}, claudeArgs...), "--session-id", m.Session.String())
 }
 
-func (c *claudeHarness) begin(r *harnessRun, m protocol.Start) {
+func (*claudeHarness) begin(r *harnessRun, m protocol.Start) {
 	r.write(userLine(m.Prompt))
 }
 
@@ -103,6 +103,6 @@ func (c *claudeHarness) callOf(q uuid.UUID) *askCall {
 	return nil
 }
 
-func (c *claudeHarness) interrupt(r *harnessRun) {
+func (*claudeHarness) interrupt(r *harnessRun) {
 	r.write(interruptLine())
 }

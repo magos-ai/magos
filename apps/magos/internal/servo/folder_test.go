@@ -50,20 +50,22 @@ func TestCheckout(t *testing.T) {
 		{"a relative path", new(repo + " rel/x\n"), "", "rel/x"},
 		{"a file", new(repo + " " + file + "\n"), "", file},
 	} {
-		path := filepath.Join(t.TempDir(), "checkouts")
-		if tc.content != nil {
-			require.NoError(t, os.WriteFile(path, []byte(*tc.content), 0o600), tc.name)
-		}
-		got, err := checkout(path, repo)
-		switch tc.wantErr {
-		case "":
-			require.NoError(t, err, tc.name)
-			assert.Equal(t, tc.want, got, tc.name)
-		case "no checkout":
-			require.EqualError(t, err, "this Servo has no checkout of magos-ai/magos: "+
-				"add the line `magos-ai/magos /path/to/checkout` to `"+path+"`", tc.name)
-		default:
-			require.EqualError(t, err, "the checkout of magos-ai/magos in "+path+" is "+tc.wantErr+": give the absolute path of a folder", tc.name)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "checkouts")
+			if tc.content != nil {
+				require.NoError(t, os.WriteFile(path, []byte(*tc.content), 0o600))
+			}
+			got, err := checkout(path, repo)
+			switch tc.wantErr {
+			case "":
+				require.NoError(t, err)
+				assert.Equal(t, tc.want, got)
+			case "no checkout":
+				require.EqualError(t, err, "this Servo has no checkout of magos-ai/magos: "+
+					"add the line `magos-ai/magos /path/to/checkout` to `"+path+"`")
+			default:
+				require.EqualError(t, err, "the checkout of magos-ai/magos in "+path+" is "+tc.wantErr+": give the absolute path of a folder")
+			}
+		})
 	}
 }

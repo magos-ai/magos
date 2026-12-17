@@ -39,16 +39,16 @@ func TestRefusesALinePastTheLimit(t *testing.T) {
 	line, err := Marshal(m)
 	require.NoError(t, err)
 	_, err = NewReader(bytes.NewReader(append(line, '\n'))).Read()
-	require.ErrorIs(t, err, ErrTooLong)
+	require.ErrorIs(t, err, errTooLong)
 	// A long line with no \n before EOF is refused too.
 	_, err = NewReader(bytes.NewReader(line)).Read()
-	require.ErrorIs(t, err, ErrTooLong, "no \\n")
+	require.ErrorIs(t, err, errTooLong, "no \\n")
 }
 
 func TestWriterRefusesALinePastTheLimit(t *testing.T) {
 	var buf bytes.Buffer
 	err := NewWriter(&buf).Write(sendOfSize(t, MaxMessageBytes+1))
-	require.ErrorIs(t, err, ErrTooLong)
+	require.ErrorIs(t, err, errTooLong)
 	require.Zero(t, buf.Len(), "bytes the writer wrote")
 }
 
@@ -59,7 +59,7 @@ func TestReadsUnknownAndMalformed(t *testing.T) {
 	require.Equal(t, UnknownMessage{Tag: "later"}, m)
 	_, err = r.Read()
 	require.Error(t, err, "want a decode error")
-	require.NotErrorIs(t, err, ErrTooLong)
+	require.NotErrorIs(t, err, errTooLong)
 	require.NotErrorIs(t, err, io.EOF)
 	// The last line has no \n, and it is still a line.
 	m, err = r.Read()

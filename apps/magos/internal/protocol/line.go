@@ -14,9 +14,9 @@ import (
 // one line of MaxMessageBytes.
 const MaxBodyBytes = MaxMessageBytes - 256
 
-// ErrTooLong means that a message is longer than MaxMessageBytes. A
+// errTooLong means that a message is longer than MaxMessageBytes. A
 // caller closes the connection on it.
-var ErrTooLong = errors.New("protocol: the message is longer than MaxMessageBytes")
+var errTooLong = errors.New("protocol: the message is longer than MaxMessageBytes")
 
 // Reader reads one message a line.
 type Reader struct {
@@ -28,9 +28,9 @@ func NewReader(r io.Reader) *Reader {
 }
 
 // Read reads the next line and decodes it. It returns io.EOF when no
-// byte is left, ErrTooLong for a line longer than MaxMessageBytes, and a
+// byte is left, errTooLong for a line longer than MaxMessageBytes, and a
 // decode error for a line that is not a message. After a decode error the
-// next call reads the next line. After ErrTooLong the stream is not
+// next call reads the next line. After errTooLong the stream is not
 // usable. A last line with no \n is a line.
 func (r *Reader) Read() (Message, error) {
 	var line []byte
@@ -43,7 +43,7 @@ func (r *Reader) Read() (Message, error) {
 		}
 		if errors.Is(err, bufio.ErrBufferFull) {
 			if len(line) > MaxMessageBytes {
-				return nil, ErrTooLong
+				return nil, errTooLong
 			}
 			continue
 		}
@@ -57,7 +57,7 @@ func (r *Reader) Read() (Message, error) {
 		return nil, fmt.Errorf("read a message: %w", err)
 	}
 	if len(line) > MaxMessageBytes {
-		return nil, ErrTooLong
+		return nil, errTooLong
 	}
 	var m Message
 	if err := Unmarshal(line, &m); err != nil {
@@ -77,14 +77,14 @@ func NewWriter(w io.Writer) *Writer {
 }
 
 // Write writes m and its \n in one call. It writes nothing and returns
-// ErrTooLong when the encoding is longer than MaxMessageBytes.
+// errTooLong when the encoding is longer than MaxMessageBytes.
 func (w *Writer) Write(m Message) error {
 	line, err := Marshal(m)
 	if err != nil {
 		return err
 	}
 	if len(line) > MaxMessageBytes {
-		return ErrTooLong
+		return errTooLong
 	}
 	line = append(line, '\n')
 	w.mu.Lock()

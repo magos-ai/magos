@@ -8,8 +8,6 @@ import (
 	"log"
 	"net"
 	"os"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -55,7 +53,7 @@ func (c *core) serve(ctx context.Context, nc net.Conn) {
 	}
 	m, err := r.Read()
 	if errors.Is(err, os.ErrDeadlineExceeded) {
-		err = errors.New("it sent no hello within 5 s")
+		err = fmt.Errorf("it sent no hello within %v", helloTimeout)
 	}
 	if err != nil {
 		k.readFailed(err)
@@ -67,7 +65,7 @@ func (c *core) serve(ctx context.Context, nc net.Conn) {
 	}
 	h, ok := m.(protocol.Hello)
 	if !ok {
-		log.Printf("[WARN] closed: a connection: its first message is %s, not a hello", name(m))
+		log.Printf("[WARN] closed: a connection: its first message is %s, not a hello", protocol.Name(m))
 		return
 	}
 	if h.Version != protocol.Version {
@@ -102,6 +100,7 @@ func (k *conn) send(m protocol.Message) bool {
 	case <-k.done:
 		return false
 	default:
+		// The connection is open: the message goes to the queue.
 	}
 	select {
 	case k.queue <- m:
@@ -141,6 +140,8 @@ func (k *conn) write() {
 			select {
 			case k.taken <- struct{}{}:
 			default:
+				// A signal waits already: put looks at the queue again at
+				// it.
 			}
 			if err := w.Write(m); err != nil {
 				k.logClose(err)
@@ -179,13 +180,4 @@ func (k *conn) readFailed(err error) {
 	if !errors.Is(err, io.EOF) {
 		k.logClose(err)
 	}
-}
-
-// name gives the tag of an unknown message, and else the Go type of v, a
-// message or a body, for the log.
-func name(v any) string {
-	if u, ok := v.(protocol.UnknownMessage); ok {
-		return strconv.Quote(u.Tag)
-	}
-	return strings.TrimPrefix(fmt.Sprintf("%T", v), "protocol.")
 }

@@ -38,7 +38,7 @@ func TestCodexStarts(t *testing.T) {
 
 // A process that does not end at the end of stdin is killed after the wait.
 func TestCodexStopEndsTheProcess(t *testing.T) {
-	s, _, p := connected(t, Config{}, fakeHarness(t, "codex", "deaf"), func(s *servo) { s.stopWait = 300 * time.Millisecond })
+	s, _, p := connected(t, Config{}, fakeHarness(t, "codex", "deaf"), func(s *servo) { s.stopWait = time.Millisecond })
 	m := p.startHarness("codex", "Hello.", nil)
 	p.bodies(1, m.Session, protocol.Taken{Command: m.ID})
 	info := fakeInfoOf(t, s, m.Session)

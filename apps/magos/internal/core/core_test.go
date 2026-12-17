@@ -48,25 +48,25 @@ func startCore(t *testing.T, cfg Config) string {
 // runCore is startCore that also gives stop. stop stops the core and waits
 // for each of its goroutines, so the log is final after it. The log of the
 // core goes to the output of the test, unless the test captured the log first.
-func runCore(t *testing.T, cfg Config) (sock string, stop func()) {
+func runCore(t *testing.T, cfg Config) (string, func()) {
 	t.Helper()
 	if log.Writer() == os.Stderr {
 		captureLog(t)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	stopped := make(chan struct{})
 	var runErr error
 	go func() {
 		runErr = Run(ctx, cfg)
 		close(stopped)
 	}()
-	stop = sync.OnceFunc(func() {
+	stop := sync.OnceFunc(func() {
 		cancel()
 		<-stopped
 		assert.NoError(t, runErr, "Run")
 	})
 	t.Cleanup(stop)
-	sock = filepath.Join(cfg.Dir, "magos.sock")
+	sock := filepath.Join(cfg.Dir, "magos.sock")
 	deadline := time.Now().Add(waitLimit)
 	for {
 		if c, err := net.Dial("unix", sock); err == nil {
@@ -225,7 +225,7 @@ func seed(t *testing.T, dir string, entries ...protocol.LogEntry) {
 func kinds(es []protocol.LogEntry) string {
 	names := make([]string, len(es))
 	for i, e := range es {
-		names[i] = strings.TrimPrefix(fmt.Sprintf("%T", e.Body), "protocol.")
+		names[i] = protocol.Name(e.Body)
 	}
 	return strings.Join(names, " ")
 }
@@ -330,22 +330,17 @@ func TestFullQueueClosesTheConnection(t *testing.T) {
 func TestOnlyTheHelloHasADeadline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		logs := captureLog(t)
-		c := &core{
-			store:  newStore(t),
-			servos: map[uuid.UUID]*servoConn{}, clients: map[*conn]chan struct{}{},
-			pending: map[uuid.UUID]protocol.LogEntry{},
-			files:   map[uuid.UUID]uuid.UUID{}, fetches: map[uuid.UUID]*fetch{},
-		}
+		c := newCore(Config{}, newStore(t))
 		silent, silentPeer := net.Pipe()
 		defer silentPeer.Close()
 		closed := make(chan struct{})
 		go func() {
-			c.serve(context.Background(), silent)
+			c.serve(t.Context(), silent)
 			close(closed)
 		}()
 		nc, other := net.Pipe()
 		defer other.Close()
-		go c.serve(context.Background(), nc)
+		go c.serve(t.Context(), nc)
 		p := &peer{t: t, conn: other, r: protocol.NewReader(other), w: protocol.NewWriter(other)}
 		p.send(protocol.Hello{Role: protocol.RoleApp, Version: protocol.Version})
 		p.welcome()
@@ -362,7 +357,7 @@ func TestOnlyTheHelloHasADeadline(t *testing.T) {
 		default:
 			require.Fail(t, "the connection that sends nothing stays open after helloTimeout")
 		}
-		assert.Equal(t, 1, logs.count("[WARN] closed: a connection: it sent no hello within 5 s\n"),
+		assert.Equal(t, 1, logs.count("[WARN] closed: a connection: it sent no hello within 5s\n"),
 			"closed lines of the connection that sends nothing")
 		require.Equal(t, "refused: the session does not exist",
 			show(p.do(protocol.Send{ID: uuid.NewV7(), Session: uuid.NewV7(), Text: "t"})),
@@ -394,11 +389,18 @@ func TestSocketPathTooLong(t *testing.T) {
 	require.NoError(t, os.Mkdir(dir, 0o700))
 	sock := filepath.Join(dir, "magos.sock")
 	require.Len(t, sock, 104, "the path of the test")
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	err := Run(ctx, Config{Dir: dir})
 	want := "the socket path " + sock + " is 104 bytes, and macOS allows 103: give a shorter data folder"
 	require.EqualError(t, err, want, "Run")
+}
+
+// A stop point of the tests that the core does not have stops its start, not
+// a test after its time limit.
+func TestUnknownTestStop(t *testing.T) {
+	err := Run(t.Context(), Config{Dir: shortDir(t), TestStop: "afterDispach"})
+	require.EqualError(t, err, `MAGOS_TEST_STOP is "afterDispach": give one of afterDispatch, afterAnswer, beforeStore, afterStore`)
 }
 
 func TestStaleSocketIsReplaced(t *testing.T) {
@@ -446,7 +448,8 @@ func TestRefusedEventsAreAckedNotStored(t *testing.T) {
 	empty, err := protocol.Marshal(protocol.AgentText{})
 	require.NoError(t, err)
 	long := protocol.AgentText{Text: strings.Repeat("a", protocol.MaxBodyBytes+1-len(empty))}
-	b, _ := protocol.Marshal(long)
+	b, err := protocol.Marshal(long)
+	require.NoError(t, err)
 	require.Len(t, b, protocol.MaxBodyBytes+1, "the long body")
 	link := protocol.LinkRef{ID: uuid.NewV7(), URL: "file:///etc/passwd", Title: "passwd"}
 	refused := []protocol.Event{
@@ -586,7 +589,7 @@ func TestServoShownConnectedAtStartIsLost(t *testing.T) {
 	for _, e := range got {
 		f.Add(e)
 	}
-	o := f.Overview
+	o := f.Copy()
 	require.Len(t, o.Sessions, 1, "sessions of the overview")
 	require.False(t, o.Sessions[0].Connected, "the session is not connected")
 	// The core writes its entries of the start before it listens.
@@ -750,7 +753,7 @@ func TestOverviewAtConnect(t *testing.T) {
 			f.Add(e)
 		}
 	}
-	same(t, *w.Overview, f.Overview)
+	same(t, *w.Overview, f.Copy())
 }
 
 // Twenty clients ask for the overview while a Servo connects and drops 50
@@ -763,26 +766,48 @@ func TestOverviewWhileEntriesCome(t *testing.T) {
 	v := uuid.NewV7()
 	seed(t, dir, dispatched(v, uuid.NewV7()))
 	sock, stop := runCore(t, Config{Dir: dir})
+	const connects = 50
+	// The seed, the servoLost of its Servo at the start of the core, the
+	// sessionLost of its session at the first connect, which does not name
+	// it, and a servoConnected and a servoLost for each connect.
+	const last = 3 + 2*connects
 	type result struct {
 		welcome protocol.Welcome
 		last    int64 // the number of the last entry read, or stored
 		err     error
 	}
+	// watch reads the log, so that each connect comes after the servoLost of
+	// the one before it, which a quick connect could replace.
+	watch, _ := client(t, sock, nil)
+	lost := func() {
+		connected := false
+		for {
+			e, ok := watch.next().(protocol.LogEntry)
+			switch e.Body.(type) {
+			case protocol.ServoConnected:
+				connected = ok
+			case protocol.ServoLost:
+				if connected {
+					return
+				}
+			}
+		}
+	}
+	// Client i comes before connect i, so the clients come while entries come.
 	results := make([]result, 20)
 	var wg sync.WaitGroup
-	for i := range results {
-		wg.Go(func() {
-			time.Sleep(time.Duration(i) * 5 * time.Millisecond)
-			results[i].welcome, results[i].last, results[i].err = readOverviewStream(sock)
-		})
-	}
-	for range 50 {
+	for i := range connects {
+		if i < len(results) {
+			wg.Go(func() { results[i].welcome, results[i].last, results[i].err = readOverviewStream(sock, last) })
+		}
 		sv, _ := servo(t, sock, v, resume{})
 		sv.conn.Close()
+		lost()
 	}
 	wg.Wait()
 	entries := finalLog(t, dir, stop)
-	last, behind := entries[len(entries)-1].Seq, 0
+	require.Equal(t, int64(last), entries[len(entries)-1].Seq, "the number of the last entry")
+	behind := 0
 	for i, r := range results {
 		if r.err != nil || r.last != last {
 			assert.Fail(t, fmt.Sprintf("client %d: read up to %d (%v), want up to %d", i, r.last, r.err, last))
@@ -794,7 +819,7 @@ func TestOverviewWhileEntriesCome(t *testing.T) {
 				f.Add(e)
 			}
 		}
-		same(t, *r.welcome.Overview, f.Overview)
+		same(t, *r.welcome.Overview, f.Copy())
 		if r.welcome.Stored < last {
 			behind++
 		}
@@ -803,10 +828,10 @@ func TestOverviewWhileEntriesCome(t *testing.T) {
 }
 
 // readOverviewStream connects a client that asks for the overview, and reads
-// entries until none comes for 3 s, long enough for a pause of a loaded CI
-// runner. It gives the welcome, the number of the last entry, or stored with
-// none, and an error for an entry out of order.
-func readOverviewStream(sock string) (protocol.Welcome, int64, error) {
+// entries up to the entry until, within waitLimit. It gives the welcome, the
+// number of the last entry read, or stored with none, and an error for an
+// entry out of order.
+func readOverviewStream(sock string, until int64) (protocol.Welcome, int64, error) {
 	conn, err := net.Dial("unix", sock)
 	if err != nil {
 		return protocol.Welcome{}, 0, fmt.Errorf("connect: %w", err)
@@ -826,14 +851,11 @@ func readOverviewStream(sock string) (protocol.Welcome, int64, error) {
 		return w, 0, fmt.Errorf("got %#v, want a welcome with an overview", m)
 	}
 	last := w.Stored
-	for {
-		if err := conn.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
-			return w, last, fmt.Errorf("set the deadline: %w", err)
-		}
+	if err := conn.SetReadDeadline(time.Now().Add(waitLimit)); err != nil {
+		return w, last, fmt.Errorf("set the deadline: %w", err)
+	}
+	for last < until {
 		m, err := r.Read()
-		if errors.Is(err, os.ErrDeadlineExceeded) {
-			return w, last, nil
-		}
 		if err != nil {
 			return w, last, fmt.Errorf("read entry %d: %w", last+1, err)
 		}
@@ -843,6 +865,7 @@ func readOverviewStream(sock string) (protocol.Welcome, int64, error) {
 		}
 		last = e.Seq
 	}
+	return w, last, nil
 }
 
 func TestSlowClientDoesNotStopTheCore(t *testing.T) {

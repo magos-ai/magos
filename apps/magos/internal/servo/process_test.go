@@ -2,9 +2,11 @@ package servo
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -28,36 +30,73 @@ func fakeShell(t *testing.T, body string) string {
 // absolute is no PATH.
 func TestLoginPath(t *testing.T) {
 	for _, tc := range []struct {
-		body, want string
+		name, body, want string
 	}{
-		{"echo profile noise; printf '__MAGOS_PATH__/usr/bin:/opt/x bin/bin\\n__MAGOS_PATH__'", "/usr/bin:/opt/x bin/bin"},
-		{"printf '__MAGOS_PATH__/usr/bin::/bin:__MAGOS_PATH__'", "/usr/bin:/bin"},
-		{"printf '__MAGOS_PATH__/usr/bin:bin__MAGOS_PATH__'", ""},
-		{"printf '__MAGOS_PATH____MAGOS_PATH__'", ""},
-		{"printf 'no marks'", ""},
-		// A child of the profile holds stdout open after the shell ends.
-		{"sleep 30 & printf '__MAGOS_PATH__/usr/bin__MAGOS_PATH__'", "/usr/bin"},
+		{"profile noise goes", "echo profile noise; printf '__MAGOS_PATH__/usr/bin:/opt/x bin/bin\\n__MAGOS_PATH__'", "/usr/bin:/opt/x bin/bin"},
+		{"empty entries go", "printf '__MAGOS_PATH__/usr/bin::/bin:__MAGOS_PATH__'", "/usr/bin:/bin"},
+		{"an entry that is not absolute is no path", "printf '__MAGOS_PATH__/usr/bin:bin__MAGOS_PATH__'", ""},
+		{"an empty path is no path", "printf '__MAGOS_PATH____MAGOS_PATH__'", ""},
+		{"no marks is no path", "printf 'no marks'", ""},
 	} {
-		start := time.Now()
-		got, err := loginPath(context.Background(), fakeShell(t, tc.body))
-		assert.Less(t, time.Since(start), 5*time.Second, tc.body)
-		if tc.want == "" {
-			require.Error(t, err, "shell %q gives %q", tc.body, got)
-			continue
-		}
-		require.NoError(t, err, tc.body)
-		assert.Equal(t, tc.want, got, tc.body)
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := loginPath(t.Context(), fakeShell(t, tc.body))
+			if tc.want == "" {
+				require.Error(t, err, "shell %q gives %q", tc.body, got)
+				return
+			}
+			require.NoError(t, err, tc.body)
+			assert.Equal(t, tc.want, got, tc.body)
+		})
 	}
 }
 
-// A login shell that hangs ends at the end of its ctx.
-func TestLoginPathHangs(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-	defer cancel()
+// A child of the profile that holds stdout open after the shell ends stops
+// no read of the PATH, and ends with it.
+func TestLoginPathEndsAChildOfTheProfile(t *testing.T) {
+	pid := filepath.Join(t.TempDir(), "pid")
 	start := time.Now()
-	_, err := loginPath(ctx, fakeShell(t, "sleep 30"))
-	require.Error(t, err)
-	assert.Less(t, time.Since(start), 5*time.Second, "the wait for a login shell that hangs")
+	got, err := loginPath(t.Context(), fakeShell(t, childOfProfile(pid)+"; printf '__MAGOS_PATH__/usr/bin__MAGOS_PATH__'"))
+	require.NoError(t, err)
+	assert.Equal(t, "/usr/bin", got)
+	assert.Less(t, time.Since(start), 5*time.Second, "the wait for a child that holds stdout open")
+	ended(t, pidIn(t, pid))
+}
+
+// A login shell that hangs ends at the end of its ctx, with its children.
+func TestLoginPathHangs(t *testing.T) {
+	pid := filepath.Join(t.TempDir(), "pid")
+	ctx, cancel := context.WithCancel(t.Context())
+	shell := fakeShell(t, childOfProfile(pid)+"; wait")
+	done := make(chan error, 1)
+	go func() {
+		_, err := loginPath(ctx, shell)
+		done <- err
+	}()
+	require.Eventually(t, func() bool { _, err := os.Stat(pid); return err == nil }, waitLimit, 10*time.Millisecond, "the pid")
+	cancel()
+	select {
+	case err := <-done:
+		require.Error(t, err)
+	case <-time.After(waitLimit):
+		require.FailNow(t, "the login shell that hangs does not end with its ctx")
+	}
+	ended(t, pidIn(t, pid))
+}
+
+// childOfProfile gives the shell text that starts a child that sleeps longer
+// than a test waits, and writes its pid, whole, to the file path.
+func childOfProfile(path string) string {
+	return "sleep 600 & echo $! > '" + path + ".part' && mv '" + path + ".part' '" + path + "'"
+}
+
+// pidIn reads the pid that a fake shell wrote to the file path.
+func pidIn(t *testing.T, path string) int {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	require.NoError(t, err)
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	require.NoError(t, err)
+	return pid
 }
 
 // A write to the harness log that fails, as on a full disk, stops no read of
@@ -79,24 +118,36 @@ func TestHarnessEnv(t *testing.T) {
 	assert.Equal(t, []string{"PATH=/a", "HOME=/h", "MAGOS_SESSION=" + sid.String()}, got)
 }
 
-// A line longer than the limit is skipped with a log line, and the next line
+// A line longer than maxLine is skipped with a log line, and the next line
 // comes; a last line with no newline is a line.
 func TestReadLines(t *testing.T) {
 	logs := captureLog(t)
 	var got []string
-	err := readLines(strings.NewReader("ab\n"+strings.Repeat("x", 20)+"\ncd"), 8, "the test", func(line []byte) {
+	long := io.LimitReader(xs{}, maxLine+1)
+	err := readLines(io.MultiReader(strings.NewReader("ab\n"), long, strings.NewReader("\ncd")), "the test", func(line []byte) {
 		got = append(got, string(line))
 	})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"ab", "cd"}, got)
-	assert.Equal(t, 1, logs.count("[WARN] the test: skipped a line of 20 bytes, over 8"), "lines in the log")
+	line := fmt.Sprintf("[WARN] the test: skipped a line of %d bytes, over %d", maxLine+1, maxLine)
+	assert.Equal(t, 1, logs.count(line), "lines in the log")
+}
+
+// xs reads as an endless run of x, which a test cuts with io.LimitReader.
+type xs struct{}
+
+func (xs) Read(b []byte) (int, error) {
+	for i := range b {
+		b[i] = 'x'
+	}
+	return len(b), nil
 }
 
 // Each line is a slice of its own: a caller can keep it after the next one
 // comes.
 func TestReadLinesGivesNewSlices(t *testing.T) {
 	var got [][]byte
-	require.NoError(t, readLines(strings.NewReader("ab\ncd\n"), 8, "the test", func(line []byte) {
+	require.NoError(t, readLines(strings.NewReader("ab\ncd\n"), "the test", func(line []byte) {
 		got = append(got, line)
 	}))
 	assert.Equal(t, [][]byte{[]byte("ab"), []byte("cd")}, got)

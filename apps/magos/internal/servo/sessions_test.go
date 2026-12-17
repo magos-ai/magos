@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 	"unicode/utf8"
 	"uuid"
 
@@ -65,15 +64,6 @@ func body[T protocol.EventBody](p *peer, seq int64, sid uuid.UUID) T {
 	return b
 }
 
-// quiet checks that no message comes for d. It is a fixed wait, not a wait
-// for a message: it checks that nothing comes.
-func (p *peer) quiet(d time.Duration) {
-	p.t.Helper()
-	require.NoError(p.t, p.conn.SetReadDeadline(time.Now().Add(d)))
-	m, err := p.r.Read()
-	require.ErrorIs(p.t, err, os.ErrDeadlineExceeded, "want no message for %v, got %#v", d, m)
-}
-
 // fetched reads the parts of the fetch id up to its last one, and gives their
 // data. Each part must hold at most 1 MiB and no error.
 func (p *peer) fetched(id uuid.UUID) []byte {
@@ -101,7 +91,7 @@ func same(t *testing.T, got, want any) {
 	require.NoError(t, err)
 	w, err := protocol.Marshal(want)
 	require.NoError(t, err)
-	require.Equal(t, string(w), string(g))
+	assert.Equal(t, string(w), string(g))
 }
 
 // logOf is the harness log of steps: one line of JSON for each step.
@@ -199,9 +189,8 @@ func TestQuestionWaitsForItsReply(t *testing.T) {
 	q := body[protocol.Question](p, 3, m.Session)
 	require.NotEqual(t, uuid.Nil(), q.ID, "the question has an id")
 	same(t, q, protocol.Question{ID: q.ID, Header: "Pick", Text: "Which one?", Form: choice, CallID: new("call-1")})
-	p.quiet(200 * time.Millisecond)
 	// A send, and a reply to another question, are taken and change nothing:
-	// the session still waits when the reply comes.
+	// the session still waits when the reply comes, as event 4 is no end.
 	send := protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: "Hello."}
 	other := protocol.Reply{ID: uuid.NewV7(), Session: m.Session, Question: uuid.NewV7(), Options: []int64{0}}
 	p.send(send)
@@ -505,7 +494,7 @@ func TestEventThatDoesNotEncodeEndsItsSession(t *testing.T) {
 	text := protocol.AgentText{Text: "\xff"}
 	_, err := protocol.Marshal(text)
 	require.Error(t, err, "the text \\xff must not encode")
-	why := "an event cannot be encoded: " + err.Error()
+	why := "encode the event AgentText: " + err.Error()
 	require.False(t, s.emit(sid, text), "emit gives false for an event that does not encode")
 	p.bodies(1, sid, protocol.Ended{Outcome: protocol.EndingFailed, Text: why})
 	line := fmt.Sprintf("[WARN] dropped: session %v: %s\n", sid, why)

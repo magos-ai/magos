@@ -184,8 +184,9 @@ func (c *client) dispatch(since int64, steps ...servo.Step) uuid.UUID {
 }
 
 // outcome waits for the result of command id, and checks its outcome.
-func (c *client) outcome(id uuid.UUID, o protocol.Outcome) (r protocol.CommandResult) {
+func (c *client) outcome(id uuid.UUID, o protocol.Outcome) protocol.CommandResult {
 	c.t.Helper()
+	var r protocol.CommandResult
 	c.wait("result of "+id.String(), func() bool {
 		var ok bool
 		r, ok = c.results[id]
@@ -210,8 +211,9 @@ func (c *client) session(id uuid.UUID) uuid.UUID {
 }
 
 // status waits until session id has the status st, and gives the session.
-func (c *client) status(id uuid.UUID, st protocol.Status) (s protocol.Session) {
+func (c *client) status(id uuid.UUID, st protocol.Status) protocol.Session {
 	c.t.Helper()
+	var s protocol.Session
 	c.wait(fmt.Sprintf("session %v %s", id, st), func() bool {
 		var ok bool
 		s, ok = c.fold.Session(id)
@@ -257,8 +259,12 @@ func (c *client) close() {
 
 // find waits for the first entry of c with a body of the type T that ok
 // accepts, and gives the entry and its body.
-func find[T protocol.EventBody](c *client, ok func(protocol.LogEntry, T) bool) (e protocol.LogEntry, b T) {
+func find[T protocol.EventBody](c *client, ok func(protocol.LogEntry, T) bool) (protocol.LogEntry, T) {
 	c.t.Helper()
+	var (
+		e protocol.LogEntry
+		b T
+	)
 	c.wait(fmt.Sprintf("entry %T", b), func() bool {
 		for _, e = range c.entries {
 			var is bool

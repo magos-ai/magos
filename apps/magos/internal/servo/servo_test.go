@@ -56,10 +56,12 @@ func startServo(t *testing.T, cfg Config, sets ...func(*servo)) (*servo, func())
 	}
 	s, err := newServo(cfg)
 	require.NoError(t, err)
+	// Each end of a harness waits termWait: a short one keeps the tests fast.
+	s.termWait = 200 * time.Millisecond
 	for _, set := range sets {
 		set(s)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- s.run(ctx) }()
 	// stop asserts and returns: a require ends the test inside OnceFunc,
@@ -173,17 +175,11 @@ func (p *peer) closed() bool {
 func (p *peer) welcome(s *servo, stored int64) {
 	p.t.Helper()
 	p.send(protocol.Welcome{Version: protocol.Version, Core: uuid.NewV7(), Stored: stored})
-	deadline := time.Now().Add(waitLimit)
-	for {
+	require.Eventually(p.t, func() bool {
 		s.mu.Lock()
-		taken := s.conn != nil
-		s.mu.Unlock()
-		if taken {
-			return
-		}
-		require.False(p.t, time.Now().After(deadline), "the Servo takes no welcome within %v", waitLimit)
-		time.Sleep(time.Millisecond)
-	}
+		defer s.mu.Unlock()
+		return s.conn != nil
+	}, waitLimit, time.Millisecond, "the Servo takes no welcome")
 }
 
 // event reads the next message, which must be the event seq.
@@ -361,17 +357,44 @@ func TestAckDropsUpToIt(t *testing.T) {
 }
 
 // The Servo dials until the core listens: its hello comes at most 2.5 s after
-// the core listens.
+// the core listens. TestWaitDoublesWithNoWelcome checks the waits between.
 func TestConnectsWhenTheCoreComes(t *testing.T) {
 	sock := filepath.Join(shortDir(t), "magos.sock")
 	startServo(t, Config{Core: sock})
 	// Not a wait for an event: in this case the core comes 300 ms after the
-	// Servo.
+	// Servo, so that its first dials fail.
 	time.Sleep(300 * time.Millisecond)
 	f := listenAt(t, sock)
 	begin := time.Now()
 	f.accept()
 	require.LessOrEqual(t, time.Since(begin), 2500*time.Millisecond, "the hello comes at most 2.5 s after the core listens")
+}
+
+// A core that closes each connection before its welcome gets dials less and
+// less often, as when dials fail: the pauses are at least 100, 200 and
+// 400 ms, where a pause that stays at firstWait gives about 100 ms each.
+func TestWaitDoublesWithNoWelcome(t *testing.T) {
+	f := listen(t)
+	startServo(t, Config{Core: f.sock})
+	at := make([]time.Time, 0, 4)
+	for range 4 {
+		p, _ := f.accept()
+		at = append(at, time.Now())
+		p.conn.Close()
+	}
+	assert.GreaterOrEqual(t, at[3].Sub(at[2]), 4*firstWait, "the third pause")
+}
+
+// A socket path of the core that macOS cannot take stops the Servo at its
+// start, not in dials that fail with no end and no log.
+func TestSocketPathTooLong(t *testing.T) {
+	dir := shortDir(t)
+	sock := filepath.Join(dir, strings.Repeat("d", 104-len(dir)-1))
+	require.Len(t, sock, 104, "the path of the test")
+	ctx, cancel := context.WithTimeout(t.Context(), waitLimit)
+	defer cancel()
+	err := Run(ctx, Config{Dir: t.TempDir(), Core: sock})
+	require.EqualError(t, err, "the socket path "+sock+" of the core is 104 bytes, and macOS allows 103: give a shorter --core")
 }
 
 // A versionMismatch stops the Servo: run returns its error.

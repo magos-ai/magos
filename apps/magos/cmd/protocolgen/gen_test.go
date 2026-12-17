@@ -35,18 +35,24 @@ func TestGeneratedFilesMatchSchema(t *testing.T) {
 	}
 }
 
-// A schema that names a type that it does not have, or that gives one type
-// two tags, fails with an error that names the type.
+// A schema that names a type that it does not have, that gives one type two
+// tags, that gives a union no tag, or that gives two things one name, fails
+// with an error that names the type.
 func TestSchemaErrors(t *testing.T) {
-	for _, tc := range []struct{ schema, name string }{
-		{`{"version": 1, "types": {"A": {"b": "Nope"}}}`, "Nope"},
-		{`{"version": 1, "unions": {"U": {"tag": "kind", "cases": {"a": "Missing"}}}}`, "Missing"},
-		{`{"version": 1, "types": {"Shared": {}}, "unions": {
+	for _, tc := range []struct{ name, schema, want string }{
+		{"a field of a type that is not there", `{"version": 1, "types": {"A": {"b": "Nope"}}}`, "Nope"},
+		{"a case of a type that is not there", `{"version": 1, "unions": {"U": {"tag": "kind", "cases": {"a": "Missing"}}}}`, "Missing"},
+		{"a type with two tags", `{"version": 1, "types": {"Shared": {}}, "unions": {
 			"U": {"tag": "kind", "cases": {"a": "Shared"}},
 			"V": {"tag": "kind", "cases": {"b": "Shared"}}}}`, "Shared"},
+		{"a union with no tag", `{"version": 1, "types": {"A": {}}, "unions": {"NoTag": {"tag": "", "cases": {"a": "A"}}}}`, "NoTag"},
+		{"an enum and a type of one name", `{"version": 1, "enums": {"Twice": ["x"]}, "types": {"Twice": {}}}`, "Twice"},
+		{"a type with the name of a primitive", `{"version": 1, "types": {"string": {}}}`, "string"},
 	} {
-		_, _, err := generate([]byte(tc.schema))
-		assert.ErrorContains(t, err, tc.name, "generate(%s) must name the type", tc.schema)
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, err := generate([]byte(tc.schema))
+			assert.ErrorContains(t, err, tc.want, "generate must name the type")
+		})
 	}
 }
 

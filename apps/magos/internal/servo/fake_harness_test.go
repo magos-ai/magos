@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/unix"
 )
 
 // TestMain runs the fake claude or the fake codex when a test starts this
@@ -30,18 +31,24 @@ type fakeInfo struct {
 	Session    string   `json:"session"`
 	ClaudeCode bool     `json:"claudeCode"`
 	Pid        int      `json:"pid"`
+	Sid        int      `json:"sid"`      // the session of the process, -1 when it cannot read it
+	Children   []int    `json:"children"` // the pids of the children that deaf starts
 }
 
-// writeFakeInfo writes fake.json in the folder of the fake harness, and
-// reports whether it could.
-func writeFakeInfo() bool {
+// writeFakeInfo writes fake.json in the folder of the fake harness, with the
+// pids of its children, and reports whether it could.
+func writeFakeInfo(children ...int) bool {
 	dir, err := os.Getwd()
 	if err != nil {
 		return false
 	}
 	_, claudeCode := os.LookupEnv("CLAUDECODE")
+	sid, err := unix.Getsid(0)
+	if err != nil {
+		sid = -1
+	}
 	info, err := json.Marshal(fakeInfo{
-		Args: os.Args[1:], Dir: dir, Session: os.Getenv("MAGOS_SESSION"), ClaudeCode: claudeCode, Pid: os.Getpid(),
+		Args: os.Args[1:], Dir: dir, Session: os.Getenv("MAGOS_SESSION"), ClaudeCode: claudeCode, Pid: os.Getpid(), Sid: sid, Children: children,
 	})
 	// The file comes whole under its name: a test reads it once it is there.
 	return err == nil && os.WriteFile("fake.json.part", info, 0o600) == nil && os.Rename("fake.json.part", "fake.json") == nil

@@ -5,24 +5,55 @@ import (
 	json "encoding/json/v2"
 	"fmt"
 	"os"
+	"os/exec"
+	"os/signal"
 	"strings"
-	"testing"
+	"syscall"
 	"time"
 )
+
+// The scripts of the children of the fake: each prints a line once its trap
+// is set.
+const (
+	// trapping holds no stderr, and takes 50 ms to clean up. It sleeps in
+	// the background: sh runs a trap only after a command in the foreground
+	// ends, but at once in a wait.
+	trapping = `exec 2>/dev/null; trap 'sleep 0.05; echo > termed; exit 0' TERM; echo; while :; do sleep 1 & wait $!; done`
+	ignoring = `trap '' TERM; echo; exec /bin/sleep 3600`
+)
+
+// childScripts gives the scripts of the children that each mode starts.
+var childScripts = map[string][]string{"deaf": {trapping, ignoring}, "leaves": {ignoring}, "tidy": {trapping}}
 
 // fakeClaudeMain runs the fake claude in mode, and gives its exit code.
 //   - chat answers each user message with init, "echo: <content>" and a
 //     result; "flood" gets 16 texts of 256 KiB first. An interrupt gets a
 //     result of error_during_execution.
-//   - deaf reads nothing and sleeps for an hour.
+//   - deaf starts two children, as the tools of a harness: one writes the
+//     file termed at SIGTERM and then ends, and one ignores SIGTERM and
+//     holds stderr. It reads nothing and sleeps for an hour.
+//   - numb ignores SIGTERM, reads nothing and sleeps for an hour.
+//   - leaves starts a child that ignores SIGTERM and holds stderr, and ends
+//     at its first line of stdin.
+//   - tidy starts a child that writes the file termed 50 ms after SIGTERM,
+//     and ends at its first line of stdin.
 //   - exit3 writes two lines to stderr and exits with 3.
 func fakeClaudeMain(mode string) int {
-	if !writeFakeInfo() {
+	scripts := childScripts[mode]
+	children := startChildren(scripts...)
+	if mode == "numb" {
+		// Before fake.json: a stop that comes after it finds SIGTERM ignored.
+		signal.Ignore(syscall.SIGTERM)
+	}
+	if len(children) != len(scripts) || !writeFakeInfo(children...) {
 		return 9
 	}
 	switch mode {
-	case "deaf":
+	case "deaf", "numb":
 		time.Sleep(time.Hour)
+		return 0
+	case "leaves", "tidy":
+		_, _ = bufio.NewReader(os.Stdin).ReadString('\n') // Its end is the end of the fake, as is an error.
 		return 0
 	case "exit3":
 		fmt.Fprint(os.Stderr, "first\nboom\n")
@@ -63,8 +94,22 @@ func fakeClaudeMain(mode string) int {
 	return 0
 }
 
-// fakeClaude makes this test binary the claude of a Servo in mode.
-func fakeClaude(t *testing.T, mode string) func(*servo) {
-	t.Helper()
-	return fakeHarness(t, "claude", mode)
+// startChildren starts /bin/sh with each script, with the stderr of the fake,
+// and gives their pids once each has set its trap. It stops at the first
+// child that does not start.
+func startChildren(scripts ...string) []int {
+	var pids []int
+	for _, script := range scripts {
+		c := exec.Command("/bin/sh", "-c", script)
+		c.Stderr = os.Stderr
+		out, err := c.StdoutPipe()
+		if err != nil || c.Start() != nil {
+			return pids
+		}
+		if _, err := bufio.NewReader(out).ReadString('\n'); err != nil {
+			return pids
+		}
+		pids = append(pids, c.Process.Pid)
+	}
+	return pids
 }

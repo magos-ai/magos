@@ -6,13 +6,12 @@ import (
 	"uuid"
 )
 
-// Folder folds the entries of the log into Overview, in place. Its zero
-// value is an empty overview. Callers read Overview, and change it only
-// through Add. The Swift function fold has the same rules, in the same
-// order; the case files in packages/protocol/cases prove it.
+// Folder folds the entries of the log into an overview, in place. Its zero
+// value is an empty overview. The Swift function fold has the same rules, in
+// the same order; the case files in packages/protocol/cases prove it.
 type Folder struct {
-	Overview Overview
-	index    map[uuid.UUID]int // the place of each session in Overview.Sessions
+	overview Overview
+	index    map[uuid.UUID]int // the place of each session in overview.Sessions
 }
 
 // Add applies one entry of the log to the overview.
@@ -25,8 +24,8 @@ func (f *Folder) Add(e LogEntry) {
 		if f.index == nil {
 			f.index = map[uuid.UUID]int{}
 		}
-		f.index[*e.Session] = len(f.Overview.Sessions)
-		f.Overview.Sessions = append(f.Overview.Sessions, Session{
+		f.index[*e.Session] = len(f.overview.Sessions)
+		f.overview.Sessions = append(f.overview.Sessions, Session{
 			ID: *e.Session, Servo: b.Servo, Harness: b.Harness,
 			Status: StatusStarting, Connected: true,
 			Title: firstLine(b.Prompt), StartedAt: e.At, Workspace: b.Workspace,
@@ -37,9 +36,9 @@ func (f *Folder) Add(e LogEntry) {
 		// for each session of that Servo, also one that has ended.
 		_, connected := e.Body.(ServoConnected)
 		if e.Servo != nil {
-			for i := range f.Overview.Sessions {
-				if f.Overview.Sessions[i].Servo == *e.Servo {
-					f.Overview.Sessions[i].Connected = connected
+			for i := range f.overview.Sessions {
+				if f.overview.Sessions[i].Servo == *e.Servo {
+					f.overview.Sessions[i].Connected = connected
 				}
 			}
 		}
@@ -48,7 +47,7 @@ func (f *Folder) Add(e LogEntry) {
 			return
 		}
 		if i, ok := f.index[*e.Session]; ok {
-			foldSession(&f.Overview.Sessions[i], e.Body, e.At)
+			foldSession(&f.overview.Sessions[i], e.Body, e.At)
 		}
 	}
 }
@@ -60,16 +59,22 @@ func (f *Folder) Session(id uuid.UUID) (Session, bool) {
 	if !ok {
 		return Session{}, false
 	}
-	s := f.Overview.Sessions[i]
+	s := f.overview.Sessions[i]
 	s.Questions = slices.Clone(s.Questions)
 	return s, true
 }
 
-// Copy gives a deep copy of Overview: the list of sessions, and the list of
+// Sessions gives the sessions of the overview, not a copy: the caller only
+// reads them, and only until the next Add.
+func (f *Folder) Sessions() []Session {
+	return f.overview.Sessions
+}
+
+// Copy gives a deep copy of the overview: the list of sessions, and the list of
 // questions of each. Add replaces the pointers of a session and never writes
 // through them, so they are shared.
 func (f *Folder) Copy() Overview {
-	sessions := slices.Clone(f.Overview.Sessions)
+	sessions := slices.Clone(f.overview.Sessions)
 	for i := range sessions {
 		sessions[i].Questions = slices.Clone(sessions[i].Questions)
 	}

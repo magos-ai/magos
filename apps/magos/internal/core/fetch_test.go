@@ -81,8 +81,8 @@ func TestFetchHarnessLog(t *testing.T) {
 func TestFetchRefusedAndUnavailable(t *testing.T) {
 	fx := fetched(t)
 	for name, m := range map[string]protocol.Fetch{
-		"unknown file":    {ID: uuid.NewV7(), File: &[]uuid.UUID{uuid.NewV7()}[0]},
-		"unknown session": {ID: uuid.NewV7(), Session: &[]uuid.UUID{uuid.NewV7()}[0]},
+		"unknown file":    {ID: uuid.NewV7(), File: new(uuid.NewV7())},
+		"unknown session": {ID: uuid.NewV7(), Session: new(uuid.NewV7())},
 		"both":            {ID: uuid.NewV7(), File: &fx.f, Session: &fx.s},
 		"neither":         {ID: uuid.NewV7()},
 	} {

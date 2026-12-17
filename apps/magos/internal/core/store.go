@@ -332,7 +332,7 @@ func decodeEntry(e protocol.LogEntry, servo, session sql.NullString, body string
 	}
 	var b protocol.EventBody
 	if err := protocol.Unmarshal([]byte(body), &b); err != nil {
-		return e, fmt.Errorf("entry %d: %w", e.Seq, err)
+		return e, fmt.Errorf("decode entry %d: %w", e.Seq, err)
 	}
 	e.Body = b
 	return e, nil

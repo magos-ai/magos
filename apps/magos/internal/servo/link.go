@@ -11,7 +11,6 @@ import (
 	"os/user"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 	"uuid"
@@ -20,8 +19,8 @@ import (
 )
 
 const (
-	// firstWait is the wait before the link dials again. While dials fail,
-	// the wait doubles up to maxWait.
+	// firstWait is the wait before the link dials again. While no welcome
+	// comes, the wait doubles up to maxWait.
 	firstWait = 100 * time.Millisecond
 	maxWait   = 2 * time.Second
 )
@@ -39,10 +38,10 @@ type conn struct {
 }
 
 // run keeps the link to the core until ctx ends, and then returns nil. After
-// a connection closes, for any cause, it waits firstWait and dials again.
-// While dials fail, the wait doubles up to maxWait, and a welcome sets it
-// back. run returns the error of a versionMismatch. The sessions end with
-// run, and it waits for them.
+// a connection closes, for any cause, it waits and dials again. The wait
+// starts at firstWait and doubles up to maxWait while no welcome comes, as
+// when dials fail, and a welcome sets it back. run returns the error of a
+// versionMismatch. The sessions end with run, and it waits for them.
 func (s *servo) run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer func() {
@@ -52,24 +51,24 @@ func (s *servo) run(ctx context.Context) error {
 	var d net.Dialer
 	wait := firstWait
 	for {
-		pause := firstWait
+		welcomed := false
 		nc, err := d.DialContext(ctx, "unix", s.cfg.Core)
-		if err != nil {
-			pause, wait = wait, min(2*wait, maxWait)
-		} else {
-			err = s.ownCore(nc)
+		if err == nil {
+			err = s.checkCore(nc)
 			if err != nil {
 				nc.Close()
 				return err
 			}
-			welcomed, err := s.serve(ctx, nc)
+			welcomed, err = s.serve(ctx, nc)
 			if err != nil {
 				return err
 			}
-			if welcomed {
-				wait = firstWait
-			}
 		}
+		if welcomed {
+			wait = firstWait
+		}
+		pause := wait
+		wait = min(2*wait, maxWait)
 		select {
 		case <-ctx.Done():
 			return nil
@@ -78,10 +77,10 @@ func (s *servo) run(ctx context.Context) error {
 	}
 }
 
-// ownCore checks that the process at the other end of nc runs as the user of
+// checkCore checks that the process at the other end of nc runs as the user of
 // the Servo: a process of another user, at a socket that a folder open to it
 // holds, would start sessions as this user.
-func (s *servo) ownCore(nc net.Conn) error {
+func (s *servo) checkCore(nc net.Conn) error {
 	// A dial of "unix" gives a *net.UnixConn.
 	raw, err := nc.(*net.UnixConn).SyscallConn()
 	if err != nil {
@@ -146,7 +145,7 @@ func (s *servo) serve(ctx context.Context, nc net.Conn) (bool, error) {
 		case protocol.Fetch:
 			wg.Go(func() { s.fetch(c, m) })
 		default:
-			log.Printf("[WARN] skipped: the core sent the message %s", name(m))
+			log.Printf("[WARN] skipped: the core sent the message %s", protocol.Name(m))
 		}
 	}
 }
@@ -249,8 +248,9 @@ func (s *servo) emit(session uuid.UUID, body protocol.EventBody) bool {
 		log.Printf("[WARN] dropped: session %v: %s", session, why)
 		b = failed(why)
 	case !ok:
+		// fit encoded the same body with no error, so this encode has none.
 		raw, _ := protocol.Marshal(body)
-		log.Printf("[WARN] dropped: session %v: the %s of %d bytes does not fit in a message", session, name(body), len(raw))
+		log.Printf("[WARN] dropped: session %v: the %s of %d bytes does not fit in a message", session, protocol.Name(body), len(raw))
 		b = failed(fmt.Sprintf("an event of %d bytes does not fit in a message", len(raw)))
 	}
 	s.mu.Lock()
@@ -311,15 +311,6 @@ func (c *conn) close(why error) {
 		close(c.done)
 		c.nc.Close()
 	})
-}
-
-// name gives the tag of an unknown message, and else the Go type of v, a
-// message or a body, for the log.
-func name(v any) string {
-	if u, ok := v.(protocol.UnknownMessage); ok {
-		return strconv.Quote(u.Tag)
-	}
-	return strings.TrimPrefix(fmt.Sprintf("%T", v), "protocol.")
 }
 
 // userName gives the login of the user uid, or the number when there is none.

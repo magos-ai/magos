@@ -77,7 +77,7 @@ func (s *servo) forward(ctx context.Context, m protocol.Message) {
 		s.sessions[sid] = ses
 		s.running.Go(func() {
 			defer stop(nil)
-			s.runHarness(sctx, sid, ses, m)
+			s.runHarness(sctx, ses, m)
 		})
 	case protocol.Stop:
 		ses.stop(errStopped)
@@ -96,6 +96,7 @@ func (s *servo) forward(ctx context.Context, m protocol.Message) {
 		select {
 		case ses.got <- struct{}{}:
 		default:
+			// A signal waits already: the loop takes each message at it.
 		}
 	}
 }
@@ -151,10 +152,11 @@ func (ses *session) awaits(m protocol.Message) bool {
 	return false
 }
 
-// runHarness runs the harness of the session sid until the session ends. ctx
+// runHarness runs the harness of the session m starts until it ends. ctx
 // ends at a stop of the session, with the cause errStopped, and when the
 // Servo stops.
-func (s *servo) runHarness(ctx context.Context, sid uuid.UUID, ses *session, m protocol.Start) {
+func (s *servo) runHarness(ctx context.Context, ses *session, m protocol.Start) {
+	sid := m.Session
 	switch {
 	case m.Harness == "claude":
 		s.runProcess(ctx, ses, m, &claudeHarness{calls: map[string]*askCall{}})

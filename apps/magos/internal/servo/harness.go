@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"syscall"
 	"time"
 	"uuid"
 
@@ -32,8 +33,8 @@ var lenient = jsontext.AllowInvalidUTF8(true)
 // harness is the part of a session that differs from harness to harness.
 // runProcess calls it from one goroutine, so it needs no lock.
 type harness interface {
-	// command gives the binary and the arguments of the session m.
-	command(m protocol.Start) (bin string, args []string)
+	// command gives the binary of the session m, and then its arguments.
+	command(m protocol.Start) []string
 	// begin writes the first lines of the session m.
 	begin(r *harnessRun, m protocol.Start)
 	// line handles a line of stdout. It reports false when the session
@@ -74,8 +75,9 @@ func (s *servo) runProcess(ctx context.Context, ses *session, m protocol.Start, 
 		return
 	}
 	defer logFile.Close()
-	bin, args := h.command(m)
-	p, err := s.start.start(bin, dir, args, sid)
+	argv := h.command(m)
+	bin := argv[0]
+	p, err := s.start.start(dir, argv, sid)
 	if err != nil {
 		why := err.Error()
 		if errors.Is(err, exec.ErrNotFound) {
@@ -90,14 +92,14 @@ func (s *servo) runProcess(ctx context.Context, ses *session, m protocol.Start, 
 	go func() {
 		defer close(lines)
 		out := io.TeeReader(p.stdout, &harnessLog{f: logFile, what: "the harness log of " + sid.String()})
-		if err := readLines(out, maxLine, what, func(l []byte) { lines <- l }); err != nil {
+		if err := readLines(out, what, func(l []byte) { lines <- l }); err != nil {
 			log.Printf("[WARN] %v", err)
 		}
 	}()
 	lastErr := make(chan string, 1)
 	go func() {
 		last := ""
-		if err := readLines(p.stderr, maxLine, what, func(l []byte) {
+		if err := readLines(p.stderr, what, func(l []byte) {
 			if t := strings.TrimSpace(string(l)); t != "" {
 				last = t
 			}
@@ -117,7 +119,7 @@ func (s *servo) runProcess(ctx context.Context, ses *session, m protocol.Start, 
 				close(r.in)
 				// os/exec closes the pipes at Wait, so the last line of
 				// stderr comes first.
-				last := <-lastErr
+				last := newGroupStop(r, s.termWait).finish(lastErr)
 				s.emit(sid, failed(exitText(bin, p.wait(), last)))
 				return
 			}
@@ -164,25 +166,70 @@ func (r *harnessRun) busy() {
 
 // end interrupts the turn, ends stdin after the lines before it, and reads
 // stdout up to its end, which comes when the process ends. When the process
-// has not ended after wait, end kills it. Then it waits for the process.
+// has not ended after wait, end sends SIGTERM to its group, so that its
+// processes can clean up, and SIGKILL the termWait of the Servo later. Once
+// the process has ended, its group gets the signals that are left. Then end
+// waits for the process.
 func (r *harnessRun) end(lines <-chan []byte, lastErr <-chan string, wait time.Duration) {
 	r.h.interrupt(r)
 	close(r.in)
-	timer := time.NewTimer(wait)
-	defer timer.Stop()
+	g := newGroupStop(r, wait)
 	for open := true; open; {
 		select {
 		case _, open = <-lines:
-		case <-timer.C:
-			if err := r.p.kill(); err != nil {
-				log.Printf("[WARN] session %v: kill %s: %v", r.sid, r.bin, err)
-			}
+		case <-g.timer.C:
+			g.send()
 		}
 	}
-	<-lastErr
+	g.finish(lastErr)
 	if err := r.p.wait(); err != nil {
 		log.Printf("[INFO] session %v: %s ended: %v", r.sid, r.bin, err)
 	}
+}
+
+// groupStop sends the signals that end the process group of a harness:
+// SIGTERM when its timer fires, and SIGKILL the termWait of the Servo later.
+type groupStop struct {
+	r     *harnessRun
+	timer *time.Timer
+	next  syscall.Signal // the next signal, and 0 after the SIGKILL
+}
+
+// newGroupStop gives the stop of the group of r, with its SIGTERM after wait.
+func newGroupStop(r *harnessRun, wait time.Duration) *groupStop {
+	return &groupStop{r: r, timer: time.NewTimer(wait), next: syscall.SIGTERM}
+}
+
+// send sends the next signal to the group.
+func (g *groupStop) send() {
+	if err := g.r.p.kill(g.next); err != nil {
+		log.Printf("[WARN] session %v: stop %s: %v", g.r.sid, g.r.bin, err)
+	}
+	if g.next == syscall.SIGTERM {
+		g.next = syscall.SIGKILL
+		g.timer.Reset(g.r.s.termWait)
+	} else {
+		g.next = 0
+	}
+}
+
+// finish sends the signals that are left, once the stdout of the harness has
+// closed, as at its end, so that no process of its group outlives it, also
+// one that holds its stderr. Then it gives the last line of stderr. The group
+// keeps its id up to the wait of the harness, which comes after.
+// ponytail: each end of a session waits termWait, also for a group with no
+// process left; a check of the group would end it at once, but macOS and
+// Linux give different answers for a group of a zombie alone.
+func (g *groupStop) finish(lastErr <-chan string) string {
+	if g.next == syscall.SIGTERM {
+		g.send()
+	}
+	if g.next == syscall.SIGKILL {
+		<-g.timer.C
+		g.send()
+	}
+	g.timer.Stop()
+	return <-lastErr
 }
 
 // write puts the line b, with its newline, in the lines for stdin, and logs

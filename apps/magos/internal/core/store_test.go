@@ -134,7 +134,8 @@ func TestLongestBodyIsStored(t *testing.T) {
 	empty, err := protocol.Marshal(protocol.AgentText{})
 	require.NoError(t, err)
 	longest := protocol.AgentText{Text: strings.Repeat("a", protocol.MaxBodyBytes-len(empty))}
-	b, _ := protocol.Marshal(longest)
+	b, err := protocol.Marshal(longest)
+	require.NoError(t, err)
 	require.Len(t, b, protocol.MaxBodyBytes, "the longest body")
 	_, ok, err := s.add(entry(nil, longest), 0)
 	require.NoError(t, err, "a body of MaxBodyBytes")
@@ -158,50 +159,59 @@ func TestCoreEntriesOfOneServoDoNotCollide(t *testing.T) {
 func TestAckedCountsRefused(t *testing.T) {
 	s := newStore(t)
 	v := uuid.NewV7()
+	acked := func(servo uuid.UUID) int64 {
+		t.Helper()
+		n, err := s.servoAcked(servo)
+		require.NoError(t, err)
+		return n
+	}
 	require.NoError(t, s.markAcked(v, 7))
-	n, _ := s.servoAcked(v)
-	require.Equal(t, int64(7), n, "acked")
-	l, _ := s.last()
-	require.Zero(t, l, "a refused event stored an entry, last")
-	_, _, err := s.add(entry(&v, protocol.AgentText{Text: "a"}), 9)
+	assert.Equal(t, int64(7), acked(v), "acked")
+	l, err := s.last()
 	require.NoError(t, err)
-	n, _ = s.servoAcked(v)
-	require.Equal(t, int64(9), n, "acked")
+	assert.Zero(t, l, "a refused event stored an entry, last")
+	_, _, err = s.add(entry(&v, protocol.AgentText{Text: "a"}), 9)
+	require.NoError(t, err)
+	assert.Equal(t, int64(9), acked(v), "acked")
 	require.NoError(t, s.markAcked(v, 8))
-	n, _ = s.servoAcked(v)
-	require.Equal(t, int64(9), n, "acked")
+	assert.Equal(t, int64(9), acked(v), "acked")
 	// A copy of an old event leaves acked at the highest number.
-	_, ok, _ := s.add(entry(&v, protocol.AgentText{Text: "a"}), 5)
-	require.True(t, ok, "event 5 is new")
-	n, _ = s.servoAcked(v)
-	require.Equal(t, int64(9), n, "acked")
-	n, _ = s.servoAcked(uuid.NewV7())
-	require.Zero(t, n, "unknown servo acked")
+	_, ok, err := s.add(entry(&v, protocol.AgentText{Text: "a"}), 5)
+	require.NoError(t, err)
+	assert.True(t, ok, "event 5 is new")
+	assert.Equal(t, int64(9), acked(v), "acked")
+	assert.Zero(t, acked(uuid.NewV7()), "unknown servo acked")
 }
 
 func TestCommandAndAnswerAreUnique(t *testing.T) {
 	s := newStore(t)
 	v, c, q := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
 	d := protocol.Dispatched{Command: c, Servo: v, Harness: "h", Prompt: "p"}
-	_, ok, err := s.add(entry(nil, d), 0)
-	require.NoError(t, err)
-	require.True(t, ok, "dispatched")
-	_, ok, _ = s.add(entry(nil, d), 0)
-	require.False(t, ok, "a second dispatched with the same command must drop")
+	add := func(b protocol.EventBody) bool {
+		t.Helper()
+		_, ok, err := s.add(entry(nil, b), 0)
+		require.NoError(t, err)
+		return ok
+	}
+	answered := func() bool {
+		t.Helper()
+		a, err := s.answered(q)
+		require.NoError(t, err)
+		return a
+	}
+	require.True(t, add(d), "dispatched")
+	assert.False(t, add(d), "a second dispatched with the same command must drop")
 	got, ok, err := s.byCommand(c)
 	require.NoError(t, err)
 	require.True(t, ok, "byCommand")
-	require.Equal(t, int64(1), got.Seq, "byCommand")
-	_, ok, _ = s.byCommand(uuid.NewV7())
-	require.False(t, ok, "unknown command found")
-	a, _ := s.answered(q)
-	require.False(t, a, "not answered yet")
-	_, ok, _ = s.add(entry(nil, protocol.Answered{Command: uuid.NewV7(), Question: q}), 0)
-	require.True(t, ok, "first answered must store")
-	_, ok, _ = s.add(entry(nil, protocol.Answered{Command: uuid.NewV7(), Question: q}), 0)
-	require.False(t, ok, "a second answered for a question must drop")
-	a, _ = s.answered(q)
-	require.True(t, a, "answered must be true")
+	assert.Equal(t, int64(1), got.Seq, "byCommand")
+	_, ok, err = s.byCommand(uuid.NewV7())
+	require.NoError(t, err)
+	assert.False(t, ok, "unknown command found")
+	assert.False(t, answered(), "not answered yet")
+	assert.True(t, add(protocol.Answered{Command: uuid.NewV7(), Question: q}), "first answered must store")
+	assert.False(t, add(protocol.Answered{Command: uuid.NewV7(), Question: q}), "a second answered for a question must drop")
+	assert.True(t, answered(), "answered must be true")
 }
 
 func TestAfterReadsInOrder(t *testing.T) {
@@ -212,7 +222,8 @@ func TestAfterReadsInOrder(t *testing.T) {
 		require.True(t, ok, "add %d", i)
 		require.Equal(t, int64(i+1), e.Seq, "add %d", i)
 	}
-	l, _ := s.last()
+	l, err := s.last()
+	require.NoError(t, err)
 	require.Equal(t, int64(1200), l, "last")
 	check := func(after int64, first, n int) {
 		t.Helper()
@@ -287,8 +298,8 @@ func TestWorkspacesInOrder(t *testing.T) {
 	p1, p2 := uuid.NewV7(), uuid.NewV7()
 	g0, g1, g2, g3 := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
 	for _, err := range []error{
-		s.insertWorkspace(w2, "W2", nil, nil),
-		s.insertWorkspace(w1, "W1", nil, nil),
+		s.insertWorkspace(protocol.AddWorkspace{ID: w2, Name: "W2"}),
+		s.insertWorkspace(protocol.AddWorkspace{ID: w1, Name: "W1"}),
 		s.insertProject(protocol.AddProject{ID: p2, Workspace: w1, Name: "P2"}),
 		s.insertProject(protocol.AddProject{ID: p1, Workspace: w1, Name: "P1"}),
 		s.insertGrant(protocol.Grant{ID: g1, Connector: "github", Resource: "a/b", Hint: "h1"}, &w1, nil),
@@ -326,7 +337,7 @@ func mainAgent(id uuid.UUID, name string) *protocol.Agent {
 func TestOneMainAgent(t *testing.T) {
 	s := newStore(t)
 	w, p := uuid.NewV7(), uuid.NewV7()
-	require.NoError(t, s.insertWorkspace(w, "W", nil, nil))
+	require.NoError(t, s.insertWorkspace(protocol.AddWorkspace{ID: w, Name: "W"}))
 	require.NoError(t, s.insertProject(protocol.AddProject{ID: p, Workspace: w, Name: "P"}))
 	added := func(id uuid.UUID, workspace, project any, main int) bool {
 		_, err := s.db.Exec(`INSERT INTO agents (id, workspace, project, name, main) VALUES (?, ?, ?, 'a', ?)`,
@@ -350,9 +361,9 @@ func TestOneMainAgent(t *testing.T) {
 func TestAPlaceAndItsAgentAddTogether(t *testing.T) {
 	s := newStore(t)
 	w, p := uuid.NewV7(), uuid.NewV7()
-	require.NoError(t, s.insertWorkspace(w, "W", nil, nil))
+	require.NoError(t, s.insertWorkspace(protocol.AddWorkspace{ID: w, Name: "W"}))
 	require.NoError(t, s.insertProject(protocol.AddProject{ID: p, Workspace: w, Name: "P"}))
-	require.Error(t, s.insertWorkspace(p, "X", nil, nil), "a workspace with the id of an agent")
+	require.Error(t, s.insertWorkspace(protocol.AddWorkspace{ID: p, Name: "X"}), "a workspace with the id of an agent")
 	found, err := s.workspaceExists(p)
 	require.NoError(t, err)
 	assert.False(t, found, "the workspace of a failed add")
@@ -365,7 +376,7 @@ func TestAPlaceAndItsAgentAddTogether(t *testing.T) {
 func TestMainAgentOfAPlace(t *testing.T) {
 	s := newStore(t)
 	w, p := uuid.NewV7(), uuid.NewV7()
-	require.NoError(t, s.insertWorkspace(w, "W", nil, nil))
+	require.NoError(t, s.insertWorkspace(protocol.AddWorkspace{ID: w, Name: "W"}))
 	require.NoError(t, s.insertProject(protocol.AddProject{ID: p, Workspace: w, Name: "P"}))
 	got, err := s.mainAgent(w, &p)
 	require.NoError(t, err)
@@ -386,7 +397,7 @@ func TestMainAgentOfAPlace(t *testing.T) {
 func TestLiveGrantIsUnique(t *testing.T) {
 	s := newStore(t)
 	w := uuid.NewV7()
-	require.NoError(t, s.insertWorkspace(w, "W", nil, nil))
+	require.NoError(t, s.insertWorkspace(protocol.AddWorkspace{ID: w, Name: "W"}))
 	first := uuid.NewV7()
 	require.NoError(t, s.insertGrant(protocol.Grant{ID: first, Connector: "github", Resource: "a", Hint: ""}, &w, nil))
 	require.Error(t, s.insertGrant(protocol.Grant{ID: uuid.NewV7(), Connector: "github", Resource: "a", Hint: ""}, &w, nil),

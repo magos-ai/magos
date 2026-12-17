@@ -31,7 +31,7 @@ func TestCases(t *testing.T) {
 			for _, e := range c.Entries {
 				f.Add(e)
 			}
-			assert.Equal(t, encode(t, c.Overview), encode(t, f.Overview), "overview")
+			assert.Equal(t, encode(t, c.Overview), encode(t, f.Copy()), "overview")
 		})
 	}
 }

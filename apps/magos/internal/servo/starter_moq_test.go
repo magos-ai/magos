@@ -18,7 +18,7 @@ var _ starter = &starterMock{}
 //
 //		// make and configure a mocked starter
 //		mockedstarter := &starterMock{
-//			startFunc: func(bin string, dir string, args []string, sid uuid.UUID) (harnessProc, error) {
+//			startFunc: func(dir string, argv []string, sid uuid.UUID) (harnessProc, error) {
 //				panic("mock out the start method")
 //			},
 //		}
@@ -29,18 +29,16 @@ var _ starter = &starterMock{}
 //	}
 type starterMock struct {
 	// startFunc mocks the start method.
-	startFunc func(bin string, dir string, args []string, sid uuid.UUID) (harnessProc, error)
+	startFunc func(dir string, argv []string, sid uuid.UUID) (harnessProc, error)
 
 	// calls tracks calls to the methods.
 	calls struct {
 		// start holds details about calls to the start method.
 		start []struct {
-			// Bin is the bin argument value.
-			Bin string
 			// Dir is the dir argument value.
 			Dir string
-			// Args is the args argument value.
-			Args []string
+			// Argv is the argv argument value.
+			Argv []string
 			// Sid is the sid argument value.
 			Sid uuid.UUID
 		}
@@ -49,25 +47,23 @@ type starterMock struct {
 }
 
 // start calls startFunc.
-func (mock *starterMock) start(bin string, dir string, args []string, sid uuid.UUID) (harnessProc, error) {
+func (mock *starterMock) start(dir string, argv []string, sid uuid.UUID) (harnessProc, error) {
 	if mock.startFunc == nil {
 		panic("starterMock.startFunc: method is nil but starter.start was just called")
 	}
 	callInfo := struct {
-		Bin  string
 		Dir  string
-		Args []string
+		Argv []string
 		Sid  uuid.UUID
 	}{
-		Bin:  bin,
 		Dir:  dir,
-		Args: args,
+		Argv: argv,
 		Sid:  sid,
 	}
 	mock.lockstart.Lock()
 	mock.calls.start = append(mock.calls.start, callInfo)
 	mock.lockstart.Unlock()
-	return mock.startFunc(bin, dir, args, sid)
+	return mock.startFunc(dir, argv, sid)
 }
 
 // startCalls gets all the calls that were made to start.
@@ -75,15 +71,13 @@ func (mock *starterMock) start(bin string, dir string, args []string, sid uuid.U
 //
 //	len(mockedstarter.startCalls())
 func (mock *starterMock) startCalls() []struct {
-	Bin  string
 	Dir  string
-	Args []string
+	Argv []string
 	Sid  uuid.UUID
 } {
 	var calls []struct {
-		Bin  string
 		Dir  string
-		Args []string
+		Argv []string
 		Sid  uuid.UUID
 	}
 	mock.lockstart.RLock()

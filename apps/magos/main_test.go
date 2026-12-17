@@ -68,6 +68,8 @@ func TestRoleRunsUntilSignal(t *testing.T) {
 			line, err := out.ReadString('\n')
 			require.NoError(t, err, "first line %q", line)
 			require.Equal(t, tc.role+" runs.\n", line, "first line")
+			// A window with no stop: a role that stopped by itself would pass
+			// the rest of the test, so only a wait shows that it runs.
 			select {
 			case stopErr := <-done:
 				require.Failf(t, "stopped early", "magos %s stopped before the signal: %v", tc.command, stopErr)
@@ -152,11 +154,13 @@ func TestSessionTakesNoDefaultFolder(t *testing.T) {
 		{[]string{"servo"}, "Give --data <folder> and --core <socket>."},
 		{[]string{"servo", "--data", d}, "Give --data <folder> and --core <socket>."},
 	} {
-		cmd, r := startRole(t, env, tc.args...)
-		out, err := io.ReadAll(r)
-		require.NoError(t, err, "output %q", out)
-		assertExitCode(t, cmd.Wait(), 2, strings.Join(tc.args, " "))
-		assert.Equal(t, "\"magos "+tc.args[0]+"\" runs inside a Magos session, so it takes no default folder.\n"+tc.give+"\n", string(out))
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			cmd, r := startRole(t, env, tc.args...)
+			out, err := io.ReadAll(r)
+			require.NoError(t, err, "output %q", out)
+			assertExitCode(t, cmd.Wait(), 2, strings.Join(tc.args, " "))
+			assert.Equal(t, "\"magos "+tc.args[0]+"\" runs inside a Magos session, so it takes no default folder.\n"+tc.give+"\n", string(out))
+		})
 	}
 	_, r := startRole(t, env, "serve", "--data", d)
 	line, err := bufio.NewReader(r).ReadString('\n')
@@ -194,7 +198,8 @@ func TestSecondRoleOnTheSameFolderStops(t *testing.T) {
 			line, err := bufio.NewReader(out).ReadString('\n')
 			require.NoError(t, err, "first role: %q", line)
 			second, out2 := startRole(t, nil, args...)
-			got, _ := io.ReadAll(out2)
+			got, err := io.ReadAll(out2)
+			require.NoError(t, err, "the output of the second role")
 			assertExitCode(t, second.Wait(), 1, "second role")
 			want := "Another " + tc.name + " runs on " + dir + ".\nStop it, or give another --data.\n"
 			assert.Equal(t, want, string(got), "second role printed")
@@ -235,7 +240,7 @@ func TestDefaultDataFolder(t *testing.T) {
 	find(a, func(protocol.LogEntry, protocol.ServoConnected) bool { return true })
 }
 
-// defaults fills only the paths that a flag left empty, each one alone.
+// withDefaults fills only the paths that a flag left empty, each one alone.
 func TestDefaults(t *testing.T) {
 	t.Setenv("HOME", "/h")
 	t.Setenv("XDG_CONFIG_HOME", "")
@@ -248,25 +253,22 @@ func TestDefaults(t *testing.T) {
 		servo              bool
 		wantData, wantCore string
 	}{
-		{"serve with --data", "/d", "", false, "/d", ""},
-		{"serve with no flag", "", "", false, filepath.Join(cfg, "Magos", "core"), ""},
-		{"servo with --data only", "/d", "", true, "/d", sock},
-		{"servo with --core only", "", "/c.sock", true, filepath.Join(cfg, "Magos", "servo"), "/c.sock"},
-		{"servo with both", "/d", "/c.sock", true, "/d", "/c.sock"},
+		{"serve with --data keeps it", "/d", "", false, "/d", ""},
+		{"serve with no flag takes the core folder", "", "", false, filepath.Join(cfg, "Magos", "core"), ""},
+		{"servo with --data only takes the core socket", "/d", "", true, "/d", sock},
+		{"servo with --core only takes the servo folder", "", "/c.sock", true, filepath.Join(cfg, "Magos", "servo"), "/c.sock"},
+		{"servo with both keeps them", "/d", "/c.sock", true, "/d", "/c.sock"},
 	} {
-		folder := "core"
-		var core *string
-		if tc.servo {
-			folder, core = "servo", &tc.core
-		}
-		data := tc.data
-		require.NoError(t, defaults(folder, &data, core), tc.name)
-		gotCore := ""
-		if core != nil {
-			gotCore = *core
-		}
-		assert.Equal(t, tc.wantData, data, "%s: the data folder", tc.name)
-		assert.Equal(t, tc.wantCore, gotCore, "%s: the core socket", tc.name)
+		t.Run(tc.name, func(t *testing.T) {
+			folder := "core"
+			if tc.servo {
+				folder = "servo"
+			}
+			opts := servoOpts{Data: tc.data, Core: tc.core}
+			require.NoError(t, opts.withDefaults(folder, tc.servo))
+			assert.Equal(t, tc.wantData, opts.Data, "the data folder")
+			assert.Equal(t, tc.wantCore, opts.Core, "the core socket")
+		})
 	}
 }
 
@@ -291,7 +293,7 @@ func TestLogFlag(t *testing.T) {
 	require.NoError(t, err)
 	line := `closed: a connection: its first message is "later", not a hello`
 	require.Eventually(t, func() bool {
-		b, _ := os.ReadFile(file)
+		b, _ := os.ReadFile(file) // The file may not be there yet.
 		return strings.Contains(string(b), line)
 	}, waitLimit, 10*time.Millisecond, "no line of the core in the log")
 	require.NoError(t, cmd.Process.Signal(syscall.SIGTERM))
@@ -301,7 +303,8 @@ func TestLogFlag(t *testing.T) {
 	out, err := io.ReadAll(r)
 	require.NoError(t, err, "read stderr")
 	assert.Empty(t, out, "stderr")
-	b, _ := os.ReadFile(file)
+	b, err := os.ReadFile(file)
+	require.NoError(t, err)
 	assert.True(t, strings.HasSuffix(string(b), "The core stopped.\n"), "the log %q, want it to end with the stop", b)
 	st, err := os.Stat(file)
 	if assert.NoError(t, err) {
@@ -329,7 +332,8 @@ func TestLogFlagKeepsACrash(t *testing.T) {
 	waitForLog(t, file, 2)
 	_ = cmd.Process.Kill() // The role may have exited already.
 	_ = cmd.Wait()         // The exit status of a killed or crashed role has no use.
-	b, _ := os.ReadFile(file)
+	b, err := os.ReadFile(file)
+	require.NoError(t, err)
 	assert.Contains(t, string(b), "SIGQUIT: quit", "the log, which should hold the trace of the crash")
 }
 
@@ -343,11 +347,12 @@ func TestLogFlagRefusesALink(t *testing.T) {
 	cmd, r := startRole(t, nil, "serve", "--data", data, "--log")
 	// A role that runs keeps stderr open, so the read ends at its deadline;
 	// the kill then ends the role, and a role that stopped keeps its exit.
-	got, _ := io.ReadAll(r)
-	_ = cmd.Process.Kill() // The role may have exited already.
+	got, _ := io.ReadAll(r) // Its error is the deadline of a role that runs.
+	_ = cmd.Process.Kill()  // The role may have exited already.
 	assertExitCode(t, cmd.Wait(), 1, "magos serve")
 	assert.True(t, strings.HasPrefix(string(got), "Magos cannot open the log in "+data+": "), "stderr %q, want the error of the log", got)
-	b, _ := os.ReadFile(other)
+	b, err := os.ReadFile(other)
+	require.NoError(t, err)
 	assert.Empty(t, b, "the linked file")
 }
 
@@ -361,7 +366,8 @@ func TestDataFolderThroughALinkIsTheRealOne(t *testing.T) {
 	line, err := bufio.NewReader(out).ReadString('\n')
 	require.NoError(t, err, "first role: %q", line)
 	second, out2 := startRole(t, nil, "serve", "--data", link)
-	got, _ := io.ReadAll(out2)
+	got, err := io.ReadAll(out2)
+	require.NoError(t, err, "the output of the second role")
 	assertExitCode(t, second.Wait(), 1, "second role")
 	assert.Equal(t, "Another core runs on "+data+".\nStop it, or give another --data.\n", string(got), "second role printed")
 }
@@ -403,13 +409,21 @@ func TestOpenDataFolderIsRefused(t *testing.T) {
 // core n times.
 func waitForLog(t *testing.T, file string, n int) {
 	t.Helper()
-	deadline := time.Now().Add(waitLimit)
-	for b, _ := os.ReadFile(file); strings.Count(string(b), "The core runs.\n") < n; b, _ = os.ReadFile(file) {
-		if time.Now().After(deadline) {
-			require.Failf(t, "no start in the log", "the log holds %q %v after the start", b, waitLimit)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	require.Eventually(t, func() bool {
+		b, _ := os.ReadFile(file) // The file may not be there yet.
+		return strings.Count(string(b), "The core runs.\n") >= n
+	}, waitLimit, 10*time.Millisecond, "the log holds no start %d", n)
+}
+
+// A hook of the tests with a value that it does not take stops the role
+// before it runs.
+func TestScriptHarnessTakesOnlyOne(t *testing.T) {
+	t.Setenv("MAGOS_SCRIPT_HARNESS", "true")
+	var stdout, stderr strings.Builder
+	got := run([]string{"servo", "--data", t.TempDir(), "--core", "/c.sock"}, &stdout, &stderr)
+	assert.Equal(t, 2, got, "exit code")
+	assert.Equal(t, "MAGOS_SCRIPT_HARNESS is \"true\".\nSet it to 1, or unset it.\n", stderr.String())
+	assert.Empty(t, (&servoOpts{Data: t.TempDir()}).validate("serve", false), "the core reads no MAGOS_SCRIPT_HARNESS")
 }
 
 // A call that runs no role exits at once. With no command, magos prints the
@@ -440,11 +454,13 @@ func TestCallsWithoutARole(t *testing.T) {
 		{[]string{"-h"}, 0, wantUsage, ""},
 		{[]string{"--help"}, 0, wantUsage, ""},
 	} {
-		var stdout, stderr strings.Builder
-		got := run(tc.args, &stdout, &stderr)
-		assert.Equal(t, tc.want, got, "magos %q: exit code", tc.args)
-		assert.Equal(t, tc.stdout, stdout.String(), "magos %q: stdout", tc.args)
-		assert.Equal(t, tc.stderr, stderr.String(), "magos %q: stderr", tc.args)
+		t.Run(fmt.Sprintf("magos %q", tc.args), func(t *testing.T) {
+			var stdout, stderr strings.Builder
+			got := run(tc.args, &stdout, &stderr)
+			assert.Equal(t, tc.want, got, "exit code")
+			assert.Equal(t, tc.stdout, stdout.String(), "stdout")
+			assert.Equal(t, tc.stderr, stderr.String(), "stderr")
+		})
 	}
 }
 
@@ -613,13 +629,13 @@ func TestTwoProcesses(t *testing.T) {
 	// each command. S3 asks no question.
 	checkNamedOnce(t, log, []uuid.UUID{s1, s2, s3})
 
-	want := marshal(t, folded.Overview)
+	want := marshal(t, folded.Copy())
 	for _, cl := range []*client{a, b, c} {
-		assert.Equal(t, want, marshal(t, cl.fold.Overview), "the overview of client %s, want the fold of core.db", cl.name)
+		assert.Equal(t, want, marshal(t, cl.fold.Copy()), "the overview of client %s, want the fold of core.db", cl.name)
 	}
 	assert.Len(t, c.entries, len(log), "the entries that client C read, and core.db holds %d", len(log))
 	if *recordCases && !t.Failed() {
-		writeCase(t, c.entries, c.fold.Overview)
+		writeCase(t, c.entries, c.fold.Copy())
 	}
 }
 
@@ -676,6 +692,7 @@ func (s *scene) checkStarts(want map[string]int) {
 // startCore starts the core with MAGOS_TEST_STOP=stop. With "", the core runs
 // until a signal. Its name gives its number from 1, and its stop point.
 func (s *scene) startCore(stop string) *proc {
+	s.t.Helper()
 	s.since = time.Now().UnixMilli()
 	name := fmt.Sprintf("core %d", len(s.cores)+1)
 	if stop != "" {
@@ -689,6 +706,7 @@ func (s *scene) startCore(stop string) *proc {
 // startServo starts the Servo with the harness script. Its name gives its
 // number from 1.
 func (s *scene) startServo() *proc {
+	s.t.Helper()
 	s.since = time.Now().UnixMilli()
 	name := fmt.Sprintf("Servo %d", len(s.servos)+1)
 	p := start(s.t, name, []string{"MAGOS_SCRIPT_HARNESS=1"}, "servo", "--data", s.servoDir, "--core", s.sock)
@@ -790,8 +808,12 @@ func once(body protocol.EventBody) (uuid.UUID, bool) {
 // readLog reads core.db in the folder dir: its entries, and the numbers that
 // the Servo gave its events. SQLite writes each row as the JSON of an entry,
 // so this read does not share the code of the core.
-func readLog(t *testing.T, dir string) (log []protocol.LogEntry, numbers []int64) {
+func readLog(t *testing.T, dir string) ([]protocol.LogEntry, []int64) {
 	t.Helper()
+	var (
+		log     []protocol.LogEntry
+		numbers []int64
+	)
 	db, err := sql.Open("sqlite", filepath.Join(dir, "core.db"))
 	require.NoError(t, err)
 	defer db.Close()
