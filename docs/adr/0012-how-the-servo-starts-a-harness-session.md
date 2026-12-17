@@ -156,9 +156,10 @@ We will start each harness session this way.
   that is active, or a sub-agent of a `subAgentActivity` that has no
   `completed` or `interrupted` yet. So a stop after `turnEnded` ends a
   Codex session as done, and a stop while it is held as cancelled. Codex
-  ends its turn after a question, so the answer that the Servo writes
-  starts work again, as a send does: a stop after it ends the session as
-  cancelled.
+  ends its turn after a question, so the answer starts work again: once
+  the Servo has written it, a stop ends the session as cancelled until
+  the next `turnEnded`. A stop that comes before the Servo writes it
+  ends the session as done, as Codex never got the answer.
 
 **The tests.** They replay recorded sessions through a mock of the start
 of the process (ADR 0001, ADR 0011). A test with the flag
