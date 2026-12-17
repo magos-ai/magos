@@ -10,9 +10,11 @@ a Servo. The commands run from the root of the repository.
   `packages/protocol/AGENTS.md` says how to write them again.
 - `make lint-install` installs the golangci-lint release that the check
   pins, into `$(go env GOPATH)/bin`: put that folder first on `PATH`.
-- `go -C apps/magos run . serve --data /tmp/magos/core` runs the core, and
-  `go -C apps/magos run . servo --data /tmp/magos/servo --core /tmp/magos/core/magos.sock`
-  runs the Servo. Ctrl-C stops each one.
+- `go -C apps/magos run . serve --data ~/.magos-dev/core` runs the core, and
+  `go -C apps/magos run . servo --data ~/.magos-dev/servo --core ~/.magos-dev/core/magos.sock`
+  runs the Servo. Ctrl-C stops each one. A role refuses a data folder
+  that another user can open or replace (ADR 0015), so the folders are
+  not in `/tmp`, which other users can write and macOS cleans.
 - `go -C apps/magos test -count=1 -timeout 20m -run TestClaudeCases ./internal/servo -record-claude`
   records the Claude Code sessions of `internal/servo/testdata/claude`
   again, with the person's own `claude` on Claude Haiku: 8 sessions on

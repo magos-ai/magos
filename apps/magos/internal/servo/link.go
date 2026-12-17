@@ -8,10 +8,12 @@ import (
 	"io"
 	"log"
 	"net"
+	"os/user"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"uuid"
 
@@ -56,6 +58,11 @@ func (s *servo) run(ctx context.Context) error {
 		if err != nil {
 			pause, wait = wait, min(2*wait, maxWait)
 		} else {
+			err = s.ownCore(nc)
+			if err != nil {
+				nc.Close()
+				return err
+			}
 			welcomed, err := s.serve(ctx, nc)
 			if err != nil {
 				return err
@@ -70,6 +77,32 @@ func (s *servo) run(ctx context.Context) error {
 		case <-time.After(pause):
 		}
 	}
+}
+
+// ownCore checks that the process at the other end of nc runs as the user of
+// the Servo: a process of another user, at a socket that a folder open to it
+// holds, would start sessions as this user.
+func (s *servo) ownCore(nc net.Conn) error {
+	sc, ok := nc.(syscall.Conn)
+	if !ok {
+		return fmt.Errorf("the connection to %s has no socket of the system", s.cfg.Core)
+	}
+	raw, err := sc.SyscallConn()
+	if err != nil {
+		return fmt.Errorf("read the socket %s: %w", s.cfg.Core, err)
+	}
+	var (
+		uid    int
+		uidErr error
+	)
+	err = raw.Control(func(fd uintptr) { uid, uidErr = peerUID(int(fd)) })
+	if err = errors.Join(err, uidErr); err != nil {
+		return fmt.Errorf("read the user of the core at %s: %w", s.cfg.Core, err)
+	}
+	if uid != s.uid {
+		return fmt.Errorf("the socket %s is held by a process of the user %s: give the socket of a core that you run", s.cfg.Core, userName(uid))
+	}
+	return nil
 }
 
 // serve runs one connection until it closes. This goroutine only reads: send
@@ -291,4 +324,14 @@ func name(v any) string {
 		return strconv.Quote(u.Tag)
 	}
 	return strings.TrimPrefix(fmt.Sprintf("%T", v), "protocol.")
+}
+
+// userName gives the login of the user uid, or the number when there is none.
+// It is a copy of the helper of main: a package for five lines is not worth it.
+func userName(uid int) string {
+	id := strconv.Itoa(uid)
+	if u, err := user.LookupId(id); err == nil {
+		return u.Username
+	}
+	return id
 }

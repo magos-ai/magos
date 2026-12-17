@@ -90,7 +90,8 @@ func TestRoleRunsUntilSignal(t *testing.T) {
 	}
 }
 
-// shortDir makes a folder with a short path, as a socket in it needs.
+// shortDir makes a folder with a short path, as a socket in it needs. It
+// gives the path with no symbolic link, as a role names its data folder.
 func shortDir(t *testing.T) string {
 	t.Helper()
 	dir, err := os.MkdirTemp("/tmp", "mg")
@@ -98,6 +99,8 @@ func shortDir(t *testing.T) string {
 	// A role that the test stops can still hold a file here for a moment, and
 	// a folder left in /tmp fails no test.
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir, err = filepath.EvalSymlinks(dir)
+	require.NoError(t, err)
 	return dir
 }
 
@@ -346,6 +349,39 @@ func TestLogFlagRefusesALink(t *testing.T) {
 	assert.True(t, strings.HasPrefix(string(got), "Magos cannot open the log in "+data+": "), "stderr %q, want the error of the log", got)
 	b, _ := os.ReadFile(other)
 	assert.Empty(t, b, "the linked file")
+}
+
+// A role takes no data folder that another user can open, or replace from a
+// folder above it, as /tmp/magos that another user made first: that user
+// could read core.db, or put a socket of their own in place of the core's.
+// The role stops before it makes a file there.
+func TestOpenDataFolderIsRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name, command string
+		parent, data  os.FileMode
+		want          string
+	}{
+		{"the core in a folder that others can open", "serve", 0o700, 0o755, "Other users can open the folder "},
+		{"the Servo in a folder that others can write", "servo", 0o777, 0o700, "Other users can write the folder "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parent := filepath.Join(shortDir(t), "parent")
+			data := filepath.Join(parent, "data")
+			require.NoError(t, os.MkdirAll(data, 0o700))
+			require.NoError(t, os.Chmod(data, tc.data))
+			require.NoError(t, os.Chmod(parent, tc.parent))
+			args := []string{tc.command, "--data", data}
+			if tc.command == "servo" {
+				args = append(args, "--core", filepath.Join(parent, "none.sock"))
+			}
+			cmd, r := startRole(t, nil, args...)
+			out, err := io.ReadAll(r)
+			require.NoError(t, err, "output %q", out)
+			assertExitCode(t, cmd.Wait(), 1, "magos "+tc.command)
+			assert.True(t, strings.HasPrefix(string(out), tc.want), "stderr %q, want %q first", out, tc.want)
+			holdsOnly(t, data)
+		})
+	}
 }
 
 // waitForLog waits up to waitLimit until the file holds the start line of the

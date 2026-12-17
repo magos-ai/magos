@@ -7,6 +7,8 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -44,9 +46,19 @@ func openStore(dir string) (*store, error) {
 	// waits for good, so each method closes its rows before the next query.
 	db.SetMaxOpenConns(1)
 	s := &store{db: db}
-	if err := s.init(); err != nil {
+	err = s.init()
+	if err != nil {
 		db.Close()
 		return nil, err
+	}
+	// SQLite makes core.db with the mode 0644, as an older magos left it, and
+	// gives core.db-wal and core.db-shm the mode of core.db.
+	for _, name := range []string{"core.db", "core.db-wal", "core.db-shm"} {
+		err = os.Chmod(filepath.Join(dir, name), 0o600)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			db.Close()
+			return nil, fmt.Errorf("make %s private: %w", name, err)
+		}
 	}
 	return s, nil
 }
