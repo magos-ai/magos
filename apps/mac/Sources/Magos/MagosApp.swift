@@ -24,7 +24,8 @@ struct MagosApp: App {
     // A restored window would open at login too.
     .restorationBehavior(.disabled)
     .commands {
-      WorkspaceCommands(workspaces: delegate.workspaces, store: delegate.store)
+      WorkspaceCommands(
+        workspaces: delegate.workspaces, store: delegate.store, appPlaces: delegate.places)
       InspectorCommands()
     }
     Settings {
@@ -43,6 +44,9 @@ struct MagosApp: App {
 private struct WorkspaceCommands: Commands {
   let workspaces: WorkspaceStore
   let store: SessionStore
+  /// The places that the app holds: New Project… works with the window
+  /// closed too, as from the tray. #108 gives each window its own.
+  let appPlaces: WindowPlaces
   @FocusedValue(\.windowPlaces) private var places
 
   var body: some Commands {
@@ -54,6 +58,16 @@ private struct WorkspaceCommands: Commands {
       .keyboardShortcut("n", modifiers: [.command, .shift])
       // As the switcher: with no link to the core, no add.
       .disabled(!store.linked)
+      // In the workspace that the window shows, or showed last; "Other" has
+      // none.
+      Button("New Project…") {
+        if let id = appPlaces.shownWorkspace?.id {
+          workspaces.open(.project(id))
+          store.wantsWindow = true
+        }
+      }
+      .keyboardShortcut("n")
+      .disabled(!store.linked || appPlaces.shownWorkspace == nil)
     }
     CommandMenu("Go") {
       let key = places?.shownKey

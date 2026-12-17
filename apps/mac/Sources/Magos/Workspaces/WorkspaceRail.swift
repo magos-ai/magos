@@ -56,7 +56,7 @@ struct WorkspaceRail: View {
     // Another workspace's main agent is another character: it loads in its
     // pose, and no change plays at a switch.
     .id(workspace.id)
-    if !workspace.projects.isEmpty {
+    if !workspace.projects.isEmpty || store.linked {
       hairline.padding(.vertical, 4)
       ScrollView {
         VStack(spacing: 0) {
@@ -77,6 +77,10 @@ struct WorkspaceRail: View {
             ) {
               places.choose(.project(project.id), in: workspace)
             }
+          }
+          // With no link to the core, no add.
+          if store.linked {
+            NewProjectTile { workspaces.open(.project(workspace.id)) }
           }
         }
         // Room for the badge of the first tile, which stands out above it.
@@ -147,6 +151,30 @@ private struct WorkspaceSwitcher: View {
     Toggle(
       title,
       isOn: Binding(get: { shown == place }, set: { _ in places.choose(place) }))
+  }
+}
+
+/// The "+" after the projects: a dashed plate of 40 in a row of 48, which
+/// opens the sheet of a new project.
+private struct NewProjectTile: View {
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      RoundedRectangle(cornerRadius: 10, style: .continuous)
+        .strokeBorder(.tertiary, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+        .frame(width: 40, height: 40)
+        .overlay {
+          Image(systemName: "plus")
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(.secondary)
+        }
+        .frame(width: 82, height: 48)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .help("New Project · ⌘N")
+    .accessibilityLabel("New project")
   }
 }
 

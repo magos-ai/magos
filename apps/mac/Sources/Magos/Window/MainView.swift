@@ -98,7 +98,7 @@ struct MainView: View {
     .sheet(item: $workspaces.sheet) { sheet in
       switch sheet {
       case .workspace: NewWorkspaceSheet(workspaces: workspaces)
-      case .project: EmptyView()
+      case .project(let id): NewProjectSheet(workspaces: workspaces, workspace: id)
       }
     }
     // The tray and a notification ask for a session, also before they open
@@ -152,10 +152,14 @@ struct MainView: View {
     if store.loaded, let agent, let workspace {
       // Another agent is another character: it loads in its pose, and no
       // change plays at a switch.
+      // A workspace with no project shows its main agent, and the way to
+      // make one; with no link to the core, no add.
       AgentPane(
         pair: workspace.pair(of: agent.id),
         status: AgentStatus.of(sessions, linked: store.linked, runnersOnline: store.online.count),
-        nudge: nudges[agent.id, default: 0]
+        nudge: nudges[agent.id, default: 0],
+        newProject: workspace.projects.isEmpty && store.linked
+          ? { workspaces.open(.project(workspace.id)) } : nil
       )
       .id(agent.id)
     } else if store.loaded, places.shown == .other {
