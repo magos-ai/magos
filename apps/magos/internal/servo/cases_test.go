@@ -417,9 +417,19 @@ func TestPrivateTextOnALoneSurrogate(t *testing.T) {
 }
 
 // privateText gives each part of text that a recording must not hold: a
-// path of a person, an e-mail address, and the key of a field of an account.
+// path of a person, an e-mail address, the host name, and the key of a field
+// of an account or of the computer.
 func privateText(text string) []string {
 	var found []string
+	if host, err := os.Hostname(); err == nil {
+		short, _, _ := strings.Cut(host, ".")
+		for _, h := range []string{host, short} {
+			// A name of 3 letters or fewer is a word of any text.
+			if len(h) > 3 && strings.Contains(text, h) {
+				found = append(found, h)
+			}
+		}
+	}
 	for _, s := range []string{"/Users/", "/home/", "/var/folders/", "/private/var/", "-Users-", "-home-", "-var-folders-"} {
 		if strings.Contains(text, s) {
 			found = append(found, s)
@@ -436,14 +446,15 @@ func privateText(text string) []string {
 	return found
 }
 
-// accountKeys gives each key in v that names a part of an account.
+// accountKeys gives each key in v that names a part of an account or of the
+// computer.
 func accountKeys(v any) []string {
 	var found []string
 	switch v := v.(type) {
 	case map[string]any:
 		for k, x := range v {
 			lk := strings.ToLower(k)
-			for _, s := range []string{"account", "organization", "email", "user_id"} {
+			for _, s := range []string{"account", "organization", "email", "user_id", "codexhome", "installationid", "hostname", "plantype"} {
 				if strings.Contains(lk, s) {
 					found = append(found, k)
 				}

@@ -1,9 +1,19 @@
 package servo
 
 import (
+	"encoding/json/jsontext"
+	json "encoding/json/v2"
 	"flag"
+	"os"
+	"slices"
+	"strings"
 	"testing"
 	"uuid"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
 var recordCodex = flag.Bool("record-codex", false, "TestCodexCases records each case again with the real codex, on gpt-6-luna")
@@ -16,11 +26,57 @@ var codexRecordings = harnessCases{
 	cases:   codexCases,
 	args:    func(uuid.UUID) []string { return codexArgs },
 	model:   []string{"-c", `model="gpt-6-luna"`, "-c", `model_reasoning_effort="low"`},
+	filter:  codexFilter,
 }
 
 // codexCases are the sessions of Codex. The thread of each case by hand is
 // "m", and its first turn "t1".
 var codexCases = []recordedCase{
+	{"question", `Ask me with your question tool which greeting I prefer, with the options hello and hi, ` +
+		`and put " (Recommended)" at the end of the label of hello. Then say my answer and follow my note.`,
+		func(d *driver) {
+			q := d.until("question").(protocol.Question)
+			d.until("turnEnded")
+			d.reply(q, []int64{0}, "say it twice")
+			d.until("turnEnded")
+			d.stop()
+		}},
+	{"two-questions", `Ask me two questions at once with your question tool: my color, with the options red and blue, ` +
+		`and my fruit, with the options apple and pear. Then repeat my answers.`,
+		func(d *driver) {
+			q1 := d.until("question").(protocol.Question)
+			q2 := d.until("question").(protocol.Question)
+			d.until("turnEnded")
+			d.reply(q1, []int64{1}, "")
+			d.reply(q2, []int64{0}, "")
+			d.until("turnEnded")
+			d.stop()
+		}},
+	{"send-during-command", "Run `sleep 3` in the shell, then say done.",
+		func(d *driver) {
+			d.until("toolCall")
+			d.send("Also end your reply with the word banana.")
+			d.until("turnEnded")
+			d.stop()
+		}},
+	{"stop-during-command", "Run `sleep 30` in the shell, then say done.",
+		func(d *driver) {
+			d.until("toolCall")
+			d.stop()
+		}},
+	{"turn-then-send", "Say hi in one word.",
+		func(d *driver) {
+			d.until("turnEnded")
+			d.send("Now say bye in one word.")
+			d.until("turnEnded")
+			d.stop()
+		}},
+	{"sub-agent", "Spawn one sub-agent with spawn_agent: it runs `sleep 20; echo child-done` in the shell and reports the output. " +
+		"Do not wait for it: end your turn at once with the word started.",
+		func(d *driver) {
+			d.until("turnEnded")
+			d.stop()
+		}},
 	{"exit-by-hand", "", func(d *driver) { d.until("ended") }},
 	// An error of thread/start ends the session.
 	{"start-error-by-hand", "", func(d *driver) { d.until("ended") }},
@@ -68,4 +124,146 @@ var codexCases = []recordedCase{
 // Each recorded session of Codex plays again through the adapter.
 func TestCodexCases(t *testing.T) {
 	testCases(t, codexRecordings, *recordCodex)
+}
+
+// A recording of Codex holds none of the fields that name the person, their
+// computer or their plan.
+func TestPrivateTextOfCodex(t *testing.T) {
+	for _, line := range []string{
+		`in: {"id":1,"result":{"codexHome":"x"}}`,
+		`in: {"method":"remoteControl/status/changed","params":{"installationId":"x"}}`,
+		`in: {"method":"account/updated","params":{"planType":"pro"}}`,
+	} {
+		assert.NotEmpty(t, privateText(line+"\n"), line)
+	}
+	host, err := os.Hostname()
+	require.NoError(t, err)
+	assert.NotEmpty(t, privateText(`in: {"text":"on `+host+`"}`+"\n"), "the host name")
+}
+
+// The filter of a recording keeps the lines that the adapter reads, and of
+// the responses of the start only the fields that it reads.
+func TestCodexFilter(t *testing.T) {
+	keep := codexFilter()
+	kept := func(line string) string {
+		t.Helper()
+		got, ok := keep(line)
+		require.True(t, ok, line)
+		return got
+	}
+	dropped := func(line string) {
+		t.Helper()
+		_, ok := keep(line)
+		assert.False(t, ok, line)
+	}
+	response := func(line string) string {
+		t.Helper()
+		return strings.TrimPrefix(kept("in: "+line), "in: ")
+	}
+	kept(`out: {"id":1,"method":"initialize","params":{}}`)
+	assert.JSONEq(t, `{"id":1,"result":{}}`, response(`{"id":1,"result":{"userAgent":"u","codexHome":"~/.codex"}}`))
+	kept(`out: {"id":2,"method":"thread/start","params":{}}`)
+	assert.JSONEq(t, `{"id":2,"result":{"thread":{"id":"m"},"model":"gpt-6-luna"}}`,
+		response(`{"id":2,"result":{"thread":{"id":"m","path":"~/.codex/rollout.jsonl"},"model":"gpt-6-luna","cwd":"<tmp>"}}`))
+	kept(`out: {"id":3,"method":"hooks/list","params":{}}`)
+	assert.JSONEq(t, `{"id":3,"result":{"data":[{"hooks":[{"enabled":true,"trustStatus":"untrusted","sourcePath":"~/u.json"}]}]}}`,
+		response(`{"id":3,"result":{"data":[{"cwd":"<tmp>","hooks":[`+
+			`{"enabled":true,"trustStatus":"trusted","sourcePath":"~/t.json","command":"my-hook --secret"},`+
+			`{"enabled":true,"trustStatus":"managed","sourcePath":"~/m.json"},`+
+			`{"enabled":false,"trustStatus":"untrusted","sourcePath":"~/off.json"},`+
+			`{"enabled":true,"trustStatus":"untrusted","sourcePath":"~/u.json","command":"my-hook"}],"errors":[],"warnings":[]}]}}`))
+	line := `in: {"method":"item/completed","params":{"threadId":"m","item":{"type":"agentMessage","id":"a","text":"hi"}}}`
+	assert.Equal(t, line, kept(line))
+	line = `in: {"method":"turn/completed","params":{"threadId":"m","turn":{"id":"t1","status":"completed"}}}`
+	assert.Equal(t, line, kept(line))
+	dropped(`in: {"method":"item/completed","params":{"threadId":"m","item":{"type":"reasoning","id":"r"}}}`)
+	dropped(`in: {"method":"remoteControl/status/changed","params":{"installationId":"x"}}`)
+	dropped(`err: a line of the config of the person`)
+}
+
+// codexItems are the kinds of item that give events.
+var codexItems = []string{
+	"agentMessage", "commandExecution", "fileChange", "mcpToolCall", "webSearch", "collabAgentToolCall", "subAgentActivity",
+}
+
+// codexFilter keeps each line to Codex, no line of its stderr, which holds
+// the config of the person, and of its stdout only the lines that the adapter
+// reads: the responses, of the start with only the fields that it reads and
+// the hooks that stop a session, the requests of Codex, the turns, the status
+// of the threads, and the items that give events.
+func codexFilter() lineFilter {
+	methods := map[string]string{} // the method of each request to Codex, by its id
+	return func(line string) (string, bool) {
+		prefix, body, _ := strings.Cut(line, ": ")
+		switch prefix {
+		case "out":
+			if l, err := parseRPC([]byte(body)); err == nil && l.Method != "" && len(l.ID) > 0 {
+				methods[string(l.ID)] = l.Method
+			}
+			return line, true
+		case "err":
+			return "", false
+		}
+		l, err := parseRPC([]byte(body))
+		if err != nil {
+			return "", false
+		}
+		switch {
+		case l.Method == "":
+			return "in: " + codexResponse(methods[string(l.ID)], l, body), true
+		case len(l.ID) > 0:
+			return line, true
+		case l.Method == "turn/started" || l.Method == "turn/completed" || l.Method == "thread/status/changed":
+			return line, true
+		case l.Method == "item/started" || l.Method == "item/completed":
+			var p codexParams
+			if json.Unmarshal(l.Params, &p) != nil {
+				return "", false
+			}
+			it, err := parseItem(p.Item)
+			return line, err == nil && slices.Contains(codexItems, it.Type)
+		}
+		return "", false
+	}
+}
+
+// codexResponse gives the response l, as body, to a request of method, with
+// only the fields that the adapter reads of the responses of the start.
+func codexResponse(method string, l rpcLine, body string) string {
+	var result any
+	switch {
+	case l.Error != nil:
+		return body
+	case method == "initialize":
+		result = struct{}{}
+	case method == "thread/start":
+		var r struct {
+			Thread struct {
+				ID string `json:"id"`
+			} `json:"thread"`
+			Model string `json:"model"`
+		}
+		_ = json.Unmarshal(l.Result, &r) // an error keeps the fields that it read
+		result = r
+	case method == "hooks/list":
+		var r struct {
+			Data []struct {
+				Hooks []codexHook `json:"hooks"`
+			} `json:"data"`
+		}
+		_ = json.Unmarshal(l.Result, &r) // an error keeps the fields that it read
+		for i, e := range r.Data {
+			// The other hooks are the config of the person, and change nothing.
+			r.Data[i].Hooks = slices.DeleteFunc(e.Hooks, func(h codexHook) bool { return !h.untrusted() })
+		}
+		result = r
+	default:
+		return body
+	}
+	// A struct of strings and bools always marshals.
+	b, _ := json.Marshal(struct {
+		ID     jsontext.Value `json:"id"`
+		Result any            `json:"result"`
+	}{l.ID, result})
+	return string(b)
 }

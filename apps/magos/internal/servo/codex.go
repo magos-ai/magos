@@ -143,11 +143,7 @@ func (c *codexHarness) refused(r *harnessRun, method, message string) bool {
 func (c *codexHarness) hooks(r *harnessRun, result jsontext.Value) bool {
 	var res struct {
 		Data []struct {
-			Hooks []struct {
-				Enabled     bool   `json:"enabled"`
-				TrustStatus string `json:"trustStatus"`
-				SourcePath  string `json:"sourcePath"`
-			} `json:"hooks"`
+			Hooks  []codexHook      `json:"hooks"`
 			Errors []jsontext.Value `json:"errors"`
 		} `json:"data"`
 	}
@@ -161,7 +157,7 @@ func (c *codexHarness) hooks(r *harnessRun, result jsontext.Value) bool {
 			log.Printf("[WARN] session %v: a hook of codex: %s", r.sid, why)
 		}
 		for _, h := range e.Hooks {
-			if h.Enabled && h.TrustStatus != "trusted" && h.TrustStatus != "managed" {
+			if h.untrusted() {
 				untrusted = append(untrusted, h.SourcePath)
 			}
 		}

@@ -29,6 +29,19 @@ type codexTurn struct {
 	} `json:"error"`
 }
 
+// codexHook is a hook of Codex, as hooks/list gives it.
+type codexHook struct {
+	Enabled     bool   `json:"enabled"`
+	TrustStatus string `json:"trustStatus"`
+	SourcePath  string `json:"sourcePath"`
+}
+
+// untrusted reports whether the hook runs with no trust of the person: it is
+// enabled, and neither trusted nor managed.
+func (h codexHook) untrusted() bool {
+	return h.Enabled && h.TrustStatus != "trusted" && h.TrustStatus != "managed"
+}
+
 // codexItem is the part of an item of a thread that the adapter reads. Each
 // kind of item fills in its own fields.
 type codexItem struct {
