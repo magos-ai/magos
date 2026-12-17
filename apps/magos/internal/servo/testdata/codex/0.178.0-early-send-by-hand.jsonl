@@ -1,0 +1,18 @@
+out: {"id":1,"method":"initialize","params":{"clientInfo":{"name":"magos","title":"Magos","version":"dev"}}}
+in: {"id":1,"result":{}}
+out: {"method":"initialized"}
+out: {"id":2,"method":"thread/start","params":{"approvalPolicy":"never","sandbox":"danger-full-access","developerInstructions":"When you ask the person a question with request_user_input_async, end your turn right after it: do not sleep or wait, and do not answer for the person. Their answer comes as the next user message."}}
+in: {"id":2,"result":{"thread":{"id":"m"},"model":"gpt-6-luna"}}
+out: {"id":3,"method":"hooks/list","params":{"threadId":"m"}}
+in: {"id":3,"result":{"data":[{"cwd":"<tmp>","hooks":[],"errors":[],"warnings":[]}]}}
+out: {"id":4,"method":"turn/start","params":{"threadId":"m","input":[{"type":"text","text":""}]}}
+out: {"id":5,"method":"turn/start","params":{"threadId":"m","input":[{"type":"text","text":"two"}]}}
+in: {"id":4,"result":{"turn":{"id":"t1","status":"inProgress"}}}
+in: {"id":5,"result":{"turn":{"id":"t1","status":"inProgress"}}}
+in: {"method":"turn/started","params":{"threadId":"m","turn":{"id":"t1","status":"inProgress"}}}
+in: {"method":"item/completed","params":{"threadId":"m","turnId":"t1","item":{"type":"agentMessage","id":"msg_1","text":"hi"}}}
+in: {"method":"turn/completed","params":{"threadId":"m","turn":{"id":"t1","status":"completed"}}}
+event: {"kind":"started","harness":"codex","model":"gpt-6-luna"}
+event: {"kind":"text","text":"hi"}
+event: {"kind":"turnEnded"}
+event: {"kind":"ended","outcome":"done","text":""}

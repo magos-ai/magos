@@ -36,10 +36,12 @@ piece by piece; an earlier private prototype is its reference.
 - The core keeps workspaces, projects, grants and the log of each
   session in SQLite. It refuses a dispatch whose repository no grant
   covers.
-- The Servo runs Claude Code sessions: the person's own `claude`,
-  with none of the person's plugins, skills or MCP servers, in a folder
-  of the session's own or in the person's checkout of its repository.
-  No app starts one yet: the thread comes next.
+- The Servo runs Claude Code and Codex sessions, in a folder of the
+  session's own or in the person's checkout of its repository. A Claude
+  Code session runs the person's own `claude`, with none of the
+  person's plugins, skills or MCP servers. A Codex session runs the
+  person's own `codex app-server`, with the person's own setup of Codex
+  and its memories off. No app starts one yet: the thread comes next.
 - The Mac app holds `magos` and registers the core and the Servo as
   two LaunchAgents, so launchd keeps them running.
 - The app's window has three levels: a switcher of workspaces on top
@@ -61,7 +63,6 @@ sessions at once and nothing lost after a reboot.
 
 - The plugins, skills and MCP servers of a Claude Code session, which
   Magos picks from what is on the computer.
-- Codex sessions through app-server.
 - A session shown as a chat thread, with the agent's character.
 - Runs that resume after a reboot or a crash.
 - Repositories and organizations connected to a workspace or a project

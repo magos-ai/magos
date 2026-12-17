@@ -1,0 +1,16 @@
+out: {"id":1,"method":"initialize","params":{"clientInfo":{"name":"magos","title":"Magos","version":"dev"}}}
+in: {"id":1,"result":{}}
+out: {"method":"initialized"}
+out: {"id":2,"method":"thread/start","params":{"approvalPolicy":"never","sandbox":"danger-full-access","developerInstructions":"When you ask the person a question with request_user_input_async, end your turn right after it: do not sleep or wait, and do not answer for the person. Their answer comes as the next user message."}}
+in: {"id":2,"result":{"thread":{"id":"01a2842d-7500-7a32-9ed5-441035399084"},"model":"gpt-6-luna"}}
+out: {"id":3,"method":"hooks/list","params":{"threadId":"01a2842d-7500-7a32-9ed5-441035399084"}}
+in: {"id":3,"result":{"data":[{"hooks":[]}]}}
+out: {"id":4,"method":"turn/start","params":{"threadId":"01a2842d-7500-7a32-9ed5-441035399084","input":[{"type":"text","text":"Run `sleep 30` in the shell, then say done."}]}}
+in: {"id":4,"result":{"turn":{"id":"01a2842d-751c-73a3-8ceb-61a4440dcdcd","clientTurnId":null,"rootTurnId":"01a2842d-751c-73a3-8ceb-61a4440dcdcd","items":[],"itemsView":"notLoaded","status":"inProgress","error":null,"startedAt":null,"completedAt":null,"durationMs":null}}}
+in: {"method":"thread/status/changed","params":{"threadId":"01a2842d-7500-7a32-9ed5-441035399084","status":{"type":"active","activeFlags":[]}},"emittedAtMs":1797513901448}
+in: {"method":"turn/started","params":{"threadId":"01a2842d-7500-7a32-9ed5-441035399084","turn":{"id":"01a2842d-751c-73a3-8ceb-61a4440dcdcd","clientTurnId":null,"rootTurnId":"01a2842d-751c-73a3-8ceb-61a4440dcdcd","items":[],"itemsView":"notLoaded","status":"inProgress","error":null,"startedAt":1797513901,"completedAt":null,"durationMs":null}},"emittedAtMs":1797513901448}
+in: {"method":"item/started","params":{"item":{"type":"commandExecution","id":"exec-3cdc01fb-be21-4881-8fd1-d7343e639aa2","pluginId":null,"scriptPath":null,"command":"/bin/zsh -lc 'sleep 30'","cwd":"<tmp>/TestCodexCasesstop-during-command2437777393/001/sessions/00000000-0000-7000-8000-000000000000","processId":"1360","source":"unifiedExecStartup","status":"inProgress","commandActions":[{"type":"unknown","command":"sleep 30"}],"aggregatedOutput":null,"exitCode":null,"durationMs":null,"startedAtMs":1797513905724,"completedAtMs":null},"threadId":"01a2842d-7500-7a32-9ed5-441035399084","turnId":"01a2842d-751c-73a3-8ceb-61a4440dcdcd","startedAtMs":1797513905724},"emittedAtMs":1797513905725}
+out: {"id":5,"method":"turn/interrupt","params":{"threadId":"01a2842d-7500-7a32-9ed5-441035399084","turnId":"01a2842d-751c-73a3-8ceb-61a4440dcdcd"}}
+event: {"kind":"started","harness":"codex","model":"gpt-6-luna"}
+event: {"kind":"toolCall","callId":"exec-3cdc01fb-be21-4881-8fd1-d7343e639aa2","name":"Shell","arg":"sleep 30","input":"{\"type\":\"commandExecution\",\"id\":\"exec-3cdc01fb-be21-4881-8fd1-d7343e639aa2\",\"pluginId\":null,\"scriptPath\":null,\"command\":\"/bin/zsh -lc 'sleep 30'\",\"cwd\":\"<tmp>/TestCodexCasesstop-during-command2437777393/001/sessions/00000000-0000-7000-8000-000000000000\",\"processId\":\"1360\",\"source\":\"unifiedExecStartup\",\"status\":\"inProgress\",\"commandActions\":[{\"type\":\"unknown\",\"command\":\"sleep 30\"}],\"aggregatedOutput\":null,\"exitCode\":null,\"durationMs\":null,\"startedAtMs\":1797513905724,\"completedAtMs\":null}"}
+event: {"kind":"ended","outcome":"cancelled","text":"stopped"}

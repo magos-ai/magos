@@ -1,8 +1,8 @@
 // Package servo is the Servo of Magos, the role of `magos servo`. It runs the
 // harness sessions and works with files (docs/adr/0001). Its harnesses are
-// Claude Code (docs/adr/0012) and the script of the tests. It talks to the
-// core only through the control protocol, so it imports no package of the
-// core.
+// Claude Code and Codex (docs/adr/0012), and the script of the tests. It talks
+// to the core only through the control protocol, so it imports no package of
+// the core.
 package servo
 
 import (

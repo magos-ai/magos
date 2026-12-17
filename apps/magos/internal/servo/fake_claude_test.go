@@ -5,31 +5,10 @@ import (
 	json "encoding/json/v2"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/stretchr/testify/require"
 )
-
-// TestMain runs the fake claude when a test starts this binary as claude.
-func TestMain(m *testing.M) {
-	if mode := os.Getenv("MAGOS_FAKE_CLAUDE"); mode != "" {
-		os.Exit(fakeClaudeMain(mode))
-	}
-	os.Exit(m.Run())
-}
-
-// fakeInfo is what the fake claude writes into fake.json of its folder at
-// its start.
-type fakeInfo struct {
-	Args       []string `json:"args"`
-	Dir        string   `json:"dir"`
-	Session    string   `json:"session"`
-	ClaudeCode bool     `json:"claudeCode"`
-	Pid        int      `json:"pid"`
-}
 
 // fakeClaudeMain runs the fake claude in mode, and gives its exit code.
 //   - chat answers each user message with init, "echo: <content>" and a
@@ -38,15 +17,7 @@ type fakeInfo struct {
 //   - deaf reads nothing and sleeps for an hour.
 //   - exit3 writes two lines to stderr and exits with 3.
 func fakeClaudeMain(mode string) int {
-	dir, err := os.Getwd()
-	if err != nil {
-		return 9
-	}
-	_, claudeCode := os.LookupEnv("CLAUDECODE")
-	info, err := json.Marshal(fakeInfo{
-		Args: os.Args[1:], Dir: dir, Session: os.Getenv("MAGOS_SESSION"), ClaudeCode: claudeCode, Pid: os.Getpid(),
-	})
-	if err != nil || os.WriteFile("fake.json", info, 0o600) != nil {
+	if !writeFakeInfo() {
 		return 9
 	}
 	switch mode {
@@ -92,24 +63,8 @@ func fakeClaudeMain(mode string) int {
 	return 0
 }
 
-// fakeClaude makes this test binary the claude of a Servo in mode: a link
-// claude to it, on the PATH that a fake login shell gives. It gives the
-// setter of the Servo. The PATH of the test process goes back when the test
-// ends.
+// fakeClaude makes this test binary the claude of a Servo in mode.
 func fakeClaude(t *testing.T, mode string) func(*servo) {
 	t.Helper()
-	exe, err := os.Executable()
-	require.NoError(t, err)
-	bin := t.TempDir()
-	require.NoError(t, os.Symlink(exe, filepath.Join(bin, "claude")))
-	t.Setenv("MAGOS_FAKE_CLAUDE", mode)
-	return loginOn(t, bin+":/usr/bin:/bin")
-}
-
-// loginOn gives the setter of a Servo whose login shell gives path.
-func loginOn(t *testing.T, path string) func(*servo) {
-	t.Helper()
-	t.Setenv("PATH", os.Getenv("PATH"))
-	shell := fakeShell(t, "printf '__MAGOS_PATH__"+path+"__MAGOS_PATH__'")
-	return func(s *servo) { s.start = &execStarter{shell: shell} }
+	return fakeHarness(t, "claude", mode)
 }

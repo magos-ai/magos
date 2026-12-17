@@ -1,0 +1,6 @@
+out: {"id":1,"method":"initialize","params":{"clientInfo":{"name":"magos","title":"Magos","version":"dev"}}}
+in: {"id":1,"result":{}}
+out: {"method":"initialized"}
+out: {"id":2,"method":"thread/start","params":{"approvalPolicy":"never","sandbox":"danger-full-access","developerInstructions":"When you ask the person a question with request_user_input_async, end your turn right after it: do not sleep or wait, and do not answer for the person. Their answer comes as the next user message."}}
+in: {"id":2,"error":{"code":-32600,"message":"bad"}}
+event: {"kind":"ended","outcome":"failed","text":"bad"}

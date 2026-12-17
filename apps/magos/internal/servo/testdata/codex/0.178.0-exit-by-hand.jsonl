@@ -1,0 +1,5 @@
+out: {"id":1,"method":"initialize","params":{"clientInfo":{"name":"magos","title":"Magos","version":"dev"}}}
+err: first
+err: boom
+exit: 3
+event: {"kind":"ended","outcome":"failed","text":"codex ended with code 3: boom"}

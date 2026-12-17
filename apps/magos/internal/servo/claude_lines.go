@@ -5,19 +5,12 @@ import (
 	json "encoding/json/v2"
 	"errors"
 	"fmt"
-	"log"
 	"maps"
-	"slices"
 	"strings"
 	"uuid"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
-
-// lenient reads and writes each JSON of Claude Code: Claude Code can cut a
-// text inside a UTF-16 pair and write its half as an escape, which becomes
-// U+FFFD.
-var lenient = jsontext.AllowInvalidUTF8(true)
 
 // claudeLine is the part of a line of stdout of Claude Code that the adapter
 // reads.
@@ -149,102 +142,42 @@ func toolArg(name string, input jsontext.Value) string {
 	return arg
 }
 
-// askQuestion is a question of an AskUserQuestion call.
-type askQuestion struct {
-	Question string `json:"question"`
-	Header   string `json:"header"`
-	Options  []struct {
-		Label       string `json:"label"`
-		Description string `json:"description"`
-	} `json:"options"`
-	MultiSelect bool `json:"multiSelect"`
-}
-
 // askCall is an open AskUserQuestion call.
 type askCall struct {
 	requestID string
 	input     map[string]jsontext.Value
-	questions []askQuestion
-	ids       []uuid.UUID
-	replies   map[uuid.UUID]protocol.Reply
+	*questionCall
 }
 
 // newAskCall reads a can_use_tool request of AskUserQuestion, and gives the
-// call and its questions, in order. The suffix " (Recommended)" of a label
-// becomes the mark of its option.
+// call and its questions, in order.
 func newAskCall(l claudeLine) (*askCall, []protocol.Question, error) {
-	c := &askCall{requestID: l.RequestID, replies: map[uuid.UUID]protocol.Reply{}}
+	c := &askCall{requestID: l.RequestID}
 	if err := json.Unmarshal(l.Request.Input, &c.input, lenient); err != nil {
 		return nil, nil, fmt.Errorf("read the input of AskUserQuestion: %w", err)
 	}
-	if err := json.Unmarshal(c.input["questions"], &c.questions, lenient); err != nil {
+	var asked []askedQuestion
+	if err := json.Unmarshal(c.input["questions"], &asked, lenient); err != nil {
 		return nil, nil, fmt.Errorf("read the questions of AskUserQuestion: %w", err)
 	}
-	if len(c.questions) == 0 {
+	if len(asked) == 0 {
 		return nil, nil, errors.New("AskUserQuestion asks no question")
 	}
-	callID := l.Request.ToolUseID
-	qs := make([]protocol.Question, 0, len(c.questions))
-	for _, q := range c.questions {
-		ev := protocol.Question{ID: uuid.NewV7(), Header: q.Header, Text: q.Question, Form: protocol.FreeText{}, CallID: &callID}
-		if len(q.Options) > 0 {
-			choice := protocol.Choice{Multiple: q.MultiSelect, FreeText: true}
-			for _, o := range q.Options {
-				label, recommended := strings.CutSuffix(o.Label, " (Recommended)")
-				choice.Options = append(choice.Options, protocol.Option{Label: label, Description: o.Description, Recommended: recommended})
-			}
-			ev.Form = choice
-		}
-		c.ids = append(c.ids, ev.ID)
-		qs = append(qs, ev)
-	}
-	return c, qs, nil
-}
-
-// answer keeps r, a reply to a question of c, and reports whether each
-// question of c has its reply. A reply to another question changes nothing.
-// An index out of the options of its question is logged, and the response
-// skips it.
-func (c *askCall) answer(r protocol.Reply) bool {
-	i := slices.Index(c.ids, r.Question)
-	if i < 0 {
-		return false
-	}
-	q := c.questions[i]
-	for _, o := range r.Options {
-		if o < 0 || o >= int64(len(q.Options)) {
-			log.Printf("[WARN] the reply to %s names the option %d, which it does not have", q.Question, o)
-		}
-	}
-	c.replies[r.Question] = r
-	return len(c.replies) == len(c.ids)
+	var evs []protocol.Question
+	c.questionCall, evs = newQuestionCall(l.Request.ToolUseID, asked)
+	return c, evs, nil
 }
 
 // response gives the control_response line that answers c: its input, with
-// the answers by question, and the text of a reply with options as its
-// notes. An answer holds the full labels of the chosen options, joined with
-// ", ", or with no option the text of the reply.
+// the answers by question, and the note of each reply with options.
 func (c *askCall) response() ([]byte, error) {
 	answers := map[string]string{}
 	notes := map[string]map[string]string{}
 	for i, q := range c.questions {
-		r := c.replies[c.ids[i]]
-		var labels []string
-		for _, o := range r.Options {
-			if o >= 0 && o < int64(len(q.Options)) {
-				labels = append(labels, q.Options[o].Label)
-			}
-		}
-		text := ""
-		if r.Text != nil {
-			text = *r.Text
-		}
-		answers[q.Question] = text
-		if len(labels) > 0 {
-			answers[q.Question] = strings.Join(labels, ", ")
-			if text != "" {
-				notes[q.Question] = map[string]string{"notes": text}
-			}
+		answer, note := c.answerOf(i)
+		answers[q.Text] = answer
+		if note != "" {
+			notes[q.Text] = map[string]string{"notes": note}
 		}
 	}
 	input := maps.Clone(c.input)
@@ -298,13 +231,4 @@ func interruptLine() ([]byte, error) {
 		"type": "control_request", "request_id": uuid.NewV7().String(),
 		"request": map[string]any{"subtype": "interrupt"},
 	})
-}
-
-// marshalLine encodes v as one line of JSON, with no newline.
-func marshalLine(v any) ([]byte, error) {
-	b, err := json.Marshal(v, lenient)
-	if err != nil {
-		return nil, fmt.Errorf("write a line for claude: %w", err)
-	}
-	return b, nil
 }

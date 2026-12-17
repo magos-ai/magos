@@ -1,0 +1,21 @@
+out: {"id":1,"method":"initialize","params":{"clientInfo":{"name":"magos","title":"Magos","version":"dev"}}}
+in: {"id":1,"result":{}}
+out: {"method":"initialized"}
+out: {"id":2,"method":"thread/start","params":{"approvalPolicy":"never","sandbox":"danger-full-access","developerInstructions":"When you ask the person a question with request_user_input_async, end your turn right after it: do not sleep or wait, and do not answer for the person. Their answer comes as the next user message."}}
+in: {"id":2,"result":{"thread":{"id":"m"},"model":"gpt-6-luna"}}
+out: {"id":3,"method":"hooks/list","params":{"threadId":"m"}}
+in: {"id":3,"result":{"data":[{"cwd":"<tmp>","hooks":[],"errors":[],"warnings":[]}]}}
+out: {"id":4,"method":"turn/start","params":{"threadId":"m","input":[{"type":"text","text":""}]}}
+in: {"id":4,"result":{"turn":{"id":"t1","status":"inProgress"}}}
+in: {"method":"turn/started","params":{"threadId":"m","turn":{"id":"t1","status":"inProgress"}}}
+in: {"method":"item/completed","params":{"threadId":"m","turnId":"t1","item":{"type":"subAgentActivity","id":"call_s","kind":"started","agentThreadId":"c","agentPath":"/root/child"}}}
+in: {"method":"thread/status/changed","params":{"threadId":"c","status":{"type":"active"}}}
+in: {"method":"turn/completed","params":{"threadId":"m","turn":{"id":"t1","status":"completed"}}}
+in: {"method":"thread/status/changed","params":{"threadId":"c","status":{"type":"idle"}}}
+in: {"method":"turn/completed","params":{"threadId":"c","turn":{"id":"tc","status":"completed"}}}
+in: {"method":"item/completed","params":{"threadId":"m","turnId":"t1","item":{"type":"subAgentActivity","id":"subagent-interrupted-c","kind":"interrupted","agentThreadId":"c","agentPath":"/root/child"}}}
+event: {"kind":"started","harness":"codex","model":"gpt-6-luna"}
+event: {"kind":"toolCall","callId":"c","name":"Agent","arg":"/root/child","input":"{\"type\":\"subAgentActivity\",\"id\":\"call_s\",\"kind\":\"started\",\"agentThreadId\":\"c\",\"agentPath\":\"/root/child\"}"}
+event: {"kind":"toolResult","callId":"c","output":"","isError":true}
+event: {"kind":"turnEnded"}
+event: {"kind":"ended","outcome":"done","text":""}

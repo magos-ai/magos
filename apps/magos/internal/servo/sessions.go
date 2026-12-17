@@ -15,10 +15,12 @@ type session struct {
 	// ended is true once the Ended of the session has a number: a hello
 	// lists only the sessions that have not ended.
 	ended bool
-	// anytime is true for a harness that takes a send at any time: claude.
+	// anytime is true for a harness that takes a send at any time: each one
+	// but the script of the tests.
 	anytime bool
 	// idle is true while the last event of the session, past each Taken, is
-	// a TurnEnded.
+	// a TurnEnded, and no send came after it and the harness started no
+	// work.
 	idle bool
 	// open holds the ids of the open questions of the session.
 	open map[uuid.UUID]bool
@@ -71,7 +73,7 @@ func (s *servo) forward(ctx context.Context, m protocol.Message) {
 	switch m := m.(type) {
 	case protocol.Start:
 		sctx, stop := context.WithCancelCause(ctx)
-		ses = &session{anytime: m.Harness == "claude", open: map[uuid.UUID]bool{}, got: make(chan struct{}, 1), stop: stop}
+		ses = &session{anytime: m.Harness != "script", open: map[uuid.UUID]bool{}, got: make(chan struct{}, 1), stop: stop}
 		s.sessions[sid] = ses
 		s.running.Go(func() {
 			defer stop(nil)
@@ -153,11 +155,14 @@ func (ses *session) awaits(m protocol.Message) bool {
 // ends at a stop of the session, with the cause errStopped, and when the
 // Servo stops.
 func (s *servo) runHarness(ctx context.Context, sid uuid.UUID, ses *session, m protocol.Start) {
-	if m.Harness == "claude" {
-		s.claude(ctx, sid, ses, m)
+	switch {
+	case m.Harness == "claude":
+		s.runProcess(ctx, ses, m, &claudeHarness{calls: map[string]*askCall{}})
 		return
-	}
-	if !s.cfg.Script || m.Harness != "script" {
+	case m.Harness == "codex":
+		s.runProcess(ctx, ses, m, newCodexHarness())
+		return
+	case !s.cfg.Script || m.Harness != "script":
 		s.emit(sid, failed(fmt.Sprintf("this Servo has no harness %q", m.Harness)))
 		return
 	}

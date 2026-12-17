@@ -22,7 +22,13 @@ var claudeStarted = protocol.Started{Harness: "claude", Model: "fake"}
 // startClaude sends the start of a new session of the harness claude.
 func (p *peer) startClaude(prompt string, repository *string) protocol.Start {
 	p.t.Helper()
-	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: prompt, Repository: repository}
+	return p.startHarness("claude", prompt, repository)
+}
+
+// startHarness sends the start of a new session of harness.
+func (p *peer) startHarness(harness, prompt string, repository *string) protocol.Start {
+	p.t.Helper()
+	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: harness, Prompt: prompt, Repository: repository}
 	p.send(m)
 	return m
 }

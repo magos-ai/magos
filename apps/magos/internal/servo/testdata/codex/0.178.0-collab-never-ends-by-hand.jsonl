@@ -1,0 +1,20 @@
+out: {"id":1,"method":"initialize","params":{"clientInfo":{"name":"magos","title":"Magos","version":"dev"}}}
+in: {"id":1,"result":{}}
+out: {"method":"initialized"}
+out: {"id":2,"method":"thread/start","params":{"approvalPolicy":"never","sandbox":"danger-full-access","developerInstructions":"When you ask the person a question with request_user_input_async, end your turn right after it: do not sleep or wait, and do not answer for the person. Their answer comes as the next user message."}}
+in: {"id":2,"result":{"thread":{"id":"m"},"model":"gpt-6-luna"}}
+out: {"id":3,"method":"hooks/list","params":{"threadId":"m"}}
+in: {"id":3,"result":{"data":[{"cwd":"<tmp>","hooks":[],"errors":[],"warnings":[]}]}}
+out: {"id":4,"method":"turn/start","params":{"threadId":"m","input":[{"type":"text","text":""}]}}
+in: {"id":4,"result":{"turn":{"id":"t1","status":"inProgress"}}}
+in: {"method":"turn/started","params":{"threadId":"m","turn":{"id":"t1","status":"inProgress"}}}
+in: {"method":"item/started","params":{"threadId":"m","turnId":"t1","item":{"type":"collabAgentToolCall","id":"col1","tool":"spawnAgent","status":"inProgress","senderThreadId":"m","receiverThreadIds":[],"agentsStates":{}}}}
+in: {"method":"thread/status/changed","params":{"threadId":"c","status":{"type":"active"}}}
+in: {"method":"item/completed","params":{"threadId":"m","turnId":"t1","item":{"type":"collabAgentToolCall","id":"col1","tool":"spawnAgent","status":"completed","senderThreadId":"m","receiverThreadIds":["c"],"agentsStates":{}}}}
+in: {"method":"turn/completed","params":{"threadId":"m","turn":{"id":"t1","status":"completed"}}}
+err: gone
+exit: 1
+event: {"kind":"started","harness":"codex","model":"gpt-6-luna"}
+event: {"kind":"toolCall","callId":"col1","name":"Agent","arg":"spawnAgent","input":"{\"type\":\"collabAgentToolCall\",\"id\":\"col1\",\"tool\":\"spawnAgent\",\"status\":\"inProgress\",\"senderThreadId\":\"m\",\"receiverThreadIds\":[],\"agentsStates\":{}}"}
+event: {"kind":"toolResult","callId":"col1","output":"","isError":false}
+event: {"kind":"ended","outcome":"failed","text":"codex ended with code 1: gone"}

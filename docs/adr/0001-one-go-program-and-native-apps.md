@@ -8,6 +8,7 @@
 - 2026-11-28 #9: Confirmation. Was: "I-3 is review only until the test of #9 runs the core and the Servo as two processes and proves that they share nothing but the protocol".
 - 2026-12-01 #12: Decision and Consequences. Was: "(#12)", for the core that opens the app for a macOS tool.
 - 2026-12-04 #10: Decision. Was: "The tests of the harness adapters run on sessions recorded on this repository with short neutral tasks. A script replaces the home path and the account ids before the commit, and the harness version is in the file name."
+- 2026-12-17 #11: Decision. Was: "a test fails on a path of the person, an e-mail address or a field of an account".
 
 ## Context
 
@@ -78,8 +79,10 @@ We will build Magos as one Go program and native apps.
   adapters run on sessions recorded with short neutral tasks, in a new
   folder with no repository, so that no setup of a checkout is in them.
   The recording replaces the home path, the temp folder and the session
-  id; a test fails on a path of the person, an e-mail address or a field
-  of an account; and the harness version is in the file name (ADR 0012).
+  id. A recording of Codex keeps only the lines that the adapter reads.
+  A test fails on a path of the person, an e-mail address, the host
+  name, an installation id or a field of an account, of Claude Code or
+  of Codex. The harness version is in the file name (ADR 0012).
 
 ## Consequences
 

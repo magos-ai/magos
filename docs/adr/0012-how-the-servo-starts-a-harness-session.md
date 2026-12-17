@@ -1,7 +1,32 @@
-# 0012 The Servo starts the person's own harness CLI, isolated, in a folder that it chooses
+# 0012 The Servo starts the person's own harness CLI in a folder that it chooses
 
 - Status: accepted
 - Date: 2026-12-04
+
+## Updates
+
+- 2026-12-17 #11: Title. Was: "The Servo starts the person's own harness
+  CLI, isolated, in a folder that it chooses".
+- 2026-12-17 #11: Decision. Was: "Codex (#11) is one more name in
+  `runHarness`."
+- 2026-12-17 #11: Decision. Was: "Codex cannot drop the person's plugins
+  for one session (#5, #11). Its part of this ADR comes with #11."
+- 2026-12-17 #11: Decision, *The tests*. Was: "A test with the flag
+  `-record-claude` records them again with the real `claude`, on Claude
+  Haiku and the person's plan."
+- 2026-12-17 #11: Consequences. Was: "#11 uses the folder, the start of a
+  process, the reader of lines and the login `PATH` as they are."
+- 2026-12-17 #11: Context. Was: "a session gets none of the person's
+  plugins, skills, rules, hooks or MCP servers".
+- 2026-12-17 #11: Options considered. Was: "The harness CLI with flags
+  that drop the person's setup, in the adapter's files of the Servo
+  package: chosen."
+- 2026-12-17 #11: Consequences. Was: "Good: a session loads only what
+  Magos gives it and what its repository holds" and "Until #94 a session
+  has no plugin, runs on the defaults of Claude Code,".
+- 2026-12-17 #11: Confirmation. Was: "Tests: `TestClaudeStartsIsolated`
+  checks the command line, the folder and the environment;
+  `TestClaudeCases` replays the recorded sessions;".
 
 ## Context
 
@@ -13,8 +38,8 @@ I-5 says: "Each Servo starts the unmodified CLI of a harness, under the
 login of the person who owns that computer."
 
 On 2026-12-04 the owner decided that the harness is the person's, but
-Magos runs it: a session gets none of the person's plugins, skills,
-rules, hooks or MCP servers, and Magos gives it what it needs (PDR
+Magos runs it: a Claude Code session gets none of the person's plugins,
+skills, rules, hooks or MCP servers, and Magos gives it what it needs (PDR
 0005). Each Servo reports what is on its computer, and Magos picks what
 a session gets (#94). In the owner's 21 Claude Code sessions on this
 repository, craft was in 20, other plugins of the person in 11, and MCP
@@ -28,15 +53,22 @@ and its socket (ADR 0003).
 ## Options considered
 
 - The harness CLI with flags that drop the person's setup, in the
-  adapter's files of the Servo package: chosen.
-- An interface of a harness now, with `script` and `claude` as its two
-  implementations: dropped, as it rewrites the script with no gain
-  today. Codex (#11) is one more name in `runHarness`.
-- A package of its own, `internal/servo/claude`: dropped, as it needs
-  `emit` and the inbox of a session as exported types or callbacks, a
-  second API inside the Servo for one caller.
-- The person's own setup as it is: dropped, as Magos then does not
-  control what a session loads.
+  adapter's files of the Servo package: chosen for Claude Code.
+- One loop of a harness process, with a small interface that the
+  adapter of each harness implements, and the script of the tests
+  apart: chosen in #11.
+- An interface of a harness with `script` and `claude` as its two
+  implementations: dropped in #10, as it rewrites the script with no
+  gain.
+- Codex as one more name in `runHarness`, with a loop of its own:
+  dropped in #11, as the start, the harness log, stderr, the writer of
+  stdin and the stop would be a second copy that changes with the first.
+- A package of its own for each harness, as `internal/servo/claude`:
+  dropped, as it needs `emit` and the inbox of a session as exported
+  types or callbacks, a second API inside the Servo for one caller.
+- The person's own setup as it is: dropped for Claude Code, as Magos
+  then does not control what a session loads. Codex has no flag that
+  drops it (#5), so a Codex session loads it.
 - The whole environment of the login shell: dropped, as a profile can
   export `ANTHROPIC_API_KEY`, which moves a session from the plan to
   the API, and I-4 keeps Magos away from a login.
@@ -49,7 +81,14 @@ We will start each harness session this way.
 
 - The Servo starts the person's own CLI, unmodified, on the person's
   login. The Servo reads no file of the harness's own folder, as
-  `~/.claude`.
+  `~/.claude` or `~/.codex`.
+- One loop, `runProcess` of `harness.go`, runs the process of each
+  harness: it starts it, writes each line of stdout whole into the
+  harness log, keeps the last line of stderr, writes stdin from a
+  goroutine of its own, and stops the process. The adapter of a harness
+  gives the command line, turns each line of stdout into events, writes
+  the sends and replies of the person, and interrupts a turn. A line
+  can end the session as failed.
 - A session with no repository runs in a new folder of its own,
   `<servo data>/sessions/<session id>`, mode 0700. It stays after the
   session ends. A session with a repository runs in the person's
@@ -85,35 +124,76 @@ We will start each harness session this way.
   waits for the person: a background task starts a new turn with no
   message, and that turn begins with `started`.
 
+**Codex.**
+
+- The command line is `codex app-server --disable memories`, with
+  JSON-RPC on stdin and stdout. The Servo writes `initialize` and
+  `initialized`, then `thread/start` with no `cwd`, so the thread takes
+  the folder of the process, with `approvalPolicy: "never"`,
+  `sandbox: "danger-full-access"` and one sentence of Magos in
+  `developerInstructions`: end the turn right after a question, as the
+  answer comes as the next user message. Then `hooks/list`, then
+  `turn/start` with the prompt. A send or a reply goes as `turn/start`:
+  during a turn, Codex adds it to that turn.
+- Codex has no flag that drops the person's setup for one session
+  (#5): a session loads the person's plugins, skills, hooks, MCP servers
+  and `~/.codex/AGENTS.md`, as craft (PDR 0005). Only the memories of
+  Codex are off. Which parts a session gets is #94's.
+- Each enabled hook whose `trustStatus` is neither `trusted` nor
+  `managed` ends the session as failed before its first turn, with the
+  paths of those hooks and the way to trust them in `codex`: Codex runs
+  no such hook, and app-server has no person to ask.
+- `thread/start` with a `cwd` in a git repository marks that folder as
+  trusted in the person's `~/.codex/config.toml`. The Servo sends no
+  `cwd`, and in the walk of #11 two sessions in a git checkout wrote
+  nothing there. When a release of Codex writes it, the Servo lets it:
+  the person listed the checkout in `checkouts`, and the session runs
+  with full access anyway.
+- The harness log holds what Codex prints on stdout: the plan of the
+  person, the host name, the installation id, the commands of the
+  person's hooks and the names of their MCP servers.
+- `turnEnded` of Codex is held while a sub-agent works: another thread
+  that is active, or a sub-agent of a `subAgentActivity` that has no
+  `completed` or `interrupted` yet. So a stop after `turnEnded` ends a
+  Codex session as done, and a stop while it is held as cancelled. Codex
+  ends its turn after a question, so the answer starts work again: once
+  the Servo has written it, a stop ends the session as cancelled until
+  the next `turnEnded`. A stop that comes before the Servo writes it
+  ends the session as done, as Codex never got the answer.
+
 **The tests.** They replay recorded sessions through a mock of the start
 of the process (ADR 0001, ADR 0011). A test with the flag
 `-record-claude` records them again with the real `claude`, on Claude
-Haiku and the person's plan. It is off by default, and CI never sets
-it. It overrides the rule of `craft:go-conventions` that no test starts
-a real model: only a test drives the Servo as the replay runs it.
-
-Codex cannot drop the person's plugins for one session (#5, #11). Its
-part of this ADR comes with #11.
+Haiku and the person's plan, and a test with the flag `-record-codex`
+with the real `codex`, on `gpt-6-luna` at low effort and the person's
+plan. The recorder of Codex keeps only the lines that the adapter reads.
+The flags are off by default, and CI never sets them. They override the
+rule of `craft:go-conventions` that no test starts a real model: only a
+test drives the Servo as the replay runs it.
 
 ## Consequences
 
-Good: a session loads only what Magos gives it and what its repository
-holds; the session id of Magos is the session id of Claude Code, so #14
+Good: a Claude Code session loads only what Magos gives it and what its
+repository holds; the session id of Magos is the session id of Claude Code, so #14
 resumes a session with `--resume <id>`; under launchd the Servo finds the
-CLI that the person's terminal finds; #11 uses the folder, the start of a
-process, the reader of lines and the login `PATH` as they are.
+CLI that the person's terminal finds; Codex uses the folder, the loop of
+a process, the reader of lines and the login `PATH` of Claude Code, and
+a third harness adds only its adapter.
 
 Bad: the repository's own setup loads: its `CLAUDE.md`, its skills, its
 hooks, and a plugin that its settings turn on from the person's install.
 Only the plan login is checked: a login through the API has no run yet.
-Until #94 a session has no plugin, runs on the defaults of Claude Code,
-and two sessions of one repository share the person's working tree until
+Until #94 a Claude Code session has no plugin and runs on the defaults of
+Claude Code, and two sessions of one repository share the person's working tree until
 craft makes a worktree. A kill after the wait can leave a child of the
 Bash tool, which runs in a process group of its own (#24). With
 `bypassPermissions` a session can do what the person can: the guard of
 `MAGOS_SESSION` stops a mistake, not a session that wants to reach the
 core (#24). A `claude` that only a shell alias reaches is not found. A
-recording of the tests runs on the person's plan. A
+recording of the tests runs on the person's plan. A Codex session loads
+the person's whole setup until #94, and a hook of the person that is not
+trusted stops it. Its `turnEnded` waits for a sub-agent that never ends
+until a stop. A
 `CLAUDE_*` variable of the person, as `CLAUDE_CONFIG_DIR`, does not
 reach a session; under launchd the Servo has none anyway, as only `PATH`
 comes from the login shell.
@@ -124,8 +204,10 @@ None. I-4 and I-5 hold as they are written.
 
 ## Confirmation
 
-Tests: `TestClaudeStartsIsolated` checks the command line, the folder
-and the environment; `TestClaudeCases` replays the recorded sessions;
+Tests: `TestClaudeStartsIsolated` and `TestCodexStarts` check the
+command line, the folder and the environment; `TestClaudeCases` and
+`TestCodexCases` replay the recorded sessions; `TestCodexFilter` checks
+the lines that a recording of Codex keeps;
 `TestRecordingsHoldNoPrivateText` checks the recordings;
 `TestLoginPath` and `TestHarnessEnv` check the environment;
 `TestSessionTakesNoDefaultFolder` checks the guard.
