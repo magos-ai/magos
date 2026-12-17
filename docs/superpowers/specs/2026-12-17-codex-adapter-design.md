@@ -396,7 +396,7 @@ harness log, as for Claude Code.
   | --- | --- | --- | --- | --- |
   | `commandExecution` | `Shell` | the command of its one `commandActions` entry, else `command` | `aggregatedOutput` | `status` is not `completed`, or `exitCode` is not 0 |
   | `fileChange` | `Edit` | the path of its first change | empty | `status` is not `completed` |
-  | `mcpToolCall` | `<server>/<tool>` | empty | the text of its `result`, or the message of its `error` | an `error` |
+  | `mcpToolCall` | `<server>/<tool>` | empty | the text of its `result`, or the message of its `error` | `status` is `failed`, or an `error` |
   | `webSearch` | `WebSearch` | `query` | empty | false |
   | `collabAgentToolCall` | `Agent` | `tool` | empty | `status` is `failed` |
   | `subAgentActivity`, `kind: "started"` | `Agent` | `agentPath` | | |

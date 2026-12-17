@@ -45,6 +45,9 @@ func TestCodexSteps(t *testing.T) {
 			`{"type":"mcpToolCall","id":"exec-1","server":"s","tool":"t","status":"failed","arguments":{},` +
 				`"result":{"content":[{"type":"text","text":"not found"}]},"error":null}`,
 			protocol.ToolCall{Name: "s/t"}, protocol.ToolResult{Output: "not found", IsError: true}},
+		{"an MCP call that failed with no result and no error fails",
+			`{"type":"mcpToolCall","id":"exec-1","server":"s","tool":"t","status":"failed","arguments":{},"result":null,"error":null}`,
+			protocol.ToolCall{Name: "s/t"}, protocol.ToolResult{IsError: true}},
 		{"a web search gives its query",
 			`{"type":"webSearch","id":"exec-1","query":"go json"}`,
 			protocol.ToolCall{Name: "WebSearch", Arg: "go json"}, protocol.ToolResult{}},

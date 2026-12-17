@@ -135,9 +135,11 @@ func stepResult(it codexItem) (protocol.ToolResult, bool) {
 	case "fileChange":
 		r.IsError = it.Status != "completed"
 	case "mcpToolCall":
+		// A tool that gave an error has a result, and its call failed.
+		r.IsError = it.Status == "failed" || it.Error != nil
 		switch {
 		case it.Error != nil:
-			r.Output, r.IsError = it.Error.Message, true
+			r.Output = it.Error.Message
 		case it.Result != nil:
 			var texts []string
 			for _, c := range it.Result.Content {
@@ -145,8 +147,7 @@ func stepResult(it codexItem) (protocol.ToolResult, bool) {
 					texts = append(texts, c.Text)
 				}
 			}
-			// A tool that gave an error has a result, and its call failed.
-			r.Output, r.IsError = strings.Join(texts, "\n"), it.Status == "failed"
+			r.Output = strings.Join(texts, "\n")
 		}
 	case "webSearch":
 	case "collabAgentToolCall":
