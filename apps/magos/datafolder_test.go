@@ -26,6 +26,7 @@ func TestPrivateFolder(t *testing.T) {
 	}{
 		{"a folder of the user that only the user can open passes", 0o700, 0o700, me, "", ""},
 		{"a folder that others can open is refused with its mode", 0o700, 0o755, me, "Other users can open the folder", "chmod 700"},
+		{"a folder that its group can open is refused", 0o700, 0o750, me, "Other users can open the folder", "chmod 700"},
 		{"a folder that others can write is refused with no chmod", 0o700, 0o777, me, "Other users can write the folder", own},
 		{"a folder of another user is refused with its owner", 0o700, 0o700, me + 1, "belongs to the user " + u.Username, own},
 		{"a folder in a folder that others can write is refused", 0o777, 0o700, me, "Other users can write the folder", own},

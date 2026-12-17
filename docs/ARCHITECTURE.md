@@ -152,9 +152,10 @@ only code that touches `core.db`, in SQLite (ADR 0005).
   of its user that no other user can open. Each folder above it must
   belong to the user or to root, and no other user may write it, but
   for a folder with the sticky bit, as `/tmp`. The role uses the path
-  with no symbolic link. The files of a data folder have the mode 0600,
-  `core.db` too. After each dial, the Servo reads the user of the
-  process at the other end of the socket, and stops on another user.
+  with no symbolic link. The files that magos makes in a data folder
+  have the mode 0600, `core.db` too. After each dial, the Servo reads
+  the user of the process at the other end of the socket, and stops on
+  another user.
 - **The log** (ADR 0011). The core and the Servo log through the
   standard `log`, with the level first in the text: `[INFO]`, `[WARN]`
   or `[ERROR]`. `main.go` sets it up with lgr, which adds the time and

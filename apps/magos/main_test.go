@@ -351,6 +351,21 @@ func TestLogFlagRefusesALink(t *testing.T) {
 	assert.Empty(t, b, "the linked file")
 }
 
+// A role uses its data folder by the path with no symbolic link, so a link
+// that the check did not read cannot point to another folder later.
+func TestDataFolderThroughALinkIsTheRealOne(t *testing.T) {
+	data := shortDir(t)
+	link := filepath.Join(shortDir(t), "link")
+	require.NoError(t, os.Symlink(data, link))
+	_, out := startRole(t, nil, "serve", "--data", link)
+	line, err := bufio.NewReader(out).ReadString('\n')
+	require.NoError(t, err, "first role: %q", line)
+	second, out2 := startRole(t, nil, "serve", "--data", link)
+	got, _ := io.ReadAll(out2)
+	assertExitCode(t, second.Wait(), 1, "second role")
+	assert.Equal(t, "Another core runs on "+data+".\nStop it, or give another --data.\n", string(got), "second role printed")
+}
+
 // A role takes no data folder that another user can open, or replace from a
 // folder above it, as /tmp/magos that another user made first: that user
 // could read core.db, or put a socket of their own in place of the core's.

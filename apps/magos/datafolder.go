@@ -45,7 +45,7 @@ func privateFolder(dir string, uid int) (string, *refusal) {
 		case p == path && mode.Perm()&0o077 != 0:
 			return "", &refusal{
 				fmt.Sprintf("Other users can open the folder %s (mode %#o)", p, mode.Perm()),
-				fmt.Sprintf("Run chmod 700 %s, or give another --data.", p),
+				fmt.Sprintf("Run chmod 700 %q, or give another --data.", p),
 			}
 		case p != path && owner != uid && owner != 0:
 			problem = fmt.Sprintf("The folder %s belongs to the user %s, who can replace the folder %s in it", p, userName(owner), path)
