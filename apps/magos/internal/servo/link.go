@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 	"uuid"
 
@@ -83,11 +82,8 @@ func (s *servo) run(ctx context.Context) error {
 // the Servo: a process of another user, at a socket that a folder open to it
 // holds, would start sessions as this user.
 func (s *servo) ownCore(nc net.Conn) error {
-	sc, ok := nc.(syscall.Conn)
-	if !ok {
-		return fmt.Errorf("the connection to %s has no socket of the system", s.cfg.Core)
-	}
-	raw, err := sc.SyscallConn()
+	// A dial of "unix" gives a *net.UnixConn.
+	raw, err := nc.(*net.UnixConn).SyscallConn()
 	if err != nil {
 		return fmt.Errorf("read the socket %s: %w", s.cfg.Core, err)
 	}
