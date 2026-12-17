@@ -1,0 +1,94 @@
+package servo
+
+import (
+	"log"
+	"slices"
+	"strings"
+	"uuid"
+
+	"github.com/magos-ai/magos/apps/magos/internal/protocol"
+)
+
+// askedQuestion is a question that a harness asked, with its options as the
+// harness gave them.
+type askedQuestion struct {
+	header, text string
+	options      []askedOption
+	multiple     bool
+}
+
+// askedOption is an option of a question, with its label as the harness gave
+// it.
+type askedOption struct{ label, description string }
+
+// questionCall holds the questions of one call of a harness, their ids and
+// their replies.
+type questionCall struct {
+	questions []askedQuestion
+	ids       []uuid.UUID
+	replies   map[uuid.UUID]protocol.Reply
+}
+
+// newQuestionCall gives the call of qs and their events, in order, with the
+// call callID. The suffix " (Recommended)" of a label becomes the mark of its
+// option.
+func newQuestionCall(callID string, qs []askedQuestion) (*questionCall, []protocol.Question) {
+	c := &questionCall{questions: qs, replies: map[uuid.UUID]protocol.Reply{}}
+	evs := make([]protocol.Question, 0, len(qs))
+	for _, q := range qs {
+		ev := protocol.Question{ID: uuid.NewV7(), Header: q.header, Text: q.text, Form: protocol.FreeText{}, CallID: &callID}
+		if len(q.options) > 0 {
+			choice := protocol.Choice{Multiple: q.multiple, FreeText: true}
+			for _, o := range q.options {
+				label, recommended := strings.CutSuffix(o.label, " (Recommended)")
+				choice.Options = append(choice.Options, protocol.Option{Label: label, Description: o.description, Recommended: recommended})
+			}
+			ev.Form = choice
+		}
+		c.ids = append(c.ids, ev.ID)
+		evs = append(evs, ev)
+	}
+	return c, evs
+}
+
+// answer keeps r, a reply to a question of c, and reports whether each
+// question of c has its reply. A reply to another question changes nothing.
+// An index out of the options of its question is logged, and the answer
+// skips it.
+func (c *questionCall) answer(r protocol.Reply) bool {
+	i := slices.Index(c.ids, r.Question)
+	if i < 0 {
+		return false
+	}
+	q := c.questions[i]
+	for _, o := range r.Options {
+		if o < 0 || o >= int64(len(q.options)) {
+			log.Printf("[WARN] the reply to %s names the option %d, which it does not have", q.text, o)
+		}
+	}
+	c.replies[r.Question] = r
+	return len(c.replies) == len(c.ids)
+}
+
+// answerOf gives the answer to the question i and its note. The answer is the
+// full labels of the chosen options, joined with ", ", or with no option the
+// text of the reply. The note is the text of a reply that has options too,
+// else "".
+func (c *questionCall) answerOf(i int) (answer, note string) {
+	q := c.questions[i]
+	r := c.replies[c.ids[i]]
+	var labels []string
+	for _, o := range r.Options {
+		if o >= 0 && o < int64(len(q.options)) {
+			labels = append(labels, q.options[o].label)
+		}
+	}
+	text := ""
+	if r.Text != nil {
+		text = *r.Text
+	}
+	if len(labels) == 0 {
+		return text, ""
+	}
+	return strings.Join(labels, ", "), text
+}
