@@ -70,9 +70,10 @@ and in the centre (ADR 0013).
     and the page stacks. `Window/RunnersButton.swift` is the runners
     button, which the rail draws. `Workspaces/` holds the rail with its
     switcher, the face of a workspace (`WorkspaceTileFace.swift`),
-    which the sheet that makes a workspace draws, and
-    `WorkspaceStore.swift`, the workspaces of the last welcome, with the
-    agents and the sessions of each place. `Settings/` holds the
+    which the sheet that makes a workspace draws, the sheet that makes a
+    project (`NewProjectSheet.swift`), and `WorkspaceStore.swift`, the
+    workspaces of the last welcome, with the agents and the sessions of
+    each place, the adds and the open sheet. `Settings/` holds the
     Settings window.
     `Characters/` plays the Rive characters: `CharacterTheme.swift`
     loads the built-in theme, whose two files `flame/` links from
@@ -80,7 +81,8 @@ and in the centre (ADR 0013).
     character, and `Pointer.swift` follows the pointer in the window.
     It also holds the face of an agent on the rail and the tabs, its
     flame or its initials by the setting (`AgentFace.swift`), the pair
-    of each slot (`ThemeManifest.swift`), and the state of an agent,
+    of each slot and of a look that the core keeps
+    (`ThemeManifest.swift`), and the state of an agent,
     made from its sessions (`AgentStatus.swift`). `Sessions/` holds
     `SessionStore.swift`, the state of the sessions and of the Servos
     online that the views, the badge and `Notifier.swift` read, and the

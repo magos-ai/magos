@@ -13,6 +13,7 @@
 - 2026-12-04 #19: Decision, themes. Was: "stays (#19, PDR 0005)."
 - 2026-12-06 #104: Decision, which main agent. Was: "The main agent starts as crown and violet".
 - 2026-12-07 #103: Decision. Was: "The main agent of a workspace starts as crown and violet, Development as one tongue and blue, and each new agent gets the next free pair.", "The state of an agent comes from the sessions of its workspace", and "every agent is its flame, at every size from 18 px up."
+- 2026-12-08 #112: Decision. Was: "The agents of its projects take the theme's pairs in order, then a fixed sequence that uses each pair without the crown once before any repeats (ADR 0007). The person can pick another pair."
 
 ## Decision
 
@@ -24,10 +25,15 @@
   nine: red, orange, amber, green, teal, blue, indigo, violet, pink. The
   pair of shape and colour names the agent. The main agent of a
   workspace is the crown in the workspace's own colour, so the switcher
-  and its main agent are one colour. The agents of its projects take
-  the theme's pairs in order, then a fixed sequence that uses each pair
-  without the crown once before any repeats (ADR 0007). The person can
-  pick another pair.
+  and its main agent are one colour. The person picks the shape and the
+  colour of a project's main agent in the sheet that makes the project
+  (#112), and the core keeps them, so each client shows the same pair.
+  The sheet starts on the first free pair: in the order of the theme's
+  pairs, then of a fixed sequence that uses each pair without the crown
+  once before any repeats, the first that no agent of the workspace
+  wears (ADR 0007). Two agents may wear one pair. An agent with no kept
+  pair takes the pair of its place in that order. A pick after the add
+  comes with the themes and the agent's settings (#93, #115).
 - The pose and the mark of each state show what the agent does: idle,
   working, waiting for you, PR open, merged, failed, stuck and off. A
   change of state plays one cycle of the new state, a short nudge plays
@@ -67,6 +73,11 @@
   four variants (#18).
 - The owner's rule of 2026-12-03 in #19: a character moves only on a
   trigger, because a row of flames that loop on their own reads as noise.
+- The owner's choice on 2026-12-08 (#112): "если у нас проект создается
+  вместе с агентом, то мы же можем сразу выбрать форму и цвет агента?"
+  (if a project is made with its agent, can we pick the agent's shape
+  and colour at once?), the pick kept by the core, and two agents may
+  wear one pair.
 - Rive's word that exported files keep working after a plan ends, "Your
   exports will keep working exactly as they do today — forever"
   (https://rive.app/blog/rive-s-new-9-mo-plan). Rive's terms do not say
@@ -79,6 +90,15 @@ agents apart at 18 px.
 
 ## Options considered
 
+- The pair of an agent's place only, with a pick later (#93): dropped
+  on 2026-12-08 (#112), because a project is made with its agent, and
+  the person picks the agent's look there.
+- A pick kept on each Mac: dropped on 2026-12-08 (#112), as for the look
+  of a workspace (ADR 0009), because a second Mac and the iPhone app
+  would show another pair.
+- One pair for each agent of a workspace, never worn twice: dropped on
+  2026-12-08 (#112); the sheet starts on a free pair, and the person may
+  pick a worn one with the preview in sight.
 - The main agent as crown and violet in every workspace: dropped on
   2026-12-07 (#103), because an indigo switcher over a violet crown
   read as two things.

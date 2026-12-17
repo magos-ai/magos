@@ -21,6 +21,10 @@
 - 2026-12-06 #104: Decision, *No live update*. Was: "appends a workspace that it adds from its own result, with the trimmed name and the two keys,"
 - 2026-12-06 #104: Consequences. Was: "An id is looked up only in the table of its own kind, so the core makes no rule for an id that a client uses twice across kinds.", and "The welcome holds every workspace, project and live grant"
 - 2026-12-06 #104: Confirmation. Was: no test of the agents.
+- 2026-12-08 #112: Decision, *The agents*. Was: no look of an agent.
+- 2026-12-08 #112: Decision, *The list goes in the welcome*. Was: "its main agent, its projects with their agents,".
+- 2026-12-08 #112: Decision, *No live update*. Was: "appends a workspace that it adds from its own result, with the trimmed name, the two keys and its main agent (the id of the add, the trimmed name, and `main`), until the next welcome gives the stored form."
+- 2026-12-08 #112: Confirmation. Was: no test of the look of an agent.
 
 ## Context
 
@@ -113,7 +117,13 @@ threads in the log.
   `core.db` its main agent, with the id and the name of the place. A
   `core.db` that holds a workspace and a project with one id fails the
   migration, and the core does not start. A later rename of a place
-  writes its main agent too.
+  writes its main agent too. The migration `0005_agent_look.sql` adds
+  to `agents` the columns `color` and `detail`, the look of a project's
+  main agent, as keys of the theme, as `teal` or `curl` (ADR 0007,
+  #112). Both are NULL in an old row and for the main agent of a
+  workspace, which wears the crown in the workspace's colour.
+  `addProject` checks the two as `addWorkspace` checks its colour and
+  glyph, and the core keeps no list of them either.
 - **The runs and the threads.** A run is a session of the log, and in
   M1 a thread is one session. So they get no tables of their own. #14
   adds the harness session id that it needs, and a thread of several
@@ -200,7 +210,8 @@ threads in the log.
   that one function, with no change of the tables.
 - **The list goes in the welcome.** A client that asks for the overview
   (ADR 0008) gets `Welcome.workspaces`: each workspace with its
-  colour, its glyph, its main agent, its projects with their agents,
+  colour, its glyph, its main agent, its projects with their agents and
+  the colour and the detail of each,
   and the live grants of each, in the order of the adds. A core with none sends `[]`. A client that does not
   ask for the overview gets no list. This adds to the welcome of ADR
   0008.
@@ -210,8 +221,9 @@ threads in the log.
   core. The Mac app (#81) reads the list of the
   welcome, and appends a workspace that it adds from its own result,
   with the trimmed name, the two keys and its main agent (the id of the
-  add, the trimmed name, and `main`), until the next welcome gives
-  the stored form. A result gives no stored value: the core trims a name
+  add, the trimmed name, and `main`), and a project in the same way,
+  with its main agent in the two keys of its look (#112), until the
+  next welcome gives the stored form. A result gives no stored value: the core trims a name
   and a hint and writes a resource in lower case, and the app sees that
   form in the list of its next welcome. A live update
   comes with the iPhone app (#26): the whole list to each client after
@@ -269,10 +281,12 @@ None.
 ## Confirmation
 
 `TestWorkspaceCommands`, `TestDispatchScope`,
-`TestDispatchAfterTheGrant`, `TestWorkspacesInTheWelcome` and
-`TestWorkspaceLook` in `apps/magos/internal/core/workspaces_test.go`;
+`TestDispatchAfterTheGrant`, `TestWorkspacesInTheWelcome`,
+`TestWorkspaceLook` and `TestAgentLook` in
+`apps/magos/internal/core/workspaces_test.go`;
 `TestVersionOneKeepsItsLog`, `TestVersionTwoKeepsItsWorkspaces`,
-`TestVersionThreeGetsMainAgents`, `TestForeignKeysHold`,
+`TestVersionThreeGetsMainAgents`, `TestVersionFourKeepsAgentsWithNoLook`,
+`TestForeignKeysHold`,
 `TestWorkspacesInOrder`, `TestOneMainAgent`, `TestMainAgentOfAPlace`
 and `TestLiveGrantIsUnique` in
 `apps/magos/internal/core/store_test.go`; a line of each new message
