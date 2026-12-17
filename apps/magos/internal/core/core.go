@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 	"uuid"
@@ -26,7 +27,8 @@ type Config struct {
 	// Dir is the data folder of the core, with no symbolic link in its path.
 	// It exists, only this user can open it, and main holds its lock.
 	Dir string
-	// TestStop is the value of MAGOS_TEST_STOP, a hook of the tests.
+	// TestStop is the value of MAGOS_TEST_STOP, a hook of the tests: one of
+	// testStops, or "" for none.
 	TestStop string
 }
 
@@ -37,6 +39,9 @@ const (
 	// pageSize is the count of entries that one read of the log gives.
 	pageSize = 500
 )
+
+// testStops are the points where MAGOS_TEST_STOP can stop the core.
+var testStops = []string{"afterDispatch", "afterAnswer", "beforeStore", "afterStore"}
 
 // core is the state of a running core. mu guards the fields below it, and
 // keeps the writes to the log in one order.
@@ -61,10 +66,23 @@ type core struct {
 	fetches map[uuid.UUID]*fetch
 }
 
+// newCore gives a core of cfg on the store st, with its maps made.
+func newCore(cfg Config, st *store) *core {
+	return &core{
+		cfg: cfg, store: st,
+		servos: map[uuid.UUID]*servoConn{}, clients: map[*conn]chan struct{}{},
+		pending: map[uuid.UUID]protocol.LogEntry{},
+		files:   map[uuid.UUID]uuid.UUID{}, fetches: map[uuid.UUID]*fetch{},
+	}
+}
+
 // Run runs the core until ctx is done: it listens on <Dir>/magos.sock and
 // serves the Servos and the clients there. It returns nil when ctx ends, and
 // the error that stops its start.
 func Run(ctx context.Context, cfg Config) error {
+	if cfg.TestStop != "" && !slices.Contains(testStops, cfg.TestStop) {
+		return fmt.Errorf("MAGOS_TEST_STOP is %q: give one of %s", cfg.TestStop, strings.Join(testStops, ", "))
+	}
 	sock := filepath.Join(cfg.Dir, "magos.sock")
 	if n := len(sock); n > maxSocketPath {
 		return fmt.Errorf("the socket path %s is %d bytes, and macOS allows %d: give a shorter data folder",
@@ -75,12 +93,7 @@ func Run(ctx context.Context, cfg Config) error {
 		return err
 	}
 	defer st.Close()
-	c := &core{
-		cfg: cfg, store: st,
-		servos: map[uuid.UUID]*servoConn{}, clients: map[*conn]chan struct{}{},
-		pending: map[uuid.UUID]protocol.LogEntry{},
-		files:   map[uuid.UUID]uuid.UUID{}, fetches: map[uuid.UUID]*fetch{},
-	}
+	c := newCore(cfg, st)
 	err = c.load()
 	if err != nil {
 		return err
@@ -142,7 +155,7 @@ func (c *core) load() error {
 		}
 	}
 	var lost []uuid.UUID
-	for _, s := range c.fold.Overview.Sessions {
+	for _, s := range c.fold.Sessions() {
 		if s.Connected && !slices.Contains(lost, s.Servo) {
 			lost = append(lost, s.Servo)
 		}
@@ -173,6 +186,7 @@ func (c *core) addEntry(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry,
 		select {
 		case wake <- struct{}{}:
 		default:
+			// A wake waits already: the stream reads each new entry at it.
 		}
 	}
 	return e, true, nil

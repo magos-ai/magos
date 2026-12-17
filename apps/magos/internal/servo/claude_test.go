@@ -2,6 +2,7 @@ package servo
 
 import (
 	json "encoding/json/v2"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,12 +19,6 @@ import (
 )
 
 var claudeStarted = protocol.Started{Harness: "claude", Model: "fake"}
-
-// startClaude sends the start of a new session of the harness claude.
-func (p *peer) startClaude(prompt string, repository *string) protocol.Start {
-	p.t.Helper()
-	return p.startHarness("claude", prompt, repository)
-}
 
 // startHarness sends the start of a new session of harness.
 func (p *peer) startHarness(harness, prompt string, repository *string) protocol.Start {
@@ -65,12 +60,24 @@ func gone(t *testing.T, pid int) {
 	require.ErrorIs(t, syscall.Kill(pid, 0), syscall.ESRCH, "the process %d", pid)
 }
 
+// ended waits until the process pid, a child of a child, has ended: the
+// system waits for it after its parent ends, not the test.
+func ended(t *testing.T, pid int) {
+	t.Helper()
+	require.NotZero(t, pid, "the pid of the child")
+	require.Eventually(t, func() bool { return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) }, waitLimit, 10*time.Millisecond,
+		"the process %d", pid)
+}
+
 // The session runs in its own folder, with the flags of isolation, the id of
-// the session, and none of the variables of a Claude Code session.
+// the session, and none of the variables of a Claude Code session. The process
+// leads a session of processes of its own, with no terminal. The signals to
+// its group at its end log nothing.
 func TestClaudeStartsIsolated(t *testing.T) {
 	t.Setenv("CLAUDECODE", "1")
-	s, _, p := connected(t, Config{}, fakeClaude(t, "chat"))
-	m := p.startClaude("Hello.", nil)
+	logs := captureLog(t)
+	s, _, p := connected(t, Config{}, fakeHarness(t, "claude", "chat"))
+	m := p.startHarness("claude", "Hello.", nil)
 	p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, claudeStarted, protocol.AgentText{Text: "echo: Hello."}, protocol.TurnEnded{})
 	info := fakeInfoOf(t, s, m.Session)
 	assert.Equal(t, append(slices.Clone(claudeArgs), "--session-id", m.Session.String()), info.Args)
@@ -81,16 +88,18 @@ func TestClaudeStartsIsolated(t *testing.T) {
 	assert.Equal(t, want, got, "the folder of the process")
 	assert.Equal(t, m.Session.String(), info.Session, "MAGOS_SESSION")
 	assert.False(t, info.ClaudeCode, "CLAUDECODE is set")
+	assert.Equal(t, info.Pid, info.Sid, "the process leads its session")
 	p.stopSession(5, m.Session)
 	p.bodies(6, m.Session, protocol.Ended{Outcome: protocol.EndingDone})
 	gone(t, info.Pid)
+	assert.Zero(t, logs.count("[WARN]"), "warnings in the log")
 }
 
 // A long send while Claude Code writes much output holds neither side: the
 // session takes both, and a stop ends it.
 func TestClaudeLongSendDuringOutput(t *testing.T) {
-	_, _, p := connected(t, Config{}, fakeClaude(t, "chat"))
-	m := p.startClaude("flood", nil)
+	_, _, p := connected(t, Config{}, fakeHarness(t, "claude", "chat"))
+	m := p.startHarness("claude", "flood", nil)
 	long := strings.Repeat("y", 1<<20)
 	p.send(protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: long})
 	d := &driver{t: t, p: p, sid: m.Session, next: 1}
@@ -108,10 +117,11 @@ func TestClaudeLongSendDuringOutput(t *testing.T) {
 	assert.Contains(t, d.kept, protocol.AgentText{Text: "echo: " + long}, "the long send came whole")
 }
 
-// A process that does not end at the end of stdin is killed after the wait.
+// A process that does not end at the end of stdin gets SIGTERM after the wait,
+// with its group, and a process of the group that outlives it gets SIGKILL.
 func TestClaudeKilledAfterTheWait(t *testing.T) {
-	s, _, p := connected(t, Config{}, fakeClaude(t, "deaf"), func(s *servo) { s.stopWait = 300 * time.Millisecond })
-	m := p.startClaude("Hello.", nil)
+	s, _, p := connected(t, Config{}, fakeHarness(t, "claude", "deaf"), func(s *servo) { s.stopWait = time.Millisecond })
+	m := p.startHarness("claude", "Hello.", nil)
 	p.bodies(1, m.Session, protocol.Taken{Command: m.ID})
 	info := fakeInfoOf(t, s, m.Session)
 	start := time.Now()
@@ -119,14 +129,57 @@ func TestClaudeKilledAfterTheWait(t *testing.T) {
 	p.bodies(3, m.Session, protocol.Ended{Outcome: protocol.EndingCancelled, Text: "stopped"})
 	assert.Less(t, time.Since(start), 3*time.Second, "the kill comes after the stop wait, not after quitWait")
 	gone(t, info.Pid)
+	require.Len(t, info.Children, 2, "the children of the fake")
+	for _, pid := range info.Children {
+		ended(t, pid)
+	}
+	assert.Equal(t, "\n", string(fakeFile(t, s, m.Session, "termed")), "the child got SIGTERM first")
+}
+
+// A process that ends by itself ends its group too: its child, which ignores
+// SIGTERM and holds stderr, gets SIGKILL, and the session ends.
+func TestClaudeEndsItsGroupWhenItEnds(t *testing.T) {
+	s, _, p := connected(t, Config{}, fakeHarness(t, "claude", "leaves"))
+	m := p.startHarness("claude", "Hello.", nil)
+	p.bodies(1, m.Session, protocol.Taken{Command: m.ID})
+	info := fakeInfoOf(t, s, m.Session)
+	e := body[protocol.Ended](p, 2, m.Session)
+	assert.Equal(t, protocol.EndingFailed, e.Outcome, "the outcome of a process that ends by itself")
+	require.Len(t, info.Children, 1, "the children of the fake")
+	ended(t, info.Children[0])
+}
+
+// At the end of a process by itself, its child gets SIGTERM and the time to
+// clean up before the SIGKILL, also when no process holds stderr.
+func TestClaudeGroupCleansUpAtItsEnd(t *testing.T) {
+	s, _, p := connected(t, Config{}, fakeHarness(t, "claude", "tidy"))
+	m := p.startHarness("claude", "Hello.", nil)
+	p.bodies(1, m.Session, protocol.Taken{Command: m.ID})
+	info := fakeInfoOf(t, s, m.Session)
+	body[protocol.Ended](p, 2, m.Session)
+	require.Len(t, info.Children, 1, "the children of the fake")
+	ended(t, info.Children[0])
+	assert.Equal(t, "\n", string(fakeFile(t, s, m.Session, "termed")), "the child cleaned up")
+}
+
+// A process that ignores SIGTERM and keeps stdout open gets SIGKILL termWait
+// after the SIGTERM.
+func TestClaudeIgnoringSIGTERMIsKilled(t *testing.T) {
+	s, _, p := connected(t, Config{}, fakeHarness(t, "claude", "numb"), func(s *servo) { s.stopWait = time.Millisecond })
+	m := p.startHarness("claude", "Hello.", nil)
+	p.bodies(1, m.Session, protocol.Taken{Command: m.ID})
+	info := fakeInfoOf(t, s, m.Session)
+	p.stopSession(2, m.Session)
+	p.bodies(3, m.Session, protocol.Ended{Outcome: protocol.EndingCancelled, Text: "stopped"})
+	gone(t, info.Pid)
 }
 
 // A process that ends by itself ends the session as failed, with its code
 // and the last line of stderr. A send after it changes nothing.
 func TestClaudeEndsWithACode(t *testing.T) {
 	logs := captureLog(t)
-	_, _, p := connected(t, Config{}, fakeClaude(t, "exit3"))
-	m := p.startClaude("Hello.", nil)
+	_, _, p := connected(t, Config{}, fakeHarness(t, "claude", "exit3"))
+	m := p.startHarness("claude", "Hello.", nil)
 	p.bodies(1, m.Session, protocol.Taken{Command: m.ID},
 		protocol.Ended{Outcome: protocol.EndingFailed, Text: "claude ended with code 3: boom"})
 	send := protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: "Hello."}
@@ -137,14 +190,14 @@ func TestClaudeEndsWithACode(t *testing.T) {
 
 func TestClaudeNotFound(t *testing.T) {
 	_, _, p := connected(t, Config{}, loginOn(t, t.TempDir()))
-	m := p.startClaude("Hello.", nil)
+	m := p.startHarness("claude", "Hello.", nil)
 	p.bodies(1, m.Session, protocol.Taken{Command: m.ID},
 		protocol.Ended{Outcome: protocol.EndingFailed, Text: "claude is not on the PATH of the login shell"})
 }
 
 func TestClaudeNoCheckout(t *testing.T) {
-	s, _, p := connected(t, Config{}, fakeClaude(t, "chat"))
-	m := p.startClaude("Hello.", new("a/b"))
+	s, _, p := connected(t, Config{}, fakeHarness(t, "claude", "chat"))
+	m := p.startHarness("claude", "Hello.", new("a/b"))
 	p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, protocol.Ended{Outcome: protocol.EndingFailed,
 		Text: "this Servo has no checkout of a/b: add the line `a/b /path/to/checkout` to `" + filepath.Join(s.cfg.Dir, "checkouts") + "`"})
 }
@@ -152,10 +205,10 @@ func TestClaudeNoCheckout(t *testing.T) {
 // When the Servo stops, the process of each session ends.
 func TestServoStopEndsClaude(t *testing.T) {
 	f := listen(t)
-	s, stop := startServo(t, Config{Core: f.sock}, fakeClaude(t, "chat"))
+	s, stop := startServo(t, Config{Core: f.sock}, fakeHarness(t, "claude", "chat"))
 	p, _ := f.accept()
 	p.welcome(s, 0)
-	m := p.startClaude("Hello.", nil)
+	m := p.startHarness("claude", "Hello.", nil)
 	p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, claudeStarted, protocol.AgentText{Text: "echo: Hello."}, protocol.TurnEnded{})
 	info := fakeInfoOf(t, s, m.Session)
 	stop()

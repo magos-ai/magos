@@ -57,7 +57,7 @@ func (c *core) serveServo(ctx context.Context, k *conn, r *protocol.Reader, h pr
 		case protocol.Part:
 			c.part(sc, m)
 		default:
-			log.Printf("[WARN] skipped: %s sent the message %s", k.who, name(m))
+			log.Printf("[WARN] skipped: %s sent the message %s", k.who, protocol.Name(m))
 		}
 	}
 }
@@ -82,7 +82,7 @@ func (c *core) helloServo(sc *servoConn, h protocol.Hello) error {
 	if _, _, err := c.addEntry(protocol.LogEntry{At: now(), Servo: &v, Body: protocol.ServoConnected{Live: h.Live}}, 0); err != nil {
 		return err
 	}
-	for _, s := range c.fold.Overview.Sessions {
+	for _, s := range c.fold.Sessions() {
 		if s.Servo == sc.id {
 			sc.noted = append(sc.noted, s.ID)
 		}
@@ -156,7 +156,7 @@ func (c *core) refusal(servo uuid.UUID, ev protocol.Event) string {
 	switch b := ev.Body.(type) {
 	case protocol.Dispatched, protocol.Sent, protocol.Answered, protocol.CancelRequested,
 		protocol.ServoConnected, protocol.ServoLost, protocol.SessionLost:
-		return "only the core makes a " + name(b)
+		return "only the core makes a " + protocol.Name(b)
 	case protocol.Ended:
 		// The fold makes the outcome the status of the session, and an app
 		// that does not know the status cannot read the overview.

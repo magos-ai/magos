@@ -46,7 +46,7 @@ func (c *core) manage(k *conn, m protocol.Message) bool {
 	}
 	if err != nil {
 		// The client sends the command again when it connects again.
-		k.logClose(fmt.Errorf("command %v: %w", id, err))
+		k.logClose(fmt.Errorf("run the command %v: %w", id, err))
 		k.close()
 		return true
 	}
@@ -139,12 +139,11 @@ func (c *core) scope(d protocol.Dispatch) (protocol.Dispatch, string, error) {
 		return d, "", nil
 	}
 	repository, ok := githubResource(*d.Repository)
-	owner, _, slash := strings.Cut(repository, "/")
-	if !ok || !slash {
+	if !ok || !strings.Contains(repository, "/") {
 		return d, "the repository is not owner/name", nil
 	}
 	if d.Workspace != nil {
-		covered, err := c.store.covers(*d.Workspace, d.Project, owner, repository)
+		covered, err := c.store.covers(*d.Workspace, d.Project, repository)
 		if err != nil {
 			return d, "", err
 		}
@@ -186,7 +185,7 @@ func (c *core) addWorkspace(m protocol.AddWorkspace) (protocol.Outcome, string, 
 	if why != "" {
 		return refuse(why)
 	}
-	if err := c.store.insertWorkspace(m.ID, name, color, glyph); err != nil {
+	if err := c.store.insertWorkspace(protocol.AddWorkspace{ID: m.ID, Name: name, Color: color, Glyph: glyph}); err != nil {
 		return "", "", err
 	}
 	return protocol.OutcomeDone, "", nil
@@ -269,14 +268,14 @@ func (c *core) addGrant(m protocol.AddGrant) (protocol.Outcome, string, error) {
 	if why != "" {
 		return refuse(why)
 	}
-	live, err := c.store.liveGrant(m.Workspace, m.Project, m.Connector, resource)
+	g := protocol.Grant{ID: m.ID, Connector: m.Connector, Resource: resource, Hint: hint}
+	live, err := c.store.liveGrant(g, m.Workspace, m.Project)
 	if err != nil {
 		return "", "", err
 	}
 	if live {
 		return refuse("the workspace or the project has a grant of this resource already")
 	}
-	g := protocol.Grant{ID: m.ID, Connector: m.Connector, Resource: resource, Hint: hint}
 	err = c.store.insertGrant(g, m.Workspace, m.Project)
 	if err != nil {
 		return "", "", err

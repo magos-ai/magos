@@ -10,8 +10,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"uuid"
 )
@@ -31,20 +33,22 @@ const (
 const loginScript = "/usr/bin/printf " + pathMark + "; /usr/bin/printenv PATH; /usr/bin/printf " + pathMark
 
 // harnessProc is a started harness process. wait returns after stdout ends,
-// with an error that has ExitCode() for a code other than 0.
+// with an error that has ExitCode() for a code other than 0. kill sends a
+// signal to the process group of the harness.
 type harnessProc struct {
 	stdin  io.WriteCloser
 	stdout io.Reader
 	stderr io.Reader
 	wait   func() error
-	kill   func() error
+	kill   func(sig syscall.Signal) error
 }
 
 //go:generate go tool moq -out starter_moq_test.go . starter
 
-// starter starts the process bin of a harness session in dir.
+// starter starts the process of a harness session sid in dir: argv holds
+// the binary, and then its arguments.
 type starter interface {
-	start(bin, dir string, args []string, sid uuid.UUID) (harnessProc, error)
+	start(dir string, argv []string, sid uuid.UUID) (harnessProc, error)
 }
 
 // execStarter starts a process through os/exec. At its first start it sets
@@ -54,7 +58,8 @@ type execStarter struct {
 	once  sync.Once
 }
 
-func (e *execStarter) start(bin, dir string, args []string, sid uuid.UUID) (harnessProc, error) {
+func (e *execStarter) start(dir string, argv []string, sid uuid.UUID) (harnessProc, error) {
+	bin := argv[0]
 	e.once.Do(func() {
 		path, err := loginPath(context.Background(), e.shell)
 		if err != nil {
@@ -69,8 +74,12 @@ func (e *execStarter) start(bin, dir string, args []string, sid uuid.UUID) (harn
 	if err != nil {
 		return harnessProc{}, fmt.Errorf("find %s: %w", bin, err)
 	}
-	cmd := exec.Command(exe, args...)
+	cmd := exec.Command(exe, argv[1:]...)
 	cmd.Dir = dir
+	// The harness leads a session of its own, with no terminal, as under
+	// launchd: a stop reaches its whole group, and a read of /dev/tty fails
+	// at once, where a background group of a terminal would stop.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Env = harnessEnv(os.Environ(), sid)
 	p := harnessProc{wait: cmd.Wait}
 	if p.stdin, err = cmd.StdinPipe(); err != nil {
@@ -85,7 +94,8 @@ func (e *execStarter) start(bin, dir string, args []string, sid uuid.UUID) (harn
 	if err := cmd.Start(); err != nil {
 		return harnessProc{}, fmt.Errorf("start %s: %w", bin, err)
 	}
-	p.kill = cmd.Process.Kill
+	pid := cmd.Process.Pid
+	p.kill = func(sig syscall.Signal) error { return signalGroup(pid, sig) }
 	return p, nil
 }
 
@@ -95,10 +105,22 @@ func loginPath(ctx context.Context, shell string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, loginWait)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, shell, "-l", "-c", loginScript)
+	// The shell leads a session of its own, with no terminal, and the
+	// children of its profile are in its group: the end of ctx sends SIGTERM
+	// to them all, and the end of the read SIGKILL.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.Cancel = func() error { return signalGroup(cmd.Process.Pid, syscall.SIGTERM) }
 	// A child of the profile can hold stdout open after the shell ends: the
 	// wait for it ends after WaitDelay, and the output is whole.
 	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()
+	// No grace before this SIGKILL: Output has waited for the shell, so a
+	// later signal could reach a new group with the same id.
+	if cmd.Process != nil {
+		if kerr := signalGroup(cmd.Process.Pid, syscall.SIGKILL); kerr != nil {
+			log.Printf("[WARN] end the children of the login shell %s: %v", shell, kerr)
+		}
+	}
 	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		return "", fmt.Errorf("run %s: %w", shell, err)
 	}
@@ -121,6 +143,19 @@ func loginPath(ctx context.Context, shell string) (string, error) {
 		return "", fmt.Errorf("the PATH of %s is empty", shell)
 	}
 	return strings.Join(entries, ":"), nil
+}
+
+// signalGroup sends sig to each process of the group pgid. A group with no
+// process left is no error, nor is EPERM on macOS: it gives EPERM for a group
+// whose only process is a zombie, as a harness that has ended and that the
+// Servo has not waited for yet. Linux signals a zombie with no error.
+func signalGroup(pgid int, sig syscall.Signal) error {
+	err := syscall.Kill(-pgid, sig)
+	zombie := errors.Is(err, syscall.EPERM) && runtime.GOOS == "darwin"
+	if err != nil && !errors.Is(err, syscall.ESRCH) && !zombie {
+		return fmt.Errorf("send %v to the process group %d: %w", sig, pgid, err)
+	}
+	return nil
 }
 
 // harnessLog writes to the harness log of a session. A write that fails, as
@@ -159,16 +194,16 @@ func harnessEnv(base []string, sid uuid.UUID) []string {
 
 // readLines reads r a line at a time and gives each line that is not empty,
 // with no \n, to each, as a new slice that each can keep. A line longer than
-// limit is skipped, with a [WARN] line that names what. It returns nil at
+// maxLine is skipped, with a [WARN] line that names what. It returns nil at
 // io.EOF.
-func readLines(r io.Reader, limit int, what string, each func(line []byte)) error {
+func readLines(r io.Reader, what string, each func(line []byte)) error {
 	br := bufio.NewReader(r)
 	var line []byte
 	size := 0
 	for {
 		part, err := br.ReadSlice('\n')
 		size += len(part)
-		if size <= limit+1 {
+		if size <= maxLine+1 {
 			line = append(line, part...)
 		}
 		if errors.Is(err, bufio.ErrBufferFull) {
@@ -183,8 +218,8 @@ func readLines(r io.Reader, limit int, what string, each func(line []byte)) erro
 			n-- // the \n
 		}
 		switch {
-		case n > limit:
-			log.Printf("[WARN] %s: skipped a line of %d bytes, over %d", what, n, limit)
+		case n > maxLine:
+			log.Printf("[WARN] %s: skipped a line of %d bytes, over %d", what, n, maxLine)
 		case n > 0:
 			each(line[:n])
 		}

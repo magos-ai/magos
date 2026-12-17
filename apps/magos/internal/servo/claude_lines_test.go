@@ -47,12 +47,14 @@ func TestClaudeEvents(t *testing.T) {
 		{"a text block of the person", `{"type":"user","parent_tool_use_id":null,"message":{"content":[` +
 			`{"type":"text","text":"[Request interrupted by user]"}]}}`, nil},
 	} {
-		var c claudeEvents
-		got := c.events(line(t, tc.line))
-		require.Len(t, got, len(tc.want), tc.name)
-		for i := range got {
-			same(t, got[i], tc.want[i])
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			var c claudeEvents
+			got := c.events(line(t, tc.line))
+			require.Len(t, got, len(tc.want))
+			for i := range got {
+				same(t, got[i], tc.want[i])
+			}
+		})
 	}
 }
 
@@ -82,7 +84,9 @@ func TestToolArg(t *testing.T) {
 		{"Task", `{"command":"x"}`, ""},
 		{"Bash", `{"command":3}`, ""},
 	} {
-		assert.Equal(t, tc.want, toolArg(tc.name, jsontext.Value(tc.input)), tc.name)
+		t.Run(tc.name+" "+tc.input, func(t *testing.T) {
+			assert.Equal(t, tc.want, toolArg(tc.name, jsontext.Value(tc.input)))
+		})
 	}
 }
 

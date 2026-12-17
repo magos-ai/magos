@@ -42,8 +42,8 @@ func newCodexHarness() *codexHarness {
 	return &codexHarness{threads: map[string]bool{}, agents: map[string]bool{}, resulted: map[string]bool{}}
 }
 
-func (c *codexHarness) command(protocol.Start) (string, []string) {
-	return "codex", codexArgs
+func (*codexHarness) command(protocol.Start) []string {
+	return append([]string{"codex"}, codexArgs...)
 }
 
 // begin writes initialize. The response of each request of the start writes

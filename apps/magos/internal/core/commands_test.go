@@ -82,7 +82,7 @@ func same(t *testing.T, got, want any) {
 	require.NoError(t, err)
 	w, err := protocol.Marshal(want)
 	require.NoError(t, err)
-	require.Equal(t, string(w), string(g))
+	assert.Equal(t, string(w), string(g))
 }
 
 // ask is a question of a test, with form f.
@@ -317,6 +317,8 @@ func TestAnswerChecks(t *testing.T) {
 			"done"},
 		{"choice with free text: a text alone", protocol.Answer{ID: uuid.NewV7(), Question: free, Text: new("t")},
 			"done"},
+		{"choice of more than one: an option twice", protocol.Answer{ID: uuid.NewV7(), Question: many, Options: []int64{1, 1}},
+			"refused: option 1 comes twice"},
 		{"choice of more than one: two options", protocol.Answer{ID: uuid.NewV7(), Question: many, Options: []int64{0, 1}},
 			"done"},
 		{"free text: a text", protocol.Answer{ID: uuid.NewV7(), Question: words, Text: new("t")},
@@ -505,7 +507,7 @@ func TestAnswerToALostSession(t *testing.T) {
 	for _, e := range finalLog(t, dir, stop) {
 		f.Add(e)
 	}
-	o := f.Overview
+	o := f.Copy()
 	require.Len(t, o.Sessions, 1, "sessions of the overview")
 	require.Equal(t, protocol.StatusLost, o.Sessions[0].Status, "the session is lost")
 	require.Len(t, o.Sessions[0].Questions, 1, "the question stays open")
@@ -592,7 +594,8 @@ func TestTooLongIsRefused(t *testing.T) {
 	empty, err := protocol.Marshal(protocol.Sent{Command: id})
 	require.NoError(t, err)
 	long := strings.Repeat("a", protocol.MaxBodyBytes+1-len(empty))
-	b, _ := protocol.Marshal(protocol.Sent{Command: id, Text: long})
+	b, err := protocol.Marshal(protocol.Sent{Command: id, Text: long})
+	require.NoError(t, err)
 	require.Len(t, b, protocol.MaxBodyBytes+1, "the body")
 	require.Equal(t, "refused: the message is too long", show(c.do(protocol.Send{ID: id, Session: s, Text: long})), "send")
 	require.Equal(t, "ServoConnected Dispatched Taken", kinds(finalLog(t, dir, stop)), "log, want no sent")

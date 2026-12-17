@@ -32,7 +32,7 @@ func (c *core) command(k *conn, m protocol.Message) bool {
 	defer c.mu.Unlock()
 	if err := c.run(k, id, m); err != nil {
 		// The client sends the command again when it connects again.
-		k.logClose(fmt.Errorf("command %v: %w", id, err))
+		k.logClose(fmt.Errorf("run the command %v: %w", id, err))
 		k.close()
 	}
 	return true
@@ -189,7 +189,7 @@ func (c *core) toSession(id uuid.UUID, body protocol.EventBody) (protocol.LogEnt
 
 // asking finds the session whose open questions hold question q.
 func (c *core) asking(q uuid.UUID) (uuid.UUID, protocol.Question, bool) {
-	for _, s := range c.fold.Overview.Sessions {
+	for _, s := range c.fold.Sessions() {
 		if i := slices.IndexFunc(s.Questions, func(o protocol.Question) bool { return o.ID == q }); i >= 0 {
 			return s.ID, s.Questions[i], true
 		}
@@ -207,9 +207,12 @@ func unfit(form protocol.QuestionForm, options []int64, text *string) string {
 		if len(options) == 0 && !hasText {
 			return "the answer has no option and no text"
 		}
-		for _, o := range options {
+		for i, o := range options {
 			if o < 0 || o >= int64(len(f.Options)) {
 				return fmt.Sprintf("option %d is not in the list", o)
+			}
+			if slices.Contains(options[:i], o) {
+				return fmt.Sprintf("option %d comes twice", o)
 			}
 		}
 		if len(options) > 1 && !f.Multiple {

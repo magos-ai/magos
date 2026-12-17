@@ -1,7 +1,6 @@
 package core
 
 import (
-	"fmt"
 	"log"
 	"maps"
 	"slices"
@@ -31,7 +30,7 @@ func (c *core) serveClient(k *conn, r *protocol.Reader, h protocol.Hello) {
 		if f, ok := m.(protocol.Fetch); ok {
 			c.startFetch(k, f)
 		} else if !c.command(k, m) && !c.manage(k, m) {
-			log.Printf("[WARN] skipped: %s sent the message %s", k.who, name(m))
+			log.Printf("[WARN] skipped: %s sent the message %s", k.who, protocol.Name(m))
 		}
 	}
 }
@@ -45,9 +44,10 @@ func (c *core) serveClient(k *conn, r *protocol.Reader, h protocol.Hello) {
 // cursor. It starts at 1 with no cursor, and when the cursor names another
 // core or a number past the end of the log: then the welcome says reset. An
 // error of the store fails the hello.
-func (c *core) helloClient(k *conn, h protocol.Hello) (from int64, wake chan struct{}, err error) {
+func (c *core) helloClient(k *conn, h protocol.Hello) (int64, chan struct{}, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	var from int64
 	last, err := c.store.last()
 	if err != nil {
 		return 0, nil, err
@@ -77,7 +77,7 @@ func (c *core) helloClient(k *conn, h protocol.Hello) (from int64, wake chan str
 			from = cur.Seq
 		}
 	}
-	wake = make(chan struct{}, 1)
+	wake := make(chan struct{}, 1)
 	c.clients[k] = wake
 	k.send(welcome)
 	return from, wake, nil
@@ -99,7 +99,7 @@ func (c *core) stream(k *conn, wake <-chan struct{}, from int64) {
 		// MiB; read pages by size when large entries are common.
 		page, err := c.store.after(from, pageSize)
 		if err != nil {
-			k.logClose(fmt.Errorf("the log: %w", err))
+			k.logClose(err)
 			k.close()
 			return
 		}

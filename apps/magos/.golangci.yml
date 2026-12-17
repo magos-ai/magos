@@ -89,6 +89,7 @@ linters:
         - name: unreachable-code
         - name: empty-block
         - name: redefines-builtin-id
+        - name: unused-receiver
         # ctx and three more parameters; revive counts ctx too
         - name: argument-limit
           arguments: [4]

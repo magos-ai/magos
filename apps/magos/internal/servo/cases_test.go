@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"unicode"
 	"uuid"
@@ -99,10 +100,12 @@ func (d *driver) until(kind string) protocol.EventBody {
 }
 
 func (d *driver) send(text string) {
+	d.t.Helper()
 	d.p.send(protocol.Send{ID: uuid.NewV7(), Session: d.sid, Text: text})
 }
 
 func (d *driver) reply(q protocol.Question, options []int64, text string) {
+	d.t.Helper()
 	r := protocol.Reply{ID: uuid.NewV7(), Session: d.sid, Question: q.ID, Options: options}
 	if text != "" {
 		r.Text = &text
@@ -176,6 +179,7 @@ func caseFiles(t *testing.T, dir, name string) []string {
 }
 
 func replayCase(t *testing.T, h harnessCases, c recordedCase) {
+	t.Helper()
 	b, err := os.ReadFile(caseFile(t, h.dir, c.name))
 	require.NoError(t, err)
 	var stream, events []string
@@ -191,9 +195,8 @@ func replayCase(t *testing.T, h harnessCases, c recordedCase) {
 		}
 		stream = append(stream, line)
 	}
-	mock := &starterMock{startFunc: func(bin, _ string, args []string, sid uuid.UUID) (harnessProc, error) {
-		assert.Equal(t, h.harness, bin)
-		assert.Equal(t, h.args(sid), args)
+	mock := &starterMock{startFunc: func(_ string, argv []string, sid uuid.UUID) (harnessProc, error) {
+		assert.Equal(t, append([]string{h.harness}, h.args(sid)...), argv)
 		return play(t, stream), nil
 	}}
 	var srv *servo
@@ -232,9 +235,11 @@ func play(t *testing.T, stream []string) harnessProc {
 		}
 	}
 	done := make(chan error, 1)
+	ended := make(chan struct{})
 	var once sync.Once
 	end := func() {
 		once.Do(func() {
+			close(ended)
 			outW.Close()
 			errW.Close()
 			inR.Close()
@@ -269,9 +274,15 @@ func play(t *testing.T, stream []string) harnessProc {
 	return harnessProc{
 		stdin: inW, stdout: outR, stderr: errR,
 		wait: func() error { return <-done },
-		kill: func() error {
-			assert.Fail(t, "the replay killed the process")
-			end()
+		// The group of each harness gets its signals at its end: only a
+		// signal before the end of the replay is wrong.
+		kill: func(syscall.Signal) error {
+			select {
+			case <-ended:
+			default:
+				assert.Fail(t, "the replay got a signal before its end")
+				end()
+			}
 			return nil
 		},
 	}
@@ -300,6 +311,7 @@ func sameLine(t *testing.T, want, got string) {
 // recordCase runs c with the real harness of h, on the model of h, and writes
 // its recording, scrubbed, in place of the recordings of the case.
 func recordCase(t *testing.T, h harnessCases, c recordedCase) {
+	t.Helper()
 	if c.prompt == "" {
 		t.Skip("a case by hand")
 	}
@@ -354,8 +366,8 @@ type recorder struct {
 	lines []string
 }
 
-func (r *recorder) start(bin, dir string, args []string, sid uuid.UUID) (harnessProc, error) {
-	p, err := r.real.start(bin, dir, append(slices.Clone(args), r.model...), sid)
+func (r *recorder) start(dir string, argv []string, sid uuid.UUID) (harnessProc, error) {
+	p, err := r.real.start(dir, append(slices.Clone(argv), r.model...), sid)
 	if err != nil {
 		return p, err
 	}

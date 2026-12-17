@@ -59,8 +59,10 @@ and in the centre (ADR 0013).
     `checkouts`, which the person writes: one line
     `owner/name /absolute/path` a repository. `internal/protocol` holds the types of the control protocol:
     the program in `cmd/protocolgen` generates `protocol.go` from the
-    schema (ADR 0004). Two files of it are written by hand: `line.go` reads
-    and writes one message a line, and gives `MaxBodyBytes`; `fold.go`
+    schema (ADR 0004). Its other files are written by hand: `generate.go`
+    holds the doc of the package and its `go:generate` line; `line.go` reads
+    and writes one message a line, and gives `MaxBodyBytes`; `name.go`
+    gives the name of a message for a log line or an error; `fold.go`
     folds one entry of the log into the overview, in place, with a map
     from a session to its place (`Folder`), and the core keeps the
     state of its sessions with it.

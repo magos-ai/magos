@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"uuid"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
@@ -53,24 +54,24 @@ func (s *store) grantState(id uuid.UUID) (found, removed bool, err error) {
 	return true, removed, nil
 }
 
-// insertWorkspace stores a workspace and its main agent, which has the id
-// and the name of the workspace.
-func (s *store) insertWorkspace(id uuid.UUID, name string, color, glyph *string) error {
+// insertWorkspace stores workspace w and its main agent, which has the id and
+// the name of the workspace.
+func (s *store) insertWorkspace(w protocol.AddWorkspace) error {
 	tx, err := s.db.Begin()
 	if err != nil {
-		return fmt.Errorf("add workspace %v: %w", id, err)
+		return fmt.Errorf("add workspace %v: %w", w.ID, err)
 	}
 	defer tx.Rollback()
 	if _, err := tx.Exec(`INSERT INTO workspaces (id, name, color, glyph) VALUES (?, ?, ?, ?)`,
-		id.String(), name, color, glyph); err != nil {
-		return fmt.Errorf("add workspace %v: %w", id, err)
+		w.ID.String(), w.Name, w.Color, w.Glyph); err != nil {
+		return fmt.Errorf("add workspace %v: %w", w.ID, err)
 	}
 	if _, err := tx.Exec(`INSERT INTO agents (id, workspace, name, main) VALUES (?, ?, ?, 1)`,
-		id.String(), id.String(), name); err != nil {
-		return fmt.Errorf("add the main agent of workspace %v: %w", id, err)
+		w.ID.String(), w.ID.String(), w.Name); err != nil {
+		return fmt.Errorf("add the main agent of workspace %v: %w", w.ID, err)
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("add workspace %v: %w", id, err)
+		return fmt.Errorf("add workspace %v: %w", w.ID, err)
 	}
 	return nil
 }
@@ -109,17 +110,17 @@ func (s *store) insertGrant(g protocol.Grant, workspace, project *uuid.UUID) err
 	return nil
 }
 
-// liveGrant tells whether the workspace or the project has a grant of that
-// resource that is not removed. The nil one of the two binds NULL, which
-// matches no row.
-func (s *store) liveGrant(workspace, project *uuid.UUID, connector, resource string) (bool, error) {
+// liveGrant tells whether the workspace or the project has a grant of the
+// connector and the resource of g that is not removed. The nil one of the two
+// binds NULL, which matches no row.
+func (s *store) liveGrant(g protocol.Grant, workspace, project *uuid.UUID) (bool, error) {
 	var ok bool
 	err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM grants
 		WHERE NOT removed AND connector = ? AND resource = ?
 		AND (workspace = ? OR project = ?))`,
-		connector, resource, nullable(workspace), nullable(project)).Scan(&ok)
+		g.Connector, g.Resource, nullable(workspace), nullable(project)).Scan(&ok)
 	if err != nil {
-		return false, fmt.Errorf("find a grant of %s: %w", resource, err)
+		return false, fmt.Errorf("find a grant of %s: %w", g.Resource, err)
 	}
 	return ok, nil
 }
@@ -132,9 +133,10 @@ func (s *store) removeGrant(id uuid.UUID) error {
 }
 
 // covers tells whether a github grant that is not removed, of the workspace
-// or of the project, has the resource owner or repository. A nil project
-// binds NULL, which matches no row.
-func (s *store) covers(workspace uuid.UUID, project *uuid.UUID, owner, repository string) (bool, error) {
+// or of the project, has the resource repository, owner/name, or its owner.
+// A nil project binds NULL, which matches no row.
+func (s *store) covers(workspace uuid.UUID, project *uuid.UUID, repository string) (bool, error) {
+	owner, _, _ := strings.Cut(repository, "/")
 	var ok bool
 	err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM grants
 		WHERE NOT removed AND connector = 'github'

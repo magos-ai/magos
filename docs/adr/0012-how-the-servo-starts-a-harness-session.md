@@ -5,6 +5,13 @@
 
 ## Updates
 
+- 2026-12-17 TestLoginPathEndsAChildOfTheProfile: Decision. Was: "Only
+  `PATH` comes from the login shell.", as the last sentence of the item.
+- 2026-12-17 TestClaudeKilledAfterTheWait: Decision. Was: "Then the
+  Servo kills it."
+- 2026-12-17 TestClaudeEndsItsGroupWhenItEnds: Decision. Was: "A process
+  that ends with no stop ends the session as failed, with its code and
+  the last line of its stderr.", as the last sentence of the item.
 - 2026-12-17 #11: Title. Was: "The Servo starts the person's own harness
   CLI, isolated, in a folder that it chooses".
 - 2026-12-17 #11: Decision. Was: "Codex (#11) is one more name in
@@ -72,6 +79,21 @@ and its socket (ADR 0003).
 - The whole environment of the login shell: dropped, as a profile can
   export `ANTHROPIC_API_KEY`, which moves a session from the plan to
   the API, and I-4 keeps Magos away from a login.
+- A kill of the harness process alone, in the process group of the
+  Servo: dropped, as a child of the harness then outlives the stop
+  (`TestClaudeKilledAfterTheWait`). In a terminal, a process of a
+  background group that reads `/dev/tty` stops, so the harness leads a
+  session of its own, as under launchd, where it has no terminal.
+- SIGKILL to the group at once after the wait: dropped, as a process of
+  the group, as a server of a tool, then gets no time to clean up.
+- The group of a harness left as it is when the harness ends by itself:
+  dropped, as a process of the group that holds stderr then keeps the
+  session from its end and the Servo from its stop
+  (`TestClaudeEndsItsGroupWhenItEnds`); the person chose that the group
+  of a harness ends with its session.
+- The children of the login profile left running: dropped, as each one
+  outlives the read for as long as it runs
+  (`TestLoginPathEndsAChildOfTheProfile`).
 
 ## Decision
 
@@ -98,7 +120,11 @@ We will start each harness session this way.
   with the line to add.
 - Once, at its first harness process, the Servo takes the `PATH` of the
   person's login shell, `$SHELL -l -c`, with a limit of 10 s, and sets
-  it in its own environment. Only `PATH` comes from the login shell.
+  it in its own environment. Only `PATH` comes from the login shell. The
+  shell leads a session of processes of its own, with no terminal. The
+  end of the limit sends SIGTERM to its group, and the Servo kills the
+  group after the read, so no child of the profile that stays in its
+  group outlives it.
 - Each harness process gets `MAGOS_SESSION=<session id>`, and loses
   `CLAUDECODE` and each `CLAUDE_*` variable: Claude Code sets them for
   its own children, so a Servo that runs inside a Claude Code session
@@ -107,10 +133,16 @@ We will start each harness session this way.
   folder, so a session does not reach the live core by mistake (#13).
 - A stop interrupts the turn, closes stdin, and waits for the process
   to end, at most 10 s, or 5 s when the Servo stops. Then the Servo
-  kills it. A stop while the session waits for the person after a turn
-  ends it as done; any other stop ends it as cancelled. A process that
-  ends with no stop ends the session as failed, with its code and the
-  last line of its stderr.
+  sends SIGTERM to its process group. The harness leads a session of
+  processes of its own, with no terminal, and each process that it
+  starts is in its group, unless the process makes a group of its own.
+  A stop while the session waits for the person after a turn ends it as
+  done; any other stop ends it as cancelled. A process that ends with
+  no stop ends the session as failed, with its code and the last line
+  of its stderr. Once the stdout of the harness closes, as at its end
+  by a stop or by itself, its group gets SIGTERM, when none went out,
+  and SIGKILL 1 s after the SIGTERM, so that its processes can clean
+  up: no process that stays in the group outlives its session.
 
 **Claude Code.**
 
@@ -185,8 +217,13 @@ hooks, and a plugin that its settings turn on from the person's install.
 Only the plan login is checked: a login through the API has no run yet.
 Until #94 a Claude Code session has no plugin and runs on the defaults of
 Claude Code, and two sessions of one repository share the person's working tree until
-craft makes a worktree. A kill after the wait can leave a child of the
-Bash tool, which runs in a process group of its own (#24). With
+craft makes a worktree. A child of the Bash tool, which runs in a
+process group of its own (#24), gets no signal from the Servo and can
+stay after its session, as a dev server that the agent starts. When the
+Servo dies with no stop, as at a panic or a SIGKILL, launchd kills the
+process group of the Servo, and the harness is not in it: the harness
+gets the end of its stdin and ends after its turn, and a process that
+it started can stay. With
 `bypassPermissions` a session can do what the person can: the guard of
 `MAGOS_SESSION` stops a mistake, not a session that wants to reach the
 core (#24). A `claude` that only a shell alias reaches is not found. A

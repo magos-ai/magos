@@ -115,11 +115,12 @@ func TestUnknownTags(t *testing.T) {
 		{`{"t":"later"}`, UnknownMessage{Tag: "later"}},
 		{`{"t":"entry","seq":1,"at":2,"body":{"kind":"later"}}`, LogEntry{Seq: 1, At: 2, Body: UnknownEventBody{Tag: "later"}}},
 	} {
-		var m Message
-		if assert.NoError(t, Unmarshal([]byte(tc.line), &m), tc.line) {
-			assert.Equal(t, tc.want, m, "decoding of %s", tc.line)
-		}
-		_, err := Marshal(m)
-		assert.Error(t, err, "%s must not encode", tc.line)
+		t.Run(tc.line, func(t *testing.T) {
+			var m Message
+			require.NoError(t, Unmarshal([]byte(tc.line), &m))
+			assert.Equal(t, tc.want, m, "decoding")
+			_, err := Marshal(m)
+			assert.Error(t, err, "it must not encode")
+		})
 	}
 }

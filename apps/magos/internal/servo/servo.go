@@ -21,6 +21,10 @@ import (
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
+// maxSocketPath is the longest socket path of macOS: sun_path has 104 bytes,
+// with the NUL at its end. It is a copy of the limit of internal/core.
+const maxSocketPath = 103
+
 // Config is what main gives to Run.
 type Config struct {
 	// Dir is the data folder of the Servo, with no symbolic link in its path.
@@ -45,8 +49,11 @@ type servo struct {
 	// start starts the process of a harness session.
 	start starter
 	// stopWait is the longest wait for a harness process to end at a stop,
-	// before the Servo kills it.
+	// before the Servo stops its group.
 	stopWait time.Duration
+	// termWait is the wait between the SIGTERM and the SIGKILL of the
+	// process group of a harness.
+	termWait time.Duration
 
 	mu sync.Mutex
 	// next is the number of the next event: 0 until the first welcome, which
@@ -68,10 +75,14 @@ type servo struct {
 }
 
 // Run runs the Servo until ctx is done: it keeps its link to the core and
-// runs its sessions. It returns nil when ctx ends, and an error when it
-// cannot read its id or make its folders, or when the core speaks another
-// version.
+// runs its sessions. It returns nil when ctx ends, and an error when the path
+// of the core is too long, when it cannot read its id or make its folders,
+// or when the core speaks another version.
 func Run(ctx context.Context, cfg Config) error {
+	if n := len(cfg.Core); n > maxSocketPath {
+		return fmt.Errorf("the socket path %s of the core is %d bytes, and macOS allows %d: give a shorter --core",
+			cfg.Core, n, maxSocketPath)
+	}
 	s, err := newServo(cfg)
 	if err != nil {
 		return err
@@ -96,7 +107,7 @@ func newServo(cfg Config) (*servo, error) {
 	return &servo{
 		cfg: cfg, id: id, uid: os.Getuid(), wake: make(chan struct{}, 1),
 		start:    &execStarter{shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh")},
-		stopWait: 10 * time.Second,
+		stopWait: 10 * time.Second, termWait: time.Second,
 		sessions: map[uuid.UUID]*session{}, seen: map[uuid.UUID]bool{},
 	}, nil
 }
