@@ -189,7 +189,9 @@ default model at low effort:
   the person's `~/.codex/config.toml`; in a folder with no git it wrote
   nothing.
 - **The folder of a thread.** `thread/start` with no `cwd` gives the
-  thread the folder of the process.
+  thread the folder of the process. In the walk of the branch, two
+  sessions in a git checkout, with no `cwd`, wrote no trust into the
+  person's `~/.codex/config.toml`.
 - **The model of a recording.** `codex app-server -c
   'model="gpt-6-luna"' -c 'model_reasoning_effort="low"'` gives a
   thread on `gpt-6-luna` at low effort. `-c` is "Deprecated" in the

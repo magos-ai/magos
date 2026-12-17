@@ -180,6 +180,11 @@ func (c *codexHarness) hooks(r *harnessRun, result jsontext.Value) bool {
 // thread give events; the status of another thread keeps the set of the
 // threads that work.
 func (c *codexHarness) notification(r *harnessRun, l rpcLine) bool {
+	switch l.Method {
+	case "thread/status/changed", "turn/started", "turn/completed", "item/started", "item/completed":
+	default:
+		return true // the adapter reads no other notification, and their params differ
+	}
 	var p codexParams
 	if err := json.Unmarshal(l.Params, &p, lenient); err != nil {
 		log.Printf("[WARN] session %v: read %s of codex: %v", r.sid, l.Method, err)

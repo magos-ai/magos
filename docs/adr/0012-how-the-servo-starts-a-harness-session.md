@@ -132,10 +132,12 @@ We will start each harness session this way.
   `managed` ends the session as failed before its first turn, with the
   paths of those hooks and the way to trust them in `codex`: Codex runs
   no such hook, and app-server has no person to ask.
-- In a checkout that is a git repository, `thread/start` marks the
-  checkout as trusted in the person's `~/.codex/config.toml`. The Servo
-  lets it: the person listed the checkout in `checkouts`, and the
-  session runs with full access anyway.
+- `thread/start` with a `cwd` in a git repository marks that folder as
+  trusted in the person's `~/.codex/config.toml`. The Servo sends no
+  `cwd`, and in the walk of #11 two sessions in a git checkout wrote
+  nothing there. When a release of Codex writes it, the Servo lets it:
+  the person listed the checkout in `checkouts`, and the session runs
+  with full access anyway.
 - The harness log holds what Codex prints on stdout: the plan of the
   person, the host name, the installation id, the commands of the
   person's hooks and the names of their MCP servers.

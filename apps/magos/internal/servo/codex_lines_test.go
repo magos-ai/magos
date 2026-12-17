@@ -103,3 +103,18 @@ func TestCodexQuestions(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, askedOf(it), "a message with no questions")
 }
+
+// A notification that the adapter does not read writes nothing to the log,
+// whatever the shape of its params: at the start of each session, Codex
+// sends a status as a string.
+func TestCodexSkipsOtherNotifications(t *testing.T) {
+	logs := captureLog(t)
+	c := newCodexHarness()
+	for _, line := range []string{
+		`{"method":"remoteControl/status/changed","params":{"status":"connected","installationId":"x"}}`,
+		`{"method":"mcpServer/startupStatus/updated","params":{"name":"m","status":"ready"}}`,
+	} {
+		assert.True(t, c.line(&harnessRun{}, []byte(line)), line)
+	}
+	assert.Equal(t, 0, logs.count("[WARN]"), "lines in the log")
+}
