@@ -9,6 +9,26 @@ import (
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
+// codexParams is the part of the params of a notification of Codex that the
+// adapter reads.
+type codexParams struct {
+	ThreadID string         `json:"threadId"`
+	Turn     codexTurn      `json:"turn"`
+	Item     jsontext.Value `json:"item"`
+	Status   struct {
+		Type string `json:"type"`
+	} `json:"status"`
+}
+
+// codexTurn is the part of a turn that the adapter reads.
+type codexTurn struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	Error  *struct {
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
 // codexItem is the part of an item of a thread that the adapter reads. Each
 // kind of item fills in its own fields.
 type codexItem struct {
