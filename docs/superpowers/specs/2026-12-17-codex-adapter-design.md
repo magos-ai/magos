@@ -450,9 +450,9 @@ for Codex.
   active turn (*Checked*). The Servo sends no `turn/steer`.
 - A `turn/start` that gets an error, also the first one, gives a `text`
   "Codex refused the message: <its message>". When no turn of the main
-  thread is active, a `turnEnded` follows: the session stays, and waits
-  for the person. A turn is active from its `turn/started` to its
-  `turn/completed`.
+  thread is active and no `turnEnded` is held (*Sub-agents*), a
+  `turnEnded` follows: the session stays, and waits for the person. A
+  turn is active from its `turn/started` to its `turn/completed`.
 
 ### Sub-agents
 
