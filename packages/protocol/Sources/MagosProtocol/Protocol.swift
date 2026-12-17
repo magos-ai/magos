@@ -211,11 +211,15 @@ public struct AddProject: Codable, Sendable, Equatable {
   public var id: UUID
   public var workspace: UUID
   public var name: String
+  public var color: String?
+  public var detail: String?
 
-  public init(id: UUID, workspace: UUID, name: String) {
+  public init(id: UUID, workspace: UUID, name: String, color: String?, detail: String?) {
     self.id = id
     self.workspace = workspace
     self.name = name
+    self.color = color
+    self.detail = detail
   }
 }
 
@@ -621,11 +625,15 @@ public struct Agent: Codable, Sendable, Equatable {
   public var id: UUID
   public var name: String
   public var main: Bool
+  public var color: String?
+  public var detail: String?
 
-  public init(id: UUID, name: String, main: Bool) {
+  public init(id: UUID, name: String, main: Bool, color: String?, detail: String?) {
     self.id = id
     self.name = name
     self.main = main
+    self.color = color
+    self.detail = detail
   }
 }
 

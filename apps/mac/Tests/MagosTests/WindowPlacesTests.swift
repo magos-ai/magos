@@ -28,8 +28,8 @@ final class WindowPlacesTests {
   private let sessions = SessionStore()
   private let places: WindowPlaces
 
-  private let shopMain = Agent(id: UUID(), name: "Shop", main: true)
-  private let dev = Agent(id: UUID(), name: "Development", main: false)
+  private let shopMain = Agent(id: UUID(), name: "Shop", main: true, color: nil, detail: nil)
+  private let dev = Agent(id: UUID(), name: "Development", main: false, color: nil, detail: nil)
   private let shop: Project
   private let work: Workspace
   private let home = workspace("Home")
@@ -216,6 +216,19 @@ final class WindowPlacesTests {
     await workspaces.adding?.value
     places.follow()
     #expect(places.current == .workspace(id))
+    #expect(workspaces.selectRequest == nil)
+  }
+
+  /// The select of a project's add opens its workspace and its tile.
+  @Test func theSelectOfAProjectAddOpensItsWorkspaceAndTile() async throws {
+    workspaces.replace([home, work])
+    let id = workspaces.addProject(name: "Shop", look: nil, in: work.id)
+    core.answer(.done)
+    await workspaces.adding?.value
+    places.follow()
+    #expect(places.current == .workspace(work.id))
+    let made = try #require(workspaces.workspaces.first { $0.id == work.id })
+    #expect(places.item(in: made) == .project(id))
     #expect(workspaces.selectRequest == nil)
   }
 

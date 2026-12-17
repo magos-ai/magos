@@ -12,13 +12,13 @@ final class WorkspaceStore {
   static let personal = UUID(uuidString: "B3E9754C-587A-4215-BCB2-009203716C31")!
 
   private(set) var workspaces: [Workspace] = []
-  /// The workspace that an add made and selects, once: the window takes it
-  /// and sets it back to nil.
+  /// The workspace or the project that an add made and opens, once: the
+  /// window takes it and sets it back to nil.
   var selectRequest: UUID?
   /// The reason of each refused add, by its id.
   private(set) var refusals: [UUID: String] = [:]
-  /// True while the sheet of a new workspace is open.
-  var composing = false
+  /// The open sheet. One value, so that two sheets are never asked at once.
+  var sheet: Sheet?
   /// The task of the last add: a test awaits it.
   private(set) var adding: Task<Void, Never>?
 
@@ -57,7 +57,7 @@ final class WorkspaceStore {
     // (ADR 0009).
     let workspace = Workspace(
       id: id, name: cut, color: color, glyph: glyph, grants: [], projects: [],
-      agent: Agent(id: id, name: cut, main: true))
+      agent: Agent(id: id, name: cut, main: true, color: nil, detail: nil))
     waiting.insert(workspace.id)
     if select {
       selecting = workspace.id
@@ -65,9 +65,47 @@ final class WorkspaceStore {
     let message = Message.addWorkspace(
       AddWorkspace(id: workspace.id, name: workspace.name, color: color, glyph: glyph))
     adding = Task {
-      finish(await send(message, workspace.id), workspace)
+      finish(await send(message, workspace.id), id: workspace.id, kind: "workspace") {
+        if !workspaces.contains(where: { $0.id == workspace.id }) {
+          workspaces.append(workspace)
+        }
+      }
     }
     return workspace.id
+  }
+
+  /// Opens a sheet, unless one is open.
+  func open(_ sheet: Sheet) {
+    if self.sheet == nil {
+      self.sheet = sheet
+    }
+  }
+
+  /// Sends the add of a project in a workspace, with the look of its main
+  /// agent, and gives its id. On its result the project joins its workspace
+  /// and opens, unless a `cancelSelect` came; the next welcome gives its
+  /// stored form.
+  @discardableResult
+  func addProject(name: String, look: PairKeys?, in workspace: UUID) -> UUID {
+    let id = UUID()
+    let cut = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    // The core makes the main agent of a project with the id of its add
+    // (ADR 0009).
+    let main = Agent(id: id, name: cut, main: true, color: look?.color, detail: look?.detail)
+    let project = Project(id: id, name: cut, grants: [], agents: [main])
+    waiting.insert(id)
+    selecting = id
+    let message = Message.addProject(
+      AddProject(id: id, workspace: workspace, name: cut, color: look?.color, detail: look?.detail))
+    adding = Task {
+      finish(await send(message, id), id: id, kind: "project") {
+        guard !workspaces.contains(where: { $0.projects.contains { $0.id == id } }),
+          let at = workspaces.firstIndex(where: { $0.id == workspace })
+        else { return }
+        workspaces[at].projects.append(project)
+      }
+    }
+    return id
   }
 
   /// The add of the sheet goes on, but no longer selects its workspace. An
@@ -82,20 +120,20 @@ final class WorkspaceStore {
     }
   }
 
-  private func finish(_ result: CommandResult, _ workspace: Workspace) {
-    waiting.remove(workspace.id)
+  /// Ends the add `id` of a workspace or a project: on success `append`
+  /// takes its place into the list, and a select that waits opens it.
+  private func finish(_ result: CommandResult, id: UUID, kind: String, append: () -> Void) {
+    waiting.remove(id)
     switch result.outcome {
     case .done, .alreadyDone:
-      if !workspaces.contains(where: { $0.id == workspace.id }) {
-        workspaces.append(workspace)
-      }
-      if selecting == workspace.id {
-        selectRequest = workspace.id
+      append()
+      if selecting == id {
+        selectRequest = id
       }
     default:
-      refusals[workspace.id] = result.reason ?? "The core did not make the workspace."
+      refusals[id] = result.reason ?? "The core did not make the \(kind)."
     }
-    if selecting == workspace.id {
+    if selecting == id {
       selecting = nil
     }
     addPersonalIfNone()
@@ -166,7 +204,7 @@ extension Workspace {
   /// The main agent. A core from before #119 sends none: then it has the id
   /// and the name of the workspace, as the core makes it.
   var mainAgent: Agent {
-    agent ?? Agent(id: id, name: name, main: true)
+    agent ?? Agent(id: id, name: name, main: true, color: nil, detail: nil)
   }
 
   /// The slot of an agent's look: 0 for the main agent, then the agents of
@@ -179,14 +217,39 @@ extension Workspace {
     return projects.flatMap(\.allAgents).firstIndex { $0.id == agent }.map { $0 + 1 }
   }
 
-  /// The look of an agent of this workspace: the main agent wears the
-  /// workspace's colour, the others the pair of their slot.
+  /// The look of an agent of this workspace: the main agent wears the crown
+  /// in the workspace's colour, the others their keys.
   @MainActor func pair(of agent: UUID) -> CharacterPair? {
     guard let manifest = CharacterTheme.manifest else { return nil }
     if agent == mainAgent.id {
       return manifest.mainPair(color: color)
     }
-    return slot(of: agent).flatMap { manifest.pair($0) }
+    return projects.flatMap(\.allAgents).first { $0.id == agent }
+      .flatMap { keys(of: $0, manifest) }.flatMap(manifest.pair)
+  }
+
+  /// The keys of an agent of a project: the kept ones when it has both, the
+  /// theme has both and the detail is not the crown, which another client
+  /// could send; else the keys of its slot.
+  func keys(of agent: Agent, _ manifest: ThemeManifest) -> PairKeys? {
+    if let detail = agent.detail, let color = agent.color, manifest.shapes.contains(detail),
+      manifest.palette.contains(where: { $0.key == color })
+    {
+      return PairKeys(detail: detail, color: color)
+    }
+    return slot(of: agent.id).flatMap(manifest.keys)
+  }
+
+  /// The keys that the sheet of a new project starts on: from the slot after
+  /// the last agent on, the first whose pair no agent of the workspace
+  /// wears; with each pair worn, the next slot's.
+  func freeKeys(_ manifest: ThemeManifest) -> PairKeys? {
+    let agents = projects.flatMap(\.allAgents)
+    let worn = Set(agents.compactMap { keys(of: $0, manifest) })
+    let next = agents.count + 1
+    let pairs = manifest.shapes.count * manifest.palette.count
+    return (next..<next + pairs).lazy.compactMap(manifest.keys).first { !worn.contains($0) }
+      ?? manifest.keys(next)
   }
 }
 
@@ -195,9 +258,20 @@ extension Project {
   /// then the main agent has the id and the name of the project.
   var allAgents: [Agent] {
     guard let agents, !agents.isEmpty else {
-      return [Agent(id: id, name: name, main: true)]
+      return [Agent(id: id, name: name, main: true, color: nil, detail: nil)]
     }
     return agents.filter(\.main) + agents.filter { !$0.main }
+  }
+}
+
+extension WorkspaceStore {
+  /// A sheet of the window: the one of a new workspace, or the one of a new
+  /// project in the workspace of this id.
+  enum Sheet: Hashable, Identifiable {
+    case workspace
+    case project(UUID)
+
+    var id: Self { self }
   }
 }
 

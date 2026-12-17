@@ -14,6 +14,7 @@
 - 2026-12-04 #19: Consequences and Confirmation, the test of the Mac app. Was: no `swift test` that loads the committed `characters.riv`.
 - 2026-12-07 #103: Context. Was: "The Mac app plays it in the toolbar, the card of an agent and an empty workspace (ADR 0013)".
 - 2026-12-07 #103: Decision, the slots. Was: "The app stores a slot number for each agent, in the order the agents are made: the main agent is slot 0, Development slot 1. A theme maps slot n to the n-th pair of its `order`, then to a free pair, one whose detail and colour both differ from the slot before when there is such a pair; when no pair is free, the pairs are reused."
+- 2026-12-08 #112: Decision, the slots. Was: "The person can pick another pair, per theme. So no agent id enters the format."
 
 ## Context
 
@@ -33,6 +34,9 @@ themes that live outside this repository.
   as two things.
 - A map of slots that the app stores: dropped on 2026-12-07 (#103),
   because each Mac would keep its own map and could give another order.
+- A pair picked on each Mac, kept by the app: dropped on 2026-12-08
+  (#112) for keys that the core keeps, because a second Mac and the
+  iPhone app would show another pair.
 - A Rive file on a view model contract, in a folder with a manifest:
   chosen. One rig serves every agent: colour, detail and state are
   properties, so a new agent needs no new export.
@@ -124,8 +128,15 @@ contract.
   gives way. The sequence starts after the last entry of `order`, so
   with more than one entry past the crown a pair of `order` can come
   again before all pairs came: no theme has more than one yet. The
-  person can pick another pair, per theme. So no agent id enters the
-  format.
+  core keeps the pair that the person picks for a project's main agent,
+  as keys of the built-in theme (#112, ADR 0009), and that pair wins
+  over the slot when the agent has both keys, the theme has both, and
+  the detail is not the one of slot 0, which only a workspace's main
+  agent wears. A theme without the keys, or a kept detail of slot 0,
+  gives the slot's pair. The sheet of a new project starts on the pair
+  of the first slot, from the slot after the last agent on, that no
+  agent of the workspace wears. A pick for each theme comes with #93.
+  So no agent id enters the format.
 - **The binaries.** `characters.riv` and `characters.rev` are committed:
   building them needs a login to a paid Rive workspace, which anyone with
   one can do. Once they exist, a commit that changes `scene.rml` changes

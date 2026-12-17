@@ -384,3 +384,34 @@ func TestWorkspaceLook(t *testing.T) {
 	require.Equal(t, "refused: the color is longer than 32 characters", got)
 	require.Equal(t, "done", show(c.do(protocol.AddWorkspace{ID: uuid.NewV7(), Name: "w", Glyph: new(strings.Repeat("я", 32))})))
 }
+
+func TestAgentLook(t *testing.T) {
+	sock := startCore(t, Config{Dir: shortDir(t)})
+	c, _ := client(t, sock, nil)
+	w := uuid.NewV7()
+	require.Equal(t, "done", show(c.do(protocol.AddWorkspace{ID: w, Name: "w"})))
+	a, b, d := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	require.Equal(t, "done", show(c.do(protocol.AddProject{ID: a, Workspace: w, Name: "p", Color: new("  teal "), Detail: new("curl")})))
+	require.Equal(t, "done", show(c.do(protocol.AddProject{ID: b, Workspace: w, Name: "p", Color: new("   "), Detail: new("  ")})))
+	require.Equal(t, "done", show(c.do(protocol.AddProject{ID: d, Workspace: w, Name: "p"})))
+
+	_, welcome := overviewClient(t, sock, nil)
+	ws := *welcome.Workspaces
+	require.Len(t, ws, 1, "workspaces")
+	same(t, ws[0].Agent, mainAgent(w, "w"))
+	agents := map[uuid.UUID][]protocol.Agent{}
+	for _, p := range ws[0].Projects {
+		require.NotNil(t, p.Agents, "the agents of project %s", p.ID)
+		agents[p.ID] = *p.Agents
+	}
+	same(t, agents[a], []protocol.Agent{{ID: a, Name: "p", Main: true, Color: new("teal"), Detail: new("curl")}})
+	same(t, agents[b], []protocol.Agent{*mainAgent(b, "p")})
+	same(t, agents[d], []protocol.Agent{*mainAgent(d, "p")})
+
+	long := new(strings.Repeat("я", 33))
+	got := show(c.do(protocol.AddProject{ID: uuid.NewV7(), Workspace: w, Name: "p", Color: long}))
+	require.Equal(t, "refused: the color is longer than 32 characters", got)
+	got = show(c.do(protocol.AddProject{ID: uuid.NewV7(), Workspace: w, Name: "p", Detail: long}))
+	require.Equal(t, "refused: the detail is longer than 32 characters", got)
+	require.Equal(t, "done", show(c.do(protocol.AddProject{ID: uuid.NewV7(), Workspace: w, Name: "p", Detail: new(strings.Repeat("я", 32))})))
+}

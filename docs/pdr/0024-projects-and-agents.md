@@ -10,6 +10,7 @@
 - 2026-12-06 #104: Decision and title. Was: "A project is an agent: one entity, not a project and an agent apart.", and the title "A project is an agent of its workspace".
 - 2026-12-06 #104: Decision. Was: "(#104). Until then, the app shows one agent for each workspace, Development (PDR 0007)."
 - 2026-12-07 #103: Decision. Was: "Until the window of #103, the app shows one agent for each workspace, Development (PDR 0007)."
+- 2026-12-08 #112: Decision. Was: "in M1 only a sheet makes a project with its main agent: its name and its repositories (PDR 0017, #112)."
 
 ## Decision
 
@@ -52,8 +53,9 @@
 - The person makes a new agent of a project in a chat with the
   Constructor (PDR 0017), which opens in a new tab of the open project,
   with the agent's draft beside it (PDR 0026, #108). It comes in M2;
-  in M1 only a sheet makes a project with its main agent: its name and
-  its repositories (PDR 0017, #112).
+  in M1 only a sheet makes a project with its main agent: its name, and
+  the shape and the colour of that agent (PDR 0017, PDR 0023, #112).
+  The repositories of a project come through the connectors (#37).
 - The core keeps the agents: the main agent of each workspace, and the
   agents of each project (#104), and the window shows them (PDR 0026,
   #103).
@@ -91,6 +93,9 @@ workspace no longer fit on the rail.
   the switcher on top of the rail (#104).
 - A project and an agent, each made apart: dropped, because they are
   closely tied: a project makes its main agent.
+- A sheet that makes a project with its name and its repositories:
+  dropped on 2026-12-08 (#112), because the owner chose to connect the
+  repositories through the connectors, decided apart (#37).
 - A list of projects and agents in a panel left of the chat: dropped,
   because it visually separates the person from the chat with the agent
   (PDR 0026).

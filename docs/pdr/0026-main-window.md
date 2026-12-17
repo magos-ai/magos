@@ -9,6 +9,7 @@
 - 2026-12-07 #103: Decision. Was: "Under it, the main agent ★ of the workspace, then a tile for each project of the workspace, with the count of what waits for the person, and "+", which makes a project.", "The agents of the open project as tabs above the chat. The project's main agent is the first tab, marked ★ and named as the project.", ""+" ends the strip.", "⌃Tab switches the agents of the open project; ⌘1–9 switch workspaces.", and "The menu bar holds movement and windows: Back, the agents, the projects, the workspaces, the panel, and Open in New Window."
 - 2026-12-06 #108: Decision. Was: "When the Constructor comes is Q-8 in `PRODUCT.md`."
 - 2026-12-06 #104: Decision and title. Was: "The workspace rail, as it is built: a tile for each workspace, "+" after them, and the runners button at its foot. The sketches also draw a tile for Home on top; Home comes with the main chat above the workspaces (PDR 0008, M4).", "The agents of the workspace as tabs above the chat.", "In M1, "+" and New Agent open a sheet of the agent's name and its repositories, and only that sheet makes an agent (PDR 0017, #112).", and the title "The window: the rail, the agents as tabs, the chat, and the agent's panel".
+- 2026-12-08 #112: Decision. Was: "A new project: "+" on the rail and New Project… open a sheet of the project's name and its repositories, which makes the project with its main agent."
 
 ## Decision
 
@@ -99,9 +100,12 @@ also found with ⌘K), or words to a main agent open a new tab with the
 Constructor's chat, and the agent's draft beside it, in the open
 project or in the project that the words name.
 The tab takes the agent's name once the agent is made. The Constructor
-comes in M2. A new project: "+" on the rail and New Project… open a
-sheet of the project's name and its repositories, which makes the
-project with its main agent. In M1 an agent comes only with a new
+comes in M2. A new project: "+" on the rail, New Project… (⌘N) and the
+button New project in the centre of a workspace with no project open a
+sheet of the project's name and the shape and the colour of its main
+agent, which makes the project with that agent and opens it. The
+repositories of a project come through the connectors (#37). In M1 an
+agent comes only with a new
 project or a new workspace, as its main agent (PDR 0017, #112).
 
 The sketches of the rail, the tabs and the settings page are in
@@ -157,6 +161,9 @@ The native window is built (#103) and the owner walks it.
   2026-12-07 (#103). The title, the tabs and the rail stood out of line.
 - A list of projects, agents or topics left of the chat: dropped,
   because it separates the person from the chat.
+- A sheet of the project's name and its repositories: dropped on
+  2026-12-08 (#112), because the owner chose to connect the
+  repositories through the connectors, decided apart (#37).
 - A tile for each workspace on the rail, and the agents of the whole
   workspace as tabs: dropped on 2026-12-06 (#104), because a project
   needs several agents, and the tiles of other workspaces are noise

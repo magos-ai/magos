@@ -82,7 +82,8 @@ func cleanName(s string) (string, string) {
 	return name, why
 }
 
-// cleanLook is cleanText for a color or a glyph of 32 characters at most: it
+// cleanLook is cleanText for a key of the look, as a color, a glyph or a
+// detail, of 32 characters at most: it
 // gives nil for none or for an empty one.
 func cleanLook(s *string, what string) (*string, string) {
 	if s == nil {
@@ -220,7 +221,16 @@ func (c *core) addProject(m protocol.AddProject) (protocol.Outcome, string, erro
 	if why != "" {
 		return refuse(why)
 	}
-	if err := c.store.insertProject(m.ID, m.Workspace, name); err != nil {
+	color, why := cleanLook(m.Color, "color")
+	if why != "" {
+		return refuse(why)
+	}
+	detail, why := cleanLook(m.Detail, "detail")
+	if why != "" {
+		return refuse(why)
+	}
+	m.Name, m.Color, m.Detail = name, color, detail
+	if err := c.store.insertProject(m); err != nil {
 		return "", "", err
 	}
 	return protocol.OutcomeDone, "", nil

@@ -24,6 +24,17 @@ struct ThemeManifest: Decodable {
     return try JSONDecoder().decode(ThemeManifest.self, from: Data(contentsOf: url))
   }
 
+  /// The details that an agent of a project may wear: each but the crown,
+  /// which the main agent of a workspace wears.
+  var shapes: [String] {
+    details.map(\.key).filter { $0 != order.first?.first }
+  }
+
+  /// The pair of a slot: the pair of its keys.
+  func pair(_ slot: Int) -> CharacterPair? {
+    keys(slot).flatMap(pair)
+  }
+
   /// The detail and the colour of a slot: the entry `slot` of `order`, and
   /// past it a walk of the details without the crown and of the palette.
   /// Each slot differs in detail and in colour from the one before, and no
@@ -31,12 +42,13 @@ struct ThemeManifest: Decodable {
   /// factor, the colour steps one further after each full round.
   // ponytail: entries of `order` before its last one can repeat before all
   // pairs came; no theme has more than the crown and one entry yet.
-  func pair(_ slot: Int) -> CharacterPair? {
+  func keys(_ slot: Int) -> PairKeys? {
     if order.indices.contains(slot) {
-      return pair(detail: order[slot].first, colour: order[slot].last)
+      guard let detail = order[slot].first, let colour = order[slot].last else { return nil }
+      return PairKeys(detail: detail, color: colour)
     }
-    guard let crown = order.first?.first, slot > 0 else { return nil }
-    let walk = details.map(\.key).filter { $0 != crown }
+    guard order.first?.first != nil, slot > 0 else { return nil }
+    let walk = shapes
     guard !walk.isEmpty, !palette.isEmpty else { return nil }
     let d = walk.count
     let c = palette.count
@@ -51,9 +63,16 @@ struct ThemeManifest: Decodable {
     } else if let colour = order.first?.last {
       start.colour = (palette.firstIndex { $0.key == colour } ?? -1) + 1
     }
-    let colour = palette[(start.colour + step + step / round) % c]
-    return CharacterPair(
-      detail: walk[(start.detail + step) % d], color: colour.hex, onColor: colour.on)
+    return PairKeys(
+      detail: walk[(start.detail + step) % d],
+      color: palette[(start.colour + step + step / round) % c].key)
+  }
+
+  /// The pair of a detail and a colour key of the palette; nil for a colour
+  /// that the palette does not have.
+  func pair(_ keys: PairKeys) -> CharacterPair? {
+    guard let colour = palette.first(where: { $0.key == keys.color }) else { return nil }
+    return CharacterPair(detail: keys.detail, color: colour.hex, onColor: colour.on)
   }
 
   /// The main agent of a workspace: the crown in the workspace's colour,
@@ -64,15 +83,16 @@ struct ThemeManifest: Decodable {
     let on = palette.first { $0.key == key }?.on ?? WorkspaceLook.onHex(key)
     return CharacterPair(detail: crown, color: WorkspaceLook.hex(key), onColor: on)
   }
-
-  private func pair(detail: String?, colour key: String?) -> CharacterPair? {
-    guard let detail, let colour = palette.first(where: { $0.key == key }) else { return nil }
-    return CharacterPair(detail: detail, color: colour.hex, onColor: colour.on)
-  }
 }
 
 private func gcd(_ a: Int, _ b: Int) -> Int {
   b == 0 ? a : gcd(b, a % b)
+}
+
+/// The keys of a detail and of a colour of a theme, as `curl` and `teal`.
+struct PairKeys: Hashable {
+  let detail: String
+  let color: String
 }
 
 /// A detail and a colour of a theme, the colours as `#RRGGBB`.

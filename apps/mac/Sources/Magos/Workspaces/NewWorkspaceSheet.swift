@@ -89,7 +89,7 @@ struct NewWorkspaceSheet: View {
           if let adding {
             workspaces.cancelSelect(adding)
           }
-          workspaces.composing = false
+          workspaces.sheet = nil
         }
         .keyboardShortcut(.cancelAction)
         Button("Create", action: create)
@@ -102,7 +102,7 @@ struct NewWorkspaceSheet: View {
     .presentationCornerRadius(18)
     .onChange(of: workspaces.workspaces) {
       if let adding, workspaces.workspaces.contains(where: { $0.id == adding }) {
-        workspaces.composing = false
+        workspaces.sheet = nil
       }
     }
   }

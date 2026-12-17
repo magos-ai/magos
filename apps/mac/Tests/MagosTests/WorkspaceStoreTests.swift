@@ -61,7 +61,8 @@ final class WorkspaceStoreTests {
     // The core makes the main agent with the id of the add (ADR 0009).
     #expect(
       store.workspaces.first?.agent
-        == Agent(id: WorkspaceStore.personal, name: "Personal", main: true))
+        == Agent(id: WorkspaceStore.personal, name: "Personal", main: true, color: nil, detail: nil)
+    )
   }
 
   /// A welcome with no workspace while an add of the sheet waits adds
@@ -188,16 +189,18 @@ final class WorkspaceStoreTests {
     let site = project("Website", agents: [])
     var work = workspace("Work")
     work.projects = [shop, site]
-    #expect(work.mainAgent == Agent(id: work.id, name: "Work", main: true))
-    #expect(shop.allAgents == [Agent(id: shop.id, name: "Shop", main: true)])
-    #expect(site.allAgents == [Agent(id: site.id, name: "Website", main: true)])
+    #expect(work.mainAgent == Agent(id: work.id, name: "Work", main: true, color: nil, detail: nil))
+    #expect(
+      shop.allAgents == [Agent(id: shop.id, name: "Shop", main: true, color: nil, detail: nil)])
+    #expect(
+      site.allAgents == [Agent(id: site.id, name: "Website", main: true, color: nil, detail: nil)])
   }
 
   /// The main agent of a project comes first, whatever the order of the
   /// welcome.
   @Test func theMainAgentOfAProjectComesFirst() {
-    let main = Agent(id: UUID(), name: "Shop", main: true)
-    let dev = Agent(id: UUID(), name: "Development", main: false)
+    let main = Agent(id: UUID(), name: "Shop", main: true, color: nil, detail: nil)
+    let dev = Agent(id: UUID(), name: "Development", main: false, color: nil, detail: nil)
     #expect(project("Shop", agents: [dev, main]).allAgents == [main, dev])
   }
 
@@ -214,8 +217,8 @@ final class WorkspaceStoreTests {
   /// One waiting session of an agent lights that agent, its project's tile,
   /// and nothing else.
   @Test func oneWaitingSessionLightsOnlyItsAgent() {
-    let shopMain = Agent(id: UUID(), name: "Shop", main: true)
-    let dev = Agent(id: UUID(), name: "Development", main: false)
+    let shopMain = Agent(id: UUID(), name: "Shop", main: true, color: nil, detail: nil)
+    let dev = Agent(id: UUID(), name: "Development", main: false, color: nil, detail: nil)
     let shop = project("Shop", agents: [shopMain, dev], id: shopMain.id)
     var work = workspace("Work")
     work.projects = [shop]
@@ -238,7 +241,7 @@ final class WorkspaceStoreTests {
   /// A session with no agent, an unknown one, or one of another workspace's
   /// project counts for the main agent of its own workspace.
   @Test func aSessionWithNoOrAnUnknownAgentGoesToTheMainAgent() {
-    let theirs = Agent(id: UUID(), name: "Support", main: false)
+    let theirs = Agent(id: UUID(), name: "Support", main: false, color: nil, detail: nil)
     var other = workspace("Home")
     other.projects = [project("Garden", agents: [theirs])]
     var work = workspace("Work")
@@ -265,8 +268,8 @@ final class WorkspaceStoreTests {
   /// order of the welcome. A project with no agents takes one slot, as the
   /// main agent that the core will send for it.
   @Test func slotsFollowTheWelcomeOrder() {
-    let a1 = Agent(id: UUID(), name: "Shop", main: true)
-    let a2 = Agent(id: UUID(), name: "Development", main: false)
+    let a1 = Agent(id: UUID(), name: "Shop", main: true, color: nil, detail: nil)
+    let a2 = Agent(id: UUID(), name: "Development", main: false, color: nil, detail: nil)
     let p1 = project("Shop", agents: [a1, a2], id: a1.id)
     let p2 = project("Website", agents: nil)
     var work = workspace("Work")
@@ -276,5 +279,184 @@ final class WorkspaceStoreTests {
     #expect(work.slot(of: a2.id) == 2)
     #expect(work.slot(of: p2.id) == 3)
     #expect(work.slot(of: UUID()) == nil)
+  }
+
+  // MARK: The add of a project
+
+  /// The add of a project sends its workspace, its trimmed name and the look
+  /// of its main agent. On `done` the project joins its workspace with its
+  /// main agent in that look, and the window is asked to open it.
+  @Test func addProjectSendsItsWorkspaceNameAndLook() async {
+    let work = workspace("Work")
+    store.replace([work])
+    let id = store.addProject(
+      name: "  Shop ", look: PairKeys(detail: "curl", color: "teal"), in: work.id)
+    core.answer(.done)
+    await store.adding?.value
+    #expect(
+      core.sent.last
+        == .addProject(
+          AddProject(id: id, workspace: work.id, name: "Shop", color: "teal", detail: "curl")))
+    let main = Agent(id: id, name: "Shop", main: true, color: "teal", detail: "curl")
+    #expect(store.workspaces[0].projects == [project("Shop", agents: [main], id: id)])
+    #expect(store.selectRequest == id)
+  }
+
+  /// With no theme, the add sends no look.
+  @Test func anAddWithNoLookSendsNoKeys() async {
+    let work = workspace("Work")
+    store.replace([work])
+    store.addProject(name: "Shop", look: nil, in: work.id)
+    core.answer(.done)
+    await store.adding?.value
+    guard case .addProject(let add) = core.sent.last else {
+      Issue.record("no addProject was sent")
+      return
+    }
+    #expect(add.color == nil)
+    #expect(add.detail == nil)
+  }
+
+  /// `alreadyDone` appends the project once: a welcome that holds it
+  /// already gets it no second time, and with none it joins its workspace
+  /// in its look.
+  @Test func aProjectAnsweredAlreadyDoneAppendsOnce() async {
+    let work = workspace("Work")
+    store.replace([work])
+    let look = PairKeys(detail: "curl", color: "teal")
+    let id = store.addProject(name: "Shop", look: look, in: work.id)
+    var held = work
+    held.projects = [project("Shop", agents: nil, id: id)]
+    store.replace([held])
+    core.answer(.alreadyDone)
+    await store.adding?.value
+    #expect(store.workspaces[0].projects.map(\.id) == [id])
+    #expect(store.selectRequest == id)
+
+    store.replace([work])
+    let again = store.addProject(name: "Site", look: look, in: work.id)
+    core.answer(.alreadyDone)
+    await store.adding?.value
+    let main = Agent(id: again, name: "Site", main: true, color: "teal", detail: "curl")
+    #expect(store.workspaces[0].projects == [project("Site", agents: [main], id: again)])
+  }
+
+  @Test func aRefusedProjectKeepsItsReason() async {
+    let work = workspace("Work")
+    store.replace([work])
+    let id = store.addProject(name: "Shop", look: nil, in: work.id)
+    core.answer(.refused, reason: "the name is empty")
+    await store.adding?.value
+    #expect(store.refusals[id] == "the name is empty")
+    #expect(store.workspaces[0].projects.isEmpty)
+    #expect(store.selectRequest == nil)
+  }
+
+  /// Cancel in the sheet keeps the add going, but it no longer opens the
+  /// project.
+  @Test func aCancelKeepsTheProjectButNotTheOpen() async {
+    let work = workspace("Work")
+    store.replace([work])
+    let id = store.addProject(name: "Shop", look: nil, in: work.id)
+    store.cancelSelect(id)
+    core.answer(.done)
+    await store.adding?.value
+    #expect(store.workspaces[0].projects.map(\.id) == [id])
+    #expect(store.selectRequest == nil)
+  }
+
+  /// The project goes to the workspace of its entry, whatever the window
+  /// shows when it is made.
+  @Test func theProjectGoesToTheWorkspaceOfTheEntry() async {
+    let work = workspace("Work")
+    let home = workspace("Home")
+    store.replace([work, home])
+    store.open(.project(home.id))
+    guard case .project(let target) = store.sheet else {
+      Issue.record("no project sheet is open")
+      return
+    }
+    let id = store.addProject(name: "Garden", look: nil, in: target)
+    core.answer(.done)
+    await store.adding?.value
+    #expect(store.workspaces[0].projects.isEmpty)
+    #expect(store.workspaces[1].projects.map(\.id) == [id])
+  }
+
+  /// One sheet at a time: an entry does nothing while a sheet is open.
+  @Test func aSecondSheetWaitsForTheFirst() {
+    let work = workspace("Work")
+    store.open(.project(work.id))
+    store.open(.workspace)
+    #expect(store.sheet == .project(work.id))
+    store.sheet = nil
+    store.open(.workspace)
+    #expect(store.sheet == .workspace)
+  }
+
+  // MARK: The pair of an agent
+
+  /// A workspace whose one project has a main agent with the keys given.
+  private func oneProject(keeping color: String?, _ detail: String?) -> (Workspace, Agent) {
+    let agent = Agent(id: UUID(), name: "Shop", main: true, color: color, detail: detail)
+    var work = workspace("Work")
+    work.projects = [project("Shop", agents: [agent], id: agent.id)]
+    return (work, agent)
+  }
+
+  @Test func aKeptPairWinsOverTheSlot() throws {
+    let manifest = try #require(CharacterTheme.manifest)
+    let (work, agent) = oneProject(keeping: "teal", "curl")
+    let kept = manifest.pair(PairKeys(detail: "curl", color: "teal"))
+    #expect(kept != nil)
+    #expect(kept != manifest.pair(1))
+    #expect(work.pair(of: agent.id) == kept)
+  }
+
+  /// A key that the theme does not have gives the pair of the slot.
+  @Test func aKeyTheThemeLacksGivesTheSlotPair() throws {
+    let manifest = try #require(CharacterTheme.manifest)
+    let (work, agent) = oneProject(keeping: "beige", "curl")
+    #expect(work.pair(of: agent.id) == manifest.pair(1))
+  }
+
+  /// Only the main agent of a workspace wears the crown.
+  @Test func aKeptCrownGivesTheSlotPair() throws {
+    let manifest = try #require(CharacterTheme.manifest)
+    let (work, agent) = oneProject(keeping: "teal", "crown")
+    #expect(work.pair(of: agent.id) == manifest.pair(1))
+  }
+
+  @Test func theMainAgentStaysTheCrown() throws {
+    let manifest = try #require(CharacterTheme.manifest)
+    var (work, _) = oneProject(keeping: "teal", "curl")
+    work.color = "indigo"
+    work.agent = Agent(id: work.id, name: "Work", main: true, color: "teal", detail: "curl")
+    #expect(work.pair(of: work.id) == manifest.mainPair(color: "indigo"))
+  }
+
+  /// The sheet starts on the first pair from the slot after the last agent
+  /// on that no agent of the workspace wears.
+  @Test func theFreePairSkipsAWornPair() throws {
+    let manifest = try #require(CharacterTheme.manifest)
+    let worn = try #require(manifest.keys(2))
+    let (work, _) = oneProject(keeping: worn.color, worn.detail)
+    #expect(work.freeKeys(manifest) == manifest.keys(3))
+  }
+
+  /// With every pair but the crown's worn, the sheet starts on the pair of
+  /// the next slot.
+  @Test func withEveryPairWornTheFreePairIsTheNextSlot() throws {
+    let manifest = try #require(CharacterTheme.manifest)
+    var work = workspace("Work")
+    for shape in manifest.shapes {
+      for colour in manifest.palette {
+        let agent = Agent(id: UUID(), name: "P", main: true, color: colour.key, detail: shape)
+        work.projects.append(project("P", agents: [agent], id: agent.id))
+      }
+    }
+    let pairs = manifest.shapes.count * manifest.palette.count
+    #expect(work.projects.count == pairs)
+    #expect(work.freeKeys(manifest) == manifest.keys(pairs + 1))
   }
 }
