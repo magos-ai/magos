@@ -2,6 +2,7 @@ package core
 
 import (
 	"database/sql"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -45,6 +46,34 @@ func TestNewerDatabaseStops(t *testing.T) {
 	db.Close()
 	_, err = openStore(dir)
 	require.ErrorContains(t, err, "version 99")
+}
+
+// core.db and its -wal and -shm files are private, also when an older magos
+// left them with the mode 0644: SQLite gives the -wal and -shm files the mode
+// of core.db.
+func TestCoreDBIsPrivate(t *testing.T) {
+	dir := t.TempDir()
+	files := []string{"core.db", "core.db-wal", "core.db-shm"}
+	checkModes := func(when string) {
+		t.Helper()
+		for _, name := range files {
+			st, err := os.Stat(filepath.Join(dir, name))
+			require.NoError(t, err, "%s: %s", when, name)
+			assert.Equal(t, os.FileMode(0o600), st.Mode().Perm(), "%s: the mode of %s", when, name)
+		}
+	}
+	// The open store keeps its -wal and -shm files.
+	a, err := openStore(dir)
+	require.NoError(t, err)
+	defer a.Close()
+	checkModes("a new core.db")
+	for _, name := range files {
+		require.NoError(t, os.Chmod(filepath.Join(dir, name), 0o644))
+	}
+	b, err := openStore(dir)
+	require.NoError(t, err)
+	defer b.Close()
+	checkModes("a core.db of an older magos")
 }
 
 func TestCoreIDStays(t *testing.T) {

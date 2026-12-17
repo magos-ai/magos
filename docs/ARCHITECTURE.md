@@ -42,8 +42,8 @@ and in the centre (ADR 0013).
 
 - `apps/`: what is built and installed (ADR 0002).
   - `apps/magos`: the Go program, a Go module of its own. `main.go`
-    reads the command and its flags, sets up the log, and runs one
-    role. `internal/core` is the core, and `internal/servo` is the
+    reads the command and its flags, checks the data folder with
+    `datafolder.go`, sets up the log, and runs one role. `internal/core` is the core, and `internal/servo` is the
     Servo. In the Servo, `claude.go` runs a Claude Code session and
     `claude_lines.go` turns its lines into events and back;
     `process.go` starts a harness process with the login `PATH` and
@@ -148,6 +148,14 @@ only code that touches `core.db`, in SQLite (ADR 0005).
   and `magos servo` take no default folder: `--data` must be given, and
   for the Servo `--core` too. So a session in the checkout of Magos does
   not reach the live core by mistake (#13).
+- **The data folders** (ADR 0015). Each role takes only a data folder
+  of its user that no other user can open. Each folder above it must
+  belong to the user or to root, and no other user may write it, but
+  for a folder with the sticky bit, as `/tmp`. The role uses the path
+  with no symbolic link. The files that magos makes in a data folder
+  have the mode 0600, `core.db` too. After each dial, the Servo reads
+  the user of the process at the other end of the socket, and stops on
+  another user.
 - **The log** (ADR 0011). The core and the Servo log through the
   standard `log`, with the level first in the text: `[INFO]`, `[WARN]`
   or `[ERROR]`. `main.go` sets it up with lgr, which adds the time and
@@ -218,3 +226,4 @@ None yet: the code is too small to set them from its own sizes.
 - [0012 The Servo starts the person's own harness CLI, isolated, in a folder that it chooses](adr/0012-how-the-servo-starts-a-harness-session.md)
 - [0013 How the Mac app plays the agents' Rive characters](adr/0013-how-the-mac-app-plays-the-agents-rive-characters.md)
 - [0014 The Mac part of a pull request is checked on a Mac and signed off](adr/0014-where-the-mac-part-is-checked.md)
+- [0015 The core and the Servo take only a private data folder, and the Servo only a core of its own user](adr/0015-what-keeps-another-user-out-of-the-core-and-the-servo.md)

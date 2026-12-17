@@ -8,6 +8,7 @@ import (
 	"log"
 	"net"
 	"os"
+	"os/user"
 	"path/filepath"
 	"runtime/pprof"
 	"strings"
@@ -390,6 +391,36 @@ func TestVersionMismatchStops(t *testing.T) {
 	case <-time.After(waitLimit):
 		require.FailNow(t, "run still runs after the versionMismatch", "limit %v", waitLimit)
 	}
+}
+
+// The Servo talks only to a core of its own user. A socket that a process of
+// another user holds stops it before its hello: that process would start
+// sessions as this user.
+func TestCoreOfAnotherUserStops(t *testing.T) {
+	f := listen(t)
+	captureLog(t)
+	s, err := newServo(Config{Dir: t.TempDir(), Core: f.sock})
+	require.NoError(t, err)
+	// The fake core runs as this user, so the Servo waits for another one.
+	s.uid = os.Getuid() + 1
+	done := make(chan error, 1)
+	go func() { done <- s.run(t.Context()) }()
+	require.NoError(t, f.ln.SetDeadline(time.Now().Add(waitLimit)))
+	nc, err := f.ln.Accept()
+	require.NoError(t, err, "no connection of the Servo")
+	defer nc.Close()
+	select {
+	case runErr := <-done:
+		u, userErr := user.Current()
+		require.NoError(t, userErr)
+		require.ErrorContains(t, runErr, "a process of the user "+u.Username)
+	case <-time.After(waitLimit):
+		require.FailNow(t, "run still runs after it reached a core of another user", "limit %v", waitLimit)
+	}
+	require.NoError(t, nc.SetReadDeadline(time.Now().Add(waitLimit)))
+	got, err := io.ReadAll(nc)
+	require.NoError(t, err)
+	assert.Empty(t, got, "what the Servo sent to the core of another user")
 }
 
 // The goroutine that reads the connection never waits for a write. The core

@@ -23,7 +23,8 @@ import (
 
 // Config is what main gives to Run.
 type Config struct {
-	// Dir is the data folder of the Servo. It exists, and main holds its lock.
+	// Dir is the data folder of the Servo, with no symbolic link in its path.
+	// It exists, only this user can open it, and main holds its lock.
 	Dir string
 	// Core is the path of the socket of the core.
 	Core string
@@ -34,6 +35,8 @@ type Config struct {
 // servo is the state of a running Servo. mu guards the fields below it.
 type servo struct {
 	cfg Config
+	// uid is the user that the core must run as: the user of this process.
+	uid int
 	id  uuid.UUID
 	// wake gets a signal when the queue can hold an event to send.
 	wake chan struct{}
@@ -91,7 +94,7 @@ func newServo(cfg Config) (*servo, error) {
 		}
 	}
 	return &servo{
-		cfg: cfg, id: id, wake: make(chan struct{}, 1),
+		cfg: cfg, id: id, uid: os.Getuid(), wake: make(chan struct{}, 1),
 		start:    &execStarter{shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh")},
 		stopWait: 10 * time.Second,
 		sessions: map[uuid.UUID]*session{}, seen: map[uuid.UUID]bool{},

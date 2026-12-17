@@ -102,6 +102,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if err := os.MkdirAll(*data, 0o700); err != nil {
 		return fail(stderr, "Magos cannot make the folder "+*data+": "+err.Error(), "Give another --data.")
 	}
+	dir, r := privateFolder(*data, os.Getuid())
+	if r != nil {
+		return fail(stderr, r.problem, r.next)
+	}
+	*data = dir
 	if *toFile {
 		// ponytail: the log only grows; rotate it when it gets large.
 		f, err := os.OpenFile(filepath.Join(*data, "log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND|syscall.O_NOFOLLOW, 0o600)

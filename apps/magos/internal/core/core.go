@@ -23,7 +23,8 @@ import (
 
 // Config is what main gives to Run.
 type Config struct {
-	// Dir is the data folder of the core. It exists, and main holds its lock.
+	// Dir is the data folder of the core, with no symbolic link in its path.
+	// It exists, only this user can open it, and main holds its lock.
 	Dir string
 	// TestStop is the value of MAGOS_TEST_STOP, a hook of the tests.
 	TestStop string
