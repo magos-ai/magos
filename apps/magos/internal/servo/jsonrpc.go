@@ -61,9 +61,6 @@ func (c *rpcClient) request(method string, params any) ([]byte, error) {
 // response gives the method of the request that l answers, and forgets it.
 // It reports false when l answers no request of c.
 func (c *rpcClient) response(l rpcLine) (string, bool) {
-	if l.Method != "" || len(l.ID) == 0 {
-		return "", false
-	}
 	var id int64
 	if json.Unmarshal(l.ID, &id) != nil {
 		return "", false
@@ -71,14 +68,6 @@ func (c *rpcClient) response(l rpcLine) (string, bool) {
 	method, ok := c.pending[id]
 	delete(c.pending, id)
 	return method, ok
-}
-
-// rpcNotification gives the line of a notification of method with params.
-func rpcNotification(method string, params any) ([]byte, error) {
-	return marshalLine(struct {
-		Method string `json:"method"`
-		Params any    `json:"params,omitzero"`
-	}{method, params})
 }
 
 // rpcErrorReply gives the line that answers the request id of the other side

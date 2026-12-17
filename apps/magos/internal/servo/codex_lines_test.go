@@ -101,7 +101,7 @@ func TestCodexQuestions(t *testing.T) {
 
 	it, err = parseItem(jsontext.Value(`{"type":"agentMessage","id":"m1","text":"hi"}`))
 	require.NoError(t, err)
-	assert.Nil(t, askedOf(it), "a message with no questions")
+	assert.Empty(t, askedOf(it), "a message with no questions")
 }
 
 // A notification that the adapter does not read writes nothing to the log,

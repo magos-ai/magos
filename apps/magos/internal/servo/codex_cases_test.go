@@ -237,12 +237,7 @@ func codexResponse(method string, l rpcLine, body string) string {
 	case method == "initialize":
 		result = struct{}{}
 	case method == "thread/start":
-		var r struct {
-			Thread struct {
-				ID string `json:"id"`
-			} `json:"thread"`
-			Model string `json:"model"`
-		}
+		var r codexThread
 		_ = json.Unmarshal(l.Result, &r) // an error keeps the fields that it read
 		result = r
 	case method == "hooks/list":

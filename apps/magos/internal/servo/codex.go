@@ -6,7 +6,6 @@ import (
 	"log"
 	"slices"
 	"strings"
-	"uuid"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
@@ -23,23 +22,19 @@ const codexInstructions = "When you ask the person a question with request_user_
 // codexHarness is the state of a Codex session.
 type codexHarness struct {
 	rpc           rpcClient
-	prompt        string
-	thread, model string                   // the main thread, and its model
-	ready         bool                     // the turn/start of the prompt is written
-	queued        []string                 // the texts that wait for ready, in order
-	turn          string                   // the active turn of the main thread, or ""
-	held          bool                     // a turnEnded waits for the sub-agents
-	threads       map[string]bool          // the other threads that are active
-	agents        map[string]bool          // the sub-agents of subAgentActivity that work
-	resulted      map[string]bool          // the sub-agents whose Agent step has its result
-	asks          map[string]*questionCall // the open messages with questions, by item id
+	thread, model string          // the main thread, and its model
+	ready         bool            // the turn/start of the prompt is written
+	queued        []string        // the prompt and the texts that wait for ready, in order
+	turn          string          // the active turn of the main thread, or ""
+	held          bool            // a turnEnded waits until no sub-agent works
+	threads       map[string]bool // the other threads that are active
+	agents        map[string]bool // the sub-agents of subAgentActivity that work
+	resulted      map[string]bool // the sub-agents whose Agent step has its result
+	asks          []*questionCall // the open messages with questions, in order
 }
 
 func newCodexHarness() *codexHarness {
-	return &codexHarness{
-		threads: map[string]bool{}, agents: map[string]bool{}, resulted: map[string]bool{},
-		asks: map[string]*questionCall{},
-	}
+	return &codexHarness{threads: map[string]bool{}, agents: map[string]bool{}, resulted: map[string]bool{}}
 }
 
 func (c *codexHarness) command(protocol.Start) (string, []string) {
@@ -50,7 +45,7 @@ func (c *codexHarness) command(protocol.Start) (string, []string) {
 // the next one: initialized and thread/start, then hooks/list, then the
 // turn/start of the prompt.
 func (c *codexHarness) begin(r *harnessRun, m protocol.Start) {
-	c.prompt = m.Prompt
+	c.queued = []string{m.Prompt}
 	r.write(c.rpc.request("initialize", map[string]any{
 		"clientInfo": map[string]any{"name": "magos", "title": "Magos", "version": "dev"},
 	}))
@@ -93,17 +88,12 @@ func (c *codexHarness) response(r *harnessRun, l rpcLine) bool {
 	}
 	switch method {
 	case "initialize":
-		r.write(rpcNotification("initialized", nil))
+		r.write([]byte(`{"method":"initialized"}`), nil)
 		r.write(c.rpc.request("thread/start", map[string]any{
 			"approvalPolicy": "never", "sandbox": "danger-full-access", "developerInstructions": codexInstructions,
 		}))
 	case "thread/start":
-		var res struct {
-			Thread struct {
-				ID string `json:"id"`
-			} `json:"thread"`
-			Model string `json:"model"`
-		}
+		var res codexThread
 		if err := json.Unmarshal(l.Result, &res, lenient); err != nil {
 			r.emit(failed("read the thread of codex: " + err.Error()))
 			return false
@@ -168,7 +158,6 @@ func (c *codexHarness) hooks(r *harnessRun, result jsontext.Value) bool {
 		return false
 	}
 	c.ready = true
-	c.startTurn(r, c.prompt)
 	for _, text := range c.queued {
 		c.startTurn(r, text)
 	}
@@ -206,17 +195,10 @@ func (c *codexHarness) notification(r *harnessRun, l rpcLine) bool {
 		c.turn, c.held = p.Turn.ID, false
 		return r.emit(protocol.Started{Harness: "codex", Model: c.model})
 	case "turn/completed":
-		c.turn = ""
+		c.turn, c.held = "", true // line gives the turnEnded once no sub-agent works
 		if p.Turn.Status == "failed" && p.Turn.Error != nil && p.Turn.Error.Message != "" {
-			if !r.emit(protocol.AgentText{Text: p.Turn.Error.Message}) {
-				return false
-			}
+			return r.emit(protocol.AgentText{Text: p.Turn.Error.Message})
 		}
-		if len(c.threads) > 0 || len(c.agents) > 0 {
-			c.held = true
-			return true
-		}
-		return r.emit(protocol.TurnEnded{})
 	case "item/started", "item/completed":
 		return c.item(r, l.Method, p.Item)
 	}
@@ -252,9 +234,9 @@ func (c *codexHarness) item(r *harnessRun, method string, raw jsontext.Value) bo
 // message gives the questions of a message, which stay open until their
 // replies, or else its text.
 func (c *codexHarness) message(r *harnessRun, it codexItem) bool {
-	if asked := askedOf(it); asked != nil {
+	if asked := askedOf(it); len(asked) > 0 {
 		call, qs := newQuestionCall(it.ID, asked)
-		c.asks[it.ID] = call
+		c.asks = append(c.asks, call)
 		for _, q := range qs {
 			if !r.emit(q) {
 				return false
@@ -296,28 +278,17 @@ func (c *codexHarness) inbox(r *harnessRun, msgs []protocol.Message) {
 		case protocol.Send:
 			c.send(r, m.Text)
 		case protocol.Reply:
-			id, call := c.askOf(m.Question)
-			if call == nil {
+			i := slices.IndexFunc(c.asks, func(a *questionCall) bool { return slices.Contains(a.ids, m.Question) })
+			if i < 0 {
 				log.Printf("[INFO] reply %v changes nothing: Codex asks no such question", m.ID)
 				continue
 			}
-			if call.answer(m) {
-				delete(c.asks, id)
+			if call := c.asks[i]; call.answer(m) {
+				c.asks = slices.Delete(c.asks, i, i+1)
 				c.send(r, answerText(call))
 			}
 		}
 	}
-}
-
-// askOf gives the open message that holds the question q, and its item id,
-// or nil.
-func (c *codexHarness) askOf(q uuid.UUID) (string, *questionCall) {
-	for id, call := range c.asks {
-		if slices.Contains(call.ids, q) {
-			return id, call
-		}
-	}
-	return "", nil
 }
 
 // send writes text as a message to the main thread: Codex adds it to the

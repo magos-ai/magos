@@ -146,17 +146,6 @@ func toolArg(name string, input jsontext.Value) string {
 	return arg
 }
 
-// askQuestion is a question of an AskUserQuestion call.
-type askQuestion struct {
-	Question string `json:"question"`
-	Header   string `json:"header"`
-	Options  []struct {
-		Label       string `json:"label"`
-		Description string `json:"description"`
-	} `json:"options"`
-	MultiSelect bool `json:"multiSelect"`
-}
-
 // askCall is an open AskUserQuestion call.
 type askCall struct {
 	requestID string
@@ -171,23 +160,15 @@ func newAskCall(l claudeLine) (*askCall, []protocol.Question, error) {
 	if err := json.Unmarshal(l.Request.Input, &c.input, lenient); err != nil {
 		return nil, nil, fmt.Errorf("read the input of AskUserQuestion: %w", err)
 	}
-	var asked []askQuestion
+	var asked []askedQuestion
 	if err := json.Unmarshal(c.input["questions"], &asked, lenient); err != nil {
 		return nil, nil, fmt.Errorf("read the questions of AskUserQuestion: %w", err)
 	}
 	if len(asked) == 0 {
 		return nil, nil, errors.New("AskUserQuestion asks no question")
 	}
-	qs := make([]askedQuestion, 0, len(asked))
-	for _, q := range asked {
-		aq := askedQuestion{header: q.Header, text: q.Question, multiple: q.MultiSelect}
-		for _, o := range q.Options {
-			aq.options = append(aq.options, askedOption{label: o.Label, description: o.Description})
-		}
-		qs = append(qs, aq)
-	}
 	var evs []protocol.Question
-	c.questionCall, evs = newQuestionCall(l.Request.ToolUseID, qs)
+	c.questionCall, evs = newQuestionCall(l.Request.ToolUseID, asked)
 	return c, evs, nil
 }
 
@@ -198,9 +179,9 @@ func (c *askCall) response() ([]byte, error) {
 	notes := map[string]map[string]string{}
 	for i, q := range c.questions {
 		answer, note := c.answerOf(i)
-		answers[q.text] = answer
+		answers[q.Text] = answer
 		if note != "" {
-			notes[q.text] = map[string]string{"notes": note}
+			notes[q.Text] = map[string]string{"notes": note}
 		}
 	}
 	input := maps.Clone(c.input)

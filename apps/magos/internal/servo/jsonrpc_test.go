@@ -37,7 +37,4 @@ func TestRPCLines(t *testing.T) {
 	b, err := rpcErrorReply(jsontext.Value("7"), "no")
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"id":7,"error":{"code":-32601,"message":"no"}}`, string(b))
-	b, err = rpcNotification("initialized", nil)
-	require.NoError(t, err)
-	assert.JSONEq(t, `{"method":"initialized"}`, string(b))
 }

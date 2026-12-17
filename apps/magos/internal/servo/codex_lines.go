@@ -29,6 +29,15 @@ type codexTurn struct {
 	} `json:"error"`
 }
 
+// codexThread is the part of the response of thread/start that the adapter
+// reads.
+type codexThread struct {
+	Thread struct {
+		ID string `json:"id"`
+	} `json:"thread"`
+	Model string `json:"model"`
+}
+
 // codexHook is a hook of Codex, as hooks/list gives it.
 type codexHook struct {
 	Enabled     bool   `json:"enabled"`
@@ -147,16 +156,13 @@ func stepResult(it codexItem) (protocol.ToolResult, bool) {
 	return r, true
 }
 
-// askedOf gives the questions of an agentMessage, and nil when it asks none.
+// askedOf gives the questions of an agentMessage, and none when it asks none.
 func askedOf(it codexItem) []askedQuestion {
-	if it.Type != "agentMessage" || len(it.Questions) == 0 {
-		return nil
-	}
 	qs := make([]askedQuestion, 0, len(it.Questions))
 	for _, q := range it.Questions {
-		aq := askedQuestion{text: q.Title}
+		aq := askedQuestion{Text: q.Title}
 		for _, label := range q.Options {
-			aq.options = append(aq.options, askedOption{label: label})
+			aq.Options = append(aq.Options, askedOption{Label: label})
 		}
 		qs = append(qs, aq)
 	}
@@ -169,7 +175,7 @@ func answerText(c *questionCall) string {
 	var lines []string
 	for i, q := range c.questions {
 		answer, note := c.answerOf(i)
-		lines = append(lines, q.text+": "+answer)
+		lines = append(lines, q.Text+": "+answer)
 		if note != "" {
 			lines = append(lines, "Note: "+note)
 		}

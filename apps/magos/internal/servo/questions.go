@@ -10,16 +10,21 @@ import (
 )
 
 // askedQuestion is a question that a harness asked, with its options as the
-// harness gave them.
+// harness gave them. Its JSON is a question of AskUserQuestion of Claude
+// Code.
 type askedQuestion struct {
-	header, text string
-	options      []askedOption
-	multiple     bool
+	Header   string        `json:"header"`
+	Text     string        `json:"question"`
+	Options  []askedOption `json:"options"`
+	Multiple bool          `json:"multiSelect"`
 }
 
 // askedOption is an option of a question, with its label as the harness gave
 // it.
-type askedOption struct{ label, description string }
+type askedOption struct {
+	Label       string `json:"label"`
+	Description string `json:"description"`
+}
 
 // questionCall holds the questions of one call of a harness, their ids and
 // their replies.
@@ -36,12 +41,12 @@ func newQuestionCall(callID string, qs []askedQuestion) (*questionCall, []protoc
 	c := &questionCall{questions: qs, replies: map[uuid.UUID]protocol.Reply{}}
 	evs := make([]protocol.Question, 0, len(qs))
 	for _, q := range qs {
-		ev := protocol.Question{ID: uuid.NewV7(), Header: q.header, Text: q.text, Form: protocol.FreeText{}, CallID: &callID}
-		if len(q.options) > 0 {
-			choice := protocol.Choice{Multiple: q.multiple, FreeText: true}
-			for _, o := range q.options {
-				label, recommended := strings.CutSuffix(o.label, " (Recommended)")
-				choice.Options = append(choice.Options, protocol.Option{Label: label, Description: o.description, Recommended: recommended})
+		ev := protocol.Question{ID: uuid.NewV7(), Header: q.Header, Text: q.Text, Form: protocol.FreeText{}, CallID: &callID}
+		if len(q.Options) > 0 {
+			choice := protocol.Choice{Multiple: q.Multiple, FreeText: true}
+			for _, o := range q.Options {
+				label, recommended := strings.CutSuffix(o.Label, " (Recommended)")
+				choice.Options = append(choice.Options, protocol.Option{Label: label, Description: o.Description, Recommended: recommended})
 			}
 			ev.Form = choice
 		}
@@ -62,8 +67,8 @@ func (c *questionCall) answer(r protocol.Reply) bool {
 	}
 	q := c.questions[i]
 	for _, o := range r.Options {
-		if o < 0 || o >= int64(len(q.options)) {
-			log.Printf("[WARN] the reply to %s names the option %d, which it does not have", q.text, o)
+		if o < 0 || o >= int64(len(q.Options)) {
+			log.Printf("[WARN] the reply to %s names the option %d, which it does not have", q.Text, o)
 		}
 	}
 	c.replies[r.Question] = r
@@ -79,8 +84,8 @@ func (c *questionCall) answerOf(i int) (answer, note string) {
 	r := c.replies[c.ids[i]]
 	var labels []string
 	for _, o := range r.Options {
-		if o >= 0 && o < int64(len(q.options)) {
-			labels = append(labels, q.options[o].label)
+		if o >= 0 && o < int64(len(q.Options)) {
+			labels = append(labels, q.Options[o].Label)
 		}
 	}
 	text := ""

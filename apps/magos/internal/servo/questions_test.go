@@ -13,8 +13,8 @@ import (
 // gives each answer with the labels as the harness offered them.
 func TestQuestionCall(t *testing.T) {
 	call, qs := newQuestionCall("c1", []askedQuestion{
-		{text: "Which greeting?", options: []askedOption{{label: "hello (Recommended)"}, {label: "hi"}}},
-		{text: "Name?"},
+		{Text: "Which greeting?", Options: []askedOption{{Label: "hello (Recommended)"}, {Label: "hi"}}},
+		{Text: "Name?"},
 	})
 	require.Len(t, qs, 2)
 	assert.Equal(t, "Which greeting?", qs[0].Text)

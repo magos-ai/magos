@@ -5,7 +5,6 @@ import (
 	json "encoding/json/v2"
 	"fmt"
 	"os"
-	"testing"
 	"time"
 )
 
@@ -54,10 +53,4 @@ func fakeCodexMain(mode string) int {
 		}
 	}
 	return 0
-}
-
-// fakeCodex makes this test binary the codex of a Servo in mode.
-func fakeCodex(t *testing.T, mode string) func(*servo) {
-	t.Helper()
-	return fakeHarness(t, "codex", mode)
 }
