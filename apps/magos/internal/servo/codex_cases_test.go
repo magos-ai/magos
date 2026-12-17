@@ -119,6 +119,11 @@ var codexCases = []recordedCase{
 		d.until("turnEnded")
 		d.stop()
 	}},
+	// An interrupted sub-agent stops working, and its Agent step fails.
+	{"sub-agent-interrupted-by-hand", "", func(d *driver) {
+		d.until("turnEnded")
+		d.stop()
+	}},
 }
 
 // Each recorded session of Codex plays again through the adapter.
@@ -138,7 +143,7 @@ func TestPrivateTextOfCodex(t *testing.T) {
 	}
 	host, err := os.Hostname()
 	require.NoError(t, err)
-	if len(host) > 3 { // privateText skips a name of 3 letters or fewer, a word of any text
+	if short, _, _ := strings.Cut(host, "."); len(host) > 3 && short != "localhost" { // privateText skips words of any text
 		assert.NotEmpty(t, privateText(`in: {"text":"on `+host+`"}`+"\n"), "the host name")
 	}
 }

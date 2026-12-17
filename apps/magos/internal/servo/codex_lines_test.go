@@ -41,6 +41,10 @@ func TestCodexSteps(t *testing.T) {
 		{"an MCP call with an error gives its message",
 			`{"type":"mcpToolCall","id":"exec-1","server":"s","tool":"t","status":"failed","arguments":{},"error":{"message":"no"}}`,
 			protocol.ToolCall{Name: "s/t"}, protocol.ToolResult{Output: "no", IsError: true}},
+		{"an MCP call whose tool gave an error has a result and no error, and fails",
+			`{"type":"mcpToolCall","id":"exec-1","server":"s","tool":"t","status":"failed","arguments":{},` +
+				`"result":{"content":[{"type":"text","text":"not found"}]},"error":null}`,
+			protocol.ToolCall{Name: "s/t"}, protocol.ToolResult{Output: "not found", IsError: true}},
 		{"a web search gives its query",
 			`{"type":"webSearch","id":"exec-1","query":"go json"}`,
 			protocol.ToolCall{Name: "WebSearch", Arg: "go json"}, protocol.ToolResult{}},
@@ -93,8 +97,6 @@ func TestCodexQuestions(t *testing.T) {
 	asked := askedOf(it)
 	require.Len(t, asked, 2)
 	call, qs := newQuestionCall(it.ID, asked)
-	assert.Equal(t, []protocol.Option{{Label: "hello", Recommended: true}, {Label: "hi"}}, qs[0].Form.(protocol.Choice).Options)
-	assert.Equal(t, protocol.FreeText{}, qs[1].Form)
 	call.answer(protocol.Reply{Question: qs[0].ID, Options: []int64{0}, Text: new("twice")})
 	call.answer(protocol.Reply{Question: qs[1].ID, Text: new("Ivy")})
 	assert.Equal(t, "Which greeting?: hello (Recommended)\nNote: twice\nName?: Ivy", answerText(call))

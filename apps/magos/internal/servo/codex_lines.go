@@ -145,7 +145,8 @@ func stepResult(it codexItem) (protocol.ToolResult, bool) {
 					texts = append(texts, c.Text)
 				}
 			}
-			r.Output = strings.Join(texts, "\n")
+			// A tool that gave an error has a result, and its call failed.
+			r.Output, r.IsError = strings.Join(texts, "\n"), it.Status == "failed"
 		}
 	case "webSearch":
 	case "collabAgentToolCall":

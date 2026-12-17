@@ -424,8 +424,9 @@ func privateText(text string) []string {
 	if host, err := os.Hostname(); err == nil {
 		short, _, _ := strings.Cut(host, ".")
 		for _, h := range []string{host, short} {
-			// A name of 3 letters or fewer is a word of any text.
-			if len(h) > 3 && strings.Contains(text, h) {
+			// A name of 3 letters or fewer, and localhost, are words of any
+			// text.
+			if len(h) > 3 && h != "localhost" && strings.Contains(text, h) {
 				found = append(found, h)
 			}
 		}
