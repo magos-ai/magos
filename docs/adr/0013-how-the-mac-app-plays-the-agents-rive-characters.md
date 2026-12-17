@@ -8,6 +8,7 @@
 - 2026-12-07 #103: Context. Was: "#19 plays the built-in theme `themes/flame/` in the toolbar (36 pt), the card of an agent (18 pt) and an empty workspace (112 pt)."
 - 2026-12-07 #103: Decision, the values. Was: "The state comes from the sessions of the workspace, by the map of PDR 0023.", "The toolbar and the empty workspace set `hovered` and fire `poke` on a click; the card sets neither. A live `done` of a session in the shown workspace fires `nudge`; the finishes of one moment play one nudge." and "The app reads the slot of an agent from the manifest".
 - 2026-12-07 #103: Confirmation. Was: "The map of the states by `WorkspaceAgentTests`".
+- 2026-12-17 #124: Context. Was: "Since #103 the window plays it on the rail (32 pt), on the tabs of a project (18 pt) and in the centre (112 pt, until #15)."
 
 ## Context
 

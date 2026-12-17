@@ -185,12 +185,7 @@ private struct WorkspaceStack: View {
           .frame(width: 40 - 5 * depth, height: 40)
           .offset(y: step * depth)
       }
-      RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .fill(colour)
-        .frame(width: 40, height: 40)
-        .overlay {
-          WorkspaceLook.glyph(glyph, name: name).foregroundStyle(WorkspaceLook.onColor(color))
-        }
+      WorkspaceTileFace(name: name, color: color, glyph: glyph)
     }
     .frame(width: 40, height: 40 + 4 * CGFloat(layers), alignment: .top)
     .animation(.easeOut(duration: 0.15), value: fanned)
