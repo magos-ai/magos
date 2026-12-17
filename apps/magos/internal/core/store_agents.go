@@ -40,7 +40,7 @@ func (s *store) mainAgent(workspace uuid.UUID, project *uuid.UUID) (uuid.UUID, e
 // readAgents gives each workspace in out its main agent, and each project its
 // agents, in the order of the adds.
 func (s *store) readAgents(out []protocol.Workspace, byID map[uuid.UUID]int, projects map[uuid.UUID]place) error {
-	rows, err := s.db.Query(`SELECT id, workspace, project, name, main FROM agents ORDER BY rowid`)
+	rows, err := s.db.Query(`SELECT id, workspace, project, name, main, color, detail FROM agents ORDER BY rowid`)
 	if err != nil {
 		return fmt.Errorf("read the agents: %w", err)
 	}
@@ -51,7 +51,7 @@ func (s *store) readAgents(out []protocol.Workspace, byID map[uuid.UUID]int, pro
 			workspace, project sql.NullString
 			a                  protocol.Agent
 		)
-		if err = rows.Scan(&id, &workspace, &project, &a.Name, &a.Main); err != nil {
+		if err = rows.Scan(&id, &workspace, &project, &a.Name, &a.Main, &a.Color, &a.Detail); err != nil {
 			return fmt.Errorf("read the agents: %w", err)
 		}
 		if a.ID, err = uuid.Parse(id); err != nil {

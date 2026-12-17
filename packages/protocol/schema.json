@@ -20,7 +20,7 @@
     "Cancel": {"id": "uuid", "session": "uuid"},
     "Fetch": {"id": "uuid", "file": "uuid?", "session": "uuid?"},
     "AddWorkspace": {"id": "uuid", "name": "string", "color": "string?", "glyph": "string?"},
-    "AddProject": {"id": "uuid", "workspace": "uuid", "name": "string"},
+    "AddProject": {"id": "uuid", "workspace": "uuid", "name": "string", "color": "string?", "detail": "string?"},
     "AddGrant": {"id": "uuid", "workspace": "uuid?", "project": "uuid?", "connector": "string", "resource": "string", "hint": "string"},
     "RemoveGrant": {"id": "uuid", "grant": "uuid"},
     "CommandResult": {"id": "uuid", "outcome": "Outcome", "reason": "string?", "session": "uuid?"},
@@ -53,7 +53,7 @@
     "Overview": {"sessions": "[Session]"},
     "Workspace": {"id": "uuid", "name": "string", "color": "string?", "glyph": "string?", "grants": "[Grant]", "projects": "[Project]", "agent": "Agent?"},
     "Project": {"id": "uuid", "name": "string", "grants": "[Grant]", "agents": "[Agent]?"},
-    "Agent": {"id": "uuid", "name": "string", "main": "bool"},
+    "Agent": {"id": "uuid", "name": "string", "main": "bool", "color": "string?", "detail": "string?"},
     "Grant": {"id": "uuid", "connector": "string", "resource": "string", "hint": "string"}
   },
   "unions": {

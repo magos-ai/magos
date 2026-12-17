@@ -68,3 +68,11 @@ private func checkNeighbours(_ pairs: [CharacterPair], crown: String) {
   #expect(WorkspaceLook.onHex("indigo") == "#FFFFFF")
   #expect(WorkspaceLook.hex("indigo") == "#5B5FE8")
 }
+
+/// The sheet offers each detail but the crown, and each colour of the
+/// palette.
+@Test func shapesHoldNoCrown() throws {
+  let manifest = try ThemeManifest.builtIn()
+  #expect(manifest.shapes == ["one", "twin", "curl", "ember", "blaze"])
+  #expect(manifest.palette.count == 9)
+}

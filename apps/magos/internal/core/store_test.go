@@ -2,6 +2,7 @@ package core
 
 import (
 	"database/sql"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -45,6 +46,34 @@ func TestNewerDatabaseStops(t *testing.T) {
 	db.Close()
 	_, err = openStore(dir)
 	require.ErrorContains(t, err, "version 99")
+}
+
+// core.db and its -wal and -shm files are private, also when an older magos
+// left them with the mode 0644: SQLite gives the -wal and -shm files the mode
+// of core.db.
+func TestCoreDBIsPrivate(t *testing.T) {
+	dir := t.TempDir()
+	files := []string{"core.db", "core.db-wal", "core.db-shm"}
+	checkModes := func(when string) {
+		t.Helper()
+		for _, name := range files {
+			st, err := os.Stat(filepath.Join(dir, name))
+			require.NoError(t, err, "%s: %s", when, name)
+			assert.Equal(t, os.FileMode(0o600), st.Mode().Perm(), "%s: the mode of %s", when, name)
+		}
+	}
+	// The open store keeps its -wal and -shm files.
+	a, err := openStore(dir)
+	require.NoError(t, err)
+	defer a.Close()
+	checkModes("a new core.db")
+	for _, name := range files {
+		require.NoError(t, os.Chmod(filepath.Join(dir, name), 0o644))
+	}
+	b, err := openStore(dir)
+	require.NoError(t, err)
+	defer b.Close()
+	checkModes("a core.db of an older magos")
 }
 
 func TestCoreIDStays(t *testing.T) {
@@ -246,7 +275,8 @@ func TestVersionOneKeepsItsLog(t *testing.T) {
 
 func TestForeignKeysHold(t *testing.T) {
 	s := newStore(t)
-	require.Error(t, s.insertProject(uuid.NewV7(), uuid.NewV7(), "p"), "a project of a missing workspace must fail")
+	require.Error(t, s.insertProject(protocol.AddProject{ID: uuid.NewV7(), Workspace: uuid.NewV7(), Name: "p"}),
+		"a project of a missing workspace must fail")
 }
 
 func TestWorkspacesInOrder(t *testing.T) {
@@ -259,8 +289,8 @@ func TestWorkspacesInOrder(t *testing.T) {
 	for _, err := range []error{
 		s.insertWorkspace(w2, "W2", nil, nil),
 		s.insertWorkspace(w1, "W1", nil, nil),
-		s.insertProject(p2, w1, "P2"),
-		s.insertProject(p1, w1, "P1"),
+		s.insertProject(protocol.AddProject{ID: p2, Workspace: w1, Name: "P2"}),
+		s.insertProject(protocol.AddProject{ID: p1, Workspace: w1, Name: "P1"}),
 		s.insertGrant(protocol.Grant{ID: g1, Connector: "github", Resource: "a/b", Hint: "h1"}, &w1, nil),
 		s.insertGrant(protocol.Grant{ID: g2, Connector: "github", Resource: "c", Hint: "h2"}, nil, &p2),
 		s.insertGrant(protocol.Grant{ID: g3, Connector: "github", Resource: "gone", Hint: "h3"}, &w1, nil),
@@ -297,7 +327,7 @@ func TestOneMainAgent(t *testing.T) {
 	s := newStore(t)
 	w, p := uuid.NewV7(), uuid.NewV7()
 	require.NoError(t, s.insertWorkspace(w, "W", nil, nil))
-	require.NoError(t, s.insertProject(p, w, "P"))
+	require.NoError(t, s.insertProject(protocol.AddProject{ID: p, Workspace: w, Name: "P"}))
 	added := func(id uuid.UUID, workspace, project any, main int) bool {
 		_, err := s.db.Exec(`INSERT INTO agents (id, workspace, project, name, main) VALUES (?, ?, ?, 'a', ?)`,
 			id.String(), workspace, project, main)
@@ -321,12 +351,12 @@ func TestAPlaceAndItsAgentAddTogether(t *testing.T) {
 	s := newStore(t)
 	w, p := uuid.NewV7(), uuid.NewV7()
 	require.NoError(t, s.insertWorkspace(w, "W", nil, nil))
-	require.NoError(t, s.insertProject(p, w, "P"))
+	require.NoError(t, s.insertProject(protocol.AddProject{ID: p, Workspace: w, Name: "P"}))
 	require.Error(t, s.insertWorkspace(p, "X", nil, nil), "a workspace with the id of an agent")
 	found, err := s.workspaceExists(p)
 	require.NoError(t, err)
 	assert.False(t, found, "the workspace of a failed add")
-	require.Error(t, s.insertProject(w, w, "Y"), "a project with the id of an agent")
+	require.Error(t, s.insertProject(protocol.AddProject{ID: w, Workspace: w, Name: "Y"}), "a project with the id of an agent")
 	_, found, err = s.projectWorkspace(w)
 	require.NoError(t, err)
 	assert.False(t, found, "the project of a failed add")
@@ -336,7 +366,7 @@ func TestMainAgentOfAPlace(t *testing.T) {
 	s := newStore(t)
 	w, p := uuid.NewV7(), uuid.NewV7()
 	require.NoError(t, s.insertWorkspace(w, "W", nil, nil))
-	require.NoError(t, s.insertProject(p, w, "P"))
+	require.NoError(t, s.insertProject(protocol.AddProject{ID: p, Workspace: w, Name: "P"}))
 	got, err := s.mainAgent(w, &p)
 	require.NoError(t, err)
 	assert.Equal(t, p, got, "the main agent of the project")
@@ -414,6 +444,41 @@ func TestVersionThreeGetsMainAgents(t *testing.T) {
 		`INSERT INTO workspaces (id, name) VALUES ('`+w.String()+`', 'old')`,
 		`INSERT INTO projects (id, workspace, name) VALUES ('`+p.String()+`', '`+w.String()+`', 'proj')`,
 		`PRAGMA user_version = 3`)
+	for _, q := range qs {
+		_, err = db.Exec(q)
+		require.NoError(t, err, q)
+	}
+	db.Close()
+
+	s, err := openStore(dir)
+	require.NoError(t, err)
+	defer s.Close()
+	ws, err := s.workspaces()
+	require.NoError(t, err)
+	require.Len(t, ws, 1, "workspaces")
+	same(t, ws[0].Agent, mainAgent(w, "old"))
+	require.Len(t, ws[0].Projects, 1, "projects")
+	same(t, ws[0].Projects[0].Agents, &[]protocol.Agent{*mainAgent(p, "proj")})
+}
+
+func TestVersionFourKeepsAgentsWithNoLook(t *testing.T) {
+	dir := t.TempDir()
+	db, err := sql.Open("sqlite", filepath.Join(dir, "core.db"))
+	require.NoError(t, err)
+	qs := make([]string, 0, 8)
+	for _, f := range []string{"0001_log.sql", "0002_workspaces.sql", "0003_workspace_look.sql"} {
+		text, rerr := migrationFiles.ReadFile("migrations/" + f)
+		require.NoError(t, rerr)
+		qs = append(qs, string(text))
+	}
+	w, p := uuid.NewV7(), uuid.NewV7()
+	qs = append(qs,
+		`INSERT INTO core (id) VALUES ('`+uuid.NewV7().String()+`')`,
+		`INSERT INTO workspaces (id, name) VALUES ('`+w.String()+`', 'old')`,
+		`INSERT INTO projects (id, workspace, name) VALUES ('`+p.String()+`', '`+w.String()+`', 'proj')`)
+	agents, err := migrationFiles.ReadFile("migrations/0004_agents.sql")
+	require.NoError(t, err)
+	qs = append(qs, string(agents), `PRAGMA user_version = 4`)
 	for _, q := range qs {
 		_, err = db.Exec(q)
 		require.NoError(t, err, q)

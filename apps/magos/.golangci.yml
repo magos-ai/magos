@@ -119,6 +119,11 @@ linters:
       - linters: [gosec]
         path: _test\.go$
         text: "^G(115|204|304|702|703):"
+      # A test of a refusal gives a folder or core.db a mode that other users
+      # can open, as another user or an older magos left it (G302).
+      - linters: [gosec]
+        path: ^(datafolder_test|internal/core/store_test)\.go$
+        text: "^G302:"
       # Each unchecked Close. The error of a write can show only at Close, so
       # the code checks the Close of a file that it gives back whole, as
       # writeFile of the Servo does; a log closes unchecked.

@@ -150,7 +150,8 @@ final class WindowPlaces {
 
   /// Takes a request of the tray or a notification, once the overview holds
   /// its session: it opens the session's place, rail item, tab and task
-  /// page. Else it takes the select of an add.
+  /// page. Else it takes the select of an add: its workspace, or its
+  /// project's workspace and tile.
   func follow() {
     if let session = sessions.requestedSession {
       sessions.request = nil
@@ -170,7 +171,17 @@ final class WindowPlaces {
       stacks[agent] = [.task(session.id)]
     } else if let id = workspaces.selectRequest {
       workspaces.selectRequest = nil
-      current = .workspace(id)
+      // The id is of a workspace, or of a project, which opens in its own.
+      guard
+        let workspace = workspaces.workspaces.first(where: {
+          $0.projects.contains { $0.id == id }
+        })
+      else {
+        current = .workspace(id)
+        return
+      }
+      current = .workspace(workspace.id)
+      keep(.project(id), in: workspace.id)
     }
   }
 
