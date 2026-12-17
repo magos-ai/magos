@@ -79,3 +79,14 @@ drives takes neither Agent Skills nor MCP servers.
 ## Links
 
 ADR 0007, ADR 0012, PDR 0004, PDR 0023, #5, #10, #11, #18, #19, #38, #54, #93, #94
+
+## Checked
+
+- 2026-12-17 #11: before the first turn of a Codex session, the Servo
+  asks `hooks/list`. Each enabled hook that is neither trusted nor
+  managed ends the session as failed, with the paths of those hooks and
+  the way to trust them in `codex`. craft 2.14.0 of the person's install
+  was trusted. `disabledPluginIds` of `turn/start` exists on Codex
+  0.178.0, but the response of `thread/start` says that it "does not yet
+  filter plugin capabilities", so *Revisit when* has not come.
+  `TestCodexCases` shows the check.

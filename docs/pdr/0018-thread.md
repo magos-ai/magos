@@ -53,3 +53,12 @@ The UI of the thread is designed: the look may change then.
   session waits for the person after a turn ends it as done; any other
   stop ends it as cancelled. The recordings of `TestClaudeCases` show
   it.
+- 2026-12-17 #11: a question of Codex is a message of the session with
+  its questions, and the thread shows each as a card. The answer goes
+  to Codex as the next user message, once each question of the message
+  has its reply: one line `<question>: <label>` for each, and the
+  comment as `Note: <comment>`. Codex runs each sub-agent in a thread of
+  its own: its steps stay in the harness log, and the end of a turn of
+  the main thread is held while a sub-agent works, so the session does
+  not show as waiting for the person while a sub-agent works. The
+  recordings of `TestCodexCases` show it.

@@ -9,7 +9,7 @@ Magos is one Go program, `magos`, and native apps (ADR 0001). The
 program has two roles. `magos serve` is the core: it keeps the
 workspaces, the projects, their agents and the grants in SQLite, and
 the threads and the runs as the sessions of its log. `magos servo` is a Servo: it runs
-the harness sessions, Claude Code now and Codex with #11, and works
+the harness sessions, of Claude Code and of Codex, and works
 with files. The Mac app shows the work to the person, and gives the macOS
 capabilities to the core as MCP tools. The core, the Servo and the app
 talk through a small versioned control protocol (ADR 0003).
@@ -22,9 +22,10 @@ through commands. Each session of a dispatch that names a place
 belongs to the main agent of that place. The
 core refuses a dispatch whose repository no grant of its project or of
 its workspace covers (ADR 0009). The Servo runs Claude Code sessions,
-isolated from the person's own setup, in a folder of their own or in
-the person's checkout of their repository (ADR 0012); Codex comes with
-#11, and the Servo runs scripted sessions for the tests. The Mac app
+isolated from the person's own setup, and Codex sessions, with the
+person's own setup of Codex, in a folder of their own or in the
+person's checkout of their repository (ADR 0012), and scripted sessions
+for the tests. The Mac app
 holds `magos` as its helper, and at its start registers the core and
 the Servo as two LaunchAgents, so launchd runs them also when the app
 is closed (#12). The app connects to the core, gets the overview of the
@@ -44,8 +45,11 @@ and in the centre (ADR 0013).
   - `apps/magos`: the Go program, a Go module of its own. `main.go`
     reads the command and its flags, sets up the log, and runs one
     role. `internal/core` is the core, and `internal/servo` is the
-    Servo. In the Servo, `claude.go` runs a Claude Code session and
-    `claude_lines.go` turns its lines into events and back;
+    Servo. In the Servo, `harness.go` is the loop of a harness process;
+    `claude.go` and `codex.go` are the adapters of Claude Code and Codex,
+    and `claude_lines.go` and `codex_lines.go` turn their lines into
+    events; `jsonrpc.go` is the JSON-RPC of Codex; `questions.go` holds
+    the rules of the questions of both;
     `process.go` starts a harness process with the login `PATH` and
     reads its lines; `folder.go` gives the folder of a session; and
     `script.go` is the scripted harness of the tests. The data folder of
@@ -215,6 +219,6 @@ None yet: the code is too small to set them from its own sizes.
 - [0009 The core keeps workspaces, projects, their agents and grants in tables beside its log](adr/0009-where-the-core-keeps-workspaces-projects-and-grants.md)
 - [0010 The Go code passes golangci-lint, the race detector and a check of go generate](adr/0010-how-the-go-code-is-checked.md)
 - [0011 The Go program reads its flags with go-flags, logs through lgr, and tests with testify and moq](adr/0011-the-libraries-of-the-go-program.md)
-- [0012 The Servo starts the person's own harness CLI, isolated, in a folder that it chooses](adr/0012-how-the-servo-starts-a-harness-session.md)
+- [0012 The Servo starts the person's own harness CLI in a folder that it chooses](adr/0012-how-the-servo-starts-a-harness-session.md)
 - [0013 How the Mac app plays the agents' Rive characters](adr/0013-how-the-mac-app-plays-the-agents-rive-characters.md)
 - [0014 The Mac part of a pull request is checked on a Mac and signed off](adr/0014-where-the-mac-part-is-checked.md)
