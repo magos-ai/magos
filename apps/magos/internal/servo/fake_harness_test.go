@@ -43,7 +43,8 @@ func writeFakeInfo() bool {
 	info, err := json.Marshal(fakeInfo{
 		Args: os.Args[1:], Dir: dir, Session: os.Getenv("MAGOS_SESSION"), ClaudeCode: claudeCode, Pid: os.Getpid(),
 	})
-	return err == nil && os.WriteFile("fake.json", info, 0o600) == nil
+	// The file comes whole under its name: a test reads it once it is there.
+	return err == nil && os.WriteFile("fake.json.part", info, 0o600) == nil && os.Rename("fake.json.part", "fake.json") == nil
 }
 
 // fakeHarness makes this test binary the harness bin of a Servo in mode: a
