@@ -12,9 +12,8 @@ import (
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
-// lenient reads and writes each JSON of Claude Code: Claude Code can cut a
-// text inside a UTF-16 pair and write its half as an escape, which becomes
-// U+FFFD.
+// lenient reads and writes each JSON of a harness: Claude Code can cut a text
+// inside a UTF-16 pair and write its half as an escape, which becomes U+FFFD.
 var lenient = jsontext.AllowInvalidUTF8(true)
 
 // claudeLine is the part of a line of stdout of Claude Code that the adapter
@@ -261,7 +260,7 @@ func interruptLine() ([]byte, error) {
 func marshalLine(v any) ([]byte, error) {
 	b, err := json.Marshal(v, lenient)
 	if err != nil {
-		return nil, fmt.Errorf("write a line for claude: %w", err)
+		return nil, fmt.Errorf("write a line for a harness: %w", err)
 	}
 	return b, nil
 }
