@@ -6,6 +6,7 @@
 
 ## Updates
 
+- 2026-12-17 #124: Decision. Was: "The rail: a floating glass column from the top of the window, which holds the window buttons.", "Under them, the switcher of workspaces: a pull-down with the workspaces, a check on the open one, and New Workspace….", "Under it, the main agent of the workspace on a round plate, then a tile for each project of the workspace, on a square plate, with the count of what waits for the person, and "+", which makes a project (#112).", and "No ★ marks a main agent, on the rail, on the tabs or in text: its shape and its first place say it."
 - 2026-12-07 #103: Decision. Was: "Under it, the main agent ★ of the workspace, then a tile for each project of the workspace, with the count of what waits for the person, and "+", which makes a project.", "The agents of the open project as tabs above the chat. The project's main agent is the first tab, marked ★ and named as the project.", ""+" ends the strip.", "⌃Tab switches the agents of the open project; ⌘1–9 switch workspaces.", and "The menu bar holds movement and windows: Back, the agents, the projects, the workspaces, the panel, and Open in New Window."
 - 2026-12-06 #108: Decision. Was: "When the Constructor comes is Q-8 in `PRODUCT.md`."
 - 2026-12-06 #104: Decision and title. Was: "The workspace rail, as it is built: a tile for each workspace, "+" after them, and the runners button at its foot. The sketches also draw a tile for Home on top; Home comes with the main chat above the workspaces (PDR 0008, M4).", "The agents of the workspace as tabs above the chat.", "In M1, "+" and New Agent open a sheet of the agent's name and its repositories, and only that sheet makes an agent (PDR 0017, #112).", and the title "The window: the rail, the agents as tabs, the chat, and the agent's panel".
@@ -15,13 +16,18 @@
 
 The window follows Safari. Left to right:
 
-- The rail: a floating glass column from the top of the window, which
-  holds the window buttons. Under them, the switcher of workspaces: a
+- The rail: a floating glass column from the top of the window, tinted
+  as the Dock so that it stands off the chat, which holds the window
+  buttons. Under them, the switcher of workspaces: a
   pull-down with the workspaces, a check on the open one, and New
-  Workspace…. Nothing of another workspace shows at rest. Under it, the
-  main agent of the workspace on a round plate, then a tile for each
-  project of the workspace, on a square plate, with the count of what
-  waits for the person, and "+", which makes a project (#112).
+  Workspace…. Its button is the open workspace's tile, with no chevron,
+  on a stack, as a stack in the Dock: a layer for each other place, two
+  at most, in the tile's own colour, which fan out on hover. Nothing of another workspace shows at rest. Under it, the
+  main agent of the workspace, then a tile for each project of the
+  workspace, with the count of what waits for the person, and "+",
+  which makes a project (#112). A flame and "+" stand bare, as the
+  icons in the Dock; initials stand on a plate of the agent's colour.
+  The pill at the rail's edge marks the open tile.
   The runners button stays at its foot (PDR 0003, PDR 0024). No tile
   for Home: whether Home and the router stand above the workspaces is
   Q-9 in `PRODUCT.md` (PDR 0008).
@@ -29,7 +35,7 @@ The window follows Safari. Left to right:
   over the chat, in the look of the window tabs of macOS 27. The
   project's main agent is the first tab, pinned, with its icon alone:
   the title above it names the project. No ★ marks a main agent, on the
-  rail, on the tabs or in text: its shape and its first place say it.
+  rail, on the tabs or in text: its flame and its first place say it.
   A tab's label is the agent's name, with no line under it, and the
   count of what waits for the person. With one agent there is no row,
   as macOS shows no tab bar for a window with one tab. From M2, "+"
@@ -125,6 +131,9 @@ page #115.
   main agent and ⌘2–9 for the projects, because the person switches
   workspaces rarely; the floating glass rail; tabs that look native;
   the icons by a setting, to judge both in the live app.
+- The owner's choices on 2026-12-17, on screenshots of the live app
+  in both appearances: the rail tinted as the Dock, the faces with no
+  plate and larger, "+" with no frame, and the switcher as a stack.
 - The owner's choices on 2026-12-06, in the brainstorm of #104: three
   levels, a workspace, its projects and the agents of a project; the
   switcher of workspaces on top of the rail, and the projects on the
@@ -157,6 +166,25 @@ The native window is built (#103) and the owner walks it.
   ⌃⌘1–9.
 - ★ on a main agent: dropped on 2026-12-07 (#103), because its shape and
   its first place say it.
+- Plain glass on the rail: dropped on 2026-12-17 (#124). On the white
+  chat it takes the chat's colour and fades into it, at 1.03:1; the tint
+  as the Dock gives 1.40:1, and 1.80:1 in dark mode.
+- A rail of solid dark, as Telegram's and Slack's; the rail in the
+  workspace's colour; the sidebar material of Finder: dropped on
+  2026-12-17 (#124) for the tint as the Dock. The first two leave the
+  Liquid Glass of the guidelines, and the colour also hides the
+  switcher; the material gives 1.28:1 and changes with the wallpaper.
+- A grey plate under each face on the rail, round for the main agent
+  and square for a project: dropped on 2026-12-17 (#124). The plates at
+  rest drew more than the characters, and the pill marks the open tile.
+  A plate on the open tile alone, as a sidebar's selection, was dropped
+  too.
+- A dashed frame around "+": dropped on 2026-12-17 (#124). With bare
+  faces it was the strongest frame on the rail.
+- The switcher as a tile with a chevron: dropped on 2026-12-17 (#124),
+  because it looked as a plain select. A stack of grey layers was
+  dropped too, as it fades in dark mode, and a stack to the side, as it
+  reads as a smear.
 - The tabs in the toolbar row, as Safari's compact tabs: dropped on
   2026-12-07 (#103). The title, the tabs and the rail stood out of line.
 - A list of projects, agents or topics left of the chat: dropped,

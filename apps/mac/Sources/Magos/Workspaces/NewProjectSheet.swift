@@ -14,8 +14,6 @@ struct NewProjectSheet: View {
   /// look.
   @State private var look: PairKeys?
   @State private var adding: UUID?
-  @AppStorage(AgentIcons.key) private var icons = AgentIcons.characters
-  @Environment(\.colorScheme) private var scheme
 
   private let manifest = CharacterTheme.manifest
   private var place: Workspace? { workspaces.workspaces.first { $0.id == workspace } }
@@ -27,9 +25,7 @@ struct NewProjectSheet: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       HStack(spacing: 10) {
-        plate
-          .frame(width: 40, height: 40)
-          .overlay { AgentFace(name: trimmed, pair: pair, state: .idle, size: 32) }
+        AgentTileFace(name: trimmed, pair: pair)
         Text("New project in \(place?.name ?? "")")
           .font(.system(size: 15, weight: .semibold))
           .lineLimit(1)
@@ -82,16 +78,6 @@ struct NewProjectSheet: View {
     }
   }
 
-  /// As a project's tile on the rail: the quaternary fill, or in initials
-  /// mode the agent's colour, at 16% in light mode and 30% in dark.
-  private var plate: some View {
-    let colour = WorkspaceLook.rgb(argb(pair?.color ?? "#8E8E93"))
-    return RoundedRectangle(cornerRadius: 10, style: .continuous).fill(
-      icons == .initials
-        ? AnyShapeStyle(colour.opacity(scheme == .dark ? 0.3 : 0.16))
-        : AnyShapeStyle(.quaternary))
-  }
-
   private func colours(_ manifest: ThemeManifest, _ look: PairKeys) -> some View {
     VStack(alignment: .leading, spacing: 6) {
       Text("Colour").font(.caption).foregroundStyle(.secondary)
@@ -104,7 +90,7 @@ struct NewProjectSheet: View {
             Circle().fill(WorkspaceLook.rgb(argb(colour.hex))).frame(width: 22, height: 22)
               .overlay {
                 if picked {
-                  Circle().strokeBorder(.primary, lineWidth: 2).padding(-4)
+                  Circle().strokeBorder(.tertiary, lineWidth: 2).padding(-4)
                 }
               }
           }
@@ -128,14 +114,19 @@ struct NewProjectSheet: View {
           Button {
             self.look = PairKeys(detail: shape, color: look.color)
           } label: {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-              .fill(picked ? AnyShapeStyle(.primary) : AnyShapeStyle(.quaternary))
-              .frame(width: 34, height: 34)
-              .overlay {
-                AgentFace(
-                  name: "", pair: manifest.pair(PairKeys(detail: shape, color: look.color)),
-                  state: .idle, size: 26, flameOnly: true)
+            // As the rail: the flame alone at its size, and a grey plate when
+            // picked.
+            AgentFace(
+              name: "", pair: manifest.pair(PairKeys(detail: shape, color: look.color)),
+              state: .idle, size: 48, flameOnly: true
+            )
+            .frame(width: 56, height: 56)
+            .background {
+              if picked {
+                RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.quaternary)
               }
+            }
+            .contentShape(Rectangle())
           }
           .buttonStyle(.plain)
           .accessibilityLabel(shape)

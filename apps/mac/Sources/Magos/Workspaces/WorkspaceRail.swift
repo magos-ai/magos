@@ -13,6 +13,8 @@ struct WorkspaceRail: View {
   /// Each change nudges the face of a tile once.
   let nudges: [RailItem: Int]
 
+  @Environment(\.colorScheme) private var scheme
+
   var body: some View {
     VStack(spacing: 0) {
       // Before the first welcome, and while the first add waits, there is
@@ -32,7 +34,14 @@ struct WorkspaceRail: View {
     .padding(.bottom, 8)
     .frame(width: 82)
     .frame(maxHeight: .infinity)
-    .glassEffect(.regular, in: .rect(cornerRadius: 18))
+    // Plain glass takes the colour of the chat under it, and on white it
+    // fades into it (1.03:1). A tint lifts it as the Dock: grey in light,
+    // 1.40:1, and lighter in dark, 1.80:1.
+    .glassEffect(
+      .regular.tint(scheme == .dark ? .white.opacity(0.08) : .black.opacity(0.14)),
+      in: .rect(cornerRadius: 18)
+    )
+    .shadow(color: .black.opacity(0.18), radius: 12, y: 3)
     .accessibilityElement(children: .contain)
   }
 
@@ -47,7 +56,7 @@ struct WorkspaceRail: View {
     let mainSessions = workspaces.sessions(of: main.id, in: workspace, overview: overview)
     RailTile(
       name: main.name, pair: workspace.pair(of: main.id),
-      status: status(of: mainSessions), round: true, open: item == .main,
+      status: status(of: mainSessions), main: true, open: item == .main,
       count: countOpenQuestions(mainSessions), nudge: nudges[.main, default: 0],
       help: "\(workspace.name), the main agent · ⌘1"
     ) {
@@ -67,7 +76,7 @@ struct WorkspaceRail: View {
             RailTile(
               name: project.name,
               pair: workspace.pair(of: face.id),
-              status: status(of: sessions), round: false, open: open,
+              status: status(of: sessions), main: false, open: open,
               count: countOpenQuestions(sessions),
               // The tabs beside the open project show its counts; with one
               // agent there is no tab row, and the tile keeps them.
@@ -96,16 +105,20 @@ struct WorkspaceRail: View {
 }
 
 /// The big button at the top of the rail: the colour and the glyph of the
-/// open workspace, with a chevron. It opens a pull-down of the workspaces.
+/// open workspace, on a stack of a layer for each other place, two at most.
+/// It opens a pull-down of the workspaces.
 private struct WorkspaceSwitcher: View {
   let workspaces: WorkspaceStore
   let store: SessionStore
   let places: WindowPlaces
   let shown: Place
 
+  @State private var hovering = false
+
   var body: some View {
     let open = places.shownWorkspace
     let name = open?.name ?? "Other"
+    let others = workspaces.places(in: store.overview).count - 1
     Menu {
       ForEach(Array(workspaces.workspaces.enumerated()), id: \.element.id) { index, workspace in
         item(workspace.name, place: .workspace(workspace.id))
@@ -127,21 +140,15 @@ private struct WorkspaceSwitcher: View {
           .keyboardShortcut("n", modifiers: [.command, .shift])
       }
     } label: {
-      RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .fill(WorkspaceLook.color(open?.color))
-        .frame(width: 40, height: 40)
-        .overlay {
-          HStack(spacing: 3) {
-            WorkspaceLook.glyph(open == nil ? "tray" : open?.glyph, name: name, size: 17)
-            Image(systemName: "chevron.down").font(.system(size: 8, weight: .heavy))
-          }
-          .foregroundStyle(WorkspaceLook.onColor(open?.color))
-        }
+      WorkspaceStack(
+        color: open?.color, glyph: open == nil ? "tray" : open?.glyph, name: name,
+        layers: min(max(others, 0), 2), fanned: hovering)
     }
     .menuStyle(.button)
     .buttonStyle(.plain)
     .menuIndicator(.hidden)
     .fixedSize()
+    .onHover { hovering = $0 }
     .help("Workspace: \(name)")
     .accessibilityLabel("Workspace: \(name)")
   }
@@ -154,22 +161,48 @@ private struct WorkspaceSwitcher: View {
   }
 }
 
-/// The "+" after the projects: a dashed plate of 40 in a row of 48, which
-/// opens the sheet of a new project.
+/// The tile of the open workspace on its stack, as a stack in the Dock: each
+/// layer is narrower, lighter and 4 lower than the one above it, in the
+/// tile's colour, so it names no other workspace. On hover the layers fan
+/// out by 2 more each, unless Reduce Motion is on.
+private struct WorkspaceStack: View {
+  let color: String?
+  let glyph: String?
+  let name: String
+  let layers: Int
+  let fanned: Bool
+
+  @Environment(\.accessibilityReduceMotion) private var still
+
+  var body: some View {
+    let colour = WorkspaceLook.color(color)
+    let step: CGFloat = fanned && !still ? 6 : 4
+    ZStack(alignment: .top) {
+      ForEach((0..<layers).reversed(), id: \.self) { layer in
+        let depth = CGFloat(layer + 1)
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+          .fill(colour.opacity(layer == 0 ? 0.6 : 0.35))
+          .frame(width: 40 - 5 * depth, height: 40)
+          .offset(y: step * depth)
+      }
+      WorkspaceTileFace(name: name, color: color, glyph: glyph)
+    }
+    .frame(width: 40, height: 40 + 4 * CGFloat(layers), alignment: .top)
+    .animation(.easeOut(duration: 0.15), value: fanned)
+  }
+}
+
+/// The "+" after the projects, bare as the faces, in a row of 56, which opens
+/// the sheet of a new project.
 private struct NewProjectTile: View {
   let action: () -> Void
 
   var body: some View {
     Button(action: action) {
-      RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .strokeBorder(.tertiary, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-        .frame(width: 40, height: 40)
-        .overlay {
-          Image(systemName: "plus")
-            .font(.system(size: 14, weight: .medium))
-            .foregroundStyle(.secondary)
-        }
-        .frame(width: 82, height: 48)
+      Image(systemName: "plus")
+        .font(.system(size: 18, weight: .medium))
+        .foregroundStyle(.secondary)
+        .frame(width: 82, height: 56)
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -178,15 +211,14 @@ private struct NewProjectTile: View {
   }
 }
 
-/// A tile of the rail: a row 48 tall with a plate of 40, the face of an
-/// agent on it, and the pill of the open tile at the rail's edge.
+/// A tile of the rail: a row 56 tall with the face of an agent, and the pill
+/// of the open tile at the rail's edge.
 private struct RailTile: View {
   let name: String
   let pair: CharacterPair?
   let status: AgentStatus
-  /// The main agent of the workspace: a round plate, and its flame in both
-  /// icon modes.
-  let round: Bool
+  /// The main agent of the workspace: its flame in both icon modes.
+  let main: Bool
   let open: Bool
   let count: Int
   /// False hides the count and the dot of the tile.
@@ -197,8 +229,6 @@ private struct RailTile: View {
 
   @State private var hovering = false
   @State private var poke = 0
-  @AppStorage(AgentIcons.key) private var icons = AgentIcons.characters
-  @Environment(\.colorScheme) private var scheme
 
   /// A session waits with no question: its turn ended.
   private var waits: Bool { status.state == .waiting && count == 0 }
@@ -213,23 +243,20 @@ private struct RailTile: View {
       poke += 1
       action()
     } label: {
-      plate
-        .frame(width: 40, height: 40)
-        .overlay {
-          AgentFace(
-            name: name, pair: pair, state: status.state, size: 32, flameOnly: round,
-            hovered: hovering, poke: poke, nudge: nudge)
-        }
-        .cornerBadge(
-          count: badge ? count : 0, waits: badge && waits, offset: CGSize(width: 4, height: -4)
-        )
-        .frame(width: 82, height: 48)
-        .overlay(alignment: .leading) {
-          UnevenRoundedRectangle(bottomTrailingRadius: 3, topTrailingRadius: 3)
-            .fill(.primary)
-            .frame(width: 4, height: open ? 24 : hovering ? 8 : 0)
-        }
-        .contentShape(Rectangle())
+      AgentTileFace(
+        name: name, pair: pair, state: status.state, flameOnly: main, hovered: hovering,
+        poke: poke, nudge: nudge
+      )
+      .cornerBadge(
+        count: badge ? count : 0, waits: badge && waits, offset: .zero
+      )
+      .frame(width: 82, height: 56)
+      .overlay(alignment: .leading) {
+        UnevenRoundedRectangle(bottomTrailingRadius: 3, topTrailingRadius: 3)
+          .fill(.primary)
+          .frame(width: 4, height: open ? 24 : hovering ? 8 : 0)
+      }
+      .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .onHover { hovering = $0 }
@@ -237,17 +264,5 @@ private struct RailTile: View {
     .help(help)
     .accessibilityLabel(label)
     .accessibilityAddTraits(open ? .isSelected : [])
-  }
-
-  /// The quaternary fill; in initials mode a project's plate takes its
-  /// agent's colour, at 16% in light mode and 30% in dark.
-  private var plate: some View {
-    let shape = round ? AnyShape(Circle()) : AnyShape(.rect(cornerRadius: 10, style: .continuous))
-    let tint = icons == .initials && !round
-    let colour = WorkspaceLook.rgb(argb(pair?.color ?? "#8E8E93"))
-    return shape.fill(
-      tint
-        ? AnyShapeStyle(colour.opacity(scheme == .dark ? 0.3 : 0.16))
-        : AnyShapeStyle(.quaternary))
   }
 }
