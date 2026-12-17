@@ -53,7 +53,8 @@ struct AgentCharacter: View {
     } action: {
       centre = $0
     }
-    .task { await load() }
+    // Again when a pair comes after none: the place stays empty until then.
+    .task(id: pair == nil) { await load() }
     // Keyed on the parts too: a value that changed during the load plays
     // when the parts come.
     .onChange(of: parts == nil ? nil : values) { _, new in
