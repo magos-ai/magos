@@ -28,8 +28,8 @@ final class WindowPlacesTests {
   private let sessions = SessionStore()
   private let places: WindowPlaces
 
-  private let shopMain = Agent(id: UUID(), name: "Shop", main: true)
-  private let dev = Agent(id: UUID(), name: "Development", main: false)
+  private let shopMain = Agent(id: UUID(), name: "Shop", main: true, color: nil, detail: nil)
+  private let dev = Agent(id: UUID(), name: "Development", main: false, color: nil, detail: nil)
   private let shop: Project
   private let work: Workspace
   private let home = workspace("Home")

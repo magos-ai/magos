@@ -75,24 +75,24 @@ func (s *store) insertWorkspace(id uuid.UUID, name string, color, glyph *string)
 	return nil
 }
 
-// insertProject stores a project and its main agent, which has the id and the
-// name of the project.
-func (s *store) insertProject(id, workspace uuid.UUID, name string) error {
+// insertProject stores project p and its main agent, which has the id and the
+// name of the project, and the color and the detail of p.
+func (s *store) insertProject(p protocol.AddProject) error {
 	tx, err := s.db.Begin()
 	if err != nil {
-		return fmt.Errorf("add project %v: %w", id, err)
+		return fmt.Errorf("add project %v: %w", p.ID, err)
 	}
 	defer tx.Rollback()
 	if _, err := tx.Exec(`INSERT INTO projects (id, workspace, name) VALUES (?, ?, ?)`,
-		id.String(), workspace.String(), name); err != nil {
-		return fmt.Errorf("add project %v: %w", id, err)
+		p.ID.String(), p.Workspace.String(), p.Name); err != nil {
+		return fmt.Errorf("add project %v: %w", p.ID, err)
 	}
-	if _, err := tx.Exec(`INSERT INTO agents (id, project, name, main) VALUES (?, ?, ?, 1)`,
-		id.String(), id.String(), name); err != nil {
-		return fmt.Errorf("add the main agent of project %v: %w", id, err)
+	if _, err := tx.Exec(`INSERT INTO agents (id, project, name, main, color, detail) VALUES (?, ?, ?, 1, ?, ?)`,
+		p.ID.String(), p.ID.String(), p.Name, p.Color, p.Detail); err != nil {
+		return fmt.Errorf("add the main agent of project %v: %w", p.ID, err)
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("add project %v: %w", id, err)
+		return fmt.Errorf("add project %v: %w", p.ID, err)
 	}
 	return nil
 }

@@ -61,7 +61,8 @@ final class WorkspaceStoreTests {
     // The core makes the main agent with the id of the add (ADR 0009).
     #expect(
       store.workspaces.first?.agent
-        == Agent(id: WorkspaceStore.personal, name: "Personal", main: true))
+        == Agent(id: WorkspaceStore.personal, name: "Personal", main: true, color: nil, detail: nil)
+    )
   }
 
   /// A welcome with no workspace while an add of the sheet waits adds
@@ -188,16 +189,18 @@ final class WorkspaceStoreTests {
     let site = project("Website", agents: [])
     var work = workspace("Work")
     work.projects = [shop, site]
-    #expect(work.mainAgent == Agent(id: work.id, name: "Work", main: true))
-    #expect(shop.allAgents == [Agent(id: shop.id, name: "Shop", main: true)])
-    #expect(site.allAgents == [Agent(id: site.id, name: "Website", main: true)])
+    #expect(work.mainAgent == Agent(id: work.id, name: "Work", main: true, color: nil, detail: nil))
+    #expect(
+      shop.allAgents == [Agent(id: shop.id, name: "Shop", main: true, color: nil, detail: nil)])
+    #expect(
+      site.allAgents == [Agent(id: site.id, name: "Website", main: true, color: nil, detail: nil)])
   }
 
   /// The main agent of a project comes first, whatever the order of the
   /// welcome.
   @Test func theMainAgentOfAProjectComesFirst() {
-    let main = Agent(id: UUID(), name: "Shop", main: true)
-    let dev = Agent(id: UUID(), name: "Development", main: false)
+    let main = Agent(id: UUID(), name: "Shop", main: true, color: nil, detail: nil)
+    let dev = Agent(id: UUID(), name: "Development", main: false, color: nil, detail: nil)
     #expect(project("Shop", agents: [dev, main]).allAgents == [main, dev])
   }
 
@@ -214,8 +217,8 @@ final class WorkspaceStoreTests {
   /// One waiting session of an agent lights that agent, its project's tile,
   /// and nothing else.
   @Test func oneWaitingSessionLightsOnlyItsAgent() {
-    let shopMain = Agent(id: UUID(), name: "Shop", main: true)
-    let dev = Agent(id: UUID(), name: "Development", main: false)
+    let shopMain = Agent(id: UUID(), name: "Shop", main: true, color: nil, detail: nil)
+    let dev = Agent(id: UUID(), name: "Development", main: false, color: nil, detail: nil)
     let shop = project("Shop", agents: [shopMain, dev], id: shopMain.id)
     var work = workspace("Work")
     work.projects = [shop]
@@ -238,7 +241,7 @@ final class WorkspaceStoreTests {
   /// A session with no agent, an unknown one, or one of another workspace's
   /// project counts for the main agent of its own workspace.
   @Test func aSessionWithNoOrAnUnknownAgentGoesToTheMainAgent() {
-    let theirs = Agent(id: UUID(), name: "Support", main: false)
+    let theirs = Agent(id: UUID(), name: "Support", main: false, color: nil, detail: nil)
     var other = workspace("Home")
     other.projects = [project("Garden", agents: [theirs])]
     var work = workspace("Work")
@@ -265,8 +268,8 @@ final class WorkspaceStoreTests {
   /// order of the welcome. A project with no agents takes one slot, as the
   /// main agent that the core will send for it.
   @Test func slotsFollowTheWelcomeOrder() {
-    let a1 = Agent(id: UUID(), name: "Shop", main: true)
-    let a2 = Agent(id: UUID(), name: "Development", main: false)
+    let a1 = Agent(id: UUID(), name: "Shop", main: true, color: nil, detail: nil)
+    let a2 = Agent(id: UUID(), name: "Development", main: false, color: nil, detail: nil)
     let p1 = project("Shop", agents: [a1, a2], id: a1.id)
     let p2 = project("Website", agents: nil)
     var work = workspace("Work")

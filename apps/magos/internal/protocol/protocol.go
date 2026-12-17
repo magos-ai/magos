@@ -274,6 +274,8 @@ type AddProject struct {
 	ID        uuid.UUID `json:"id"`
 	Workspace uuid.UUID `json:"workspace"`
 	Name      string    `json:"name"`
+	Color     *string   `json:"color,omitzero"`
+	Detail    *string   `json:"detail,omitzero"`
 }
 
 func (AddProject) isMessage() {}
@@ -777,9 +779,11 @@ type Project struct {
 }
 
 type Agent struct {
-	ID   uuid.UUID `json:"id"`
-	Name string    `json:"name"`
-	Main bool      `json:"main"`
+	ID     uuid.UUID `json:"id"`
+	Name   string    `json:"name"`
+	Main   bool      `json:"main"`
+	Color  *string   `json:"color,omitzero"`
+	Detail *string   `json:"detail,omitzero"`
 }
 
 type Grant struct {

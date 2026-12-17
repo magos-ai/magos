@@ -57,7 +57,7 @@ final class WorkspaceStore {
     // (ADR 0009).
     let workspace = Workspace(
       id: id, name: cut, color: color, glyph: glyph, grants: [], projects: [],
-      agent: Agent(id: id, name: cut, main: true))
+      agent: Agent(id: id, name: cut, main: true, color: nil, detail: nil))
     waiting.insert(workspace.id)
     if select {
       selecting = workspace.id
@@ -166,7 +166,7 @@ extension Workspace {
   /// The main agent. A core from before #119 sends none: then it has the id
   /// and the name of the workspace, as the core makes it.
   var mainAgent: Agent {
-    agent ?? Agent(id: id, name: name, main: true)
+    agent ?? Agent(id: id, name: name, main: true, color: nil, detail: nil)
   }
 
   /// The slot of an agent's look: 0 for the main agent, then the agents of
@@ -195,7 +195,7 @@ extension Project {
   /// then the main agent has the id and the name of the project.
   var allAgents: [Agent] {
     guard let agents, !agents.isEmpty else {
-      return [Agent(id: id, name: name, main: true)]
+      return [Agent(id: id, name: name, main: true, color: nil, detail: nil)]
     }
     return agents.filter(\.main) + agents.filter { !$0.main }
   }
