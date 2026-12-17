@@ -285,7 +285,10 @@ func (c *codexHarness) inbox(r *harnessRun, msgs []protocol.Message) {
 				continue
 			}
 			if call := c.asks[i]; call.answer(m) {
+				// Codex ends its turn after a question, so its answer
+				// starts the next one.
 				c.asks = slices.Delete(c.asks, i, i+1)
+				r.busy()
 				c.send(r, answerText(call))
 			}
 		}

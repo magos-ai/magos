@@ -152,6 +152,16 @@ func (r *harnessRun) emit(body protocol.EventBody) bool {
 	return r.s.emit(r.sid, body)
 }
 
+// busy marks the session as working, as a send does: the harness took a
+// message that starts a turn, as the answer to the questions of Codex.
+func (r *harnessRun) busy() {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	if ses := r.s.sessions[r.sid]; ses != nil {
+		ses.idle = false
+	}
+}
+
 // end interrupts the turn, ends stdin after the lines before it, and reads
 // stdout up to its end, which comes when the process ends. When the process
 // has not ended after wait, end kills it. Then it waits for the process.
