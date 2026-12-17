@@ -119,7 +119,7 @@ private struct WorkspaceSwitcher: View {
       // As File › New Workspace…: with no link to the core, no add.
       if store.linked {
         Divider()
-        Button("New Workspace…") { workspaces.composing = true }
+        Button("New Workspace…") { workspaces.open(.workspace) }
           .keyboardShortcut("n", modifiers: [.command, .shift])
       }
     } label: {

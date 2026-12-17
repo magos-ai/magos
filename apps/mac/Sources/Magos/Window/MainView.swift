@@ -95,8 +95,11 @@ struct MainView: View {
       }
     }
     .frame(minWidth: 700, minHeight: 320)
-    .sheet(isPresented: $workspaces.composing) {
-      NewWorkspaceSheet(workspaces: workspaces)
+    .sheet(item: $workspaces.sheet) { sheet in
+      switch sheet {
+      case .workspace: NewWorkspaceSheet(workspaces: workspaces)
+      case .project: EmptyView()
+      }
     }
     // The tray and a notification ask for a session, also before they open
     // a closed window, and at a cold start before the first welcome: the

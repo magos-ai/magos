@@ -48,7 +48,7 @@ private struct WorkspaceCommands: Commands {
   var body: some Commands {
     CommandGroup(after: .newItem) {
       Button("New Workspace…") {
-        workspaces.composing = true
+        workspaces.open(.workspace)
         store.wantsWindow = true
       }
       .keyboardShortcut("n", modifiers: [.command, .shift])

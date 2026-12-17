@@ -219,6 +219,19 @@ final class WindowPlacesTests {
     #expect(workspaces.selectRequest == nil)
   }
 
+  /// The select of a project's add opens its workspace and its tile.
+  @Test func theSelectOfAProjectAddOpensItsWorkspaceAndTile() async throws {
+    workspaces.replace([home, work])
+    let id = workspaces.addProject(name: "Shop", look: nil, in: work.id)
+    core.answer(.done)
+    await workspaces.adding?.value
+    places.follow()
+    #expect(places.current == .workspace(work.id))
+    let made = try #require(workspaces.workspaces.first { $0.id == work.id })
+    #expect(places.item(in: made) == .project(id))
+    #expect(workspaces.selectRequest == nil)
+  }
+
   /// A kept workspace that the list no longer holds shows the first place.
   @Test func shownFallsBackToTheFirstPlace() {
     workspaces.replace([home, work])
