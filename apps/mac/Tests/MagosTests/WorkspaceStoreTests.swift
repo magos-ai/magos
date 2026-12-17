@@ -455,7 +455,8 @@ final class WorkspaceStoreTests {
         work.projects.append(project("P", agents: [agent], id: agent.id))
       }
     }
-    #expect(work.projects.count == 45)
-    #expect(work.freeKeys(manifest) == manifest.keys(46))
+    let pairs = manifest.shapes.count * manifest.palette.count
+    #expect(work.projects.count == pairs)
+    #expect(work.freeKeys(manifest) == manifest.keys(pairs + 1))
   }
 }
