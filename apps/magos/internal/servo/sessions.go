@@ -19,7 +19,7 @@ type session struct {
 	// but the script of the tests.
 	anytime bool
 	// idle is true while the last event of the session, past each Taken, is
-	// a TurnEnded.
+	// a TurnEnded, and no send or reply came after it.
 	idle bool
 	// open holds the ids of the open questions of the session.
 	open map[uuid.UUID]bool
@@ -90,7 +90,10 @@ func (s *servo) forward(ctx context.Context, m protocol.Message) {
 		case protocol.Send:
 			ses.idle = false
 		case protocol.Reply:
+			// A reply after a turn ends starts work too: Codex ends its turn
+			// after a question.
 			delete(ses.open, m.Question)
+			ses.idle = false
 		}
 		select {
 		case ses.got <- struct{}{}:

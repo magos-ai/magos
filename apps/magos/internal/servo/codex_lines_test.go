@@ -118,3 +118,19 @@ func TestCodexSkipsOtherNotifications(t *testing.T) {
 	}
 	assert.Equal(t, 0, logs.count("[WARN]"), "lines in the log")
 }
+
+// An interaction with a sub-agent holds no end of a turn: no completed may
+// follow it, and the status of its thread holds the turn while it works.
+func TestCodexInteractionHoldsNoTurn(t *testing.T) {
+	c := newCodexHarness()
+	assert.True(t, c.subAgent(&harnessRun{}, codexItem{Type: "subAgentActivity", Kind: "interacted", AgentThreadID: "c"}, nil))
+	assert.Empty(t, c.agents)
+}
+
+// A thread that closes stops working, also with no change of its status.
+func TestCodexClosedThreadStopsWorking(t *testing.T) {
+	c := newCodexHarness()
+	c.thread, c.threads["c"] = "m", true
+	assert.True(t, c.line(&harnessRun{}, []byte(`{"method":"thread/closed","params":{"threadId":"c"}}`)))
+	assert.Empty(t, c.threads)
+}

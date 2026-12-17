@@ -19,6 +19,11 @@ var codexArgs = []string{"app-server", "--disable", "memories"}
 const codexInstructions = "When you ask the person a question with request_user_input_async, end your turn right after it: " +
 	"do not sleep or wait, and do not answer for the person. Their answer comes as the next user message."
 
+// codexNotifications are the notifications of Codex that the adapter reads.
+var codexNotifications = []string{
+	"thread/status/changed", "thread/closed", "turn/started", "turn/completed", "item/started", "item/completed",
+}
+
 // codexHarness is the state of a Codex session.
 type codexHarness struct {
 	rpc           rpcClient
@@ -169,9 +174,7 @@ func (c *codexHarness) hooks(r *harnessRun, result jsontext.Value) bool {
 // thread give events; the status of another thread keeps the set of the
 // threads that work.
 func (c *codexHarness) notification(r *harnessRun, l rpcLine) bool {
-	switch l.Method {
-	case "thread/status/changed", "turn/started", "turn/completed", "item/started", "item/completed":
-	default:
+	if !slices.Contains(codexNotifications, l.Method) {
 		return true // the adapter reads no other notification, and their params differ
 	}
 	var p codexParams
@@ -179,8 +182,8 @@ func (c *codexHarness) notification(r *harnessRun, l rpcLine) bool {
 		log.Printf("[WARN] session %v: read %s of codex: %v", r.sid, l.Method, err)
 		return true
 	}
-	if l.Method == "thread/status/changed" && p.ThreadID != c.thread {
-		if p.Status.Type == "active" {
+	if strings.HasPrefix(l.Method, "thread/") && p.ThreadID != c.thread {
+		if p.Status.Type == "active" { // a closed thread has no status, and leaves too
 			c.threads[p.ThreadID] = true
 		} else {
 			delete(c.threads, p.ThreadID)
@@ -258,8 +261,6 @@ func (c *codexHarness) subAgent(r *harnessRun, it codexItem, raw jsontext.Value)
 	case "started":
 		c.agents[id] = true
 		return r.emit(protocol.ToolCall{CallID: id, Name: "Agent", Arg: it.AgentPath, Input: string(raw)})
-	case "interacted":
-		c.agents[id] = true
 	case "completed", "interrupted":
 		delete(c.agents, id)
 		if !c.resulted[id] {

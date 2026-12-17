@@ -511,3 +511,18 @@ func TestEventThatDoesNotEncodeEndsItsSession(t *testing.T) {
 	line := fmt.Sprintf("[WARN] dropped: session %v: %s\n", sid, why)
 	assert.Equal(t, 1, logs.count(line), "lines %q in the log", line)
 }
+
+// The reply to the last open question of a session whose turn ended gives the
+// harness work, as a send does: Codex ends its turn after a question. So a
+// stop right after it, before the harness starts its turn, ends the session
+// as cancelled, not as done.
+func TestReplyAfterATurnIsWork(t *testing.T) {
+	s, _, _ := connected(t, Config{Script: true})
+	sid, q := uuid.NewV7(), uuid.NewV7()
+	ses := &session{anytime: true, idle: true, open: map[uuid.UUID]bool{q: true}, got: make(chan struct{}, 1), stop: func(error) {}}
+	s.mu.Lock()
+	s.sessions[sid] = ses
+	s.mu.Unlock()
+	s.forward(t.Context(), protocol.Reply{ID: uuid.NewV7(), Session: sid, Question: q, Options: []int64{0}})
+	assert.False(t, s.waitsForPerson(ses), "the session waits for the person")
+}

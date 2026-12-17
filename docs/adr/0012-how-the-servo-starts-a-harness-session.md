@@ -16,6 +16,17 @@
   Haiku and the person's plan."
 - 2026-12-17 #11: Consequences. Was: "#11 uses the folder, the start of a
   process, the reader of lines and the login `PATH` as they are."
+- 2026-12-17 #11: Context. Was: "a session gets none of the person's
+  plugins, skills, rules, hooks or MCP servers".
+- 2026-12-17 #11: Options considered. Was: "The harness CLI with flags
+  that drop the person's setup, in the adapter's files of the Servo
+  package: chosen."
+- 2026-12-17 #11: Consequences. Was: "Good: a session loads only what
+  Magos gives it and what its repository holds" and "Until #94 a session
+  has no plugin, runs on the defaults of Claude Code,".
+- 2026-12-17 #11: Confirmation. Was: "Tests: `TestClaudeStartsIsolated`
+  checks the command line, the folder and the environment;
+  `TestClaudeCases` replays the recorded sessions;".
 
 ## Context
 
@@ -27,8 +38,8 @@ I-5 says: "Each Servo starts the unmodified CLI of a harness, under the
 login of the person who owns that computer."
 
 On 2026-12-04 the owner decided that the harness is the person's, but
-Magos runs it: a session gets none of the person's plugins, skills,
-rules, hooks or MCP servers, and Magos gives it what it needs (PDR
+Magos runs it: a Claude Code session gets none of the person's plugins,
+skills, rules, hooks or MCP servers, and Magos gives it what it needs (PDR
 0005). Each Servo reports what is on its computer, and Magos picks what
 a session gets (#94). In the owner's 21 Claude Code sessions on this
 repository, craft was in 20, other plugins of the person in 11, and MCP
@@ -158,8 +169,8 @@ test drives the Servo as the replay runs it.
 
 ## Consequences
 
-Good: a session loads only what Magos gives it and what its repository
-holds; the session id of Magos is the session id of Claude Code, so #14
+Good: a Claude Code session loads only what Magos gives it and what its
+repository holds; the session id of Magos is the session id of Claude Code, so #14
 resumes a session with `--resume <id>`; under launchd the Servo finds the
 CLI that the person's terminal finds; Codex uses the folder, the loop of
 a process, the reader of lines and the login `PATH` of Claude Code, and
@@ -168,8 +179,8 @@ a third harness adds only its adapter.
 Bad: the repository's own setup loads: its `CLAUDE.md`, its skills, its
 hooks, and a plugin that its settings turn on from the person's install.
 Only the plan login is checked: a login through the API has no run yet.
-Until #94 a session has no plugin, runs on the defaults of Claude Code,
-and two sessions of one repository share the person's working tree until
+Until #94 a Claude Code session has no plugin and runs on the defaults of
+Claude Code, and two sessions of one repository share the person's working tree until
 craft makes a worktree. A kill after the wait can leave a child of the
 Bash tool, which runs in a process group of its own (#24). With
 `bypassPermissions` a session can do what the person can: the guard of

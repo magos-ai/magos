@@ -462,10 +462,10 @@ for Codex.
   (*Checked*):
   - the other threads that are active: a thread joins at a
     `thread/status/changed` to `active`, and leaves at a change to any
-    other status. This set sees each sub-agent whose status comes on
+    other status or at its `thread/closed`. This set sees each sub-agent whose status comes on
     the connection, of either kind, and a sub-agent of a sub-agent;
   - the sub-agents of `subAgentActivity` items of the main thread: one
-    joins at `kind: "started"` or `"interacted"`, and leaves at
+    joins at `kind: "started"`, and leaves at
     `"completed"` or `"interrupted"`, by its `agentThreadId`. The child
     goes idle before its `completed` comes (*Checked*), so this set
     keeps the end of the turn after the `toolResult` of its `Agent`

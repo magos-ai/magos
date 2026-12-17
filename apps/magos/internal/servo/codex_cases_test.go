@@ -138,7 +138,9 @@ func TestPrivateTextOfCodex(t *testing.T) {
 	}
 	host, err := os.Hostname()
 	require.NoError(t, err)
-	assert.NotEmpty(t, privateText(`in: {"text":"on `+host+`"}`+"\n"), "the host name")
+	if len(host) > 3 { // privateText skips a name of 3 letters or fewer, a word of any text
+		assert.NotEmpty(t, privateText(`in: {"text":"on `+host+`"}`+"\n"), "the host name")
+	}
 }
 
 // The filter of a recording keeps the lines that the adapter reads, and of
@@ -178,19 +180,19 @@ func TestCodexFilter(t *testing.T) {
 	assert.Equal(t, line, kept(line))
 	dropped(`in: {"method":"item/completed","params":{"threadId":"m","item":{"type":"reasoning","id":"r"}}}`)
 	dropped(`in: {"method":"remoteControl/status/changed","params":{"installationId":"x"}}`)
+	// A request of Codex keeps only what the adapter reads: an elicitation
+	// names an MCP server of the person.
+	assert.JSONEq(t, `{"id":"e1","method":"mcpServer/elicitation/request"}`,
+		response(`{"id":"e1","method":"mcpServer/elicitation/request","params":{"serverName":"mine"}}`))
 	dropped(`err: a line of the config of the person`)
-}
-
-// codexItems are the kinds of item that give events.
-var codexItems = []string{
-	"agentMessage", "commandExecution", "fileChange", "mcpToolCall", "webSearch", "collabAgentToolCall", "subAgentActivity",
 }
 
 // codexFilter keeps each line to Codex, no line of its stderr, which holds
 // the config of the person, and of its stdout only the lines that the adapter
 // reads: the responses, of the start with only the fields that it reads and
-// the hooks that stop a session, the requests of Codex, the turns, the status
-// of the threads, and the items that give events.
+// the hooks that stop a session, the id and the method of each request of
+// Codex, the notifications that the adapter reads, and of the items only
+// those that give events.
 func codexFilter() lineFilter {
 	methods := map[string]string{} // the method of each request to Codex, by its id
 	return func(line string) (string, bool) {
@@ -212,19 +214,39 @@ func codexFilter() lineFilter {
 		case l.Method == "":
 			return "in: " + codexResponse(methods[string(l.ID)], l, body), true
 		case len(l.ID) > 0:
-			return line, true
-		case l.Method == "turn/started" || l.Method == "turn/completed" || l.Method == "thread/status/changed":
-			return line, true
+			// A request of Codex: the adapter reads its id and its method.
+			b, _ := json.Marshal(struct { // a struct of a string and a JSON value always marshals
+				ID     jsontext.Value `json:"id"`
+				Method string         `json:"method"`
+			}{l.ID, l.Method})
+			return "in: " + string(b), true
+		case !slices.Contains(codexNotifications, l.Method):
+			return "", false
 		case l.Method == "item/started" || l.Method == "item/completed":
-			var p codexParams
-			if json.Unmarshal(l.Params, &p) != nil {
-				return "", false
-			}
-			it, err := parseItem(p.Item)
-			return line, err == nil && slices.Contains(codexItems, it.Type)
+			return line, codexItemGivesEvent(l)
 		}
-		return "", false
+		return line, true
 	}
+}
+
+// codexItemGivesEvent reports whether the item of l gives an event, as item of
+// codex.go reads it: a step when it starts, and a step, a message or a
+// sub-agent when it completes.
+func codexItemGivesEvent(l rpcLine) bool {
+	var p codexParams
+	if json.Unmarshal(l.Params, &p) != nil {
+		return false
+	}
+	it, err := parseItem(p.Item)
+	if err != nil {
+		return false
+	}
+	if l.Method == "item/started" {
+		_, ok := stepCall(it, p.Item)
+		return ok
+	}
+	_, ok := stepResult(it)
+	return ok || it.Type == "agentMessage" || it.Type == "subAgentActivity"
 }
 
 // codexResponse gives the response l, as body, to a request of method, with

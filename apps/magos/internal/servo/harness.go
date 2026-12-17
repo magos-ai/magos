@@ -2,6 +2,8 @@ package servo
 
 import (
 	"context"
+	"encoding/json/jsontext"
+	json "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -22,6 +24,10 @@ const (
 	// inLines is how many lines for stdin wait while the harness reads none.
 	inLines = 64
 )
+
+// lenient reads and writes each JSON of a harness: Claude Code can cut a text
+// inside a UTF-16 pair and write its half as an escape, which becomes U+FFFD.
+var lenient = jsontext.AllowInvalidUTF8(true)
 
 // harness is the part of a session that differs from harness to harness.
 // runProcess calls it from one goroutine, so it needs no lock.
@@ -211,4 +217,13 @@ func exitText(bin string, err error, last string) string {
 		text += ": " + last
 	}
 	return text
+}
+
+// marshalLine encodes v as one line of JSON, with no newline.
+func marshalLine(v any) ([]byte, error) {
+	b, err := json.Marshal(v, lenient)
+	if err != nil {
+		return nil, fmt.Errorf("write a line for a harness: %w", err)
+	}
+	return b, nil
 }
