@@ -84,6 +84,19 @@ target folders, and what stays at its root, are our own.
 - A test file has the name of what it tests and `Tests`, as
   `NoticesTests.swift`.
 
+## The text size of the content
+
+The text of the content scales by the app's own text size (#137), as
+in Messages and Mail: the centre of the window, the pages of a tab, and
+the chat. Each such text goes through `contentFont(_:weight:)` of
+`Settings/TextSize.swift`, on the text or on a container that holds
+only text, with the macOS text style that it had, as `.caption1` for
+`.caption`. The header of a `Section` in a grouped `Form` is
+`contentFont(weight: .semibold)`: the style `.headline` of macOS is
+bolder. A chrome view (the rail, the tabs, the toolbar, the
+inspector, the bars, the sheets, the tray and the Settings window), a
+control and a picture do not use it: they keep the size of macOS.
+
 ## Agent skills
 
 These skills are for Swift work in this repository.

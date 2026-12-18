@@ -147,7 +147,7 @@ struct MainView: View {
       if let session = store.overview.sessions.first(where: { $0.id == id }) {
         TaskPage(session: session)
       } else {
-        Text("This task is gone.").foregroundStyle(.secondary)
+        Text("This task is gone.").contentFont().foregroundStyle(.secondary)
       }
     case .settings:
       if let workspace = places.shownWorkspace {
@@ -179,14 +179,15 @@ struct MainView: View {
       // A welcome with no place, and no add that waits: the core refused
       // "Personal".
       Text("No workspaces yet.")
-        .font(.system(size: 13))
+        .contentFont()
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     } else {
       // Before the first welcome, and while the first add waits. Before the
       // first welcome, the lines of the helper say why the core may not
       // answer; after it, the runners popover shows them, and the bar the
-      // approval.
+      // approval. The lines before the first welcome are chrome, as the bar:
+      // they keep their size.
       VStack(spacing: 8) {
         ProgressView()
         if !store.loaded {
@@ -197,7 +198,7 @@ struct MainView: View {
             workspaces.waiting.contains(WorkspaceStore.personal)
               ? "Making “Personal”…" : "Making the workspace…"
           )
-          .font(.system(size: 13))
+          .contentFont()
           .foregroundStyle(.secondary)
         }
       }

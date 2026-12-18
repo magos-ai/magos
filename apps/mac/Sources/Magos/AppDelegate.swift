@@ -31,6 +31,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     store.changed.append { [weak self] _ in self?.updateBadge() }
+    // ⌘= makes the text bigger too: AppKit matches the ⌘+
+    // of the menu only with Shift on a US keyboard, and SwiftUI drops a
+    // hidden twin of a menu item.
+    NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+      let defaults = UserDefaults.standard
+      guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+        event.charactersIgnoringModifiers == "=",
+        let bigger = TextSize.step(from: defaults.double(forKey: TextSize.key), by: 1)
+      else { return event }
+      defaults.set(bigger, forKey: TextSize.key)
+      return nil
+    }
     Helper.registerLoginItem()
     // At login the app opens no window: the tray, the badge and the
     // notifications work, and the tray or the Dock icon opens it.

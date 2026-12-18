@@ -25,12 +25,14 @@ struct AgentPane: View {
         .onHover { hovering = $0 }
         .onTapGesture { poke += 1 }
         Text(status.line.isEmpty ? status.caption : "\(status.caption) · \(status.line)")
+          .contentFont()
           .foregroundStyle(.secondary)
           .lineLimit(2)
         if let newProject {
           Text(
             "Make a project with “+” when a direction needs its own repositories, agents and memory."
           )
+          .contentFont()
           .foregroundStyle(.secondary)
           .padding(.top, 8)
           Button("New project", action: newProject)
@@ -39,10 +41,9 @@ struct AgentPane: View {
         Image(systemName: "tray")
           .font(.system(size: 64))
           .foregroundStyle(.tertiary)
-        Text("Tasks of no workspace").foregroundStyle(.secondary)
+        Text("Tasks of no workspace").contentFont().foregroundStyle(.secondary)
       }
     }
-    .font(.system(size: 13))
     .multilineTextAlignment(.center)
     .frame(maxWidth: 440)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -72,11 +73,13 @@ struct TaskPage: View {
         }
       } header: {
         Text(displayTitle(session))
-          .font(.title2.weight(.semibold))
+          .contentFont(.title2, weight: .semibold)
           .foregroundStyle(.primary)
       }
     }
     .formStyle(.grouped)
+    // The page holds text only.
+    .contentFont()
   }
 }
 

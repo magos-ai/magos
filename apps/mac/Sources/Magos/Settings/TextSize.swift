@@ -1,0 +1,70 @@
+import AppKit
+import SwiftUI
+
+/// The size of the text of the content, as in Messages and Mail: the size of
+/// body text in pt, one of five steps; 26 is 200% of 13. On macOS 27
+/// `dynamicTypeSize` does not change the size of text, so the size is the
+/// app's own. It is kept local to the Mac (#77).
+enum TextSize {
+  static let key = "textSize"
+  static let steps: [Double] = [13, 15, 18, 22, 26]
+  static let normal = steps[0]
+
+  /// The factor over 13 of a stored size; a size that is no step is 13.
+  static func factor(of size: Double) -> Double {
+    (steps.contains(size) ? size : normal) / normal
+  }
+
+  /// The step `offset` steps away from `size`, nil past an end. A size that
+  /// is no step counts as 13.
+  static func step(from size: Double, by offset: Int) -> Double? {
+    let index = (steps.firstIndex(of: size) ?? 0) + offset
+    return steps.indices.contains(index) ? steps[index] : nil
+  }
+}
+
+extension View {
+  /// The one modifier of the text of the content: the font of `style`, at
+  /// its size of macOS times the text size over 13, with its weight. A
+  /// chrome view, a control or a picture does not use it.
+  func contentFont(_ style: NSFont.TextStyle = .body, weight: Font.Weight? = nil) -> some View {
+    modifier(ContentFont(style: style, weight: weight))
+  }
+}
+
+private struct ContentFont: ViewModifier {
+  let style: NSFont.TextStyle
+  let weight: Font.Weight?
+  @AppStorage(TextSize.key) private var size = TextSize.normal
+
+  func body(content: Content) -> some View {
+    let base = NSFont.preferredFont(forTextStyle: style)
+    let font = Font(base.withSize(base.pointSize * TextSize.factor(of: size)) as CTFont)
+    content.font(weight.map(font.weight) ?? font)
+  }
+}
+
+/// View › Make Text Bigger (⌘+), Make Text Smaller (⌘−) and Make Text Normal
+/// Size (⌘0), the words of Messages. A command that cannot run is dimmed.
+struct TextSizeCommands: Commands {
+  @AppStorage(TextSize.key) private var size = TextSize.normal
+
+  var body: some Commands {
+    CommandGroup(after: .toolbar) {
+      let bigger = TextSize.step(from: size, by: 1)
+      let smaller = TextSize.step(from: size, by: -1)
+      Divider()
+      // AppKit matches "+" only with Shift on a US keyboard: AppDelegate
+      // takes ⌘= too.
+      Button("Make Text Bigger") { if let bigger { size = bigger } }
+        .keyboardShortcut("+")
+        .disabled(bigger == nil)
+      Button("Make Text Smaller") { if let smaller { size = smaller } }
+        .keyboardShortcut("-")
+        .disabled(smaller == nil)
+      Button("Make Text Normal Size") { size = TextSize.normal }
+        .keyboardShortcut("0")
+        .disabled(size == TextSize.normal)
+    }
+  }
+}

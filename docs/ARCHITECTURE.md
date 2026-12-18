@@ -97,7 +97,8 @@ and in the centre (ADR 0013).
     (`NewProjectSheet.swift`), and `WorkspaceStore.swift`, the
     workspaces of the last welcome, with the agents and the sessions of
     each place, the adds and the open sheet. `Settings/` holds the
-    Settings window.
+    Settings window, and the text size of the content
+    (`TextSize.swift`): its steps, its one modifier and its commands.
     `Characters/` plays the Rive characters: `CharacterTheme.swift`
     loads the built-in theme, whose two files `flame/` links from
     `themes/flame/`, `AgentCharacter.swift` is the view of one
