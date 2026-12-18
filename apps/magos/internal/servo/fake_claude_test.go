@@ -96,11 +96,16 @@ func fakeClaudeMain(mode string) int {
 	return 0
 }
 
-// initLine gives the init line of chat: the plugin of each --plugin-dir, by
-// the name of its plugin.json, unless MAGOS_FAKE_DROP_PLUGINS is 1, and a
-// connector of the claude.ai account when MAGOS_FAKE_CONNECTOR is 1.
+// initLine gives the init line of chat: a plugin of Claude Code itself, the
+// plugin of each --plugin-dir, by the name of its plugin.json, unless
+// MAGOS_FAKE_DROP_PLUGINS is 1, a plugin of the claude.ai account when
+// MAGOS_FAKE_SYNCED is 1, and a connector of the account when
+// MAGOS_FAKE_CONNECTOR is 1.
 func initLine() string {
-	plugins := []map[string]string{}
+	plugins := []map[string]string{{"name": "b", "path": "builtin", "source": "b@builtin"}}
+	if os.Getenv("MAGOS_FAKE_SYNCED") == "1" {
+		plugins = append(plugins, map[string]string{"name": "x", "source": "x@synced"})
+	}
 	for i, arg := range os.Args[:len(os.Args)-1] {
 		if arg != "--plugin-dir" || os.Getenv("MAGOS_FAKE_DROP_PLUGINS") == "1" {
 			continue

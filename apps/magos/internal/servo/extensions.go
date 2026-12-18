@@ -22,7 +22,6 @@ import (
 // extTree is the tree of an item of a session, in the folder dir, with the
 // kind, plugin or skill, and the name that its files give.
 type extTree struct {
-	item            protocol.Extension
 	dir, kind, name string
 }
 
@@ -76,7 +75,7 @@ func (s *servo) sessionTree(ctx context.Context, dir string, item protocol.Exten
 	if err != nil {
 		return extTree{}, err
 	}
-	return extTree{item: item, dir: dir, kind: *got.Kind, name: *got.Name}, nil
+	return extTree{dir: dir, kind: *got.Kind, name: *got.Name}, nil
 }
 
 // fetchTree writes the tree of item into the new folder dir, under the lock

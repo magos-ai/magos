@@ -24,7 +24,8 @@ type claudeLine struct {
 	} `json:"message"`
 	// Plugins and MCPServers are what an init line says the session loaded.
 	Plugins []struct {
-		Name string `json:"name"`
+		Name   string `json:"name"`
+		Source string `json:"source"` // <name>@inline for a --plugin-dir, <name>@builtin for a part of Claude Code
 	} `json:"plugins"`
 	MCPServers []struct {
 		Name   string `json:"name"`

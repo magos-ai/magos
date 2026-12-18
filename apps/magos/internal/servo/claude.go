@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"uuid"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
@@ -111,7 +112,9 @@ func (c *claudeHarness) line(r *harnessRun, b []byte) bool {
 }
 
 // unloaded gives why the init line l shows a session that the Servo did not
-// set up: a plugin of c.plugins that did not load, or a connector of the
+// set up: a plugin of c.plugins that did not load; a plugin of this
+// computer, as of the claude.ai account, which is neither a --plugin-dir
+// (@inline) nor a part of Claude Code (@builtin); or a connector of the
 // claude.ai account, which a Claude Code that does not know
 // disableClaudeAiConnectors gives. It gives "" for a session as set up.
 func (c *claudeHarness) unloaded(l claudeLine) string {
@@ -122,6 +125,11 @@ func (c *claudeHarness) unloaded(l claudeLine) string {
 	for _, name := range c.plugins {
 		if !loaded[name] {
 			return "Claude Code did not load the plugin " + name
+		}
+	}
+	for _, p := range l.Plugins {
+		if !strings.HasSuffix(p.Source, "@inline") && !strings.HasSuffix(p.Source, "@builtin") {
+			return "Claude Code gave the session the plugin " + p.Name + " of this computer: update Claude Code"
 		}
 	}
 	for _, srv := range l.MCPServers {

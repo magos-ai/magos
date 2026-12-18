@@ -136,7 +136,9 @@ func TestClaudeExtensionFailures(t *testing.T) {
 }
 
 // The init line proves the setup of the session: a plugin that did not load,
-// or a connector of the claude.ai account, ends the session as failed.
+// a plugin of the computer, or a connector of the claude.ai account, ends the
+// session as failed. A plugin of Claude Code itself stops nothing: the init
+// line of the fake always has one.
 func TestClaudeInitChecks(t *testing.T) {
 	repo, commit := itemsRepo(t)
 	for _, tc := range []struct {
@@ -146,6 +148,8 @@ func TestClaudeInitChecks(t *testing.T) {
 	}{
 		{"a plugin that did not load", "MAGOS_FAKE_DROP_PLUGINS", []protocol.Extension{repo.item(commit, "plugin", "demo")},
 			"Claude Code did not load the plugin demo"},
+		{"a plugin of the computer", "MAGOS_FAKE_SYNCED", nil,
+			"Claude Code gave the session the plugin x of this computer: update Claude Code"},
 		{"a connector of the account", "MAGOS_FAKE_CONNECTOR", nil,
 			"Claude Code gave the session the connector claude.ai Mail of the claude.ai account: update Claude Code"},
 	} {
