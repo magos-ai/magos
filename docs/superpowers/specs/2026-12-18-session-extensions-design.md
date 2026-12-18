@@ -99,9 +99,10 @@ On 2026-12-18, at the take-in of #94:
 - **The way of part 1** (approved on 2026-12-18): the Servo fetches and
   reads a link; the core keeps the library as it keeps grants; a
   dispatch puts the extensions of its place into `dispatched` and
-  `start`; the Servo fetches each commit once, and gives a plugin with
-  `--plugin-dir`, a lone skill through a folder of `--add-dir`, and the
-  MCP servers of a plugin through `--mcp-config`.
+  `start`; the Servo fetches each commit, and gives a plugin with
+  `--plugin-dir` and a lone skill through a folder of `--add-dir`. The
+  review of this design changed how the MCP servers of a plugin come
+  (*The calls made in the review of this design*).
 
 PDR 0005, PDR 0027 and `PRODUCT.md` carry the decision in this branch.
 
@@ -121,7 +122,7 @@ named:
   `plugin:<plugin>:<server>`, and so do the MCP connectors of the
   person's claude.ai account (5 of them, `source: claudeai`). The
   person's own servers of `~/.claude.json` stay out under
-  `--setting-sources project`. So `--strict-mcp-config` stays.
+  `--setting-sources project`.
 - `--mcp-config` refuses the shape of a plugin's `.mcp.json` with no
   `mcpServers` key: "mcpServers: Invalid input: expected record". The
   Servo wraps it.
@@ -142,6 +143,12 @@ named:
 - With `--setting-sources user,project`, the session got the person's 19
   plugins and 16 `SessionStart` hooks on the plan login
   (`apiKeySource: none`): the way that the owner did not take.
+- With `"disableClaudeAiConnectors":true` in `--settings` and no
+  `--strict-mcp-config`, the MCP server of a plugin of `--plugin-dir`
+  comes as `plugin:<plugin>:<server>`, and no connector of the claude.ai
+  account comes. A server of the local scope of `~/.claude.json` for the
+  folder of the session, added for the check and removed after it,
+  stayed out under `--setting-sources project`.
 
 ## Intent
 
@@ -156,24 +163,25 @@ Claude Code sessions of the development of Magos itself, so that #13 and
 
 - The core keeps a library: each item is a link (a git URL, and a path
   inside it), a commit and a name, connected to one workspace or one
-  project. A client adds an item, changes its commit, and removes it.
-  The welcome lists the items of each workspace and project.
+  project. A client adds an item, adds it again at another commit to
+  update it, and removes it. The welcome lists the items of each
+  workspace and project.
 - A client asks a Servo, through the core, what a link holds at the head
   of its default branch, or at a branch, a tag or a commit that the
-  person names: its commit, its kind, its name, its skills,
-  commands and agents, its hooks with their commands, its MCP servers
-  with their commands, and its files. With an older commit, the answer
-  also holds the diff from that commit.
+  person names: its commit, its kind, its name, each part that Claude
+  Code loads from it, each command that it runs, and its files. With an
+  older commit, the answer also holds the diff from that commit.
 - A dispatch takes the items of its project and of its workspace, and
-  the session gets exactly those, at their commits. The log keeps them
-  in the `dispatched` entry, so the same `start` goes again after a
-  reconnect.
-- The Servo fetches each commit once, and checks it: a session runs only
-  on the tree of the pinned commit.
-- A Claude Code session gets a plugin with `--plugin-dir`, a lone skill
-  with no prefix, and the MCP servers of its plugins, and still nothing
-  of the person's own setup: also no plugin of the person's install that
-  the settings of its checkout turn on.
+  the session gets exactly those, at their commits. The `dispatched`
+  entry keeps them, as `forwardOf` makes `start` from that entry alone,
+  and the resume of #14 will read them there.
+- A session runs only on a tree of the pinned commit, new for each
+  session.
+- A Claude Code session gets a plugin with `--plugin-dir`, with its
+  skills, hooks and MCP servers, and a lone skill with no prefix, and
+  still nothing of the person's own setup: no connector of the account,
+  and no plugin of the person's install that the settings of its
+  checkout turn on.
 - A Servo of an older build, which does not know the items, gets no
   dispatch that has items, and no inspection.
 
@@ -182,8 +190,8 @@ Claude Code sessions of the development of Magos itself, so that #13 and
 - The screens: the sheet that adds from a link and shows what is
   inside, the list on the settings page, the update with its diff. They
   are the next pull request, after the page of #37.
-- Codex: #133. A Codex session skips the items of its `start`, with a
-  line in the log of the Servo.
+- Codex: #133. A Codex session of this build gets no items, as its
+  Servo says in its hello.
 - A check of the source for a newer version on its own, as on a timer:
   the app asks when it shows the list.
 - An MCP server that is not inside a plugin, a prompt, the memory and
@@ -191,6 +199,8 @@ Claude Code sessions of the development of Magos itself, so that #13 and
 - The items of one agent: an agent has no library of its own before
   #39.
 - A source that is not git, as a zip of `--plugin-url`.
+- A second send of a `start`: a start goes once (ADR 0003), and the
+  resume is #14.
 
 ## Anti-goals
 
@@ -202,7 +212,9 @@ Claude Code sessions of the development of Magos itself, so that #13 and
 - Anything of the person's own install of the harness in a session: a
   plugin, a skill, a hook, an MCP server, a connector of the account.
 - A link that runs a command on the Servo: an `ext::` transport, a
-  local path, a URL that git reads as an option.
+  local path, a URL, a ref or a commit that git reads as an option.
+- A login in the library: a link with a user and a password, or a
+  token, would go into `core.db`, each welcome and the log.
 - A session that starts without an item that its place has, with no
   word: a failed fetch ends the session as failed, with the reason.
 - A name of a service or a skill in the code (PDR 0027): a link is any
@@ -213,17 +225,23 @@ Claude Code sessions of the development of Magos itself, so that #13 and
 
 - Protocol v1: each new field is optional, each new message kind is
   skipped by an older peer, and a message that misses a required field
-  is refused (ADR 0003, #127). The Swift types are generated from the
-  same schema (ADR 0004), so `make check-mac` and the signoff run.
+  is refused (ADR 0003, #127). ADR 0003 raises the version for a change
+  that an older side reads wrong: the core sends the items only to a
+  Servo that names the harness in its hello, so no older Servo reads
+  them. The Swift types are generated from the same schema (ADR 0004),
+  so `make check-mac` and the signoff run.
 - The core and the Servo know each other only through the protocol
   (I-1, I-2). Magos never reads or passes a login (I-4): git uses the
   person's own credentials on the Servo, and Magos reads none of them.
-- The Servo runs as the person, under launchd, with the login `PATH`
-  from its first harness process (ADR 0012).
+- The Servo runs as the person, under launchd (ADR 0012).
 - #37 is in progress on the same files: `workspaces.go`,
   `store_workspaces.go` and `schema.json`. New code goes into files of
   its own, so the two branches meet in few lines.
 - A message is at most 16 MiB (ADR 0003).
+- The files of a data folder have the mode 0600 (ADR 0015). A tree
+  keeps the executable bit of a script, and git writes its own objects:
+  the rule gets that exception, inside the folder that only the person
+  can open.
 
 ## Approaches
 
@@ -231,7 +249,7 @@ Claude Code sessions of the development of Magos itself, so that #13 and
    (chosen). The inspection is a request that the core forwards to a
    Servo, as a fetch is. The Servo that runs the sessions holds the
    person's git credentials, so a private link works; the same fetch
-   fills the cache that a session uses. #37 decided the same for a
+   fills the mirror that a session uses. #37 decided the same for a
    repository: the Servo clones it.
 2. **The core fetches and reads a link, and sends the files to the
    Servo.** Dropped: a core on a server (#21) has no git credentials of
@@ -243,10 +261,19 @@ Claude Code sessions of the development of Magos itself, so that #13 and
 
 For the MCP servers of a plugin:
 
-1. **`--strict-mcp-config` stays, and the Servo passes the servers of
-   its plugins in `--mcp-config`** (chosen).
-2. **No `--strict-mcp-config`.** Dropped: the connectors of the person's
-   claude.ai account come into the session (*Checked*).
+1. **No `--strict-mcp-config`, and `"disableClaudeAiConnectors":true`
+   in `--settings`** (chosen). Claude Code loads the servers of a plugin
+   itself, with each variable and form that it knows
+   (`${CLAUDE_PLUGIN_DATA}`, `${user_config.*}`, a bundle). Under
+   `--setting-sources project`, the servers of the user and the local
+   scope stay out (*Checked*). The checkout's own `.mcp.json` can load:
+   it is what the repository gives any agent in it (PDR 0005).
+2. **`--strict-mcp-config` stays, and the Servo passes the servers of its
+   plugins in `--mcp-config`.** Dropped: the Servo would copy the loader
+   of Claude Code, which resolves more than `${CLAUDE_PLUGIN_ROOT}`, and
+   that copy drifts with each release.
+3. **No `--strict-mcp-config`, and nothing else.** Dropped: the
+   connectors of the person's claude.ai account come into the session.
 
 For a lone skill:
 
@@ -255,6 +282,16 @@ For a lone skill:
    calls it in a terminal.
 2. **A plugin that the Servo makes around it.** Dropped: each skill
    would be called `<name>:<name>`.
+
+For an update:
+
+1. **An add at the new commit takes the place of the live item of the
+   same source and path** (chosen). A row never changes, and a late
+   resend of an older add gets `alreadyDone` by its id, so it cannot
+   take back a newer commit.
+2. **A command that changes the commit of an item.** Dropped: a late
+   resend of an older change would set an older commit again, unless
+   the core kept the ids of those commands too.
 
 ## The design
 
@@ -269,8 +306,10 @@ New types and fields, all optional where they extend a type:
   case; `name` the label that the person saw, from the inspection. The
   Servo never makes a path or a flag from `name`: it takes the names of
   a plugin and of a skill from the tree.
-- `Hello.extensions: bool?`: a Servo of this build sends `true`. It
-  gives a session the items of its `start`, and answers `inspect`.
+- `Hello.extensions: [string]?`: the harnesses to which this Servo gives
+  the items of a `start`. A Servo of this build sends `["claude"]`; #133
+  adds `codex`. A Servo that sends the field, even `[]`, answers
+  `inspect`.
 - `Workspace.extensions: [Extension]?` and `Project.extensions:
   [Extension]?`: the live items of each, in the order of the adds. A
   core of this build always sends the list, `[]` for none.
@@ -281,24 +320,28 @@ New types and fields, all optional where they extend a type:
   - `addExtension {id, workspace?, project?, source, path?, commit,
     name}`: exactly one of `workspace` and `project`. The id of the
     command is the id of the item, as for `addGrant`.
-  - `pinExtension {id, extension, commit}`: the item gets that commit.
   - `removeExtension {id, extension}`.
 - `inspect {id, source, path?, ref?, from?, servo?}`: from a client to
   the core, and, with a new id and no `servo`, from the core to a Servo.
   `ref` is a branch, a tag or a commit id, and with none the head of
   the default branch; `from` is the pinned commit of an update.
-- `inspected {id, commit?, kind?, name?, description?, version?,
-  skills: [Skill]?, commands: [string]?, agents: [string]?, hooks:
-  [Hook]?, servers: [Server]?, files: [ExtensionFile]?, diff: string?,
-  diffCut: bool?, error: string?}`: from the Servo to the core, and
-  from the core to the client, before the `result` of the `inspect`.
-  `kind` is `plugin` or `skill`.
+- `inspected {id, commit?, kind?, name?, description?, version?, skills:
+  [Skill]?, commands: [string]?, agents: [string]?, hooks: [Hook]?,
+  servers: [Server]?, lsp: [Server]?, other: [string]?, files:
+  [ExtensionFile]?, filesCut: bool?, diff: string?, diffCut: bool?,
+  error: string?}`: from the Servo to the core, and from the core to
+  the client, before the `result` of the `inspect`. `kind` is a string,
+  `plugin` or `skill`, not an enum, so a later kind does not break an
+  older decoder (ADR 0003).
   - `Skill {name, description, tools: [string]?}`: `tools` is the
     `allowed-tools` of its frontmatter.
-  - `Hook {event, command}`: one entry for each command hook.
-  - `Server {name, command}`: the command line of an MCP server, or its
-    URL.
-  - `ExtensionFile {path, size, executable}`.
+  - `Hook {event, type, run}`: one entry for each hook of any type;
+    `run` is its command, its URL or its prompt.
+  - `Server {name, run}`: the command line of a server, or its URL.
+  - `other`: each key of `plugin.json` that the inspection does not
+    read, so that the person sees that there is more.
+  - `ExtensionFile {path, size, executable, link: string?}`: `link` is
+    the target of a symbolic link.
 
 `samples.jsonl` gets a line of each new message, and `refused.jsonl` a
 line for each new required field.
@@ -311,29 +354,36 @@ line for each new required field.
   index keeps one live item of a source and a path for each workspace
   and each project. A removed item stays as a row, so a late resend of
   its add does not bring it back, as for a grant.
-- `manage` takes the three commands. The checks are at this edge:
+- `manage` takes the two commands. The checks are at this edge:
   - `source`: at most 2,048 characters, no space and no control
-    character, and `https://`, `ssh://` or the `user@host:path` form of
-    scp; no other scheme.
+    character; `https://` with no user or password, `ssh://` with no
+    password, or the `user@host:path` form of scp; no other scheme, and
+    no `-` first.
   - `path`, `commit` and `name` as above; `name` through `cleanName`.
   - the workspace or the project exists (`missingOwner`).
-  - an add with the id of an item: `alreadyDone`; a second live item of
-    the same source and path in the same place: refused.
-  - a pin or a remove of an item that does not exist, or that was
-    removed: refused. A pin of the commit that the item has: done.
+  - an add with the id of an item: `alreadyDone`. An add of the source
+    and the path of a live item of the same place removes that item and
+    adds the new one, in one transaction.
+  - a remove of an item that was removed: `alreadyDone`, as for a
+    grant; of an item that does not exist: refused.
 - `check` of a `dispatch` reads the live items of the project and of
   its workspace, the project's first; an item of the workspace with the
-  source and the path of an item of the project is left out. They go
-  into `Dispatched.extensions`, and `forwardOf` copies them into
-  `Start.extensions`. A dispatch with items to a Servo whose hello had
-  no `extensions` is refused: that Servo would start the session with
-  none of them.
+  source and the path of an item of the project is left out. Then, by
+  the hello of the picked Servo:
+  - it names the harness: the items go into `Dispatched.extensions`,
+    and `forwardOf` copies them into `Start.extensions`;
+  - it has the field, but not the harness: no items, as that Servo runs
+    the harness with its own setup until it can take them (#133);
+  - it has no field, an older build: a dispatch with items is refused,
+    as that Servo would start the session with none of them and no
+    word.
 - `inspect`: the core picks the Servo as a dispatch does (`pick`),
   forwards the request with an id of its own, and passes the
   `inspected` of the Servo to the client with the client's id, then
   `result` `done`, or `unavailable` with the error of the Servo. It
   keeps no state of it but the waiting request, in the same map and on
-  the same rules as a fetch: it ends at the answer, at the close of the
+  the same rules as a fetch, with its kind, so that a `part` for an
+  inspection is dropped: it ends at the answer, at the close of the
   Servo, and at the close of the client. A Servo that is not connected,
   or whose hello had no `extensions`: `unavailable`.
 - No live update, as for grants (ADR 0009): a client sees a change of
@@ -344,31 +394,43 @@ line for each new required field.
 The Servo keeps, under `<data>/extensions`:
 
 - `sources/<key>.git`: a bare mirror of each source, `<key>` the
-  SHA-256 of the source in hex.
-- `sessions/<session>`: the trees of the items of one session, and its
-  folder of `--add-dir`. The Servo removes it when the session ends.
+  SHA-256 of the source in hex, with `gc.auto=0`, so a pinned commit
+  that a force push left with no ref stays.
+- `sessions/<session>/<item id>`: the tree of an item of one session,
+  and `sessions/<session>/skills`, its folder of `--add-dir`. The paths
+  are the same at each start of the session, for the resume of #14. The
+  Servo removes the folder of a session when the session ends.
 - `inspect/<id>`: the tree of one inspection, removed after its answer.
 
-Git runs as the person's own `git`, on the login `PATH`, with:
+At its start the Servo removes what `sessions/` and `inspect/` hold: a
+Servo that was killed left them.
+
+Git runs as the person's own `git` on the login `PATH`. The Servo takes
+that `PATH` once, before its first harness or its first git, whichever
+comes first: an inspection can come before any session. Each run of
+git gets:
 
 - `GIT_ALLOW_PROTOCOL=https:ssh`, so `ext::`, `file` and a local path
   fail; a test seam lets `file` in for the tests.
 - `GIT_TERMINAL_PROMPT=0`, so a link that wants a password fails at once
   instead of waiting.
-- `--` before the source, so a source that starts with `-` is no
-  option.
-- a limit of 2 minutes for each run of git.
+- `--` before the source, and `--end-of-options` before a ref or a
+  commit; a ref that starts with `-` or holds a space or a control
+  character is refused before git.
+- a limit of 2 minutes.
 - one lock for each source: two sessions that need the same mirror do
   not run git on it at once.
 
 The fetch of an item: when the mirror lacks the commit, `git fetch`
 into the mirror (a `git clone --mirror` the first time). `git cat-file
 -t <commit>` must say `commit`: a commit id that names a tree or a blob
-is refused. Then `git archive <commit> <path>` writes the tree into the
-folder of the session. Each session gets a new tree: a session runs
-with full access, and a file of a tree that it changed must not reach
-the next session. The tree holds no `.git`. A plugin that writes into
-its own folder writes again in each session.
+is refused. Then `git archive <commit> <path>` streams the tree, and the
+Servo writes it with `archive/tar` of the standard library: a folder
+0700, a file 0600, or 0700 when git marks it executable; a symbolic link
+whose target leaves the tree is refused. Each session gets a new tree:
+a session runs with full access, and a file of a tree that it changed
+must not reach the next session. The tree holds no `.git`. A plugin that
+writes into its own folder writes again in each session.
 
 ### The Servo: the inspection
 
@@ -380,99 +442,113 @@ with the connection. The Servo fetches the mirror, takes the commit of
 - `kind`: `plugin` when the tree has `.claude-plugin/plugin.json`;
   `skill` when it has `SKILL.md`; else an `inspected` with only `error`.
 - a plugin: its name, description and version from `plugin.json`; its
-  skills from `skills/*/SKILL.md`; its commands from `commands/*.md`;
-  its agents from `agents/*.md`; its hooks from `hooks/hooks.json` and
-  the `hooks` of `plugin.json`; its MCP servers from `.mcp.json` and the
-  `mcpServers` of `plugin.json`, in either shape (with or without the
-  `mcpServers` key, inline or as a path).
+  skills, commands, agents, hooks, MCP servers and language servers from
+  their default places and from each path or inline value that
+  `plugin.json` gives for them (`skills`, `commands`, `agents`, `hooks`,
+  `mcpServers`, `lspServers`, and `hooks/hooks.json`, `.mcp.json` and
+  `.lsp.json`); each other key of `plugin.json` goes into `other`.
 - a skill: its name, description and `allowed-tools` from the
   frontmatter of `SKILL.md`.
-- the files: each regular file of the tree, with its size and its
-  executable bit; a symbolic link is listed as a file of size 0 and
-  never followed out of the tree.
+- the files: each file of the tree, with its size and its executable
+  bit, and each symbolic link with its target; at most 10,000, with
+  `filesCut` past them.
 - with `from`: the output of `git diff --no-color <from> <commit> --
   <path>`, cut at 4 MiB, with `diffCut` when cut. A `from` that the
   mirror does not have, or that is no commit, is an `error`.
 
 ### The Servo: the start of a session
 
-Before the harness starts, `runProcess` asks the adapter for the
-flags of the session's items, and the adapter of Claude Code gets the
-trees first:
+`runProcess` gets the trees of the session's items before the harness
+starts, for any harness that the hello names, and gives them to the
+adapter with the `start`; the command of the adapter can then fail. A
+fetch that fails ends the session as failed, with the name of the item
+and the error of git. The adapter of Claude Code:
 
-- each item is fetched as above; a fetch that fails ends the session as
-  failed, with the name of the item and the error of git;
-- a tree of kind `plugin` gives `--plugin-dir <tree>`;
-- a tree of kind `skill` gets a link `.claude/skills/<name>` to it in
-  the session's folder of `--add-dir`, and the session gets `--add-dir`
-  once. `<name>` is the `name` of the frontmatter of its `SKILL.md`,
-  which must be the name of an Agent Skill: lower-case letters, digits
-  and hyphens, at most 64;
-- the MCP servers of its plugins go into one `--mcp-config` JSON, each
-  under the name `plugin_<plugin>_<server>`, so its tools keep the names
-  that Claude Code gives the servers of a plugin, with
-  `${CLAUDE_PLUGIN_ROOT}` replaced by the path of the tree; `<plugin>`
-  is the `name` of its `plugin.json`, in the same form as a skill's;
-- a tree with neither `plugin.json` nor `SKILL.md`, a name of the wrong
-  form, or two plugins or two skills of the same name, end the session
-  as failed, with the reason;
-- each plugin that `enabledPlugins` of `.claude/settings.json` of the
-  checkout turns on goes into `--settings` as `false`, beside
-  `autoMemoryEnabled`: it would come from the person's install. The
-  rest of the checkout's setup stays, as ADR 0012 has it.
+- gives `--plugin-dir <tree>` for a tree of kind `plugin`;
+- links a tree of kind `skill` as `.claude/skills/<name>` in the
+  session's folder of `--add-dir`, and gives `--add-dir` once. `<name>`
+  is the `name` of the frontmatter of its `SKILL.md`, which must be the
+  name of an Agent Skill: lower-case letters, digits and hyphens, at
+  most 64;
+- ends the session as failed, with the reason, for a tree with neither
+  `plugin.json` nor `SKILL.md`, a name of the wrong form, or two plugins
+  or two skills of the same name;
+- drops `--strict-mcp-config`, and gives `--settings` with
+  `"autoMemoryEnabled":false`, `"disableClaudeAiConnectors":true`, and
+  `false` for each plugin that `enabledPlugins` of `.claude/settings.json`
+  of the checkout turns on: it would come from the person's install.
+  The rest of the checkout's setup stays, as ADR 0012 has it: its
+  `CLAUDE.md`, its skills, its hooks and its `.mcp.json`.
 
-The isolation flags stay as they are (ADR 0012). The adapter of Codex
-logs that it skips the items, until #133.
+A session with no item has these flags too: the isolation does not
+depend on the items.
 
 ### Tests
 
 - Protocol: the samples and the refused lines of the new messages, the
   Go and the Swift decoders.
-- The core: the three commands with their refusals and their resends;
-  the welcome with the items; a dispatch in a project and in a
-  workspace, with the project's item first and the workspace's twin
-  left out; `Dispatched.extensions` read back from the store into the
-  `start` of `forwardOf`; a dispatch with items and an `inspect` to a
-  Servo with no `extensions` in its hello, refused; an `inspect`
-  forwarded, answered, and ended by the close of the Servo and of the
-  client.
+- The core: the two commands with their refusals and their resends, an
+  add that takes the place of an item, a remove of a removed item, and
+  a source with a user, a password or a scheme that is not allowed; the
+  welcome with the items; a dispatch in a project and in a workspace,
+  with the project's item first and the workspace's twin left out;
+  `Dispatched.extensions` read back from the store into the `start` of
+  `forwardOf`; the three cases of the hello at a dispatch; an `inspect`
+  to a Servo with no field, `unavailable`; an `inspect` forwarded,
+  answered, and ended by the close of the Servo and of the client.
 - The Servo, on a git repository that the test makes in a temp folder,
-  through the seam that lets `file` in: the inspection of a plugin and
+  through the seam that lets `file` in: the inspection of a plugin, with
+  parts at its default places and at the paths of its `plugin.json`, and
   of a skill, at the head and at a tag; the diff, and the cut; a new
-  tree for each session, and its folder gone at the end; a source with `ext::`, a local
-  path and a leading `-`, refused; a commit that is not in the source,
-  a fetch failure, and a tree of neither kind, each ending the session
-  as failed; the command line of Claude Code with a plugin, a skill and
-  an MCP server, and with a plugin that the checkout's settings turn
-  on, through the mock of `starter`.
-- The recordings of `TestClaudeCases` stay: a session with no item has
-  the same command line.
+  tree for each session, its modes, a link out of the tree refused, and
+  its folder gone at the end and at the start of the Servo; a source
+  with `ext::`, a local path and a leading `-`, and a ref with a leading
+  `-`, refused; a commit that is not in the source, a fetch failure, and
+  a tree of neither kind, each ending the session as failed; the command
+  line of Claude Code with a plugin and a skill, and with a plugin that
+  the checkout's settings turn on, through the mock of `starter`.
+- `TestTwoProcesses` (I-3) lists the files of the Servo's folder: it
+  gets `extensions`.
+- The recordings of `TestClaudeCases`: the command line changes for
+  every session (`--strict-mcp-config` goes, the settings grow), so the
+  replay and its check of the command line change with it; the lines of
+  Claude Code do not, so no new recording.
 
 ## How we know it works
 
 - `make check` passes, and `make signoff` on the Mac.
-- By hand, once, on the owner's Mac: a test client adds craft from its
-  public link to the workspace of the project of Magos, at the commit of
-  its last release, and dispatches a Claude Code session in the checkout
-  of Magos. The `init` line of that session lists `craft` and its
-  skills, `craft:` skills run, and no plugin, skill or MCP server of the
-  person's own install is in it. Then #13 runs the Codex step of a craft
-  review from that session.
+- By hand, once, on the owner's Mac: a test client inspects craft from
+  its public link at the tag of its last release, adds it at that
+  commit to the workspace of the project of Magos, and dispatches a
+  Claude Code session in the checkout of Magos. The `init` line of that
+  session lists `craft` and its skills, `craft:` skills run, and no
+  plugin, skill, MCP server or connector of the person's own setup is in
+  it. Then #13 runs the Codex step of a craft review from that session.
 
 ## Docs
 
-- A new ADR, "The Servo fetches the skills and plugins of a session from
-  their links, and the core keeps the library", for the approaches
-  above, the cache, the checks of a source and the flags.
-- ADR 0012: the Claude Code part gets the flags of the items, and the
-  plugins of the checkout's settings turned off; its *Consequences*
-  ("a plugin that its settings turn on from the person's install")
-  and its *Context* ("Each Servo reports what is on its computer, and Magos
-  picks what a session gets (#94)") and its *Consequences* ("Until #94
-  a Claude Code session has no plugin") change; the Codex line "Which
-  parts a session gets is #94's" names #133.
-- ADR 0009: the table `extensions` beside the others, by a link to the
-  new ADR.
+- A new ADR, "How a session gets the skills and plugins of Magos's
+  library": the part that is the same for each harness. The library in
+  the core and its commands, the update by a new add, the Servo that
+  fetches and inspects, the mirror and a new tree for each session, the
+  checks of a source, a ref and a tree, and the hello field.
+- ADR 0012: the Claude Code part: the flags of the items,
+  `--strict-mcp-config` dropped for `disableClaudeAiConnectors` (its old
+  choice into *Options considered*), the plugins of the checkout's
+  settings turned off, and the login `PATH` taken before the first git
+  too. Its *Context* ("Each Servo reports what is on its computer, and
+  Magos picks what a session gets (#94)") and its *Consequences* ("a
+  plugin that its settings turn on from the person's install", "Until
+  #94 a Claude Code session has no plugin") change; the Codex line
+  "Which parts a session gets is #94's" names #133.
+- ADR 0009: an update. The table `extensions` joins the tables beside
+  the log, and the `dispatched` entry records the items.
+- ADR 0003: the new commands and `inspect` with its outcomes, and why
+  v1 holds.
+- ADR 0011: `go.yaml.in/yaml/v3` for the frontmatter becomes a direct
+  dependency.
+- ADR 0015 and the data folders of `docs/ARCHITECTURE.md`: the modes of
+  `extensions`.
 - `docs/ARCHITECTURE.md`: the codemap of the new files, the
   `extensions` folder of the Servo's data, and the bird's-eye view of a
   Claude Code session with the items of its place.
@@ -481,9 +557,31 @@ logs that it skips the items, until #133.
 ## Left to the builder
 
 - The names of the files: the core's library beside `workspaces.go` in
-  files of its own; the Servo's fetch, inspection and flags beside
-  `claude.go`.
+  files of its own; the Servo's fetch and inspection in files of their
+  own, the flags in `claude.go`.
 - The reader of a frontmatter: `go.yaml.in/yaml/v3` is already in the
   module graph, so a direct require of it adds no new module.
-- How the waiting `inspect` shares the map of the fetches.
 - The text of each refusal and each failure.
+
+## The calls made in the review of this design
+
+Made by the author from the readers' questions (the builder check,
+Fable, Codex and the second reader of the architecture), each within
+the owner's decisions above:
+
+- `name` is a label only; the Servo takes names from the tree.
+- A new tree for each session, at a path that is the same at each
+  start of it.
+- `Hello.extensions` names harnesses, so a Servo of #94 without #133
+  says that it gives Codex nothing.
+- `inspect` takes a `ref`, so the person sees the release that is
+  pinned.
+- A plugin that the checkout's settings turn on is turned off: it comes
+  from the person's install.
+- An update is a new add; no command changes a commit.
+- `--strict-mcp-config` goes, for `disableClaudeAiConnectors`.
+- The inspection shows each part of a plugin that Claude Code loads,
+  from its default place and from its manifest, and names the keys of
+  the manifest that it does not read; it refuses nothing that it can
+  show.
+- A link with a login is refused.
