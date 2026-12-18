@@ -3,8 +3,7 @@ import MagosProtocol
 import Observation
 
 /// The workspaces of the last welcome and the adds of new ones, the grants of
-/// a workspace or a project and the lists of the connectors' resources, and
-/// the lookups of the sessions of a workspace, an agent or a project.
+/// a workspace or a project and the lists of the connectors' resources.
 @MainActor @Observable
 final class WorkspaceStore {
   /// The id of the first-run "Personal", the same in each copy of the app:
@@ -279,130 +278,6 @@ final class WorkspaceStore {
       resources[id] = list
     }
   }
-
-  /// The workspace of a session, or "Other" when it has none or one that the
-  /// list does not hold.
-  func place(of session: Session) -> Place {
-    guard let id = session.workspace, workspaces.contains(where: { $0.id == id }) else {
-      return .other
-    }
-    return .workspace(id)
-  }
-
-  /// Each workspace, then "Other" while a session belongs to it.
-  func places(in overview: Overview) -> [Place] {
-    let list = workspaces.map { Place.workspace($0.id) }
-    return overview.sessions.contains { place(of: $0) == .other } ? list + [.other] : list
-  }
-
-  /// The sessions of a place, the newest first.
-  func sessions(at place: Place, in overview: Overview) -> [Session] {
-    overview.sessions.filter { self.place(of: $0) == place }.sorted { $0.startedAt > $1.startedAt }
-  }
-
-  func openQuestions(at place: Place, in overview: Overview) -> Int {
-    countOpenQuestions(sessions(at: place, in: overview))
-  }
-
-  /// The place, the rail item and the agent of a session. A session whose
-  /// agent is none of its workspace's projects belongs to the main agent of
-  /// that workspace.
-  func location(of session: Session) -> SessionLocation {
-    guard let id = session.workspace, let workspace = workspaces.first(where: { $0.id == id })
-    else {
-      return SessionLocation(place: .other, item: nil, agent: nil)
-    }
-    if let agent = session.agent,
-      let project = workspace.projects.first(where: { $0.allAgents.contains { $0.id == agent } })
-    {
-      return SessionLocation(place: .workspace(id), item: .project(project.id), agent: agent)
-    }
-    return SessionLocation(place: .workspace(id), item: .main, agent: workspace.mainAgent.id)
-  }
-
-  /// The sessions of an agent of a workspace, the newest first.
-  func sessions(of agent: UUID, in workspace: Workspace, overview: Overview) -> [Session] {
-    newestFirst(
-      overview.sessions.filter {
-        $0.workspace == workspace.id && location(of: $0).agent == agent
-      })
-  }
-
-  /// The sessions of all agents of a project, the newest first.
-  func sessions(of project: Project, in workspace: Workspace, overview: Overview) -> [Session] {
-    newestFirst(
-      overview.sessions.filter {
-        $0.workspace == workspace.id && location(of: $0).item == .project(project.id)
-      })
-  }
-
-  private func newestFirst(_ sessions: [Session]) -> [Session] {
-    sessions.sorted { $0.startedAt > $1.startedAt }
-  }
-}
-
-extension Workspace {
-  /// The main agent. A core from before #119 sends none: then it has the id
-  /// and the name of the workspace, as the core makes it.
-  var mainAgent: Agent {
-    agent ?? Agent(id: id, name: name, main: true, color: nil, detail: nil)
-  }
-
-  /// The slot of an agent's look: 0 for the main agent, then the agents of
-  /// the projects in the order of the welcome; nil for an agent of no
-  /// project of this workspace.
-  func slot(of agent: UUID) -> Int? {
-    if agent == mainAgent.id {
-      return 0
-    }
-    return projects.flatMap(\.allAgents).firstIndex { $0.id == agent }.map { $0 + 1 }
-  }
-
-  /// The look of an agent of this workspace: the main agent wears the crown
-  /// in the workspace's colour, the others their keys.
-  @MainActor func pair(of agent: UUID) -> CharacterPair? {
-    guard let manifest = CharacterTheme.manifest else { return nil }
-    if agent == mainAgent.id {
-      return manifest.mainPair(color: color)
-    }
-    return projects.flatMap(\.allAgents).first { $0.id == agent }
-      .flatMap { keys(of: $0, manifest) }.flatMap(manifest.pair)
-  }
-
-  /// The keys of an agent of a project: the kept ones when it has both, the
-  /// theme has both and the detail is not the crown, which another client
-  /// could send; else the keys of its slot.
-  func keys(of agent: Agent, _ manifest: ThemeManifest) -> PairKeys? {
-    if let detail = agent.detail, let color = agent.color, manifest.shapes.contains(detail),
-      manifest.palette.contains(where: { $0.key == color })
-    {
-      return PairKeys(detail: detail, color: color)
-    }
-    return slot(of: agent.id).flatMap(manifest.keys)
-  }
-
-  /// The keys that the sheet of a new project starts on: from the slot after
-  /// the last agent on, the first whose pair no agent of the workspace
-  /// wears; with each pair worn, the next slot's.
-  func freeKeys(_ manifest: ThemeManifest) -> PairKeys? {
-    let agents = projects.flatMap(\.allAgents)
-    let worn = Set(agents.compactMap { keys(of: $0, manifest) })
-    let next = agents.count + 1
-    let pairs = manifest.shapes.count * manifest.palette.count
-    return (next..<next + pairs).lazy.compactMap(manifest.keys).first { !worn.contains($0) }
-      ?? manifest.keys(next)
-  }
-}
-
-extension Project {
-  /// The agents, the main one first. A core from before #119 sends none:
-  /// then the main agent has the id and the name of the project.
-  var allAgents: [Agent] {
-    guard let agents, !agents.isEmpty else {
-      return [Agent(id: id, name: name, main: true, color: nil, detail: nil)]
-    }
-    return agents.filter(\.main) + agents.filter { !$0.main }
-  }
 }
 
 extension WorkspaceStore {
@@ -423,26 +298,4 @@ extension WorkspaceStore {
 enum GrantOwner: Hashable {
   case workspace(UUID)
   case project(UUID)
-}
-
-/// A place of the rail: a workspace, or "Other", which holds the sessions of
-/// no workspace that the list holds.
-enum Place: Hashable {
-  case workspace(UUID)
-  case other
-}
-
-/// An item of the rail under the switcher: the main agent of the workspace,
-/// or a project.
-enum RailItem: Hashable {
-  case main
-  case project(UUID)
-}
-
-/// Where a session belongs: its place, and in a workspace its rail item and
-/// its agent.
-struct SessionLocation: Equatable {
-  let place: Place
-  let item: RailItem?
-  let agent: UUID?
 }
