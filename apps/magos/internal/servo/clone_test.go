@@ -100,6 +100,10 @@ func TestCloneDirRefuses(t *testing.T) {
 	outside := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(repos, "acme-git", "acme", "half"), 0o700))
 	require.NoError(t, os.Symlink(outside, filepath.Join(repos, "acme-git", "out")))
+	// A link that a repository commits, to the clone of another repository.
+	require.NoError(t, os.MkdirAll(filepath.Join(repos, "acme-git", "other", "private", ".git"), 0o700))
+	require.NoError(t, os.MkdirAll(filepath.Join(repos, "acme-git", "acme", "shop", ".git"), 0o700))
+	require.NoError(t, os.Symlink("../../other/private", filepath.Join(repos, "acme-git", "acme", "shop", "x")))
 	pwned := filepath.Join(t.TempDir(), "pwned")
 	for _, tc := range []struct{ name, connector, repository, address, want string }{
 		{"a connector with a space", "Acme Git", "acme/shop", address, `the connector "Acme Git" is no folder name`},
@@ -112,6 +116,8 @@ func TestCloneDirRefuses(t *testing.T) {
 		{"a folder that holds a folder", "acme-git", "acme", address,
 			"the folder " + filepath.Join(repos, "acme-git", "acme") + " is not a clone"},
 		{"a link out of repos", "acme-git", "out/x", address, ""},
+		{"a link to another clone", "acme-git", "acme/shop/x", address,
+			"the folder " + filepath.Join(repos, "acme-git", "acme", "shop", "x") + " is a link"},
 		{"an ext address", "acme-git", "acme/ext", "ext::sh -c touch% " + pwned, "fatal: transport 'ext' not allowed"},
 		{"a missing source", "acme-git", "acme/missing", "file://" + filepath.Join(outside, "none"), ""},
 	} {

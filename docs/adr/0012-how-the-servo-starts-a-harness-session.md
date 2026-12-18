@@ -141,7 +141,9 @@ We will start each harness session this way.
   old `.clone-*` at its start. A later session of the repository uses
   the clone as it is. The clone is disposable: when the person deletes
   it, the next session clones again. A folder there with no `.git` ends
-  the session as failed. git runs with `GIT_TERMINAL_PROMPT=0` and
+  the session as failed, and so does a link on its path: a repository
+  can commit a link to the clone of another repository, which the grant
+  does not cover. git runs with `GIT_TERMINAL_PROMPT=0` and
   `GIT_ALLOW_PROTOCOL=https`, and the person's credential helper of git
   gives the login. A `Start` with a repository and no clone address,
   from an older core, ends the session as failed.

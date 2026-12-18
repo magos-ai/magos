@@ -84,19 +84,28 @@ func (s *servo) cloneDir(ctx context.Context, connector, repository, address str
 
 // cloned reports whether rel of root, the folder dir, holds .git. A folder
 // there with no .git is an error: the Servo clones into no folder that it
-// did not make, and it may hold the clones of other repositories. The folder
-// comes first: a clone moves in whole, so a folder that a clone of another
-// session moves in between the two checks holds .git.
+// did not make, and it may hold the clones of other repositories. No part
+// of rel is a link: a repository can commit a link to the clone of another
+// repository, which its grant does not cover. The folders come before .git:
+// a clone moves in whole, so a folder that a clone of another session moves
+// in between the checks holds .git.
 func cloned(root *os.Root, rel, dir string) (bool, error) {
-	_, err := root.Stat(rel)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	}
-	if err == nil {
-		_, err = root.Stat(rel + "/.git")
-		if errors.Is(err, fs.ErrNotExist) {
-			return false, fmt.Errorf("the folder %s is not a clone", dir)
+	at := ""
+	for p := range strings.SplitSeq(rel, "/") {
+		at = path.Join(at, p)
+		info, err := root.Lstat(at)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return false, nil
+		case err != nil:
+			return false, fmt.Errorf("check the clone %s: %w", dir, err)
+		case info.Mode()&fs.ModeSymlink != 0:
+			return false, fmt.Errorf("the folder %s is a link", filepath.Join(root.Name(), filepath.FromSlash(at)))
 		}
+	}
+	_, err := root.Stat(rel + "/.git")
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, fmt.Errorf("the folder %s is not a clone", dir)
 	}
 	if err != nil {
 		return false, fmt.Errorf("check the clone %s: %w", dir, err)
