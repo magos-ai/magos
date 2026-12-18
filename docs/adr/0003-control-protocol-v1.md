@@ -7,9 +7,10 @@
 
 - 2026-12-02 #16: Consequences. Was: "The core folds its whole log at each start, and a client with no cursor reads the whole log. #16 measures when that gets slow."
 - 2026-12-03 #8: Decision. Was: "A client sends `dispatch`, `send`, `answer`, `cancel` and `fetch`, each with an id that the client makes. Each command gets one `result`, with one of these outcomes:", "`alreadyDone`: the log holds the id. A dispatch gets its session again." and "`done`: the core stored the entry of the command, with its id, or a fetch got its last part. It does not say that the Servo has the command.", before the commands of ADR 0009.
+- 2026-12-04 #10: Consequences. Was: "#13 keeps the socket of the live core out of a session in the checkout of Magos."
 - 2026-12-18 #37: Decision, *The command ids and their outcomes*. Was: "`addWorkspace`, `addProject`, `addGrant` and `removeGrant`."
 - 2026-12-18 #37: Decision, *The parts*. Was: "A file or the harness log of a session goes by request. The client sends `fetch`, and the core forwards it to the Servo."
-- 2026-12-04 #10: Consequences. Was: "#13 keeps the socket of the live core out of a session in the checkout of Magos."
+- 2026-12-18 #94: Decision. Was: "and the commands of ADR 0009: `addWorkspace`, `addProject`, `addGrant`, `removeGrant` and `changeGrant`." and "`unavailable`: a fetch did not get all its bytes (below)."
 
 ## Context
 
@@ -42,6 +43,8 @@ local working slice in M1, on 2026-11-28.
   each entry again.
 - The contract only, with no core and no Servo that use it: I-3 stays
   unchecked, and M1 cannot close.
+- Commands for the library of #94 as one more kind of `fetch`: dropped,
+  as an item is kept and listed in the welcome, which a fetch is not.
 - The socket in a third folder, outside the data folders of the core
   and of the Servo: it is still a file that both open.
 
@@ -108,9 +111,10 @@ v1.
   client each entry after its cursor, and then each new entry. So a
   client that connects again gets each entry once, with no gap.
 - **The command ids and their outcomes.** A client sends `dispatch`,
-  `send`, `answer`, `cancel` and `fetch`, and the commands of ADR 0009:
-  `addWorkspace`, `addProject`, `addGrant`, `removeGrant` and
-  `changeGrant`. Each
+  `send`, `answer`, `cancel`, `fetch` and `inspect`, and the commands
+  of ADR 0009 and ADR 0017: `addWorkspace`, `addProject`, `addGrant`,
+  `removeGrant`, `changeGrant`, `addExtension` and `removeExtension`.
+  Each
   command has an id that the client makes. Each command gets one
   `result`, with one of these outcomes:
   - `alreadyDone`: the log holds the id. A dispatch gets its session
@@ -125,7 +129,16 @@ v1.
     command. For an add of ADR 0009, the core stored its row. For
     `removeGrant`, the core removed the grant. For `changeGrant`, the
     core set the hint.
-  - `unavailable`: a fetch did not get all its bytes (below).
+  - `unavailable`: a fetch did not get all its bytes (below). An
+    `inspect` has it too, when no Servo can answer: none connected, or
+    one whose hello has no `extensions`.
+
+  An `inspect` goes to a Servo as a fetch does, with an id of the core's.
+  The Servo answers `inspected`, and the core passes it to the client
+  with the client's id, then sends `done`, or `unavailable` with the
+  error of the Servo. A `part` for an inspection is dropped. `refused`
+  is a source, a path, a ref or a `from` that the core checks and
+  refuses. `inspect` is no stored command: the same id runs again.
 
   A client sends again each command that has no result, with the same
   id, after it connects again. The core runs one command at a time, so
@@ -163,6 +176,12 @@ v1.
   last part: `done`, or `unavailable` when the Servo is not connected,
   goes away, or cannot read the bytes. The client checks a file against
   the SHA-256 of its event.
+- **Items stay in v1.** `Hello.extensions`, the `extensions` of
+  `Workspace`, `Project`, `Dispatched` and `Start`, and the messages
+  `addExtension`, `removeExtension`, `inspect` and `inspected` are new
+  optional fields and kinds, which an older peer skips. The core sends
+  items only to a Servo that names the harness in its hello, so no older
+  Servo reads them. The version stays 1 (ADR 0017).
 - **I-3, amended.** The socket is the one file that the core and the
   Servo share. It is in the data folder of the core, and the Servo gets
   its path as an argument.

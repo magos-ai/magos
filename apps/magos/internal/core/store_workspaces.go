@@ -181,6 +181,9 @@ func (s *store) workspaces() ([]protocol.Workspace, error) {
 	if err := s.readGrants(out, byID, projects); err != nil {
 		return nil, err
 	}
+	if err := s.readExtensions(out, byID, projects); err != nil {
+		return nil, err
+	}
 	if err := s.readAgents(out, byID, projects); err != nil {
 		return nil, err
 	}
@@ -207,7 +210,10 @@ func (s *store) readWorkspaces() ([]protocol.Workspace, map[uuid.UUID]int, error
 		if err = rows.Scan(&id, &name, &color, &glyph); err != nil {
 			return nil, nil, fmt.Errorf("read the workspaces: %w", err)
 		}
-		w := protocol.Workspace{Name: name, Color: color, Glyph: glyph, Grants: []protocol.Grant{}, Projects: []protocol.Project{}}
+		w := protocol.Workspace{
+			Name: name, Color: color, Glyph: glyph, Grants: []protocol.Grant{}, Projects: []protocol.Project{},
+			Extensions: &[]protocol.Extension{},
+		}
 		if w.ID, err = uuid.Parse(id); err != nil {
 			return nil, nil, fmt.Errorf("read the workspaces: %w", err)
 		}
@@ -234,7 +240,7 @@ func (s *store) readProjects(out []protocol.Workspace, byID map[uuid.UUID]int) (
 		if err = rows.Scan(&id, &workspace, &name); err != nil {
 			return nil, fmt.Errorf("read the projects: %w", err)
 		}
-		p := protocol.Project{Name: name, Grants: []protocol.Grant{}}
+		p := protocol.Project{Name: name, Grants: []protocol.Grant{}, Extensions: &[]protocol.Extension{}}
 		var wid uuid.UUID
 		if wid, err = uuid.Parse(workspace); err != nil {
 			return nil, fmt.Errorf("read the projects: %w", err)

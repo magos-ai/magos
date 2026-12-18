@@ -17,6 +17,7 @@ type fetch struct {
 	client   *conn
 	clientID uuid.UUID
 	servo    *servoConn
+	inspect  bool // an inspection of a link: it ends at its inspected, no part
 }
 
 // startFetch runs the fetch of a client: it names a file, a session or a
@@ -93,7 +94,7 @@ func (c *core) part(sc *servoConn, p protocol.Part) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	f := c.fetches[p.ID]
-	if f == nil || f.servo != sc {
+	if f == nil || f.servo != sc || f.inspect {
 		log.Printf("[WARN] skipped: %s sent a part of a fetch that the core does not wait for", sc.who)
 		return
 	}

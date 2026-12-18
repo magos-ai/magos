@@ -1,0 +1,213 @@
+# 0017 How a session gets the skills and plugins of Magos's library
+
+- Status: accepted
+- Date: 2026-12-18
+
+## Context
+
+Until #94 a Claude Code session of Magos got no plugin, no skill and no
+MCP server, so craft did not work in it, and #13 and #17 waited. On
+2026-12-18 the owner decided in the take-in of #94: nothing that the
+person installed in a harness on the computer reaches a session of
+Magos. Magos manages each harness, and its skills and plugins come from
+a link that the person adds, pinned at a commit (PDR 0005, #38).
+
+This part is the same for each harness. The flags of Claude Code are in
+ADR 0012. Codex is #133. A Servo that runs the sessions holds the
+person's git credentials, and a core on a server (#21) has none.
+
+## Options considered
+
+- The Servo fetches and reads a link, and the core keeps the library:
+  chosen. The inspection is a request that the core forwards to a Servo,
+  as a fetch is. The same fetch fills the mirror that a session uses.
+- The core fetches and reads a link, and sends the files to the Servo:
+  dropped. A core on a server has no git credentials of the person, and
+  the files of each item would travel to each Servo through the
+  protocol.
+- The core keeps only the links, and the Servo takes the head at each
+  start: dropped. A session would get a version that the person did not
+  see, against the pin.
+- A command that changes the commit of an item, to update it: dropped. A
+  late resend of an older change would set the older commit again,
+  unless the core kept the ids of those commands too.
+- One tree of an item for all its sessions: dropped. A session runs with
+  full access, and a file that it changed must reach no later session.
+- A mirror that git cleans up by itself: dropped. A commit that a force
+  push left with no ref would go, and the pin with it.
+- The Servo copies the loader of MCP servers of Claude Code, for
+  `--strict-mcp-config`: dropped. It resolves more than
+  `${CLAUDE_PLUGIN_ROOT}`, and that copy would drift with each release
+  (ADR 0012).
+- A lone skill as a plugin that the Servo makes around it: dropped. Each
+  skill would be called `<name>:<name>` (ADR 0012).
+- An import of what is on the computer: dropped by the owner.
+
+## Decision
+
+We will keep a library in the core and let the Servo fetch it.
+
+- **The library is in the core.** A table `extensions` (ADR 0009) holds
+  the items of each workspace and each project. An item is a source (a
+  git URL), a path in it, a full commit id and a name. A client sends
+  `addExtension` and `removeExtension`, and the welcome lists the live
+  items. `name` is only the label that the person saw: the Servo never
+  makes a path or a flag from it, and reads the names from the tree.
+- **An update is a new add.** An add of the source and the path of a
+  live item of the same place removes that item and adds the new one, in
+  one transaction. A row never changes, and a late resend of an older
+  add gets `alreadyDone` by its id, so it cannot take back a newer
+  commit.
+- **The Servo fetches and inspects.** A client sends `inspect` to the
+  core, which forwards it to a Servo, as a fetch goes. The Servo answers
+  `inspected`: the commit, the kind (`plugin` or `skill`), the name and
+  each part that Claude Code loads, the files, and with `from` the diff
+  from the pinned commit. An inspection makes the checks of a start, so
+  the person never adds an item that each session would refuse. The
+  core keeps only the waiting request.
+- **A mirror and a new tree.** The Servo keeps under `extensions/` a
+  bare mirror of each source, `sources/<key>.git` with `<key>` the
+  SHA-256 of the source, with `gc.auto=0`, so a pinned commit stays. Git
+  clones a new mirror into `sources/.clone-<id>`, and the clone moves to
+  its place only when git ends, so a mirror is always a whole clone; the
+  start of the Servo removes a `.clone-` folder that a killed Servo left.
+  A fetch runs `git fetch --prune`, so a ref that the source deleted
+  leaves the mirror, and its commit stays for a pin by `gc.auto=0`. Then
+  `HEAD` of the mirror points at the branch that `git ls-remote --symref
+  origin HEAD` gave before the fetch: a fetch of git before 2.48, or with
+  `fetch.followRemoteHEAD=never`, leaves `HEAD` where the clone set it,
+  and an inspection with no ref would give the old default branch. A
+  session gets a new tree of each item, `sessions/<session>/<item id>`,
+  at the same path at each start of the session. The Servo writes the
+  tree from `git ls-tree` and `git cat-file --batch`: the blobs of the
+  commit byte for byte. `git archive` applies the attributes of the tree
+  and of the person, as `export-subst`, `export-ignore`, `eol` and
+  filters, and git 2.39 cannot turn them off. The Servo removes the
+  folder of the session when it ends, and at its own start removes what
+  `extensions/sessions/` and `extensions/inspect/` hold. Trees are
+  removed with a function that gives the user write access to each
+  folder first, as a session can leave a folder with the mode 0555. A
+  removal that fails at the start of the Servo logs a `[WARN]`, and the
+  Servo goes on.
+- **A dispatch records the items.** `check` reads the live items of the
+  project and of its workspace, the project's first, and leaves out an
+  item of the workspace that has the source and the path of an item of
+  the project. They go into `Dispatched.extensions` and `Start.extensions`
+  (ADR 0009). A fetch that fails ends the session as failed, with the
+  name of the item and the error of git.
+- **The checks.**
+  - A source is at most 2,048 characters, with no space and no control
+    character: `https://` with no user or password, `ssh://` with no
+    password, or the scp form `user@host:path`. No other scheme, no `-`
+    first, and no host that starts with `-`. Magos reads no login (I-4):
+    git uses the credentials of the person.
+  - Git runs with `GIT_ALLOW_PROTOCOL=https:ssh`, so `ext::`, `file` and
+    a local path fail, with `GIT_TERMINAL_PROMPT=0`, in a session of its
+    own, with `--` before a source and `--end-of-options` before a ref or
+    a commit, for at most 2 minutes. A stop or the limit sends SIGTERM to
+    the group of git, and SIGKILL 1 s later. `GIT_NO_REPLACE_OBJECTS=1`
+    keeps a `refs/replace` of the source off a pinned commit, and
+    `attr.tree` set to the empty tree keeps the attributes of a tree of
+    the source out of each run: git 2.43 to 2.45.2 read them from `HEAD`
+    in a bare repository. The diff of an inspection runs with
+    `--no-ext-diff --no-textconv`, so a diff tool of the person never
+    takes the place of the patch. One lock for each source keeps two
+    runs of git off one mirror, and the wait for it ends with the stop of
+    its session. At most 4 inspections run at once; the next one waits.
+    Git runs in a mirror with `--git-dir=<mirror>`, so the
+    `safe.bareRepository=explicit` of a person or a `GIT_DIR` in the
+    environment neither breaks it nor redirects it.
+  - A ref is not empty, does not start with `-`, has no space or control
+    character. A commit and a `from` are 40 or 64 lower-case hex digits.
+  - A commit must be a commit: `cat-file -t` says `commit`. With a path,
+    the Servo also checks with `cat-file -t` that the path is a folder
+    before the write, so a timeout never reads as a wrong pin.
+  - The Servo refuses a tree with a path part that is `.git` in any
+    case, also after the code points that HFS+ drops are removed, as
+    git's `is_hfs_dotgit` lists them: a `.git/config` can name a
+    command that each git in that folder runs. The core and the Servo
+    refuse the path of an item with such a `.git` part too. The
+    Servo also refuses a tree with a folder that git takes for a bare
+    repository, the root too: a `HEAD` that is not a folder, with
+    `objects` and `refs` of any kind or with `commondir`, names in any
+    case. A git that runs in that folder or below it runs the commands
+    of its `config`, as `core.fsmonitor`. It refuses a tree of more
+    than 100,000 entries, more than 1 GiB of files or more than 16 MiB
+    of paths, and a path of more than 64 parts or 1,024 bytes (`PATH_MAX`
+    of macOS), by the list of `ls-tree --long` as it comes, and ends git
+    at once: a pack of a few KB can hold trees that share subtrees, with
+    10^10 paths, and each write and each removal of an entry walks each
+    folder above it. Each check runs on the whole list before a file is
+    written, an entry of the list is at most 4,224 bytes, and the list
+    keeps only copies of the parts of each entry. The writes after the
+    list end with the stop of their session. A symbolic link is refused
+    when its target is not relative, leaves the tree, or holds `..` after
+    a part that is not `..`, or is longer than 4,096 bytes. After the
+    write each link is resolved inside the tree. A tree of neither
+    `.claude-plugin/plugin.json` nor `SKILL.md`, a name that is not
+    `^[a-z0-9-]{1,64}$`, and two plugins or two skills of one name are
+    refused. The Servo reads the frontmatter of a `SKILL.md` from its
+    first 64 KiB, as YAML nodes: the YAML library decodes no key, as its
+    error for a repeated key grows with the square of their count and its
+    decode expands each alias. A repeated key is refused, and an alias at
+    a field gives the value that it names, one level only. The Servo
+    refuses a `plugin.json`, a hooks file, an `.mcp.json` or an
+    `.lsp.json` of more than 1 MiB before it reads it. The read of a
+    tree takes at most 32 MiB in all, across its files, its paths and the
+    names of its folders, and each step of the reader, as a file that it
+    reads, an entry of a folder that it walks, or a folder that it checks
+    for a skill, takes at least 256 bytes of it: links in a tree can make
+    it read one file or list one folder many
+    times, each within its own cap. A stop ends the read.
+    An inspection lists at most 10,000 files and 4 MiB of diff, and
+    marks the cut.
+  - An error text that goes to the core, the `error` of `inspected` and
+    the reason of an `ended` of a start that failed, is valid UTF-8 of
+    at most 4,096 bytes, cut at a character with `…`, and quotes at most
+    64 characters of a name of the tree: a name can be megabytes long,
+    and a message of more than 16 MiB ends the connection of the Servo
+    with all its sessions.
+- **`Hello.extensions` is a list of harnesses.** It names the harnesses
+  whose items this Servo takes. A Servo of this build sends `["claude"]`.
+  A Servo that sends the field, even `[]`, answers `inspect`. The core
+  sends items only to a Servo that names the harness: a Servo that has
+  the field but not the harness gets no items, and runs the harness with
+  its own setup until #133; a Servo of an older build gets no dispatch
+  that has items, and no inspection.
+- **Git is a requirement of a Servo that gets items.** The Servo runs the
+  person's own `git` on the login `PATH`, taken before its first git or
+  its first harness (ADR 0012). A Servo with no `git` fails each fetch
+  and each inspection with the error of the run.
+
+## Consequences
+
+Good: a session gets exactly the items of its place at the commits that
+the person saw, from objects that git checks by their hashes, and a
+file that one session changed never reaches the next. A private link
+works, as the Servo holds the person's credentials. A late resend never
+brings back an old commit or a removed item. The same fetch serves the
+inspection and the start.
+
+Bad: the Servo keeps a mirror of each source and never removes it. Each
+session writes its trees again, so a plugin that writes in its own folder
+writes again in each session. A removal of the trees can fail on a
+folder that a session made unreadable, and then the sweep only logs it.
+Git is needed on each Servo that runs sessions with items. The core
+does not push a change of the library to a session that runs: the next
+session gets it. Codex gets no item until #133. The files of
+`extensions` break the rule of 0600 of ADR 0015.
+
+## Invariants
+
+None.
+
+## Confirmation
+
+Tests in `apps/magos/internal/core`: `extensions_test.go` for the
+commands, the update and the dispatch, and `inspect_test.go` for the
+forward. Tests in `apps/magos/internal/servo`: `git_test.go`,
+`tree_test.go`, `extensions_test.go` and `inspect_test.go` on a
+repository that a test makes, `claude_extensions_test.go` for the
+command line and the `init` line, and `TestTwoProcesses` for the
+folders. The lines of each new message in `packages/protocol/samples.jsonl`
+and `refused.jsonl`.

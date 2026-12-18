@@ -42,8 +42,10 @@ func newCodexHarness() *codexHarness {
 	return &codexHarness{threads: map[string]bool{}, agents: map[string]bool{}, resulted: map[string]bool{}}
 }
 
-func (*codexHarness) command(protocol.Start) []string {
-	return append([]string{"codex"}, codexArgs...)
+// command gives codex app-server. Codex takes no skill or plugin of Magos
+// yet, so items stay unused.
+func (*codexHarness) command(protocol.Start, string, sessionItems) ([]string, error) {
+	return append([]string{"codex"}, codexArgs...), nil
 }
 
 // begin writes initialize. The response of each request of the start writes

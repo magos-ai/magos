@@ -10,6 +10,12 @@
 - 2026-11-28 #18: Decision. Was: "There are two kinds of extension only: Agent Skills with harness plugins, and MCP servers. Magos has no format of its own for them, and it knows no skill by name."
 - 2026-12-04 #19: Decision, themes. Was: "the built-in theme stays (#19, PDR 0023)."
 - 2026-12-18 #37: Decision. Was: "Tools and connectors are MCP servers. They are added at runtime, with no rebuild of the app, and a person can write them inside Magos."
+- 2026-12-18 #94: Decision, a new line: Magos manages what each harness session gets. Was: no line.
+- 2026-12-18 #94: Decision, Claude Code. Was: "Each Servo reports what is on its computer, and Magos gives a session what it picks from that; in M1 the pick is what is on in the person's own settings of Claude Code on that computer (#94). When Magos gets a library of its own (#38), the skills of the computer stay a source (#10)."
+- 2026-12-18 #94: Decision, Codex. Was: "In M1, on Codex: craft, a set of Agent Skills for the flow of development, reaches a session as the person's own install." and "Every Codex session on that computer gets craft, and Magos does not pin it until #38. The other ways are in #5 (#11)."
+- 2026-12-18 #94: Decision, the link of a skill. Was: "says yes (#38)."
+- 2026-12-18 #94: Rests on. Was: "Claude Code drops the person's own setup for one session with `--setting-sources project --strict-mcp-config` and `--settings {\"autoMemoryEnabled\":false}` (ADR 0012)."
+- 2026-12-18 #94: Checked. Was: "under `--setting-sources project --strict-mcp-config`, a plugin of `--plugin-dir` loads with its skills and its hooks, and `--strict-mcp-config` drops the MCP servers of that plugin."
 
 ## Decision
 
@@ -21,10 +27,16 @@
   manifest, the characters and string overrides, with no script. The
   person installs a theme from a folder or a link and removes it in the
   settings; the built-in theme stays (#93, PDR 0023).
+- Magos manages what each harness session gets: its prompts, its
+  memory, its skills, its plugins and its MCP servers. Nothing that the
+  person installed in a harness on the computer reaches a session of
+  Magos. A session gets skills and plugins only from Magos's library:
+  the core keeps it, with what each workspace and project connects, and
+  the Servo fetches the pinned commit and gives it to the harness (#94).
 - A skill or a plugin comes from a link. Magos shows what is inside,
   and after a yes pins it at the commit it was taken from. A newer
   version upstream comes in only after the person sees its diff and
-  says yes (#38).
+  says yes (#94).
 - The tools that Magos adds are MCP servers. They are added at
   runtime, with no rebuild of the app, and a person can write them
   inside Magos. A tool can also be a CLI on the computer, as `gh`, or a
@@ -33,33 +45,37 @@
   Magos writes skills with their scripts too (PDR 0027).
 - Magos's own contract is its versioned MCP tools: sessions, Servos, a
   question to the person, a dashboard card, a proposed task.
-- In M1, on Codex: craft, a set of Agent Skills for the flow of
-  development, reaches a session as the person's own install. In M1,
+- Until #133, on Codex: craft, a set of Agent Skills for the flow of
+  development, reaches a session as the person's own install, with the
+  rest of the person's Codex setup. Until then,
   where every workspace holds development work, the person installs
   craft in Codex and trusts its hooks, and trusts them again after
   each release of craft, as craft's README says. Before a
   Codex session starts, Magos checks with `hooks/list` that each
   enabled hook of the session is trusted, and stops with a message
   when one is not. Every Codex session on that computer gets craft,
-  and Magos does not pin it until #38. The other ways are in #5 (#11).
-- In M1, on Claude Code: a session is isolated. It gets none of the
+  and Magos does not pin it (#11). #133 runs a Codex session apart from
+  the person's own setup, with Magos's library.
+- On Claude Code: a session is isolated. It gets none of the
   person's own plugins, skills, rules, hooks, MCP servers or
   auto-memory. A session in a checkout gets what the repository gives
-  any agent in it: its `CLAUDE.md`, its skills and its hooks. Each
-  Servo reports what is on its computer, and Magos gives a session what
-  it picks from that; in M1 the pick is what is on in the person's own
-  settings of Claude Code on that computer (#94). When Magos gets a
-  library of its own (#38), the skills of the computer stay a source
-  (#10).
+  any agent in it: its `CLAUDE.md`, its skills and its hooks. It gets
+  the skills and the plugins of Magos's library that its workspace or
+  its project connects (#10, #94).
 
 ## Rests on
 
 - The owner's choice on 2026-11-26 (#40), for Codex in M1 on
   2026-11-27 (#11, #54), for themes on 2026-11-28 (#18), and for Claude
   Code in M1 on 2026-12-04 (#10, #94).
+- The owner's choice on 2026-12-18, in the take-in of #94: what the
+  person installed in a harness on the computer must not reach a
+  harness of Magos; Magos manages each harness, and its skills and
+  plugins come from a link.
 - Claude Code drops the person's own setup for one session with
-  `--setting-sources project --strict-mcp-config` and
-  `--settings {"autoMemoryEnabled":false}` (ADR 0012).
+  `--setting-sources project` and `--settings` that turn off the
+  auto-memory, the connectors of the claude.ai account and the plugins
+  that the checkout's settings turn on (ADR 0012).
 - No standard format covers a set of animated characters with the words
   around them, so a theme needs a format of Magos's own.
 - Codex loads a plugin only when it is installed in `CODEX_HOME`. Its
@@ -82,10 +98,25 @@ drives takes neither Agent Skills nor MCP servers.
 - Tools and connectors as MCP servers only: dropped on 2026-12-18,
   because a coding harness needs `git` and `gh`, and neither is an MCP
   server (PDR 0027).
+- Each Servo reports what is installed on its computer, and Magos
+  picks from that, in M1 what is on in the person's own settings of
+  the harness: the line of M1 for Claude Code from 2026-12-04 to
+  2026-12-18, dropped because what the person installed locally must
+  not reach a harness (#94).
+- The person's own setup of Claude Code as it is, as a Codex session
+  has it until #133: dropped on 2026-12-18, for the same reason (#94).
+- The Servo gives the plugins that the person's own settings turn on,
+  through `--settings`: dropped on 2026-12-18, for the same reason
+  (#94).
+- `--strict-mcp-config` to keep the connectors of the claude.ai account
+  out of a session: dropped on 2026-12-18, as it also drops the MCP
+  servers of a plugin of the library (ADR 0012, #94).
+- An import of what is installed on the computer into the library:
+  dropped on 2026-12-18, as the owner chose the link (#94).
 
 ## Links
 
-ADR 0007, ADR 0012, PDR 0004, PDR 0023, PDR 0027, #5, #10, #11, #18, #19, #38, #54, #93, #94
+ADR 0007, ADR 0012, PDR 0004, PDR 0023, PDR 0027, #5, #10, #11, #18, #19, #38, #54, #93, #94, #133
 
 ## Checked
 
@@ -97,3 +128,9 @@ ADR 0007, ADR 0012, PDR 0004, PDR 0023, PDR 0027, #5, #10, #11, #18, #19, #38, #
   0.178.0, but the response of `thread/start` says that it "does not yet
   filter plugin capabilities", so *Revisit when* has not come.
   `TestCodexCases` shows the check.
+- 2026-12-18 #94: on Claude Code 2.1.352, under
+  `--setting-sources project`, a plugin of `--plugin-dir` loads with its
+  skills and its hooks. `--strict-mcp-config` drops the MCP servers of
+  that plugin, so ADR 0012 gives `disableClaudeAiConnectors` in
+  `--settings` instead: the servers of the plugin load, and no
+  connector of the claude.ai account does.

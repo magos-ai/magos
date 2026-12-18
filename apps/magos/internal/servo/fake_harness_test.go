@@ -68,7 +68,8 @@ func fakeHarness(t *testing.T, bin, mode string) func(*servo) {
 	return loginOn(t, dir+":/usr/bin:/bin")
 }
 
-// loginOn gives the setter of a Servo whose login shell gives path.
+// loginOn gives the setter of a Servo whose login shell gives path, to its
+// harnesses and its git.
 func loginOn(t *testing.T, path string) func(*servo) {
 	t.Helper()
 	t.Setenv("PATH", os.Getenv("PATH"))

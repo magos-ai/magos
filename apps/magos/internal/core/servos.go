@@ -24,6 +24,9 @@ type servoConn struct {
 	// last is the last number of the hello: the replay ends when the core
 	// has acked it.
 	last int64
+	// harnesses holds the harnesses that the hello says can take skills and
+	// plugins, nil for a build that says none.
+	harnesses *[]string
 	// replayed is true once the replay after the hello has ended.
 	replayed bool
 }
@@ -34,7 +37,7 @@ func (c *core) serveServo(ctx context.Context, k *conn, r *protocol.Reader, h pr
 		log.Printf("[WARN] closed: a connection: the hello of a Servo has no servo")
 		return
 	}
-	sc := &servoConn{conn: k, id: *h.Servo, live: h.Live}
+	sc := &servoConn{conn: k, id: *h.Servo, live: h.Live, harnesses: h.Extensions}
 	k.who = "Servo " + sc.id.String()
 	c.wg.Go(k.write)
 	defer c.servoGone(ctx, sc)
@@ -56,6 +59,8 @@ func (c *core) serveServo(ctx context.Context, k *conn, r *protocol.Reader, h pr
 			}
 		case protocol.Part:
 			c.part(sc, m)
+		case protocol.Inspected:
+			c.inspected(sc, m)
 		default:
 			log.Printf("[WARN] skipped: %s sent the message %s", k.who, protocol.Name(m))
 		}

@@ -27,10 +27,15 @@ func (c *core) serveClient(k *conn, r *protocol.Reader, h protocol.Hello) {
 			k.readFailed(err)
 			return
 		}
-		if f, ok := m.(protocol.Fetch); ok {
-			c.startFetch(k, f)
-		} else if !c.command(k, m) && !c.manage(k, m) {
-			log.Printf("[WARN] skipped: %s sent the message %s", k.who, protocol.Name(m))
+		switch m := m.(type) {
+		case protocol.Fetch:
+			c.startFetch(k, m)
+		case protocol.Inspect:
+			c.startInspect(k, m)
+		default:
+			if !c.command(k, m) && !c.manage(k, m) {
+				log.Printf("[WARN] skipped: %s sent the message %s", k.who, protocol.Name(m))
+			}
 		}
 	}
 }

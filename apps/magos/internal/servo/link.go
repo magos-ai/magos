@@ -111,6 +111,9 @@ func (s *servo) serve(ctx context.Context, nc net.Conn) (bool, error) {
 	c := &conn{nc: nc, w: protocol.NewWriter(nc), done: make(chan struct{})}
 	var wg sync.WaitGroup
 	defer wg.Wait()
+	// The inspections end with the connection.
+	cctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	defer s.gone(c)
 	wg.Go(func() { s.send(c) })
 	wg.Go(func() {
@@ -144,6 +147,8 @@ func (s *servo) serve(ctx context.Context, nc net.Conn) (bool, error) {
 			s.forward(ctx, m)
 		case protocol.Fetch:
 			wg.Go(func() { s.fetch(c, m) })
+		case protocol.Inspect:
+			wg.Go(func() { s.inspect(cctx, c, m) })
 		default:
 			log.Printf("[WARN] skipped: the core sent the message %s", protocol.Name(m))
 		}
@@ -198,6 +203,7 @@ func (s *servo) hello() protocol.Hello {
 			h.Live = append(h.Live, id)
 		}
 	}
+	h.Extensions = new(slices.Clone(extensionHarnesses))
 	if s.last > 0 {
 		h.Last = new(s.last)
 	}

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -48,6 +49,8 @@ type servo struct {
 	running sync.WaitGroup
 	// start starts the process of a harness session.
 	start starter
+	// git runs git, for the sources of skills and plugins.
+	git *gitRunner
 	// stopWait is the longest wait for a harness process to end at a stop,
 	// before the Servo stops its group.
 	stopWait time.Duration
@@ -62,6 +65,16 @@ type servo struct {
 	gitProtocols string
 	// listWait is the longest run of the list command of a connector: 60 s.
 	listWait time.Duration
+	// mirrorMu guards mirrorLocks: the lock of each source by its link, a
+	// channel of one place, which lockSource gives.
+	mirrorMu    sync.Mutex
+	mirrorLocks map[string]chan struct{}
+	// inspections has a place for each inspection that runs: one past its
+	// size waits.
+	inspections chan struct{}
+	// treeEntries is the most entries of a tree, folders too: maxTreeEntries,
+	// lower in the tests.
+	treeEntries int
 
 	mu sync.Mutex
 	// next is the number of the next event: 0 until the first welcome, which
@@ -101,41 +114,46 @@ func Run(ctx context.Context, cfg Config) error {
 // newServo reads the id of the Servo in <Dir>/id. The first start makes the
 // file, with a new id, and the folders files, logs, repos and sessions: the
 // copies of the files of the sessions, their harness logs, the clones of
-// the repositories, and the folders of the sessions with no repository. Each
-// start removes the clones that did not end.
+// the repositories, and the folders of the sessions with no repository. In
+// the folder extensions it makes sources, the mirrors of the sources of
+// skills and plugins, and sessions and inspect, the trees of the sessions
+// and of the inspections, which each start empties first: a Servo that was
+// killed left them. Each start removes the clones that did not end, in repos
+// and in sources.
 func newServo(cfg Config) (*servo, error) {
 	id, err := readID(filepath.Join(cfg.Dir, "id"))
 	if err != nil {
 		return nil, err
 	}
-	for _, dir := range []string{"files", "logs", "repos", "sessions"} {
+	for _, dir := range []string{"extensions/sessions", "extensions/inspect"} {
+		err = removeTree(filepath.Join(cfg.Dir, dir))
+		if err != nil {
+			// A tree that stays stops no start: each session and each
+			// inspection writes a new folder, named by its own id.
+			log.Printf("[WARN] empty the folder %s: %v", dir, err)
+		}
+	}
+	for _, dir := range []string{"files", "logs", "repos", "sessions", "extensions/sources", "extensions/sessions", "extensions/inspect"} {
 		err = os.MkdirAll(filepath.Join(cfg.Dir, dir), 0o700)
 		if err != nil {
 			return nil, fmt.Errorf("make the folder %s: %w", dir, err)
 		}
 	}
-	// Not a glob: the data folder can hold the characters of a pattern.
-	repos := filepath.Join(cfg.Dir, "repos")
-	entries, err := os.ReadDir(repos)
-	if err != nil {
-		return nil, fmt.Errorf("find the clones that did not end: %w", err)
-	}
-	for _, e := range entries {
-		if !strings.HasPrefix(e.Name(), tempPrefix) {
-			continue
-		}
-		err = os.RemoveAll(filepath.Join(repos, e.Name()))
+	for _, dir := range []string{"repos", "extensions/sources"} {
+		err = removeClones(filepath.Join(cfg.Dir, dir))
 		if err != nil {
-			return nil, fmt.Errorf("remove the clone %s that did not end: %w", e.Name(), err)
+			return nil, err
 		}
 	}
 	s := &servo{
 		cfg: cfg, id: id, uid: os.Getuid(), wake: make(chan struct{}, 1),
 		stopWait: 10 * time.Second, termWait: time.Second, listWait: time.Minute,
 		shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh"), gitProtocols: "https",
+		mirrorLocks: map[string]chan struct{}{}, inspections: make(chan struct{}, maxInspections), treeEntries: maxTreeEntries,
 		sessions: map[uuid.UUID]*session{}, seen: map[uuid.UUID]bool{},
 	}
 	s.start = &execStarter{usePath: s.usePath}
+	s.git = &gitRunner{usePath: s.usePath, allow: "https:ssh", limit: 2 * time.Minute}
 	return s, nil
 }
 
@@ -160,4 +178,24 @@ func readID(path string) (uuid.UUID, error) {
 		return uuid.UUID{}, fmt.Errorf("the file %s holds no id: put the id of this Servo back in it, or delete it for a new id", path)
 	}
 	return id, nil
+}
+
+// removeClones removes each clone in dir that did not end: a folder whose
+// name starts with tempPrefix.
+func removeClones(dir string) error {
+	// Not a glob: the data folder can hold the characters of a pattern.
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return fmt.Errorf("find the clones that did not end: %w", err)
+	}
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), tempPrefix) {
+			continue
+		}
+		err = os.RemoveAll(filepath.Join(dir, e.Name()))
+		if err != nil {
+			return fmt.Errorf("remove the clone %s that did not end: %w", e.Name(), err)
+		}
+	}
+	return nil
 }

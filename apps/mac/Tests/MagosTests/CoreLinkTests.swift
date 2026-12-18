@@ -10,7 +10,8 @@ import Testing
   let overview = Overview(sessions: [])
   let list = [
     Workspace(
-      id: UUID(), name: "Personal", color: nil, glyph: nil, grants: [], projects: [], agent: nil)
+      id: UUID(), name: "Personal", color: nil, glyph: nil, grants: [], projects: [], agent: nil,
+      extensions: nil)
   ]
   let servos = [UUID()]
   func welcome(_ overview: Overview?, _ workspaces: [Workspace]?, _ servos: [UUID]?) -> Welcome {

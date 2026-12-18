@@ -16,7 +16,8 @@ import (
 	"uuid"
 )
 
-// tempPrefix starts the name of a clone in repos that has not ended.
+// tempPrefix starts the name of a clone that has not ended, in repos or in
+// extensions/sources.
 const tempPrefix = ".clone-"
 
 // folderName is the form of a connector, which names a folder of repos.
@@ -31,7 +32,7 @@ func (s *servo) cloneDir(ctx context.Context, connector, repository, address str
 		return "", fmt.Errorf("the connector %q is no folder name", connector)
 	}
 	for p := range strings.SplitSeq(repository, "/") {
-		if p == "" || p == "." || p == ".." || strings.EqualFold(p, ".git") {
+		if p == "" || p == "." || p == ".." || dotGit(p) {
 			return "", fmt.Errorf("the repository %q is no path of folders", repository)
 		}
 	}

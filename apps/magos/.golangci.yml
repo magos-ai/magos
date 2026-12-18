@@ -147,30 +147,42 @@ linters:
       # ends, as the servoLost of a connection that the stop closes, and each
       # query is a short call to a local SQLite file.
       - linters: [noctx]
-        path: ^internal/core/store(_workspaces|_agents)?\.go$
+        path: ^internal/core/store(_workspaces|_agents|_extensions)?\.go$
         text: database/sql
       # The data folder comes from the flag --data, a setting of the program
-      # (G703), and the paths of the Servo are its data folder and a UUID
-      # (G304).
+      # (G703), and the paths of the Servo are its data folder and a UUID, or
+      # the folder of a session in its file checkouts (G304).
       - linters: [gosec]
         path: ^main\.go$
         text: "^G703:"
       - linters: [gosec]
-        path: ^internal/servo/(files|folder|servo)\.go$
+        path: ^internal/servo/(claude|files|folder|servo)\.go$
         text: "^G304:"
       # The Servo starts the CLI of a harness, the login shell of the person,
       # git and the list command of a connector, by their names (G204).
       - linters: [gosec]
-        path: ^internal/servo/(process|command)\.go$
+        path: ^internal/servo/(process|command|git)\.go$
         text: "^G204:"
+      # A test of removeTree makes a folder 0555: G302 takes the mode of a
+      # folder for the mode of a file, and a folder needs x.
+      - linters: [gosec]
+        path: ^internal/servo/extensions_test\.go$
+        text: "^G302:"
+      # linkStays joins the target of a link to the folder of the link only
+      # to check that the link stays in the tree, and untar writes through an
+      # os.Root (G305).
+      - linters: [gosec]
+        path: ^internal/servo/extensions\.go$
+        text: "^G305:"
       # The Servo ends a harness process itself, as a stop of the harness
       # says: a ctx of exec would kill it at once.
       - linters: [noctx]
         path: ^internal/servo/process\.go$
         text: os/exec\.Command must not be called
-      # A fake login shell of a test must be a file that runs (G306).
+      # A fake login shell of a test, and the file of a tree that runs in a
+      # test of listFiles, must be files that run (G306).
       - linters: [gosec]
-        path: ^internal/servo/process_test\.go$
+        path: ^internal/servo/(process|tree)_test\.go$
         text: "^G306:"
       # The generator writes source files of the repository, which each user
       # may read (G306), at paths that are constants (G703).

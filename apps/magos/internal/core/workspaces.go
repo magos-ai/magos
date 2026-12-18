@@ -10,10 +10,10 @@ import (
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
-// manage runs a command that keeps workspaces, projects or grants: an add of
-// one of the three, or a remove or a change of a grant. It reports false for a message
-// that is none of them. Like command, it runs under c.mu and sends the client
-// one result.
+// manage runs a command that adds a workspace, a project, a grant or an
+// extension, removes a grant or an extension, or changes a grant. It reports
+// false for any other message. Like command, it runs under c.mu and sends the
+// client one result.
 func (c *core) manage(k *conn, m protocol.Message) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -39,6 +39,12 @@ func (c *core) manage(k *conn, m protocol.Message) bool {
 	case protocol.ChangeGrant:
 		id = m.ID
 		outcome, reason, err = c.changeGrant(m)
+	case protocol.AddExtension:
+		id = m.ID
+		outcome, reason, err = c.addExtension(m)
+	case protocol.RemoveExtension:
+		id = m.ID
+		outcome, reason, err = c.removeExtension(m)
 	default:
 		return false
 	}

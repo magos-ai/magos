@@ -408,6 +408,7 @@ func TestWorkspacesInTheWelcome(t *testing.T) {
 	_, w = overviewClient(t, sock, nil)
 	same(t, w.Connectors, &builtIn.list)
 	none := []protocol.Grant{}
+	noExt := &[]protocol.Extension{}
 	// Each place has the main agent that its add made.
 	agents := func(p uuid.UUID) *[]protocol.Agent { return &[]protocol.Agent{*mainAgent(p, "p")} }
 	same(t, w.Workspaces, &[]protocol.Workspace{
@@ -415,14 +416,14 @@ func TestWorkspacesInTheWelcome(t *testing.T) {
 			Grants: []protocol.Grant{{ID: g0, Connector: gh, Resource: "magos-ai"}},
 			Projects: []protocol.Project{
 				{ID: l.p[0][0], Name: "p", Grants: []protocol.Grant{{ID: g1, Connector: gh, Resource: "magos-ai/magos"}},
-					Agents: agents(l.p[0][0])},
-				{ID: l.p[0][1], Name: "p", Grants: none, Agents: agents(l.p[0][1])},
+					Agents: agents(l.p[0][0]), Extensions: noExt},
+				{ID: l.p[0][1], Name: "p", Grants: none, Agents: agents(l.p[0][1]), Extensions: noExt},
 			},
-			Agent: mainAgent(l.w[0], "w")},
+			Agent: mainAgent(l.w[0], "w"), Extensions: noExt},
 		{ID: l.w[1], Name: "w", Grants: none, Projects: []protocol.Project{
-			{ID: l.p[1][0], Name: "p", Grants: none, Agents: agents(l.p[1][0])},
-			{ID: l.p[1][1], Name: "p", Grants: none, Agents: agents(l.p[1][1])},
-		}, Agent: mainAgent(l.w[1], "w")},
+			{ID: l.p[1][0], Name: "p", Grants: none, Agents: agents(l.p[1][0]), Extensions: noExt},
+			{ID: l.p[1][1], Name: "p", Grants: none, Agents: agents(l.p[1][1]), Extensions: noExt},
+		}, Agent: mainAgent(l.w[1], "w"), Extensions: noExt},
 	})
 
 	b, err := protocol.Marshal(protocol.Workspace{ID: l.w[0], Name: "a"})

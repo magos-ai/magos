@@ -109,7 +109,7 @@ final class CoreLink {
       .hello(
         Hello(
           role: .app, version: Constants.version, servo: nil, live: [], last: nil, cursor: nil,
-          overview: true)),
+          overview: true, extensions: nil)),
       on: connection)
   }
 

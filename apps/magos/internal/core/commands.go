@@ -118,6 +118,10 @@ func (c *core) check(m protocol.Message) (protocol.LogEntry, string, error) {
 		if why != "" {
 			return protocol.LogEntry{}, why, nil
 		}
+		items, why, err := c.sessionExtensions(d, v, m.Harness)
+		if err != nil || why != "" {
+			return protocol.LogEntry{}, why, err
+		}
 		var agent *uuid.UUID
 		if d.Workspace != nil {
 			a, err := c.store.mainAgent(*d.Workspace, d.Project)
@@ -130,7 +134,7 @@ func (c *core) check(m protocol.Message) (protocol.LogEntry, string, error) {
 		return protocol.LogEntry{At: now(), Servo: &v, Session: &s, Body: protocol.Dispatched{
 			Command: m.ID, Servo: v, Harness: m.Harness, Prompt: m.Prompt,
 			Workspace: d.Workspace, Project: d.Project, Repository: d.Repository, Agent: agent,
-			Connector: d.Connector,
+			Connector: d.Connector, Extensions: items,
 		}}, "", nil
 	case protocol.Send:
 		e, why := c.toSession(m.Session, protocol.Sent{Command: m.ID, Text: m.Text})
@@ -251,7 +255,8 @@ func forwardOf(e protocol.LogEntry) protocol.Message {
 	s := *e.Session
 	switch b := e.Body.(type) {
 	case protocol.Dispatched:
-		m := protocol.Start{ID: b.Command, Session: s, Harness: b.Harness, Prompt: b.Prompt, Repository: b.Repository}
+		m := protocol.Start{ID: b.Command, Session: s, Harness: b.Harness, Prompt: b.Prompt, Repository: b.Repository,
+			Extensions: b.Extensions}
 		if b.Repository != nil && b.Connector != nil {
 			if address, ok := builtIn.cloneAddress(*b.Connector, *b.Repository); ok {
 				m.Connector, m.Clone = b.Connector, &address

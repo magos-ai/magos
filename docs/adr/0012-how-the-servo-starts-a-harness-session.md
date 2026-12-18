@@ -48,6 +48,13 @@
 - 2026-12-18 #37: Confirmation. Was: no test of the clone.
 - 2026-12-18 #37: Invariants. Was: "None. I-4 and I-5 hold as they are
   written."
+- 2026-12-18 #94: Context. Was: "Each Servo reports what is on its computer, and Magos picks what a session gets (#94)."
+- 2026-12-18 #94: Decision, *Claude Code*. Was: "`--setting-sources project --strict-mcp-config`, `--settings {"autoMemoryEnabled":false}`," as the flags of the command line.
+- 2026-12-18 #94: Decision, *Every harness*. Was: "Once, at its first harness process, clone or list command (#37), the Servo takes the `PATH` of the person's login shell".
+- 2026-12-18 #94: Decision, *Codex*. Was: "Which parts a session gets is #94's."
+- 2026-12-18 #94: Consequences. Was: "and a plugin that its settings turn on from the person's install." and "Until #94 a Claude Code session has no plugin and runs on the defaults of Claude Code,".
+- 2026-12-18 #94: Options considered. Two options added: `--strict-mcp-config`, and a plugin that the checkout's settings turn on left as it is.
+- 2026-12-18 #94: Confirmation. Was: "`TestLoginPath` and `TestHarnessEnv` check the environment; `TestSessionTakesNoDefaultFolder` checks the guard."
 
 ## Context
 
@@ -61,8 +68,10 @@ login of the person who owns that computer."
 On 2026-12-04 the owner decided that the harness is the person's, but
 Magos runs it: a Claude Code session gets none of the person's plugins,
 skills, rules, hooks or MCP servers, and Magos gives it what it needs (PDR
-0005). Each Servo reports what is on its computer, and Magos picks what
-a session gets (#94). In the owner's 21 Claude Code sessions on this
+0005). On 2026-12-18 the owner decided in #94 that nothing installed on
+the computer reaches a session: Magos keeps a library of skills and
+plugins, and the Servo gives a session the items of its place (ADR
+0017). In the owner's 21 Claude Code sessions on this
 repository, craft was in 20, other plugins of the person in 11, and MCP
 servers of the person in 7.
 
@@ -87,6 +96,14 @@ and its socket (ADR 0003).
 - A package of its own for each harness, as `internal/servo/claude`:
   dropped, as it needs `emit` and the inbox of a session as exported
   types or callbacks, a second API inside the Servo for one caller.
+- `--strict-mcp-config` to keep the connectors of the claude.ai account
+  out of a session: dropped in #94. It also drops the MCP servers of a
+  plugin of the library, and the Servo would have to copy the loader of
+  Claude Code to pass them in `--mcp-config`. `disableClaudeAiConnectors`
+  in `--settings` keeps the connectors out, and Claude Code loads the
+  servers of the plugins itself.
+- A plugin that the checkout's settings turn on left as it is: dropped
+  in #94, as it comes from the person's install.
 - The person's own setup as it is: dropped for Claude Code, as Magos
   then does not control what a session loads. Codex has no flag that
   drops it (#5), so a Codex session loads it.
@@ -147,8 +164,9 @@ We will start each harness session this way.
   `GIT_ALLOW_PROTOCOL=https`, and the person's credential helper of git
   gives the login. A `Start` with a repository and no clone address,
   from an older core, ends the session as failed.
-- Once, at its first harness process, clone or list command (#37), the
-  Servo takes the `PATH` of the
+- Once, at its first harness process, clone, list command (#37) or run
+  of git for the library (ADR 0017), whichever comes first, the Servo
+  takes the `PATH` of the
   person's login shell, `$SHELL -l -c`, with a limit of 10 s, and sets
   it in its own environment. Only `PATH` comes from the login shell. The
   shell leads a session of processes of its own, with no terminal. The
@@ -177,11 +195,36 @@ We will start each harness session this way.
 **Claude Code.**
 
 - The command line is `claude -p` with stream-json both ways and
-  `--verbose`, `--setting-sources project --strict-mcp-config`,
-  `--settings {"autoMemoryEnabled":false}`,
+  `--verbose`, `--setting-sources project`,
+  `--settings {"autoMemoryEnabled":false,"disableClaudeAiConnectors":true}`
+  with `false` added in `enabledPlugins` for each plugin that
+  `.claude/settings.json` of the checkout turns on,
   `--permission-mode bypassPermissions`,
-  `--permission-prompt-tool stdio --permission-prompts host` and
-  `--session-id <session id>`.
+  `--permission-prompt-tool stdio --permission-prompts host`, then
+  `--plugin-dir <tree>` for each plugin of the items of the session,
+  `--add-dir <folder>` once when there is a lone skill, and
+  `--session-id <session id>`. There is no `--strict-mcp-config`: Claude
+  Code loads the MCP servers of a plugin as `plugin:<plugin>:<server>`,
+  and under `--setting-sources project` the servers of the person stay
+  out. The flags and the plugins that the checkout turns on go off for
+  each session, with or without items, as the isolation does not depend
+  on them.
+- A lone skill is a symbolic link to its tree, as `.claude/skills/<name>`
+  in a folder that the Servo makes, so it keeps its name with no prefix.
+  `--add-dir` reads `.claude/settings.json` of its folder too, so it is
+  never a folder of the person's.
+- The checkout's own `CLAUDE.md`, skills, hooks and `.mcp.json` still
+  load: it is what the repository gives any agent in it.
+- Each `init` line is checked, in this order. A plugin of the items is
+  not in its `plugins`: the session ends as failed with `Claude Code did
+  not load the plugin <name>`. A plugin whose source ends in neither
+  `@inline` nor `@builtin` comes from this computer or the account: `Claude
+  Code gave the session the plugin <name> of this computer: update Claude
+  Code`. A server with the source `claudeai`: a Claude Code that does not
+  know `disableClaudeAiConnectors`. A plugin of source `<name>@builtin`
+  is a part of Claude Code itself. A probe of Claude Code 2.1.352 with
+  these flags in an empty folder listed only such plugins, no claude.ai
+  server, and nothing of the person's install.
 - `turnEnded` means that a turn ended, not always that the session
   waits for the person: a background task starts a new turn with no
   message, and that turn begins with `started`.
@@ -200,7 +243,8 @@ We will start each harness session this way.
 - Codex has no flag that drops the person's setup for one session
   (#5): a session loads the person's plugins, skills, hooks, MCP servers
   and `~/.codex/AGENTS.md`, as craft (PDR 0005). Only the memories of
-  Codex are off. Which parts a session gets is #94's.
+  Codex are off. The Servo says in its hello that it gives Codex no
+  items, so a Codex session gets none until #133.
 - Each enabled hook whose `trustStatus` is neither `trusted` nor
   `managed` ends the session as failed before its first turn, with the
   paths of those hooks and the way to trust them in `codex`: Codex runs
@@ -236,17 +280,17 @@ test drives the Servo as the replay runs it.
 ## Consequences
 
 Good: a Claude Code session loads only what Magos gives it and what its
-repository holds; the session id of Magos is the session id of Claude Code, so #14
+repository holds, and the `init` line proves it; the session id of Magos is the session id of Claude Code, so #14
 resumes a session with `--resume <id>`; under launchd the Servo finds the
 CLI that the person's terminal finds; Codex uses the folder, the loop of
 a process, the reader of lines and the login `PATH` of Claude Code, and
 a third harness adds only its adapter.
 
 Bad: the repository's own setup loads: its `CLAUDE.md`, its skills, its
-hooks, and a plugin that its settings turn on from the person's install.
+hooks and its `.mcp.json`. A new source of plugin in a Claude Code
+release ends sessions as failed, visibly, until the check knows it.
 Only the plan login is checked: a login through the API has no run yet.
-Until #94 a Claude Code session has no plugin and runs on the defaults of
-Claude Code, and two sessions of one repository share one clone until
+Two sessions of one repository share one clone until
 craft makes a worktree. A clone of a private repository needs the
 person's credential helper of git, as `gh auth setup-git` writes; with
 none, it fails with "terminal prompts disabled". A grant of an owner
@@ -263,7 +307,7 @@ it started can stay. With
 `MAGOS_SESSION` stops a mistake, not a session that wants to reach the
 core (#24). A `claude` that only a shell alias reaches is not found. A
 recording of the tests runs on the person's plan. A Codex session loads
-the person's whole setup until #94, and a hook of the person that is not
+the person's whole setup until #133, and a hook of the person that is not
 trusted stops it. Its `turnEnded` waits for a sub-agent that never ends
 until a stop. A
 `CLAUDE_*` variable of the person, as `CLAUDE_CONFIG_DIR`, does not
@@ -290,4 +334,5 @@ the lines that a recording of Codex keeps;
 `TestCloneUsesLoginPath`, `TestSessionDirClones`,
 `TestNewServoRemovesOldClones` and `TestStartWithNoCloneAddress` check
 the clone; `TestRunCommand` and `TestRunCommandEnd` check the run of a
-command in its own group.
+command in its own group; `claude_extensions_test.go` checks the flags
+of the items and the three cases of the `init` line.

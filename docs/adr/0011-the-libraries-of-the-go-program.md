@@ -1,4 +1,4 @@
-# 0011 The Go program reads its flags with go-flags, logs through lgr, and tests with testify and moq
+# 0011 The Go program reads its flags with go-flags, logs through lgr, reads YAML with yaml/v3, and tests with testify and moq
 
 - Status: accepted
 - Date: 2026-12-04
@@ -8,6 +8,9 @@
 - 2026-12-04 #10: Title. Was: "The Go program reads its flags with go-flags, logs through lgr, and tests with testify".
 - 2026-12-04 #10: Decision. Was: "`github.com/stretchr/testify` in the tests: `require` where a failure ends the test, `assert` for values.", as the last line of the list.
 - 2026-12-04 #10: Consequences. Was: "Bad: three more dependencies in `go.mod`, testify only for the tests;".
+- 2026-12-18 #94: Title. Was: "The Go program reads its flags with go-flags, logs through lgr, and tests with testify and moq".
+- 2026-12-18 #94: Decision. Was: the list ended with the moq line, with no YAML reader.
+- 2026-12-18 #94: Consequences. Was: "Bad: four more dependencies in `go.mod`, testify only for the tests and moq as a tool;".
 
 ## Context
 
@@ -26,6 +29,8 @@ mock from moq.
 - The libraries of the conventions: chosen, one way for each kind of work, as in the other Go code that craft reviews.
 - The standard library only, as before: dropped, as a review by the conventions flags each file.
 - A logger in `Config` of each role, an interface with the one method `Logf`: dropped, as the conventions give that form to a library, not to the roles of one daemon.
+- A hand parser of the frontmatter, for its few keys: dropped in #94, as
+  `allowed-tools` and `description` take YAML lists and folded scalars.
 - A fake written by hand for each interface that a test needs: dropped on 2026-12-04, as the owner chose moq on #10, and a fake by hand must follow each change of its interface by hand.
 
 ## Decision
@@ -45,6 +50,9 @@ We will use these libraries in the module `apps/magos`, each added with
   error, `[ERROR]` for an entry that the core cannot store and that no
   peer sends again. A test that reads the log captures the standard log
   while its role runs.
+- `go.yaml.in/yaml/v3` reads the frontmatter of a `SKILL.md`, in the
+  inspection and at the start of a session (ADR 0017, #94). It was in the
+  module graph already, so a direct require adds no new module.
 - `github.com/stretchr/testify` in the tests: `require` where a failure
   ends the test, `assert` for values.
 - `github.com/matryer/moq`, a tool of the module, added with
@@ -59,8 +67,8 @@ one line, and testify prints what it got and what it wanted;
 testifylint, in the lint config of ADR 0010, checks the form of each
 assertion; a mock follows its interface at each `go generate`.
 
-Bad: four more dependencies in `go.mod`, testify only for the tests
-and moq as a tool;
+Bad: five more dependencies in `go.mod`, testify only for the tests,
+yaml/v3 only for the frontmatter and moq as a tool;
 the log is one for the process, so a test that captures it can run in
 parallel with no other test of its package that starts a role; go-flags
 takes a long flag only with two dashes, `--data`, and a bool flag with

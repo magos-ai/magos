@@ -57,6 +57,10 @@ func (p *peer) do(m protocol.Message) protocol.CommandResult {
 		id = m.ID
 	case protocol.ChangeGrant:
 		id = m.ID
+	case protocol.AddExtension:
+		id = m.ID
+	case protocol.RemoveExtension:
+		id = m.ID
 	}
 	p.send(m)
 	r := p.result()

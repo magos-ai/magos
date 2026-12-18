@@ -75,12 +75,12 @@ func writeSwift(s schema) []byte {
 		}
 		params := make([]string, len(t.Value))
 		for i, f := range t.Value {
-			params[i] = f.Name + ": " + swiftType(f.Value)
+			params[i] = swiftName(f.Name) + ": " + swiftType(f.Value)
 			p("  public var %s\n", params[i])
 		}
 		p("\n  public init(%s) {\n", strings.Join(params, ", "))
 		for _, f := range t.Value {
-			p("    self.%[1]s = %[1]s\n", f.Name)
+			p("    self.%[1]s = %[1]s\n", swiftName(f.Name))
 		}
 		p("  }\n}\n")
 	}
@@ -101,6 +101,15 @@ func writeSwift(s schema) []byte {
 		p(swiftEnd, u.Name)
 	}
 	return b.Bytes()
+}
+
+// swiftName writes a field name as a Swift identifier: a keyword that a
+// field uses gets backticks.
+func swiftName(n string) string {
+	if n == "extension" {
+		return "`" + n + "`"
+	}
+	return n
 }
 
 // swiftType gives the Swift type of the field type t. Swift writes T? and

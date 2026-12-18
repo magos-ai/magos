@@ -21,7 +21,11 @@ projects, the main agent of each, and the grants, which a client makes
 through commands. Each session of a dispatch that names a place
 belongs to the main agent of that place. The
 core refuses a dispatch whose repository no grant of its project or of
-its workspace covers (ADR 0009). The Servo runs Claude Code sessions,
+its workspace covers (ADR 0009). The core also keeps a library of
+skills and plugins for each workspace and project, added from a git link
+and pinned at a commit; the Servo fetches and inspects a link, and a
+Claude Code session gets the items of its place and nothing of the
+person's own install (ADR 0017). The Servo runs Claude Code sessions,
 isolated from the person's own setup, and Codex sessions, with the
 person's own setup of Codex, in a folder of their own or in the
 Servo's clone of their repository (ADR 0012), and scripted sessions
@@ -56,12 +60,18 @@ and in the centre (ADR 0013).
     its own; `folder.go` gives the folder of a session, and `clone.go`
     clones its repository; `list.go` runs the list command of a
     connector; and
-    `script.go` is the scripted harness of the tests. The data folder of
+    `script.go` is the scripted harness of the tests. In the core,
+    `extensions.go` runs the commands of the library,
+    `store_extensions.go` keeps its table, and `inspect.go` forwards an
+    inspection to a Servo. In the Servo, `git.go` runs git,
+    `extensions.go` keeps the mirrors and writes a tree, `tree.go` reads
+    a tree, and `inspect.go` answers an inspection. The data folder of
     the Servo holds its `id`, the `files` and the harness `logs` of the
-    sessions, the folders of the sessions in `sessions`, and the clones
-    of the repositories in `repos/<connector>/<path>` (ADR 0012). The
-    core embeds its connectors in `internal/core/connectors.json`
-    (ADR 0009). `internal/protocol` holds the types of the control protocol:
+    sessions, the folders of the sessions in `sessions`, the clones of
+    the repositories in `repos/<connector>/<path>` (ADR 0012), and the
+    mirrors and the trees of the library in `extensions`. The core
+    embeds its connectors in `internal/core/connectors.json` (ADR 0009).
+    `internal/protocol` holds the types of the control protocol:
     the program in `cmd/protocolgen` generates `protocol.go` from the
     schema (ADR 0004). Its other files are written by hand: `generate.go`
     holds the doc of the package and its `go:generate` line; `line.go` reads
@@ -170,7 +180,10 @@ only code that touches `core.db`, in SQLite (ADR 0005).
   belong to the user or to root, and no other user may write it, but
   for a folder with the sticky bit, as `/tmp`. The role uses the path
   with no symbolic link. The files that magos makes in a data folder
-  have the mode 0600, `core.db` too. After each dial, the Servo reads
+  have the mode 0600, `core.db` too. The exception is `extensions` of
+  the Servo: a file that git marks as executable gets 0700, and the
+  mirrors keep git's own modes (ADR 0015, ADR 0017). After each dial,
+  the Servo reads
   the user of the process at the other end of the socket, and stops on
   another user.
 - **The log** (ADR 0011). The core and the Servo log through the
@@ -248,9 +261,10 @@ None yet: the code is too small to set them from its own sizes.
 - [0008 A client gets the overview of the sessions at connect](adr/0008-a-client-gets-the-overview-at-connect.md)
 - [0009 The core keeps workspaces, projects, their agents and grants in tables beside its log](adr/0009-where-the-core-keeps-workspaces-projects-and-grants.md)
 - [0010 The Go code passes golangci-lint, the race detector and a check of go generate](adr/0010-how-the-go-code-is-checked.md)
-- [0011 The Go program reads its flags with go-flags, logs through lgr, and tests with testify and moq](adr/0011-the-libraries-of-the-go-program.md)
+- [0011 The Go program reads its flags with go-flags, logs through lgr, reads YAML with yaml/v3, and tests with testify and moq](adr/0011-the-libraries-of-the-go-program.md)
 - [0012 The Servo starts the person's own harness CLI in a folder that it chooses](adr/0012-how-the-servo-starts-a-harness-session.md)
 - [0013 How the Mac app plays the agents' Rive characters](adr/0013-how-the-mac-app-plays-the-agents-rive-characters.md)
 - [0014 The Mac part of a pull request is checked on a Mac and signed off](adr/0014-where-the-mac-part-is-checked.md)
 - [0015 The core and the Servo take only a private data folder, and the Servo only a core of its own user](adr/0015-what-keeps-another-user-out-of-the-core-and-the-servo.md)
 - [0016 Which motion of the apps Rive draws](adr/0016-which-motion-of-the-apps-rive-draws.md)
+- [0017 How a session gets the skills and plugins of Magos's library](adr/0017-how-a-session-gets-skills-and-plugins.md)

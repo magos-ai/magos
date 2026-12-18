@@ -1,20 +1,25 @@
 package servo
 
 import (
+	json "encoding/json/v2"
+	"fmt"
 	"log"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"uuid"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
 // claudeArgs are the arguments of each Claude Code session, before
-// --session-id: stream-json both ways, no setting, plugin, skill or MCP server
-// of the person's own setup, no auto-memory, and the questions of
-// AskUserQuestion through stdio.
+// --settings: stream-json both ways, the settings of the project alone, with
+// no setting, plugin, skill or MCP server of the person's own setup, and the
+// questions of AskUserQuestion through stdio.
 var claudeArgs = []string{
 	"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-	"--setting-sources", "project", "--strict-mcp-config", "--settings", `{"autoMemoryEnabled":false}`,
+	"--setting-sources", "project",
 	"--permission-mode", "bypassPermissions", "--permission-prompt-tool", "stdio", "--permission-prompts", "host",
 }
 
@@ -23,10 +28,38 @@ type claudeHarness struct {
 	events claudeEvents
 	// calls holds the open AskUserQuestion calls by their request ids.
 	calls map[string]*askCall
+	// plugins holds the names of the plugins that command gave: each init
+	// line must list them.
+	plugins []string
 }
 
-func (*claudeHarness) command(m protocol.Start) []string {
-	return append(append([]string{"claude"}, claudeArgs...), "--session-id", m.Session.String())
+// command gives claude with claudeArgs, the settings that turn off the
+// plugins that the checkout in dir turns on, a --plugin-dir for each plugin
+// of items, and one --add-dir for a folder with a link to each skill of
+// items, as .claude/skills/<name>.
+func (c *claudeHarness) command(m protocol.Start, dir string, items sessionItems) ([]string, error) {
+	argv := append(append([]string{"claude"}, claudeArgs...), "--settings", claudeSettings(checkoutPlugins(dir)))
+	skills := filepath.Join(items.dir, "skills")
+	linked := false
+	for _, t := range items.trees {
+		if t.kind == "plugin" {
+			argv = append(argv, "--plugin-dir", t.dir)
+			c.plugins = append(c.plugins, t.name)
+			continue
+		}
+		link := filepath.Join(skills, ".claude", "skills", t.name)
+		if err := os.MkdirAll(filepath.Dir(link), 0o700); err != nil {
+			return nil, fmt.Errorf("make the folder of the skills: %w", err)
+		}
+		if err := os.Symlink(t.dir, link); err != nil {
+			return nil, fmt.Errorf("link the skill %s: %w", t.name, err)
+		}
+		linked = true
+	}
+	if linked {
+		argv = append(argv, "--add-dir", skills)
+	}
+	return append(argv, "--session-id", m.Session.String()), nil
 }
 
 func (*claudeHarness) begin(r *harnessRun, m protocol.Start) {
@@ -40,6 +73,12 @@ func (c *claudeHarness) line(r *harnessRun, b []byte) bool {
 	if err != nil {
 		log.Printf("[WARN] session %v: %v", r.sid, err)
 		return true
+	}
+	if l.Type == "system" && l.Subtype == "init" {
+		if why := c.unloaded(l); why != "" {
+			r.emit(failed(why))
+			return false
+		}
 	}
 	switch {
 	case l.Type == "control_request" && l.Request.Subtype == "can_use_tool" && l.Request.ToolName == "AskUserQuestion":
@@ -70,6 +109,35 @@ func (c *claudeHarness) line(r *harnessRun, b []byte) bool {
 		}
 	}
 	return true
+}
+
+// unloaded gives why the init line l shows a session that the Servo did not
+// set up: a plugin of c.plugins that did not load; a plugin of this
+// computer, as of the claude.ai account, which is neither a --plugin-dir
+// (@inline) nor a part of Claude Code (@builtin); or a connector of the
+// claude.ai account, which a Claude Code that does not know
+// disableClaudeAiConnectors gives. It gives "" for a session as set up.
+func (c *claudeHarness) unloaded(l claudeLine) string {
+	loaded := map[string]bool{}
+	for _, p := range l.Plugins {
+		loaded[p.Name] = true
+	}
+	for _, name := range c.plugins {
+		if !loaded[name] {
+			return "Claude Code did not load the plugin " + name
+		}
+	}
+	for _, p := range l.Plugins {
+		if !strings.HasSuffix(p.Source, "@inline") && !strings.HasSuffix(p.Source, "@builtin") {
+			return "Claude Code gave the session the plugin " + p.Name + " of this computer: update Claude Code"
+		}
+	}
+	for _, srv := range l.MCPServers {
+		if srv.Source == "claudeai" {
+			return "Claude Code gave the session the connector " + srv.Name + " of the claude.ai account: update Claude Code"
+		}
+	}
+	return ""
 }
 
 // inbox writes each send of msgs as a user message, and keeps each reply in
@@ -105,4 +173,41 @@ func (c *claudeHarness) callOf(q uuid.UUID) *askCall {
 
 func (*claudeHarness) interrupt(r *harnessRun) {
 	r.write(interruptLine())
+}
+
+// claudeSettings gives the --settings of a session: no auto-memory, no
+// connector of the claude.ai account, and the plugins of off, each false.
+func claudeSettings(off map[string]bool) string {
+	settings := struct {
+		AutoMemoryEnabled         bool            `json:"autoMemoryEnabled"`
+		DisableClaudeAiConnectors bool            `json:"disableClaudeAiConnectors"`
+		EnabledPlugins            map[string]bool `json:"enabledPlugins,omitempty"`
+	}{DisableClaudeAiConnectors: true, EnabledPlugins: off}
+	// Deterministic sorts the keys of the map. A struct of bools and a map of
+	// valid strings always marshals.
+	b, _ := json.Marshal(settings, json.Deterministic(true))
+	return string(b)
+}
+
+// checkoutPlugins gives each plugin that .claude/settings.json of the
+// checkout in dir turns on, as false: the setting that turns it off.
+// With no file, or a file that is not such JSON, it gives none: Claude Code turns on nothing from it either.
+func checkoutPlugins(dir string) map[string]bool {
+	b, err := os.ReadFile(filepath.Join(dir, ".claude", "settings.json"))
+	if err != nil {
+		return nil
+	}
+	var settings struct {
+		EnabledPlugins map[string]bool `json:"enabledPlugins"`
+	}
+	if json.Unmarshal(b, &settings) != nil {
+		return nil
+	}
+	off := map[string]bool{}
+	for name, enabled := range settings.EnabledPlugins {
+		if enabled {
+			off[name] = false
+		}
+	}
+	return off
 }

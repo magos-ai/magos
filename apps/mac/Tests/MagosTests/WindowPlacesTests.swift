@@ -6,11 +6,12 @@ import Testing
 
 private func workspace(_ name: String, projects: [Project] = []) -> Workspace {
   Workspace(
-    id: UUID(), name: name, color: nil, glyph: nil, grants: [], projects: projects, agent: nil)
+    id: UUID(), name: name, color: nil, glyph: nil, grants: [], projects: projects, agent: nil,
+    extensions: nil)
 }
 
 private func project(_ name: String, agents: [Agent]? = nil, id: UUID = UUID()) -> Project {
-  Project(id: id, name: name, grants: [], agents: agents)
+  Project(id: id, name: name, grants: [], agents: agents, extensions: nil)
 }
 
 private func session(_ workspace: UUID?, agent: UUID? = nil) -> Session {

@@ -34,6 +34,9 @@
 - 2026-12-18 #37: Consequences. Was: "A new connector needs new rules in the logic, not a new table."
 - 2026-12-18 #37: Confirmation. Was: no test of the connectors and the path rule.
 - 2026-12-18 #37: Invariants. Was: "None."
+- 2026-12-18 #94: Decision, *The tables*. Was: no table of items of a library.
+- 2026-12-18 #94: Decision, *The scope of a dispatch*. Was: "`Dispatched` records the workspace and the project, the connector, and the repository in lower case."
+- 2026-12-18 #94: Decision, *The list goes in the welcome*. Was: "and the live grants of each, in the order of the adds."
 
 ## Context
 
@@ -107,6 +110,9 @@ them, and a project gets more agents in M2 (#108).
 - The connectors in a table of `core.db`, or in a file of the data
   folder that the person edits: dropped for now, as no screen adds a
   connector yet, and a file built into the binary needs no migration.
+- No table for the items of a library, as #8 left it: dropped in #94, as
+  the items of a place, their commits and their updates need the same
+  checks, unique index and welcome list as a grant.
 
 ## Decision
 
@@ -129,6 +135,15 @@ threads in the log.
   stores an empty one as NULL. The core keeps no list of the keys: a
   client shows a key that it does not know as its default. The DSN
   turns on `foreign_keys` (ADR 0005).
+- **The items of the library.** The migration `0006_extensions.sql`
+  adds `extensions`, beside `grants` and in its shape: an item is a git
+  source, a path in it (`''` for none), a full commit id and a name, and
+  goes to a workspace or to one of its projects, as a check keeps
+  exactly one. A unique index keeps one live item of a source and a path
+  for each workspace and each project. A removed item stays as a row, so
+  a late resend of its add does not bring it back. The commands
+  `addExtension` and `removeExtension` follow the rules of the grants.
+  ADR 0017 has the rest.
 - **The agents.** The migration `0004_agents.sql` adds `agents`. An
   agent has a name and is in a workspace or in a project: a check keeps
   exactly one of the two. An agent of a workspace is its main agent,
@@ -244,7 +259,11 @@ threads in the log.
   workspace or without one: no grant is checked for it. A refused dispatch stores nothing, so the
   same id starts its session after the person adds the grant.
   `Dispatched` records the workspace and the project, the connector,
-  and the repository in lower case. When the dispatch names only the project,
+  and the repository in lower case. It records the items that the
+  session gets too: the live items of the project, then those of its
+  workspace that the project does not repeat, each with its commit, so
+  `forwardOf` makes `start` from the entry alone (ADR 0017). When the
+  dispatch names only the project,
   `Dispatched` records the workspace of the project. `Dispatched` also
   records the agent: the main agent of the project, or of the workspace
   when the dispatch names no project. A dispatch with neither has no
@@ -258,7 +277,8 @@ threads in the log.
   (ADR 0008) gets `Welcome.workspaces`: each workspace with its
   colour, its glyph, its main agent, its projects with their agents and
   the colour and the detail of each,
-  and the live grants of each, in the order of the adds. A core with none sends `[]`. A client that does not
+  and the live grants and the live items of each, in the order of the
+  adds. A core with none sends `[]`. A client that does not
   ask for the overview gets no list. This adds to the welcome of ADR
   0008.
 - **No live update.** A second client sees a change at its next
