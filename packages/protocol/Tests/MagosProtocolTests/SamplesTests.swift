@@ -11,11 +11,6 @@ private func lines(of name: String) throws -> [Data] {
     .map { Data($0.utf8) }
 }
 
-/// The lines of samples.jsonl, each one message.
-private func sampleLines() throws -> [Data] {
-  try lines(of: "samples.jsonl")
-}
-
 /// A line of refused.jsonl: its name, and the field that its message misses
 /// or gives as null.
 private struct Refused: Decodable {
@@ -40,7 +35,7 @@ private func holdsUnknown(_ value: Any) -> Bool {
 /// Each sample decodes with no unknown tag in it, and its encoding decodes
 /// to an equal value.
 @Test func samplesRoundTrip() throws {
-  for line in try sampleLines() {
+  for line in try lines(of: "samples.jsonl") {
     let message = try JSONDecoder().decode(Message.self, from: line)
     #expect(!holdsUnknown(message), "\(message)")
     let again = try JSONDecoder().decode(Message.self, from: JSONEncoder().encode(message))
@@ -52,7 +47,9 @@ private func holdsUnknown(_ value: Any) -> Bool {
 /// its live sessions, a tool call with its input as JSON text, and a
 /// question with a choice and two attachments.
 @Test func threeHardestMessages() throws {
-  let messages = try sampleLines().map { try JSONDecoder().decode(Message.self, from: $0) }
+  let messages = try lines(of: "samples.jsonl").map {
+    try JSONDecoder().decode(Message.self, from: $0)
+  }
   try #require(messages.count >= 3)
 
   if case .hello(let hello) = messages[0] {
