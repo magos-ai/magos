@@ -249,12 +249,22 @@ Bad:
     the message of the resume says so to the agent.
   - At a restart of the Mac, when the system stops the Servo more than
     5 s after its harness, the session ends as failed.
-  - A send that the Servo wrote to Claude Code just before the end of an
-    older turn leaves the state at that end. When the Servo dies before
-    Claude Code keeps the send in its history, the send is lost.
+  - A send that the Servo wrote to Claude Code or Codex just before the
+    end of an older turn leaves the state at that end. When the Servo
+    dies before the harness keeps the send in its history, the send is
+    lost.
   - A send that Claude Code queued but did not read before its question
     counts as read at that question. When the Servo restarts before the
     answer, the send is lost.
+  - The questions of one call are stored one transaction each. A kill
+    between two of them leaves a call with fewer questions, and its
+    answer goes with no word on the questions that the state lost.
+  - A question that Claude Code withdrew (`control_cancel_request`)
+    stays open in the state. Its reply, when the person gives one, goes
+    to the resumed session as a message.
+  - A welcome of another core deletes the rows of the runs before their
+    harnesses stop. A kill of the Servo in those seconds leaves a
+    process that no start stops.
   - A later build whose schema makes a field of `Start`, `Question`,
     `Reply` or an event body required can refuse the JSON in
     `servo.db`. Then the Servo does not start until a migration of that
