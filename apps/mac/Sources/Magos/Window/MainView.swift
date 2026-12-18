@@ -173,7 +173,8 @@ struct MainView: View {
     case .settings:
       if let workspace = places.shownWorkspace {
         AgentSettingsPage(
-          workspace: workspace, project: places.shownProject, workspaces: workspaces
+          workspace: workspace, project: places.shownProject, workspaces: workspaces,
+          online: !store.online.isEmpty
         ) { places.openSettings(of: workspace) }
       }
     }

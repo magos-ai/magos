@@ -111,3 +111,22 @@ final class LibraryChecksTests {
     #expect(await checks.read(source: item.source, path: nil, ref: nil, from: nil).commit == next)
   }
 }
+
+/// The lines under a group: each failed check by the order of the items,
+/// or, with no Servo online, one line and none of the failures, which may
+/// be old. A group with no item gets none.
+@Test func theLinesOfTheChecks() {
+  let craft = Extension.item(commit: sha, name: "craft")
+  let docs = Extension.item(commit: sha, name: "docs")
+  let failures = [docs.id: "the source has no ref HEAD", craft.id: "no route to host"]
+  #expect(
+    checkLines([craft, docs], failures: failures, online: true) == [
+      "Could not look for a new version of craft: no route to host.",
+      "Could not look for a new version of docs: the source has no ref HEAD.",
+    ])
+  #expect(
+    checkLines([craft], failures: failures, online: false) == [
+      "Could not look for new versions: no Servo is connected."
+    ])
+  #expect(checkLines([], failures: [:], online: false).isEmpty)
+}

@@ -1,14 +1,19 @@
 import MagosProtocol
 import SwiftUI
 
-/// The settings page of a main agent: the connections of its workspace, or
-/// of its project and, read only, of the project's workspace.
+/// The settings page of a main agent: the connections and the skills and
+/// plugins of its workspace, or of its project and, read only, of the
+/// project's workspace. Each appear looks for new versions of its own
+/// skills and plugins.
 struct AgentSettingsPage: View {
   let workspace: Workspace
   /// Nil for the main agent of the workspace.
   let project: Project?
   let workspaces: WorkspaceStore
+  /// A Servo is connected: the checks of new versions need one.
+  let online: Bool
   let openWorkspacePage: () -> Void
+  @Environment(LibraryChecks.self) private var checks
 
   private var owner: GrantOwner {
     project.map { .project($0.id) } ?? .workspace(workspace.id)
@@ -72,9 +77,24 @@ struct AgentSettingsPage: View {
           }
         }
       }
+      LibrarySections(
+        workspace: workspace, project: project, workspaces: workspaces, online: online,
+        openWorkspacePage: openWorkspacePage)
     }
     .formStyle(.grouped)
     .task { await workspaces.loadResources() }
+    // Again when a Servo comes online, or the page shows another owner.
+    .task(id: Check(owner: owner, online: online)) {
+      if online {
+        checks.check(workspaces.extensions(of: owner))
+      }
+    }
+  }
+
+  /// What starts the checks of the page again.
+  private struct Check: Hashable {
+    let owner: GrantOwner
+    let online: Bool
   }
 
   private var head: some View {
@@ -196,8 +216,8 @@ private struct GrantRow: View {
   }
 }
 
-/// The text of a group with no grant.
-private struct Empty: View {
+/// The text of a group with no entry.
+struct Empty: View {
   let title: String
   let text: String?
 

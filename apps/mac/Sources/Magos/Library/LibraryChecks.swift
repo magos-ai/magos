@@ -66,3 +66,14 @@ final class LibraryChecks {
     }
   }
 }
+
+/// The lines under a group of items: each failed check, in the order of
+/// the items, or with no Servo online one line in their place, as a failure
+/// may be old. None for a group with no item.
+func checkLines(_ items: [Extension], failures: [UUID: String], online: Bool) -> [String] {
+  guard !items.isEmpty else { return [] }
+  guard online else { return ["Could not look for new versions: no Servo is connected."] }
+  return items.compactMap { item in
+    failures[item.id].map { "Could not look for a new version of \(item.name): \($0)." }
+  }
+}
