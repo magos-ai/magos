@@ -4,3 +4,4 @@
 {"name":"a body with no text","missing":"text","line":{"t":"entry","seq":1,"at":1795873000000,"body":{"kind":"text"}}}
 {"name":"an optional cursor with no seq","missing":"seq","line":{"t":"hello","role":"app","version":1,"live":[],"cursor":{"core":"019ac6a0-0000-7000-8000-0000000000e1"}}}
 {"name":"an option of a list with no label","missing":"label","line":{"t":"entry","seq":1,"at":1795873000000,"body":{"kind":"question","id":"019ac6a0-0000-7000-8000-000000000020","header":"Greeting","text":"Which greeting?","form":{"kind":"choice","options":[{"description":"The standard greeting.","recommended":true}],"multiple":false,"freeText":false},"secret":false,"attachments":[]}}}
+{"name":"an event with no body","missing":"body","line":{"t":"event","seq":1,"session":"019ac6a0-0000-7000-8000-000000000010","at":1795873000000}}
