@@ -179,6 +179,13 @@ func (c *core) pick(named *uuid.UUID) (uuid.UUID, string) {
 	return uuid.UUID{}, "more than one Servo is connected, and the dispatch names none"
 }
 
+// firstServo gives the Servo of the first id; the caller holds c.mu, and a
+// Servo is connected. ponytail: the Servo of the app's computer first when a
+// Servo runs elsewhere (#21).
+func (c *core) firstServo() uuid.UUID {
+	return slices.MinFunc(slices.Collect(maps.Keys(c.servos)), uuid.UUID.Compare)
+}
+
 // toSession gives the entry of a command to session id, or the reason to
 // refuse it: the session does not exist, or it has ended.
 func (c *core) toSession(id uuid.UUID, body protocol.EventBody) (protocol.LogEntry, string) {

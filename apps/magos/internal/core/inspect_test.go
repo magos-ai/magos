@@ -53,6 +53,21 @@ func TestInspectIsForwarded(t *testing.T) {
 	fx.c.wantResult(id, protocol.OutcomeDone, "")
 }
 
+// An inspection that names no Servo goes to the Servo of the first id, as a
+// list of a connector goes.
+func TestInspectGoesToTheLowestServo(t *testing.T) {
+	fx := fetched(t)
+	servo(t, fx.sock, uuid.NewV7(), resume{harnesses: &[]string{"claude"}})
+	// fx.v is older.
+	sv, _ := servo(t, fx.sock, fx.v, resume{harnesses: &[]string{"claude"}})
+	id := uuid.NewV7()
+	fx.c.send(protocol.Inspect{ID: id, Source: inspectSource})
+	got := sv.wantInspect()
+	sv.send(protocol.Inspected{ID: got.ID})
+	same(t, fx.c.answer(), protocol.Inspected{ID: id})
+	fx.c.wantResult(id, protocol.OutcomeDone, "")
+}
+
 func TestInspectError(t *testing.T) {
 	fx := fetched(t)
 	sv, _ := servo(t, fx.sock, fx.v, resume{harnesses: &[]string{"claude"}})

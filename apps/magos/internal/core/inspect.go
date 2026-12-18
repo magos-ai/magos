@@ -47,7 +47,14 @@ func (c *core) startInspect(k *conn, m protocol.Inspect) {
 		send(protocol.OutcomeRefused, why)
 		return
 	}
-	servo, why := c.pick(m.Servo)
+	var servo uuid.UUID
+	if m.Servo == nil && len(c.servos) > 0 {
+		// pick refuses when two are connected: an inspection takes the
+		// first, as the list of a connector does.
+		servo = c.firstServo()
+	} else {
+		servo, why = c.pick(m.Servo)
+	}
 	if why != "" {
 		send(protocol.OutcomeUnavailable, why)
 		return
