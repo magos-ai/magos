@@ -500,3 +500,15 @@ func TestEventThatDoesNotEncodeEndsItsSession(t *testing.T) {
 	line := fmt.Sprintf("[WARN] dropped: session %v: %s\n", sid, why)
 	assert.Equal(t, 1, logs.count(line), "lines %q in the log", line)
 }
+
+// A question with no form encodes as "form":null, which the reader of the
+// core refuses (#14). The session ends, so the core keeps the link.
+func TestEventThatDoesNotDecodeEndsItsSession(t *testing.T) {
+	captureLog(t)
+	s, _, p := connected(t, Config{})
+	sid := uuid.NewV7()
+	q := protocol.Question{ID: uuid.NewV7(), Header: "h", Text: "t"}
+	require.False(t, s.emit(sid, q), "emit gives false for an event that does not decode")
+	ended := body[protocol.Ended](p, 1, sid)
+	assert.Equal(t, protocol.EndingFailed, ended.Outcome)
+}

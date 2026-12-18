@@ -14,6 +14,21 @@ import (
 // one line of MaxMessageBytes.
 const MaxBodyBytes = MaxMessageBytes - 256
 
+// MarshalBody encodes b, and decodes the result back, as the reader of the
+// core does. It returns the encoding of a body that the core can read, and
+// an error of either step for a body that it cannot.
+func MarshalBody(b EventBody) ([]byte, error) {
+	raw, err := Marshal(b)
+	if err != nil {
+		return nil, err
+	}
+	var back EventBody
+	if err := Unmarshal(raw, &back); err != nil {
+		return nil, err
+	}
+	return raw, nil
+}
+
 // errTooLong means that a message is longer than MaxMessageBytes. A
 // caller closes the connection on it.
 var errTooLong = errors.New("protocol: the message is longer than MaxMessageBytes")

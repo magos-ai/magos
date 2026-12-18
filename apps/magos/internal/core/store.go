@@ -111,16 +111,12 @@ var errUnreadable = errors.New("the core cannot read the body back")
 // body that after can give back in a line: else it returns errTooLong or
 // errUnreadable, and stores nothing.
 func (s *store) add(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry, bool, error) {
-	body, err := protocol.Marshal(e.Body)
+	body, err := protocol.MarshalBody(e.Body)
 	if err != nil {
 		return e, false, fmt.Errorf("%w: %w", errUnreadable, err)
 	}
 	if len(body) > protocol.MaxBodyBytes {
 		return e, false, errTooLong
-	}
-	var back protocol.EventBody
-	if err = protocol.Unmarshal(body, &back); err != nil {
-		return e, false, fmt.Errorf("%w: %w", errUnreadable, err)
 	}
 	kind, err := kindOf(body)
 	if err != nil {

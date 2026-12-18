@@ -45,7 +45,7 @@ func fit(body protocol.EventBody) (protocol.EventBody, bool, error) {
 func fitTexts[T protocol.EventBody](body *T, texts ...*string) (protocol.EventBody, bool, error) {
 	slices.SortStableFunc(texts, func(a, b *string) int { return cmp.Compare(len(*b), len(*a)) })
 	for i := 0; ; i++ {
-		raw, err := protocol.Marshal(*body)
+		raw, err := protocol.MarshalBody(*body)
 		if err != nil {
 			return *body, false, fmt.Errorf("encode the event %s: %w", protocol.Name(*body), err)
 		}
