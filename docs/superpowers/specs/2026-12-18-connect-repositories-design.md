@@ -250,7 +250,8 @@ entry in M1:
   clone and the list call it. Under launchd the `PATH` is
   `/usr/bin:/bin:/usr/sbin:/sbin`, and `gh` is in `/opt/homebrew/bin`.
 - A folder that holds `.git` is the clone: the session runs in it as it
-  is. Else the Servo clones: `git clone --quiet -- <address> <temp>`,
+  is. A folder there with no `.git` ends the session as failed: "the
+  folder <path> is no clone: delete it" (my call). Else the Servo clones: `git clone --quiet -- <address> <temp>`,
   into a new folder `repos/.clone-*`, then renames it into place. When
   the rename fails because another session put the clone there first,
   it removes its temp folder and runs in that clone. No lock (my call,
@@ -333,7 +334,8 @@ suggestions.
   agent (hidden, not dimmed, for another). ‹ goes back to the chat.
 - The head: the agent's face, its name, and "The main agent of the
   workspace Work" or "The main agent of the project Shop, in Work".
-- A group of rows: each grant with the connector's icon, the resource,
+- A group of rows, headed "Connected", or "Connected to Shop" on a
+  project's page: each grant with the connector's icon, the resource,
   the connector's title and the kind when the list knows it ("GitHub ·
   all repositories"), the hint when there is one, and Disconnect. Under
   the group: "Each project of Work gets these." or "The agents of Shop
@@ -378,7 +380,7 @@ suggestions.
   as a plain field. An entry with no `many` or `one` gives a section
   with no header. When the popup of macOS draws no header of a
   `Section`, the list is flat, the parents first (my call): the first
-  task of the plan checks it.
+  step of the plan's task of the page checks it.
 
 ## Documents
 
