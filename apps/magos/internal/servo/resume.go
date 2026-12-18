@@ -156,7 +156,9 @@ func (s *servo) prepareResume(ses *session) (*resumption, protocol.EventBody, bo
 // stops it only when the process r.pid has the start time of the record:
 // another one took the id of a process that ended. The group is no child of
 // this Servo, so killOld checks with signal 0 until it is gone, and returns
-// then.
+// then, or termWait after the SIGKILL with a warning: a process in
+// uninterruptible sleep, a zombie that no process reaps on Linux, or a new
+// group with the same id can stay, and the start of the Servo goes on.
 func (s *servo) killOld(r run) {
 	if r.pid <= 0 || r.since == "" {
 		return
@@ -169,8 +171,9 @@ func (s *servo) killOld(r run) {
 	if since != r.since {
 		return
 	}
-	g := newGroupStop(func(sig syscall.Signal) error { return signalGroup(r.pid, sig) },
-		fmt.Sprintf("the old harness %d of the session %v", r.pid, r.start.Session), s.termWait)
+	what := fmt.Sprintf("the old harness %d of the session %v", r.pid, r.start.Session)
+	log.Printf("[INFO] stop %s", what)
+	g := newGroupStop(func(sig syscall.Signal) error { return signalGroup(r.pid, sig) }, what, s.termWait)
 	defer g.timer.Stop()
 	tick := time.NewTicker(goneWait)
 	defer tick.Stop()
@@ -178,7 +181,14 @@ func (s *servo) killOld(r run) {
 	for syscall.Kill(-r.pid, 0) == nil {
 		select {
 		case <-g.timer.C:
+			if g.next == 0 {
+				log.Printf("[WARN] %s is there %v after its SIGKILL: its run resumes", what, s.termWait)
+				return
+			}
 			g.send()
+			if g.next == 0 {
+				g.timer.Reset(s.termWait)
+			}
 		case <-tick.C:
 		}
 	}

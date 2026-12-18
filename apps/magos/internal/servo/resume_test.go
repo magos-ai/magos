@@ -549,3 +549,21 @@ func TestWelcomeOfAnotherCoreResumesNoRun(t *testing.T) {
 	assert.Empty(t, h.Live, "the live sessions of the next hello")
 	assert.NoFileExists(t, filepath.Join(sessionFolder(dir, r.start.Session), "fake.json"), "the run started a harness")
 }
+
+// A script that took a send after its turn, and marked it as written, goes
+// on at the resume with no new send: the run keeps the send, as no turn
+// ended after it.
+func TestScriptGoesOnWithAWrittenSend(t *testing.T) {
+	dir := t.TempDir()
+	steps := []Step{{Step: "text", Text: "Over to you."}, {Step: "turn"}, {Step: "text", Text: "Thanks."}, {Step: "end"}}
+	prompt, err := protocol.Marshal(steps)
+	require.NoError(t, err)
+	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "script", Prompt: string(prompt)}
+	putRuns(t, dir, run{start: m, state: runState{
+		Step:  2,
+		Texts: []keptText{{ID: m.ID, Text: m.Prompt, Wrote: true}, {ID: uuid.NewV7(), Text: "Go on.", Wrote: true}},
+	}})
+	got := restart(t, dir, listen(t), func(s *servo) { s.cfg.Script = true })
+	assert.Equal(t, []uuid.UUID{m.Session}, got.hello.Live, "the live sessions of the hello")
+	got.p.bodies(1, m.Session, protocol.AgentText{Text: "Thanks."}, protocol.Ended{Outcome: protocol.EndingDone})
+}

@@ -1,6 +1,7 @@
 package servo
 
 import (
+	"fmt"
 	"os/exec"
 	"syscall"
 	"testing"
@@ -64,6 +65,7 @@ func TestProcStart(t *testing.T) {
 // time, and returns once the group is gone. A process whose start time
 // differs from the record took the id of another one, and lives.
 func TestKillOldKillsOnlyItsProcess(t *testing.T) {
+	logs := captureLog(t)
 	s := newTestServo(t, Config{Dir: t.TempDir()})
 	s.termWait = 200 * time.Millisecond
 	sid := uuid.NewV7()
@@ -74,6 +76,8 @@ func TestKillOldKillsOnlyItsProcess(t *testing.T) {
 	require.NoError(t, err)
 	s.killOld(run{start: start, pid: old.Process.Pid, since: since})
 	require.Error(t, syscall.Kill(-old.Process.Pid, 0), "the group of the old process after killOld")
+	stopLine := fmt.Sprintf("[INFO] stop the old harness %d of the session %v", old.Process.Pid, sid)
+	assert.Equal(t, 1, logs.count(stopLine), "lines of the stop in the log")
 	select {
 	case err = <-waited:
 		var exit *exec.ExitError
@@ -89,4 +93,42 @@ func TestKillOldKillsOnlyItsProcess(t *testing.T) {
 	s.killOld(run{start: start, pid: other.Process.Pid, since: since})
 	require.NoError(t, syscall.Kill(other.Process.Pid, 0), "a process with another start time lives")
 	assert.Empty(t, otherWaited, "a process with another start time ended")
+	assert.Equal(t, 1, logs.count("[INFO] stop the old harness "), "lines of a stop in the log")
+}
+
+// A group that stays after its SIGKILL holds killOld for termWait after the
+// SIGKILL at most, and a warning names it: the start of the Servo goes on.
+// On Linux, signal 0 reaches the group of a zombie that no process reaps,
+// as the test reaps its child only at its end. On macOS it does not, and
+// killOld returns at once.
+func TestKillOldWaitsForAGroupThatStays(t *testing.T) {
+	logs := captureLog(t)
+	s := newTestServo(t, Config{Dir: t.TempDir()})
+	s.termWait = 100 * time.Millisecond
+	zombie := exec.Command("sleep", "60")
+	zombie.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	require.NoError(t, zombie.Start())
+	t.Cleanup(func() {
+		_ = zombie.Process.Kill() // It ended at the SIGTERM of killOld.
+		_ = zombie.Wait()         // It ended by a signal.
+	})
+	pid := zombie.Process.Pid
+	since, err := procStart(pid)
+	require.NoError(t, err)
+	sid := uuid.NewV7()
+	r := run{start: protocol.Start{ID: uuid.NewV7(), Session: sid, Harness: "claude", Prompt: "Go."}, pid: pid, since: since}
+
+	returned := make(chan struct{})
+	go func() {
+		defer close(returned)
+		s.killOld(r)
+	}()
+	select {
+	case <-returned:
+	case <-time.After(2*s.termWait + time.Second):
+		require.FailNow(t, "killOld waits for the group after the SIGKILL")
+	}
+	if syscall.Kill(-pid, 0) == nil {
+		assert.Equal(t, 1, logs.count(fmt.Sprintf("[WARN] the old harness %d of the session %v", pid, sid)), "warnings in the log")
+	}
 }
