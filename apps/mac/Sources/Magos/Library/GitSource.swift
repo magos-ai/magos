@@ -71,6 +71,15 @@ func versionPages(of source: String, in connectors: [Connector]) -> VersionPages
     .map { VersionPages(connector: $0, path: git.path) }
 }
 
+/// The link of a field as the Servo takes it: no space at its ends and no
+/// slash at its end, so that "…/craft/" reads the same copy as "…/craft".
+/// A link of only slashes stays, for the Servo to refuse.
+func linkSource(_ text: String) -> String {
+  let link = text.trimmingCharacters(in: .whitespacesAndNewlines)
+  guard let end = link.lastIndex(where: { $0 != "/" }) else { return link }
+  return String(link[...end])
+}
+
 /// The folder of a field as the core takes it: no space and no slash at its
 /// ends, as a path pasted from a shell has one, and nil for the root.
 func folderPath(_ text: String) -> String? {

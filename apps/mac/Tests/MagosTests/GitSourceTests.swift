@@ -55,3 +55,14 @@ private let sha = "3f9c2e1" + String(repeating: "a", count: 33)
   #expect(folderPath("") == nil)
   #expect(folderPath(" / ") == nil)
 }
+
+/// The link as the Servo takes it: no space at its ends and no slash at its
+/// end, so "…/craft/" reads the same copy as "…/craft". A link of only
+/// slashes stays, for the Servo to refuse.
+@Test func theLinkOfAField() {
+  #expect(linkSource(" https://h.example/acme/craft/ \n") == "https://h.example/acme/craft")
+  #expect(linkSource("git@h.example:acme/craft.git//") == "git@h.example:acme/craft.git")
+  #expect(linkSource("https://h.example/acme/craft.git") == "https://h.example/acme/craft.git")
+  #expect(linkSource("  ") == "")
+  #expect(linkSource("/") == "/")
+}
