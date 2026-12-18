@@ -22,8 +22,11 @@ type session struct {
 	// but the script of the tests.
 	anytime bool
 	// run is the run of the session, whose row servo.db keeps. Its state is
-	// idle while the last event of the session, past each Taken, is a
-	// TurnEnded, and no send came after it and the harness started no work.
+	// idle while the session waits for the person: after a TurnEnded, past
+	// each Taken, while no send came after it and the harness started no
+	// work; and after the resume of a run that waited inside its turn, whose
+	// last event is then its Question, until a message or an event makes the
+	// session busy.
 	run run
 	// inbox holds the sends and the replies that the harness has not taken,
 	// in order.

@@ -82,8 +82,8 @@ Servo.
     `init` line, Codex from the answer to `thread/start`;
   - whether the session waits for the person after a turn;
   - whether the harness waits inside its turn for the answer to a
-    question: a `question` of Claude Code sets it, and a `turnEnded`
-    and each resume clear it;
+    question: a `question` of Claude Code or of the script sets it, and
+    a `turnEnded` and each resume clear it;
   - whether a stop was taken;
   - each question that the Servo emitted and that is open, or whose
     answer the harness has not read, with the reply that it took;
@@ -136,9 +136,10 @@ Servo.
     waited for the person, else as cancelled.
   - A cut turn is a run that is not idle, unless its harness waits
     inside its turn for the answer to an open question, as Claude Code
-    does. Codex and the script never wait so: a question of Codex ends
-    its turn, and its model can work on after it. The count below and
-    the first message of a resume use this one rule (`runState.cut`).
+    does, and the script at a question step. Codex never waits so: its
+    question ends its turn, and its model can work on after it. The
+    count below and the first message of a resume use this one rule
+    (`runState.cut`).
     Once a resume has applied the rule, it ends the wait: the new
     process of the harness waits for a user message, so a run that
     waited inside its turn becomes idle, and a send after the resume,

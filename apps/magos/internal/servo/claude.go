@@ -248,10 +248,12 @@ func checkoutPlugins(dir string) map[string]bool {
 }
 
 // asksInTurn reports whether the harness of m waits inside its turn for the
-// answer to its question: Claude Code does. Codex and the script do not: a
-// question of Codex ends its turn, and its model can work on after it.
+// answer to its question. Claude Code does, and so does the script: at a
+// question step it waits for the reply, and then runs the next steps with
+// no turnEnded. Codex does not: its question ends its turn, and its model
+// can work on after it.
 func asksInTurn(m protocol.Start) bool {
-	return m.Harness == "claude"
+	return m.Harness == "claude" || m.Harness == "script"
 }
 
 // startHid gives the harness id of a start of the run of m, with id as the
