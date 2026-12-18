@@ -38,11 +38,14 @@ struct MainView: View {
     NavigationStack(path: $places[path: key]) {
       // A scroll view, as the chat of #15 will be: macOS draws the toolbar
       // over it as a scroll edge, not as a bar, so the rail shows under the
-      // window buttons.
+      // window buttons. The centre is at least as tall as the view, and
+      // taller with a large text size: then it scrolls.
       ScrollView {
-        centre(agent: agent, in: workspace, sessions: sessions)
-          .frame(maxWidth: .infinity)
-          .containerRelativeFrame(.vertical)
+        ZStack {
+          Color.clear.containerRelativeFrame(.vertical)
+          centre(agent: agent, in: workspace, sessions: sessions)
+        }
+        .frame(maxWidth: .infinity)
       }
       .scrollBounceBehavior(.basedOnSize)
       .navigationTitle(title)

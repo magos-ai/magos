@@ -66,7 +66,8 @@ or Dark; and the text size, a slider of five steps, 13, 15, 18, 22 and
 text of the content scales, as in Messages and Mail: the centre, the
 pages of a tab and the chat. The pictures, the controls, the rail, the
 tabs, the toolbar, the panel, the sheets, the tray and the Settings
-window keep the size of macOS. The main agent of a workspace is
+window keep the size of macOS; a symbol inside a line of text scales
+with it. The main agent of a workspace is
 its flame in the workspace's colour in both (PDR 0023).
 
 The window opens a workspace on its main agent. A switch back to a

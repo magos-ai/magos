@@ -21,6 +21,13 @@ enum TextSize {
     let index = (steps.firstIndex(of: size) ?? 0) + offset
     return steps.indices.contains(index) ? steps[index] : nil
   }
+
+  /// Whether a key press is ⌘=, which makes the text bigger too. Caps Lock
+  /// and the keypad's "=" add flags of their own.
+  static func isBiggerKey(_ event: NSEvent) -> Bool {
+    event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command
+      && event.charactersIgnoringModifiers == "="
+  }
 }
 
 extension View {

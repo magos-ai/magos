@@ -1,3 +1,4 @@
+import AppKit
 import Testing
 
 @testable import Magos
@@ -25,4 +26,20 @@ import Testing
   #expect(TextSize.factor(of: 0) == 1)
   #expect(TextSize.step(from: 40, by: 1) == 15)
   #expect(TextSize.step(from: 40, by: -1) == nil)
+}
+
+/// ⌘= makes the text bigger, also with Caps Lock on and from the keypad;
+/// ⌥⌘= and ⌘- do not.
+@Test func commandEqualsIsTheBiggerKey() {
+  func key(_ characters: String, _ flags: NSEvent.ModifierFlags) -> NSEvent {
+    NSEvent.keyEvent(
+      with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0,
+      context: nil, characters: characters, charactersIgnoringModifiers: characters,
+      isARepeat: false, keyCode: 24)!
+  }
+  #expect(TextSize.isBiggerKey(key("=", .command)))
+  #expect(TextSize.isBiggerKey(key("=", [.command, .capsLock])))
+  #expect(TextSize.isBiggerKey(key("=", [.command, .numericPad])))
+  #expect(!TextSize.isBiggerKey(key("=", [.command, .option])))
+  #expect(!TextSize.isBiggerKey(key("-", .command)))
 }

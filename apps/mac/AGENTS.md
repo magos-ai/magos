@@ -91,11 +91,14 @@ in Messages and Mail: the centre of the window, the pages of a tab, and
 the chat. Each such text goes through `contentFont(_:weight:)` of
 `Settings/TextSize.swift`, on the text or on a container that holds
 only text, with the macOS text style that it had, as `.caption1` for
-`.caption`. The header of a `Section` in a grouped `Form` is
-`contentFont(weight: .semibold)`: the style `.headline` of macOS is
-bolder. A chrome view (the rail, the tabs, the toolbar, the
-inspector, the bars, the sheets, the tray and the Settings window), a
-control and a picture do not use it: they keep the size of macOS.
+`.caption`. A symbol inside a line of text, as the icon of a `Label`,
+scales with it. One font at the root of a page would scale its
+controls too, so the modifier goes on the text. The header of a
+`Section` in a grouped `Form` is `contentFont(weight: .semibold)`: the
+style `.headline` of macOS is bolder. A chrome view (the rail, the
+tabs, the toolbar, the inspector, the bars, the sheets, the tray and
+the Settings window), a control and a picture do not use it: they keep
+the size of macOS.
 
 ## Agent skills
 

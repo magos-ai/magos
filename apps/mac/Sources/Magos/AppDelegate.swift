@@ -36,8 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // hidden twin of a menu item.
     NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
       let defaults = UserDefaults.standard
-      guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-        event.charactersIgnoringModifiers == "=",
+      guard TextSize.isBiggerKey(event),
         let bigger = TextSize.step(from: defaults.double(forKey: TextSize.key), by: 1)
       else { return event }
       defaults.set(bigger, forKey: TextSize.key)

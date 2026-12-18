@@ -78,7 +78,8 @@ struct TaskPage: View {
       }
     }
     .formStyle(.grouped)
-    // The page holds text only.
+    // The page holds text only; the symbol of its Label is in a line of
+    // text, and scales with it.
     .contentFont()
   }
 }
