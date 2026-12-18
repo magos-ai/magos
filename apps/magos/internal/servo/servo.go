@@ -48,12 +48,18 @@ type servo struct {
 	running sync.WaitGroup
 	// start starts the process of a harness session.
 	start starter
+	// git runs git, for the sources of skills and plugins.
+	git *gitRunner
 	// stopWait is the longest wait for a harness process to end at a stop,
 	// before the Servo stops its group.
 	stopWait time.Duration
 	// termWait is the wait between the SIGTERM and the SIGKILL of the
 	// process group of a harness.
 	termWait time.Duration
+	// mirrorMu guards mirrorLocks: the lock of each source by its link, which
+	// lockSource gives.
+	mirrorMu    sync.Mutex
+	mirrorLocks map[string]*sync.Mutex
 
 	mu sync.Mutex
 	// next is the number of the next event: 0 until the first welcome, which
@@ -93,22 +99,33 @@ func Run(ctx context.Context, cfg Config) error {
 // newServo reads the id of the Servo in <Dir>/id. The first start makes the
 // file, with a new id, and the folders files, logs and sessions: the copies
 // of the files of the sessions, their harness logs, and the folders of the
-// sessions with no repository.
+// sessions with no repository. In the folder extensions it makes sources,
+// the mirrors of the sources of skills and plugins, and sessions and
+// inspect, the trees of the sessions and of the inspections, which each
+// start empties first: a Servo that was killed left them.
 func newServo(cfg Config) (*servo, error) {
 	id, err := readID(filepath.Join(cfg.Dir, "id"))
 	if err != nil {
 		return nil, err
 	}
-	for _, dir := range []string{"files", "logs", "sessions"} {
+	for _, dir := range []string{"extensions/sessions", "extensions/inspect"} {
+		if err := os.RemoveAll(filepath.Join(cfg.Dir, dir)); err != nil {
+			return nil, fmt.Errorf("empty the folder %s: %w", dir, err)
+		}
+	}
+	for _, dir := range []string{"files", "logs", "sessions", "extensions/sources", "extensions/sessions", "extensions/inspect"} {
 		if err := os.MkdirAll(filepath.Join(cfg.Dir, dir), 0o700); err != nil {
 			return nil, fmt.Errorf("make the folder %s: %w", dir, err)
 		}
 	}
+	login := &loginEnv{shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh")}
 	return &servo{
 		cfg: cfg, id: id, uid: os.Getuid(), wake: make(chan struct{}, 1),
-		start:    &execStarter{shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh")},
+		start:    &execStarter{login: login},
+		git:      &gitRunner{login: login, allow: "https:ssh", limit: 2 * time.Minute},
 		stopWait: 10 * time.Second, termWait: time.Second,
-		sessions: map[uuid.UUID]*session{}, seen: map[uuid.UUID]bool{},
+		mirrorLocks: map[string]*sync.Mutex{},
+		sessions:    map[uuid.UUID]*session{}, seen: map[uuid.UUID]bool{},
 	}, nil
 }
 

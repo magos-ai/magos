@@ -68,10 +68,15 @@ func fakeHarness(t *testing.T, bin, mode string) func(*servo) {
 	return loginOn(t, dir+":/usr/bin:/bin")
 }
 
-// loginOn gives the setter of a Servo whose login shell gives path.
+// loginOn gives the setter of a Servo whose login shell gives path, to its
+// harnesses and its git.
 func loginOn(t *testing.T, path string) func(*servo) {
 	t.Helper()
 	t.Setenv("PATH", os.Getenv("PATH"))
 	shell := fakeShell(t, "printf '__MAGOS_PATH__"+path+"__MAGOS_PATH__'")
-	return func(s *servo) { s.start = &execStarter{shell: shell} }
+	return func(s *servo) {
+		login := &loginEnv{shell: shell}
+		s.start = &execStarter{login: login}
+		s.git.login = login
+	}
 }

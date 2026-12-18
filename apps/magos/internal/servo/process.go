@@ -51,25 +51,15 @@ type starter interface {
 	start(dir string, argv []string, sid uuid.UUID) (harnessProc, error)
 }
 
-// execStarter starts a process through os/exec. At its first start it sets
-// PATH of this process to the PATH of the login shell.
+// execStarter starts a process through os/exec, on the PATH of the login
+// shell.
 type execStarter struct {
-	shell string
-	once  sync.Once
+	login *loginEnv
 }
 
 func (e *execStarter) start(dir string, argv []string, sid uuid.UUID) (harnessProc, error) {
 	bin := argv[0]
-	e.once.Do(func() {
-		path, err := loginPath(context.Background(), e.shell)
-		if err != nil {
-			log.Printf("[WARN] the login shell %s gives no PATH, so harnesses run on the PATH of the Servo: %v", e.shell, err)
-			return
-		}
-		if err := os.Setenv("PATH", path); err != nil {
-			log.Printf("[WARN] set the PATH of the login shell: %v", err)
-		}
-	})
+	e.login.use()
 	exe, err := exec.LookPath(bin)
 	if err != nil {
 		return harnessProc{}, fmt.Errorf("find %s: %w", bin, err)
@@ -97,6 +87,28 @@ func (e *execStarter) start(dir string, argv []string, sid uuid.UUID) (harnessPr
 	pid := cmd.Process.Pid
 	p.kill = func(sig syscall.Signal) error { return signalGroup(pid, sig) }
 	return p, nil
+}
+
+// loginEnv gives this process the PATH of the login shell, before the first
+// harness or the first git, whichever comes first.
+type loginEnv struct {
+	shell string
+	once  sync.Once
+}
+
+// use sets the PATH of this process to the PATH of the login shell at its
+// first call. A shell that gives no PATH leaves the PATH of the Servo.
+func (l *loginEnv) use() {
+	l.once.Do(func() {
+		path, err := loginPath(context.Background(), l.shell)
+		if err != nil {
+			log.Printf("[WARN] the login shell %s gives no PATH, so harnesses and git run on the PATH of the Servo: %v", l.shell, err)
+			return
+		}
+		if err := os.Setenv("PATH", path); err != nil {
+			log.Printf("[WARN] set the PATH of the login shell: %v", err)
+		}
+	})
 }
 
 // loginPath gives the PATH that the login shell exports, within loginWait.

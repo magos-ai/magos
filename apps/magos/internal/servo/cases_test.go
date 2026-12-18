@@ -320,7 +320,7 @@ func recordCase(t *testing.T, h harnessCases, c recordedCase) {
 	require.NoError(t, err)
 	version := versionOf(string(out))
 	require.NotEmpty(t, version, "the version in %q", out)
-	rec := &recorder{real: &execStarter{shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh")}, model: h.model}
+	rec := &recorder{real: &execStarter{login: &loginEnv{shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh")}}, model: h.model}
 	if h.filter != nil {
 		rec.keep = h.filter()
 	}
