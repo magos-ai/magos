@@ -36,9 +36,9 @@ func compareTags(a, b string) int {
 }
 
 // lastRelease gives the greatest release tag of mirror that names a commit
-// whose tree holds the folder path, the root for "", or "" for none. One
-// cat-file reads every tag. git's own order of versions puts v1.9.0-rc1 and
-// v1.9.0 above 1.10.0.
+// whose tree holds a plugin or a skill at the folder path, the root for "",
+// or "" for none. One cat-file reads every tag. git's own order of versions
+// puts v1.9.0-rc1 and v1.9.0 above 1.10.0.
 func (s *servo) lastRelease(ctx context.Context, mirror, path string) (string, error) {
 	out, err := s.git.output(ctx, mirror, "for-each-ref", "--format=%(refname:strip=2)", "refs/tags")
 	if err != nil {
@@ -55,24 +55,26 @@ func (s *servo) lastRelease(ctx context.Context, mirror, path string) (string, e
 		return "", nil
 	}
 	slices.SortFunc(tags, func(a, b string) int { return compareTags(b, a) })
-	want, folder := "tree", ":"+path
-	if path == "" {
-		want, folder = "commit", ""
+	folder := ":"
+	if path != "" {
+		folder = ":" + path + "/"
 	}
 	var in, answer strings.Builder
 	for _, tag := range tags {
-		in.WriteString("refs/tags/" + tag + "^{commit}" + folder + "\n")
+		for _, file := range []string{manifestFile, skillFile} {
+			in.WriteString("refs/tags/" + tag + "^{commit}" + folder + file + "\n")
+		}
 	}
 	// Each line of the answer is the type of the object, or "<object>
-	// missing" for a tag of no commit or a commit with no such path.
+	// missing" for a tag of no commit or a commit with no such file.
 	err = s.git.run(ctx, mirror, gitIO{in: strings.NewReader(in.String()), out: &answer},
 		"cat-file", "--batch-check=%(objecttype)")
 	if err != nil {
 		return "", err
 	}
 	for i, line := range strings.Split(answer.String(), "\n") {
-		if i < len(tags) && line == want {
-			return tags[i], nil
+		if i < 2*len(tags) && line == "blob" {
+			return tags[i/2], nil
 		}
 	}
 	return "", nil

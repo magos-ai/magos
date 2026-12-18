@@ -110,3 +110,14 @@ private let gitDiff =
   #expect(summary.lines.contains(DiffSummary.Line(kind: .note, text: "rename from old.txt")))
   #expect(!summary.lines.contains { $0.text.hasPrefix("index ") || $0.text.hasPrefix("+++ ") })
 }
+
+/// A line that starts with a combining mark joins its + or - into one
+/// Character: it is still an added or a removed line.
+@Test func aLineThatStartsWithAMark() {
+  let summary = DiffSummary(
+    "diff --git a/f b/f\n@@ -1,2 +1,2 @@\n x\n+\u{301}added\n-\u{200D}gone\n")
+  #expect(summary.added == 1)
+  #expect(summary.removed == 1)
+  #expect(summary.lines.contains(DiffSummary.Line(kind: .added, text: "\u{301}added")))
+  #expect(summary.lines.contains(DiffSummary.Line(kind: .removed, text: "\u{200D}gone")))
+}

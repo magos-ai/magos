@@ -101,9 +101,9 @@ We will keep a library in the core and let the Servo fetch it.
   pinned commit and `ahead`, true when the new commit comes after it.
   With no ref, the Servo reads the last release: of the tags whose names
   are versions, `v` or none and then numbers joined by dots, the
-  greatest by its numbers that names a commit whose tree holds the path
-  as a folder, read by one `git cat-file --batch-check`; with none, the
-  head of the default branch. A full commit id that the mirror holds needs no
+  greatest by its numbers that names a commit whose tree holds a plugin
+  or a skill at the path, read by one `git cat-file --batch-check`; with
+  none, the head of the default branch. A full commit id that the mirror holds needs no
   fetch. An inspection makes the checks of a start, so
   the person never adds an item that each session would refuse. The
   core keeps only the waiting request.

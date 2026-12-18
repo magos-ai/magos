@@ -349,6 +349,21 @@ func TestInspectReleaseOfAFolderOfAnyName(t *testing.T) {
 	assert.Equal(t, new("refs/heads/main"), got.Ref)
 }
 
+// A release from before the plugin or the skill came into its folder is
+// no release to take: the default branch is.
+func TestInspectSkipsAReleaseWithNoItem(t *testing.T) {
+	repo := gitRepo(t)
+	repo.commit(map[string]string{"README.md": "a tool\n", "skills/pdf/notes.txt": "notes\n"})
+	repo.tag("v3.2.0")
+	head := repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin, "skills/pdf/SKILL.md": demoSkill})
+	for _, path := range []*string{nil, new("skills/pdf")} {
+		got, _ := inspectOn(t, repo, protocol.Inspect{Path: path})
+		require.Nil(t, got.Error)
+		assert.Equal(t, &head, got.Commit)
+		assert.Equal(t, new("refs/heads/main"), got.Ref)
+	}
+}
+
 // The diff names its files as a/… and b/…, as the app reads them, also
 // when the person's git config drops those prefixes.
 func TestInspectDiffKeepsItsPrefixes(t *testing.T) {

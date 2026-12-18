@@ -38,14 +38,20 @@ struct DiffSummary {
         if !["index ", "--- ", "+++ "].contains(where: line.hasPrefix) {
           lines.append(Line(kind: .note, text: String(line)))
         }
-      } else if line.hasPrefix("+") {
-        added += 1
-        lines.append(Line(kind: .added, text: String(line.dropFirst())))
-      } else if line.hasPrefix("-") {
-        removed += 1
-        lines.append(Line(kind: .removed, text: String(line.dropFirst())))
-      } else if !line.hasPrefix("\\") {
-        lines.append(Line(kind: .context, text: String(line.dropFirst())))
+      } else {
+        // By the first scalar: a combining mark after + joins it into one
+        // Character.
+        let text = String(line.unicodeScalars.dropFirst())
+        switch line.unicodeScalars.first {
+        case "+":
+          added += 1
+          lines.append(Line(kind: .added, text: text))
+        case "-":
+          removed += 1
+          lines.append(Line(kind: .removed, text: text))
+        case "\\": break  // "\\ No newline at end of file"
+        default: lines.append(Line(kind: .context, text: text))
+        }
       }
     }
   }

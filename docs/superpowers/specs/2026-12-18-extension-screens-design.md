@@ -192,10 +192,12 @@ no line.
   the `v`. It compares the numbers as text by their length first, as a
   tag of an untrusted source may hold a number past `int`. It resolves
   the tag as `<tag>^{commit}`, so an annotated tag works. It takes the
-  greatest tag whose tree holds the folder of the request
-  (`git cat-file -e <tag>:<path>`), so a skill that came into a
-  monorepo after its last release takes the default branch, not an
-  error (my call). With no such tag, it takes `HEAD` of the mirror.
+  greatest tag whose tree holds a plugin or a skill in the folder of
+  the request (one `git cat-file --batch-check` of
+  `<tag>^{commit}:<path>/.claude-plugin/plugin.json` and `…/SKILL.md`
+  for all tags), so a skill that came into a monorepo, or a plugin into
+  a repository, after its last release takes the default branch, not
+  an error (my call). With no such tag, it takes `HEAD` of the mirror.
 - `ref` of the answer: `rev-parse --verify --symbolic-full-name` of what
   the Servo took, kept only when it starts with `refs/heads/` or
   `refs/tags/`. So a commit id, a detached `HEAD` and a ref as
@@ -447,8 +449,8 @@ The look is the canvas above. The texts below are those of the canvas.
 - Servo: the last release among `v1.2.0`, `1.10.0`, `v1.9.0` and
   `v1.9.0-rc1`; a tag that is no version skipped; a number past `int`;
   an annotated tag; no version tag, then `HEAD` and the default branch
-  in `ref`; the greatest tag that holds the folder, and the default
-  branch when none does; a named tag, a named branch and a commit id in
+  in `ref`; the greatest tag that holds an item in the folder, and the
+  default branch when none does; a named tag, a named branch and a commit id in
   `ref`, and
   none for `refs/pull/1/head` and a detached `HEAD`; a commit id that
   the mirror holds read with no fetch; `ahead` true, false for an older
