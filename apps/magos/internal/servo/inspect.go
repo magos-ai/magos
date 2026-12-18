@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
@@ -15,6 +16,7 @@ const (
 	maxFiles       = 10000   // the most files that an answer lists
 	maxRef         = 256     // the longest ref that the Servo takes
 	maxInspections = 4       // the most inspections that run at once
+	maxErrorText   = 4096    // the longest error text that goes to the core, in bytes
 )
 
 // extensionHarnesses are the harnesses that can take skills and plugins.
@@ -32,7 +34,7 @@ func (s *servo) inspect(ctx context.Context, c *conn, m protocol.Inspect) {
 		}
 	}
 	if err != nil {
-		msg := err.Error()
+		msg := errorText(err)
 		got = protocol.Inspected{ID: m.ID, Error: &msg}
 	}
 	c.write(got)
@@ -142,6 +144,21 @@ func (s *servo) diff(ctx context.Context, mirror string, m protocol.Inspect, com
 		return "", false, err
 	}
 	return strings.ToValidUTF8(string(w.buf), "\uFFFD"), w.cut, nil
+}
+
+// errorText gives the text of err for the core, which can quote a tree of
+// anybody: valid UTF-8 of at most maxErrorText bytes, cut at a character
+// with … at its end.
+func errorText(err error) string {
+	text := strings.ToValidUTF8(err.Error(), "\uFFFD")
+	if len(text) <= maxErrorText {
+		return text
+	}
+	n := maxErrorText - len("…")
+	for !utf8.RuneStart(text[n]) {
+		n--
+	}
+	return text[:n] + "…"
 }
 
 // capWriter keeps the first limit bytes written and drops the rest, with no

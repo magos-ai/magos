@@ -7,6 +7,7 @@ import (
 	json "encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -27,6 +28,11 @@ var namePattern = regexp.MustCompile(`^[a-z0-9-]{1,64}$`)
 const (
 	manifestFile = ".claude-plugin/plugin.json"
 	skillFile    = "SKILL.md"
+	// maxFrontmatter is the part of a SKILL.md that holds its frontmatter,
+	// in bytes.
+	maxFrontmatter = 64 << 10
+	// maxManifest is the largest JSON file of a plugin, in bytes.
+	maxManifest = 1 << 20
 )
 
 // metadataKeys are the manifest keys that load and run nothing.
@@ -78,7 +84,7 @@ func readLoneSkill(fsys fs.FS) (protocol.Inspected, error) {
 
 func checkName(name string) error {
 	if !namePattern.MatchString(name) {
-		return fmt.Errorf("the name %q is not lower-case letters, digits and hyphens, at most 64", name)
+		return fmt.Errorf("the name %q is not lower-case letters, digits and hyphens, at most 64", shortName(name))
 	}
 	return nil
 }
@@ -101,9 +107,9 @@ type plugin struct {
 }
 
 func readPlugin(fsys fs.FS) (protocol.Inspected, error) {
-	data, err := fs.ReadFile(fsys, manifestFile)
+	data, err := readManifest(fsys, manifestFile)
 	if err != nil {
-		return protocol.Inspected{}, fmt.Errorf("read %s: %w", manifestFile, err)
+		return protocol.Inspected{}, err
 	}
 	p := &plugin{fsys: fsys}
 	if err = json.Unmarshal(data, &p.manifest); err != nil {
@@ -224,7 +230,7 @@ func (p *plugin) paths(key, def string) ([]string, jsontext.Value, error) {
 func cleanPath(v string) (string, error) {
 	c := cmp.Or(strings.TrimPrefix(v, "./"), ".") // "./" names the root
 	if !filepath.IsLocal(c) {
-		return "", fmt.Errorf("the manifest path %q leaves the tree", v)
+		return "", fmt.Errorf("the manifest path %q leaves the tree", shortName(v))
 	}
 	return path.Clean(filepath.ToSlash(c)), nil
 }
@@ -248,7 +254,7 @@ func (p *plugin) skills() ([]protocol.Skill, error) {
 			continue // a missing path lists nothing
 		}
 		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", d, err)
+			return nil, fmt.Errorf("read %s: %w", shortName(d), err)
 		}
 		for _, e := range entries {
 			if sk, ok, err := p.skillAt(path.Join(d, e.Name())); err != nil {
@@ -266,7 +272,7 @@ func (p *plugin) skillAt(dir string) (protocol.Skill, bool, error) {
 	if _, err := fs.Stat(p.fsys, file); errors.Is(err, fs.ErrNotExist) {
 		return protocol.Skill{}, false, nil // no skill here
 	} else if err != nil {
-		return protocol.Skill{}, false, fmt.Errorf("stat %s: %w", file, err)
+		return protocol.Skill{}, false, fmt.Errorf("stat %s: %w", shortName(file), err)
 	}
 	sk, err := readSkill(p.fsys, file, path.Base(dir))
 	return sk, err == nil, err
@@ -285,7 +291,7 @@ func (p *plugin) markdown(key string) ([]string, error) {
 			continue // a missing path lists nothing
 		}
 		if err != nil {
-			return nil, fmt.Errorf("stat %s: %w", v, err)
+			return nil, fmt.Errorf("stat %s: %w", shortName(v), err)
 		}
 		if !info.IsDir() {
 			if strings.HasSuffix(v, ".md") {
@@ -301,7 +307,7 @@ func (p *plugin) markdown(key string) ([]string, error) {
 			return err
 		})
 		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", v, err)
+			return nil, fmt.Errorf("read %s: %w", shortName(v), err)
 		}
 	}
 	return out, nil
@@ -326,16 +332,16 @@ func (p *plugin) objects(paths []string, inline jsontext.Value) ([]source, error
 		out = append(out, source{manifestFile, m})
 	}
 	for _, v := range paths {
-		data, err := fs.ReadFile(p.fsys, v)
+		data, err := readManifest(p.fsys, v)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue // a missing path lists nothing
 		}
 		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", v, err)
+			return nil, err
 		}
 		var m map[string]jsontext.Value
 		if err := json.Unmarshal(data, &m); err != nil {
-			return nil, fmt.Errorf("parse %s: %w", v, err)
+			return nil, fmt.Errorf("parse %s: %w", shortName(v), err)
 		}
 		out = append(out, source{v, m})
 	}
@@ -351,7 +357,7 @@ func (s source) unwrap(key string) (map[string]jsontext.Value, error) {
 	}
 	var inner map[string]jsontext.Value
 	if err := json.Unmarshal(raw, &inner); err != nil {
-		return nil, fmt.Errorf("parse %s of %s: %w", key, s.label, err)
+		return nil, fmt.Errorf("parse %s of %s: %w", key, shortName(s.label), err)
 	}
 	return inner, nil
 }
@@ -383,7 +389,7 @@ func (p *plugin) hooks() ([]protocol.Hook, error) {
 		for event, raw := range events {
 			var groups []hookGroup
 			if err := json.Unmarshal(raw, &groups); err != nil {
-				return nil, fmt.Errorf("parse hooks of %s in %s: %w", event, o.label, err)
+				return nil, fmt.Errorf("parse hooks of %s in %s: %w", shortName(event), shortName(o.label), err)
 			}
 			for _, g := range groups {
 				for _, h := range g.Hooks {
@@ -425,7 +431,7 @@ func (p *plugin) servers(key, def string) ([]protocol.Server, error) {
 				URL     string   `json:"url"`
 			}
 			if err := json.Unmarshal(raw, &s); err != nil {
-				return nil, fmt.Errorf("parse server %s in %s: %w", name, o.label, err)
+				return nil, fmt.Errorf("parse server %s in %s: %w", shortName(name), shortName(o.label), err)
 			}
 			run := s.URL
 			if s.Command != "" {
@@ -437,21 +443,30 @@ func (p *plugin) servers(key, def string) ([]protocol.Server, error) {
 	return out, nil
 }
 
-// readSkill reads the frontmatter of the SKILL.md at file. A skill with no
-// name takes fallback.
+// readSkill reads the frontmatter of the SKILL.md at file, from its first
+// maxFrontmatter bytes. A skill with no name takes fallback.
 func readSkill(fsys fs.FS, file, fallback string) (protocol.Skill, error) {
-	data, err := fs.ReadFile(fsys, file)
+	f, err := fsys.Open(file)
 	if err != nil {
-		return protocol.Skill{}, fmt.Errorf("read %s: %w", file, err)
+		return protocol.Skill{}, fmt.Errorf("read %s: %w", shortName(file), err)
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxFrontmatter+1))
+	err = errors.Join(err, f.Close())
+	if err != nil {
+		return protocol.Skill{}, fmt.Errorf("read %s: %w", shortName(file), err)
 	}
 	var fm struct {
 		Name        string `yaml:"name"`
 		Description string `yaml:"description"`
 		Tools       any    `yaml:"allowed-tools"`
 	}
-	if block, ok := frontmatter(string(data)); ok {
+	block, opened, closed := frontmatter(string(data[:min(len(data), maxFrontmatter)]))
+	switch {
+	case opened && !closed && len(data) > maxFrontmatter:
+		return protocol.Skill{}, fmt.Errorf("%s has no frontmatter in its first 64 KiB", shortName(file))
+	case closed:
 		if err := yaml.Unmarshal([]byte(block), &fm); err != nil {
-			return protocol.Skill{}, fmt.Errorf("parse %s: %w", file, err)
+			return protocol.Skill{}, fmt.Errorf("parse %s: %w", shortName(file), err)
 		}
 	}
 	sk := protocol.Skill{Name: cmp.Or(fm.Name, fallback), Description: strings.TrimSpace(fm.Description)}
@@ -476,14 +491,33 @@ func readSkill(fsys fs.FS, file, fallback string) (protocol.Skill, error) {
 	return sk, nil
 }
 
-// frontmatter returns the text between a first line "---" and the next one.
-func frontmatter(text string) (string, bool) {
-	rest, ok := strings.CutPrefix(strings.ReplaceAll(text, "\r\n", "\n"), "---\n")
-	if !ok {
-		return "", false
+// frontmatter returns the text between a first line "---" and the next one,
+// and reports whether text opens a frontmatter and whether it closes it.
+func frontmatter(text string) (string, bool, bool) {
+	rest, opened := strings.CutPrefix(strings.ReplaceAll(text, "\r\n", "\n"), "---\n")
+	if !opened {
+		return "", false, false
 	}
-	block, _, ok := strings.Cut(rest, "\n---")
-	return block, ok
+	block, _, closed := strings.Cut(rest, "\n---")
+	return block, true, closed
+}
+
+// readManifest reads the JSON file name of fsys, which is at most
+// maxManifest bytes: its size comes before the read. An error names the
+// file, and a missing file gives fs.ErrNotExist.
+func readManifest(fsys fs.FS, name string) ([]byte, error) {
+	info, err := fs.Stat(fsys, name)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", shortName(name), err)
+	}
+	if info.Size() > maxManifest {
+		return nil, fmt.Errorf("%s is larger than 1 MiB", shortName(name))
+	}
+	data, err := fs.ReadFile(fsys, name)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", shortName(name), err)
+	}
+	return data, nil
 }
 
 // listFiles lists the files of the tree at root in path order, up to limit,

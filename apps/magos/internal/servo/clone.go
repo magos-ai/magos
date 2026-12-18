@@ -16,7 +16,8 @@ import (
 	"uuid"
 )
 
-// tempPrefix starts the name of a clone in repos that has not ended.
+// tempPrefix starts the name of a clone that has not ended, in repos or in
+// extensions/sources.
 const tempPrefix = ".clone-"
 
 // folderName is the form of a connector, which names a folder of repos.

@@ -67,7 +67,16 @@ We will keep a library in the core and let the Servo fetch it.
   core keeps only the waiting request.
 - **A mirror and a new tree.** The Servo keeps under `extensions/` a
   bare mirror of each source, `sources/<key>.git` with `<key>` the
-  SHA-256 of the source, with `gc.auto=0`, so a pinned commit stays. A
+  SHA-256 of the source, with `gc.auto=0`, so a pinned commit stays. Git
+  clones a new mirror into `sources/.clone-<id>`, and the clone moves to
+  its place only when git ends, so a mirror is always a whole clone; the
+  start of the Servo removes a `.clone-` folder that a killed Servo left.
+  A fetch runs `git fetch --prune`, so a ref that the source deleted
+  leaves the mirror, and its commit stays for a pin by `gc.auto=0`. Then
+  `HEAD` of the mirror points at the branch that `git ls-remote --symref
+  origin HEAD` gave before the fetch: a fetch of git before 2.48, or with
+  `fetch.followRemoteHEAD=never`, leaves `HEAD` where the clone set it,
+  and an inspection with no ref would give the old default branch. A
   session gets a new tree of each item, `sessions/<session>/<item id>`,
   at the same path at each start of the session. The Servo writes the
   tree from `git ls-tree` and `git cat-file --batch`: the blobs of the
@@ -116,19 +125,38 @@ We will keep a library in the core and let the Servo fetch it.
   - The Servo refuses a tree with a path part that is `.git` in any
     case, also after the code points that HFS+ drops are removed, as
     git's `is_hfs_dotgit` lists them: a `.git/config` can name a
-    command that each git in that folder runs. It refuses a tree of more
-    than 100,000 entries or more than 1 GiB of files, by the list of
-    `ls-tree --long` as it comes, and ends git at once: a pack of a few
-    KB can hold trees that share subtrees, with 10^10 paths. Each check
-    runs on the whole list before a file is written, and an entry of the
-    list is at most 4,224 bytes. A symbolic link is refused when its
-    target is not relative, leaves the tree, or holds `..` after a part
-    that is not `..`, or is longer than 4,096 bytes. After the write each
-    link is resolved inside the tree. A tree of neither
+    command that each git in that folder runs. The core and the Servo
+    refuse the path of an item with a `.git` part in any case too. The
+    Servo also refuses a tree with a folder that git takes for a bare
+    repository, the root too: a `HEAD` that is not a folder, with
+    `objects` and `refs` of any kind or with `commondir`, names in any
+    case. A git that runs in that folder or below it runs the commands
+    of its `config`, as `core.fsmonitor`. It refuses a tree of more
+    than 100,000 entries, more than 1 GiB of files or more than 16 MiB
+    of paths, and a path of more than 64 parts or 1,024 bytes (`PATH_MAX`
+    of macOS), by the list of `ls-tree --long` as it comes, and ends git
+    at once: a pack of a few KB can hold trees that share subtrees, with
+    10^10 paths, and each write and each removal of an entry walks each
+    folder above it. Each check runs on the whole list before a file is
+    written, an entry of the list is at most 4,224 bytes, and the list
+    keeps only copies of the parts of each entry. The writes after the
+    list end with the stop of their session. A symbolic link is refused
+    when its target is not relative, leaves the tree, or holds `..` after
+    a part that is not `..`, or is longer than 4,096 bytes. After the
+    write each link is resolved inside the tree. A tree of neither
     `.claude-plugin/plugin.json` nor `SKILL.md`, a name that is not
     `^[a-z0-9-]{1,64}$`, and two plugins or two skills of one name are
-    refused. An inspection lists at most 10,000 files and 4 MiB of
-    diff, and marks the cut.
+    refused. The Servo reads the frontmatter of a `SKILL.md` from its
+    first 64 KiB, and refuses a `plugin.json`, a hooks file, an
+    `.mcp.json` or an `.lsp.json` of more than 1 MiB before it reads it.
+    An inspection lists at most 10,000 files and 4 MiB of diff, and
+    marks the cut.
+  - An error text that goes to the core, the `error` of `inspected` and
+    the reason of an `ended` of a start that failed, is valid UTF-8 of
+    at most 4,096 bytes, cut at a character with `…`, and quotes at most
+    64 characters of a name of the tree: a name can be megabytes long,
+    and a message of more than 16 MiB ends the connection of the Servo
+    with all its sessions.
 - **`Hello.extensions` is a list of harnesses.** It names the harnesses
   whose items this Servo takes. A Servo of this build sends `["claude"]`.
   A Servo that sends the field, even `[]`, answers `inspect`. The core

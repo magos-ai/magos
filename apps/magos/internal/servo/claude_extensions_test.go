@@ -100,11 +100,12 @@ func TestClaudeTurnsOffTheCheckoutPlugins(t *testing.T) {
 	assert.Equal(t, `{"autoMemoryEnabled":false,"disableClaudeAiConnectors":true,"enabledPlugins":{"a@m":false,"b@m":false}}`, args[i+1])
 }
 
-// A start whose items the Servo cannot give ends the session as failed,
-// starts no claude, and leaves no tree. Two items of one source take its
-// lock in turn.
+// A start whose items the Servo cannot give ends the session as failed, with
+// a reason of at most 4096 bytes, starts no claude, and leaves no tree. Two
+// items of one source take its lock in turn.
 func TestClaudeExtensionFailures(t *testing.T) {
 	repo, commit := itemsRepo(t)
+	long := repo.commit(map[string]string{"long/SKILL.md": longSkill})
 	missing := protocol.Extension{ID: uuid.NewV7(), Source: "file://" + filepath.Join(t.TempDir(), "missing"), Commit: commit, Name: "demo"}
 	for _, tc := range []struct {
 		name  string
@@ -120,6 +121,7 @@ func TestClaudeExtensionFailures(t *testing.T) {
 		{"two skills of one name", []protocol.Extension{repo.item(commit, "sketch", "sketch"), repo.item(commit, "sketch", "sketch")},
 			"two skills are named sketch"},
 		{"a missing path", []protocol.Extension{repo.item(commit, "missing", "missing")}, "the commit has no folder"},
+		{"an error past 4096 bytes", []protocol.Extension{repo.item(long, "long", "long")}, "…"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _, p := connected(t, Config{}, fakeHarness(t, "claude", "chat"), repo.allowFile)
@@ -129,6 +131,7 @@ func TestClaudeExtensionFailures(t *testing.T) {
 			e := body[protocol.Ended](p, 2, m.Session)
 			assert.Equal(t, protocol.EndingFailed, e.Outcome)
 			assert.Contains(t, e.Text, tc.want)
+			assert.LessOrEqual(t, len(e.Text), 4096)
 			assert.NoFileExists(t, filepath.Join(s.cfg.Dir, "sessions", m.Session.String(), "fake.json"), "claude started")
 			assert.NoDirExists(t, s.extensionsPath("sessions", m.Session.String()))
 		})

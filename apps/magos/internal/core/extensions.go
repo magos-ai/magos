@@ -55,12 +55,14 @@ func checkSource(s string) string {
 }
 
 // checkTreePath gives the path of a folder inside a repository, "" for none,
-// and the reason to refuse it, or "".
+// and the reason to refuse it, or "". A .git part, in any case, names no
+// folder of the repository: the Servo refuses it too.
 func checkTreePath(p *string) (string, string) {
 	if p == nil || *p == "" {
 		return "", ""
 	}
-	if !fs.ValidPath(*p) || *p == "." || strings.ContainsFunc(*p, isControl) {
+	dotGit := func(part string) bool { return strings.EqualFold(part, ".git") }
+	if !fs.ValidPath(*p) || *p == "." || strings.ContainsFunc(*p, isControl) || slices.ContainsFunc(strings.Split(*p, "/"), dotGit) {
 		return "", "the path is not a folder inside the repository"
 	}
 	return *p, ""

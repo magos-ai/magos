@@ -1,7 +1,10 @@
 package servo
 
 import (
+	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io/fs"
 	"os"
@@ -11,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -158,10 +162,11 @@ func TestTreeRefuses(t *testing.T) {
 // is refused, and leaves no tree: a .git/config can name a command that
 // each git in that folder runs.
 func TestTreeRefusesDotGit(t *testing.T) {
-	for _, tc := range []struct{ name, path string }{
-		{"a .git at the root", ".git"},
-		{"a .GIT in a folder", "a/.GIT"},
-		{"a .git with a code point that HFS+ drops", ".g\u200cit"},
+	for _, tc := range []struct{ name, path, item string }{
+		{"a .git at the root", ".git", ""},
+		{"a .GIT in a folder", "a/.GIT", ""},
+		{"a .git with a code point that HFS+ drops", ".g\u200cit", ""},
+		{"an item in a .Git", "a/.Git", "a/.Git"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := gitRepo(t)
@@ -170,8 +175,42 @@ func TestTreeRefusesDotGit(t *testing.T) {
 			for _, part := range slices.Backward(strings.Split(tc.path, "/")) {
 				tree = repo.mktree("040000 tree " + tree + "\t" + part)
 			}
-			dir, err := repo.treeOf(gitServo(t, repo.allowFile), repo.commitTree(tree), "")
+			dir, err := repo.treeOf(gitServo(t, repo.allowFile), repo.commitTree(tree), tc.item)
 			require.ErrorContains(t, err, "the tree holds .git at "+tc.path)
+			assert.NoDirExists(t, dir)
+		})
+	}
+}
+
+// A folder that git takes for a repository, the root too, is refused, and
+// leaves no tree: a git that runs in that folder, or below it, runs the
+// commands of its config. Git takes a folder with a HEAD and objects and
+// refs, of any kind, or a HEAD and a commondir, which names the folder of
+// objects and refs.
+func TestTreeRefusesARepository(t *testing.T) {
+	for _, tc := range []struct {
+		name, folder string
+		marks        []string // the entries of the folder, with %[1]s for a blob and %[2]s for a tree
+	}{
+		{"a repository at the root", "", []string{"100644 blob %[1]s\tHEAD", "040000 tree %[2]s\tobjects", "040000 tree %[2]s\trefs"}},
+		{"names in another case", "a", []string{"100644 blob %[1]s\thead", "040000 tree %[2]s\tOBJECTS", "040000 tree %[2]s\tRefs"}},
+		{"a HEAD with a commondir", "b", []string{"100644 blob %[1]s\tHEAD", "100644 blob %[1]s\tcommondir"}},
+		{"objects and refs that are files", "c", []string{"100644 blob %[1]s\tHEAD", "100755 blob %[1]s\tobjects", "100644 blob %[1]s\trefs"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := gitRepo(t)
+			blob := repo.gitIn("ref: refs/heads/main\n", "hash-object", "-w", "--stdin")
+			inner := repo.mktree("100644 blob " + blob + "\tkeep")
+			lines := make([]string, len(tc.marks))
+			for i, m := range tc.marks {
+				lines[i] = fmt.Sprintf(m, blob, inner)
+			}
+			tree := repo.mktree(lines...)
+			if tc.folder != "" {
+				tree = repo.mktree("040000 tree " + tree + "\t" + tc.folder)
+			}
+			dir, err := repo.treeOf(gitServo(t, repo.allowFile), repo.commitTree(tree), "")
+			require.ErrorContains(t, err, "the tree holds a git repository at "+cmp.Or(tc.folder, "."))
 			assert.NoDirExists(t, dir)
 		})
 	}
@@ -266,36 +305,105 @@ func TestFillRefuses(t *testing.T) {
 		{"an entry that is too long", []treeEntry{{modeFile, "x", strings.Repeat("a", maxEntry)}}, "an entry of the tree is longer than"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			// The list of ls-tree and the blobs of cat-file --batch, as git
-			// would give them for the entries.
-			var list, blobs strings.Builder
-			for i, e := range tc.entries {
-				id := fmt.Sprintf("%040x", i)
-				kind, size := "tree", "-"
-				if e.mode != modeFolder {
-					kind, size = "blob", strconv.Itoa(len(e.id))
-					fmt.Fprintf(&blobs, "%s blob %d\n%s\n", id, len(e.id), e.id)
-				}
-				fmt.Fprintf(&list, "%s %s %s %7s\t%s\x00", e.mode, kind, id, size, e.name)
-			}
+			list, blobs := lsTree(tc.entries)
 			parent := t.TempDir()
 			dir := filepath.Join(parent, "tree")
 			require.NoError(t, os.Mkdir(dir, 0o700))
 			root, err := os.OpenRoot(dir)
 			require.NoError(t, err)
 			defer root.Close()
-			entries, err := listTree(strings.NewReader(list.String()), maxTreeEntries)
+			entries, err := listTree(strings.NewReader(list), maxTreeEntries)
 			var got []treeEntry
 			if err == nil {
-				got, err = makeFolders(root, entries)
+				got, err = makeFolders(t.Context(), root, entries)
 			}
 			if err == nil {
-				err = writeBlobs(root, got, strings.NewReader(blobs.String()))
+				err = writeBlobs(t.Context(), root, got, strings.NewReader(blobs))
 			}
 			require.ErrorContains(t, err, tc.want)
 			assert.Equal(t, []string{"tree"}, namesIn(t, parent), "a name out of the tree")
 		})
 	}
+}
+
+// lsTree gives the list of ls-tree -r -t -z --long and the blobs of
+// cat-file --batch, as git would give them for entries: the mode, the
+// content of a file or a link, and the name of each.
+func lsTree(entries []treeEntry) (string, string) {
+	var list, blobs strings.Builder
+	for i, e := range entries {
+		id := fmt.Sprintf("%040x", i)
+		kind, size := "tree", "-"
+		if e.mode != modeFolder {
+			kind, size = "blob", strconv.Itoa(len(e.id))
+			fmt.Fprintf(&blobs, "%s blob %d\n%s\n", id, len(e.id), e.id)
+		}
+		fmt.Fprintf(&list, "%s %s %s %7s\t%s\x00", e.mode, kind, id, size, e.name)
+	}
+	return list.String(), blobs.String()
+}
+
+// deepPath gives the entries of a file whose path has n parts, in n-1
+// folders, each in the one before it.
+func deepPath(n int) []treeEntry {
+	entries := make([]treeEntry, 0, n)
+	for i := 1; i < n; i++ {
+		entries = append(entries, treeEntry{modeFolder, "", strings.Repeat("a/", i-1) + "a"})
+	}
+	return append(entries, treeEntry{modeFile, "x", strings.Repeat("a/", n-1) + "f"})
+}
+
+// rootFiles gives the entries of n files at the root, with names of size
+// bytes.
+func rootFiles(n, size int) []treeEntry {
+	entries := make([]treeEntry, n)
+	for i := range entries {
+		entries[i] = treeEntry{modeFile, "x", fmt.Sprintf("%0*d", size, i)}
+	}
+	return entries
+}
+
+// A path of more than 64 parts or of more than 1024 bytes, and more than
+// 16 MiB of names, are refused as the list comes: each folder of a deep path
+// costs each write and each removal below it. A list at these limits passes.
+func TestListTreeLimits(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		entries []treeEntry
+		want    string // "" for a list that passes
+	}{
+		{"a path of 64 parts", deepPath(64), ""},
+		{"a path of 65 parts", deepPath(65), "the tree has a path deeper than 64 folders"},
+		{"a path of 1024 bytes", rootFiles(1, 1024), ""},
+		{"a path of 1025 bytes", rootFiles(1, 1025), "the tree has a path longer than 1024 bytes"},
+		{"16 MiB of names", rootFiles(16384, 1024), ""},
+		{"more than 16 MiB of names", rootFiles(16385, 1024), "the tree has more than 16 MiB of names"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			list, _ := lsTree(tc.entries)
+			got, err := listTree(strings.NewReader(list), maxTreeEntries)
+			if tc.want != "" {
+				require.ErrorContains(t, err, tc.want)
+				return
+			}
+			require.NoError(t, err)
+			assert.Len(t, got, len(tc.entries))
+		})
+	}
+}
+
+// The write of the folders of a tree ends with its context: it runs after
+// git, out of the limit of git.
+func TestMakeFoldersEndsWithItsContext(t *testing.T) {
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	require.NoError(t, err)
+	defer root.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err = makeFolders(ctx, root, deepPath(3))
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Empty(t, namesIn(t, dir))
 }
 
 // The wait for the lock of a source ends with its context.
@@ -353,6 +461,32 @@ func TestMirrorSettings(t *testing.T) {
 	assert.Equal(t, "0", got)
 }
 
+// A first clone moves into its place only when git ends: while git runs, the
+// mirror does not exist, so a Servo that is killed in a clone leaves no
+// mirror with no source. A clone that stops leaves nothing.
+func TestMirrorClonesWhole(t *testing.T) {
+	gitRepo(t)
+	started := filepath.Join(t.TempDir(), "started")
+	t.Setenv("GIT_SSH_COMMAND", fakeShell(t, "touch "+started+"\nexec sleep 30"))
+	t.Setenv("GIT_SSH_VARIANT", "simple")
+	s := gitServo(t)
+	const source = "ssh://example.com/demo.git"
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.mirror(ctx, source, false)
+		done <- err
+	}()
+	require.Eventually(t, func() bool { _, err := os.Stat(started); return err == nil },
+		waitLimit, 10*time.Millisecond, "the ssh of git starts")
+	key := sha256.Sum256([]byte(source))
+	assert.NoDirExists(t, s.extensionsPath("sources", hex.EncodeToString(key[:])+".git"))
+	assert.Len(t, namesIn(t, s.extensionsPath("sources")), 1, "the clone")
+	cancel()
+	require.ErrorIs(t, <-done, context.Canceled)
+	assert.Empty(t, namesIn(t, s.extensionsPath("sources")))
+}
+
 // Two callers that need a new source at once get one mirror.
 func TestMirrorOnceForTwoCallers(t *testing.T) {
 	repo := gitRepo(t)
@@ -395,12 +529,13 @@ func TestRemoveTreeOfALink(t *testing.T) {
 	assert.FileExists(t, filepath.Join(ro, "f"))
 }
 
-// A start removes the trees that a Servo that was killed left, also a folder
-// in them that the person cannot write, and keeps the mirrors.
+// A start removes the trees and the clones of sources that a Servo that was
+// killed left, also a folder in them that the person cannot write, and keeps
+// the mirrors.
 func TestSweepAtStart(t *testing.T) {
 	dir := t.TempDir()
 	ext := filepath.Join(dir, "extensions")
-	for _, p := range []string{"sessions/x/ro", "inspect/y", "sources/z"} {
+	for _, p := range []string{"sessions/x/ro", "inspect/y", "sources/z", "sources/" + tempPrefix + "x"} {
 		require.NoError(t, os.MkdirAll(filepath.Join(ext, p), 0o700))
 	}
 	readOnlyFolder(t, filepath.Join(ext, "sessions", "x", "ro"))
@@ -409,6 +544,7 @@ func TestSweepAtStart(t *testing.T) {
 	assert.NoDirExists(t, filepath.Join(ext, "sessions", "x"))
 	assert.NoDirExists(t, filepath.Join(ext, "inspect", "y"))
 	assert.DirExists(t, filepath.Join(ext, "sources", "z"))
+	assert.NoDirExists(t, filepath.Join(ext, "sources", tempPrefix+"x"), "a clone that did not end")
 	for _, p := range []string{"sources", "sessions", "inspect"} {
 		info, err := os.Stat(filepath.Join(ext, p))
 		require.NoError(t, err)

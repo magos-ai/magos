@@ -3,6 +3,7 @@ package servo
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -80,6 +81,9 @@ func TestReadSkill(t *testing.T) {
 }
 
 func TestReadTreeRefuses(t *testing.T) {
+	// big is the white space that takes a JSON file past 1 MiB, after the
+	// manifest named.
+	big, named := strings.Repeat(" ", 1<<20), `{"name":"a"}`
 	for name, tc := range map[string]struct {
 		files map[string]string
 		want  string
@@ -98,6 +102,14 @@ func TestReadTreeRefuses(t *testing.T) {
 		"badyaml":  {map[string]string{"SKILL.md": "---\nname: [\n---\n"}, "SKILL.md"},
 		"badmcp":   {map[string]string{".claude-plugin/plugin.json": `{"name":"a"}`, ".mcp.json": `{`}, ".mcp.json"},
 		"abs path": {map[string]string{".claude-plugin/plugin.json": `{"name":"a","skills":"/etc"}`}, `the manifest path "/etc" leaves the tree`},
+		"long frontmatter": {
+			map[string]string{"SKILL.md": "---\nname: long\n" + strings.Repeat("#\n", 40000) + "---\n"},
+			"SKILL.md has no frontmatter in its first 64 KiB",
+		},
+		"big manifest": {map[string]string{manifestFile: named + big}, manifestFile + " is larger than 1 MiB"},
+		"big hooks":    {map[string]string{manifestFile: named, "hooks/hooks.json": "{}" + big}, "hooks/hooks.json is larger than 1 MiB"},
+		"big mcp":      {map[string]string{manifestFile: named, ".mcp.json": "{}" + big}, ".mcp.json is larger than 1 MiB"},
+		"big lsp":      {map[string]string{manifestFile: named, ".lsp.json": "{}" + big}, ".lsp.json is larger than 1 MiB"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := readTree(writeTree(t, tc.files))
@@ -105,6 +117,14 @@ func TestReadTreeRefuses(t *testing.T) {
 			assert.Contains(t, err.Error(), tc.want)
 		})
 	}
+}
+
+// A SKILL.md gives its frontmatter from its first 64 KiB: a longer body
+// stops nothing.
+func TestReadSkillWithALongBody(t *testing.T) {
+	got, err := readTree(writeTree(t, map[string]string{"SKILL.md": "---\nname: long\n---\n" + strings.Repeat("body\n", 1<<18)}))
+	require.NoError(t, err)
+	assert.Equal(t, "long", *got.Name)
 }
 
 func TestReadTreeLinkOutside(t *testing.T) {

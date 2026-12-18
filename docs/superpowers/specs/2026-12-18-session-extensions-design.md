@@ -448,9 +448,21 @@ of `ls-tree` as it comes, and checks all of it before it writes a file.
 It refuses a tree with a path part that is `.git` in any case, also
 after the code points that HFS+ drops are removed (`the tree holds .git
 at <path>`), a tree of more than 100,000 entries (`the tree has more
-than 100000 entries`) and a tree of more than 1 GiB of files (`the tree
-has more than 1 GiB of files`), and ends git as soon as a limit is
-passed.
+than 100000 entries`), a tree of more than 1 GiB of files (`the tree
+has more than 1 GiB of files`), a path of more than 64 parts (`the tree
+has a path deeper than 64 folders`) or 1,024 bytes (`the tree has a
+path longer than 1024 bytes`), a tree of more than 16 MiB of paths
+(`the tree has more than 16 MiB of names`), and a folder that git takes
+for a bare repository, the root too: a `HEAD` that is not a folder, with
+`objects` and `refs` or with `commondir`, in any case (`the tree holds a
+git repository at <path>`). It ends git as soon as a limit is passed.
+The core refuses the path of an item with a `.git` part (`the path is
+not a folder inside the repository`), and the Servo does too (`the tree
+holds .git at <path>`). It reads a `SKILL.md` frontmatter from its first
+64 KiB (`SKILL.md has no frontmatter in its first 64 KiB`), and refuses a
+manifest of more than 1 MiB (`<path> is larger than 1 MiB`). An error
+text that goes to the core is at most 4,096 bytes, cut with `…`, and
+quotes at most 64 characters of a name of the tree.
 
 ### The Servo: the inspection
 

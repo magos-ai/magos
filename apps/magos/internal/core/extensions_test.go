@@ -74,7 +74,7 @@ func TestExtensionSourceChecks(t *testing.T) {
 	}
 
 	badPath := "refused: the path is not a folder inside the repository"
-	for _, p := range []string{"../x", "/x", "x/", "x//y", ".", "a\x00b"} {
+	for _, p := range []string{"../x", "/x", "x/", "x//y", ".", "a\x00b", ".git", "a/.GIT/b", ".Git"} {
 		require.Equal(t, badPath, try(good+"/p", &p, sha), p)
 	}
 	badCommit := "refused: the commit is not a full commit id"

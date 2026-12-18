@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"unicode/utf8"
 
 	"uuid"
 
@@ -26,6 +27,10 @@ const (
 	demoPlugin = `{"name":"demo","version":"1.0.0"}`
 	demoSkill  = "---\nname: one\ndescription: first\n---\n"
 )
+
+// longSkill is a SKILL.md whose error is longer than 4096 bytes: the YAML
+// reader names each pair of its 100 keys of one name.
+var longSkill = "---\nname: demo\n" + strings.Repeat("x: 1\n", 100) + "---\n"
 
 // inspectOn sends m to a Servo on repo and gives its answer. The Servo stops
 // before it returns: the check of its stop finds no goroutine of a Servo,
@@ -159,6 +164,105 @@ func TestInspectErrors(t *testing.T) {
 		require.NotNil(t, got.Error)
 		assert.Contains(t, *got.Error, "neither")
 	})
+}
+
+// The error of an inspection reaches the core in a form that fits: valid
+// UTF-8 of at most 4096 bytes, cut with …, and a name of the tree in it is at
+// most 64 characters.
+func TestInspectErrorFits(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		files []string // the entries of the root, each "<mode> <content>\t<name>"
+		want  string
+	}{
+		{"a long error", []string{"100644 " + longSkill + "\tSKILL.md"}, "…"},
+		{"a long name", []string{"100644 {\"name\":\"" + strings.Repeat("A", 1000) + "\"}\t.claude-plugin/plugin.json"},
+			`the name "` + strings.Repeat("A", 64) + `…" is not`},
+		{"a name that is not UTF-8", []string{"100644 " + demoPlugin + "\t.claude-plugin/plugin.json", "120000 ../../x\t\xff"},
+			"the link \uFFFD leaves the tree"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := gitRepo(t)
+			var root, plugin []string
+			for _, f := range tc.files {
+				meta, name, _ := strings.Cut(f, "\t")
+				mode, content, _ := strings.Cut(meta, " ")
+				line := mode + " blob " + repo.gitIn(content, "hash-object", "-w", "--stdin") + "\t"
+				if dir, base, ok := strings.Cut(name, "/"); ok && dir == ".claude-plugin" {
+					plugin = append(plugin, line+base)
+					continue
+				}
+				root = append(root, line+name)
+			}
+			if plugin != nil {
+				root = append(root, "040000 tree "+repo.mktree(plugin...)+"\t.claude-plugin")
+			}
+			repo.commitTree(repo.mktree(root...))
+			got, _ := inspectOn(t, repo, protocol.Inspect{})
+			require.NotNil(t, got.Error)
+			assert.LessOrEqual(t, len(*got.Error), 4096)
+			assert.True(t, utf8.ValidString(*got.Error), "UTF-8")
+			assert.Contains(t, *got.Error, tc.want)
+			assert.NotContains(t, *got.Error, strings.Repeat("A", 65))
+		})
+	}
+}
+
+// inspectHead inspects the ref of repo on s, its HEAD for "", and gives the
+// commit.
+func inspectHead(t *testing.T, s *servo, repo *testRepo, ref string) (string, error) {
+	t.Helper()
+	m := protocol.Inspect{ID: uuid.NewV7(), Source: repo.url}
+	if ref != "" {
+		m.Ref = &ref
+	}
+	got, err := s.inspection(t.Context(), m)
+	if err != nil {
+		return "", err
+	}
+	return *got.Commit, nil
+}
+
+// An inspection with no ref takes the default branch of the source as it is
+// at that time: the mirror follows a change of it, with any git.
+func TestInspectFollowsTheDefaultBranch(t *testing.T) {
+	repo := gitRepo(t)
+	first := repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin})
+	repo.git("checkout", "-q", "-b", "next")
+	next := repo.commit(map[string]string{"a.txt": "a\n"})
+	// A fetch of git 2.48 or later moves HEAD of a mirror by itself, unless
+	// the config of the person says never; one of an older git never does.
+	global := filepath.Join(t.TempDir(), "gitconfig")
+	require.NoError(t, os.WriteFile(global, []byte("[fetch]\n\tfollowRemoteHEAD = never\n"), 0o600))
+	t.Setenv("GIT_CONFIG_GLOBAL", global)
+	s := gitServo(t, repo.allowFile)
+	for _, tc := range []struct{ branch, want string }{{"main", first}, {"next", next}} {
+		repo.git("checkout", "-q", tc.branch)
+		got, err := inspectHead(t, s, repo, "")
+		require.NoError(t, err)
+		assert.Equal(t, tc.want, got, tc.branch)
+	}
+}
+
+// A branch that the source deleted is gone from the mirror at its next
+// fetch, and the commit that it held stays for a pin.
+func TestInspectPrunesARef(t *testing.T) {
+	repo := gitRepo(t)
+	repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin})
+	repo.git("checkout", "-q", "-b", "gone")
+	pinned := repo.commit(map[string]string{"a.txt": "a\n"})
+	repo.git("checkout", "-q", "main")
+	s := gitServo(t, repo.allowFile)
+	got, err := inspectHead(t, s, repo, "gone")
+	require.NoError(t, err)
+	require.Equal(t, pinned, got)
+
+	repo.git("branch", "-q", "-D", "gone")
+	_, err = inspectHead(t, s, repo, "gone")
+	require.EqualError(t, err, "the ref is not a branch, a tag or a commit")
+	dir, err := repo.treeOf(s, pinned, "")
+	require.NoError(t, err)
+	assert.FileExists(t, filepath.Join(dir, "a.txt"))
 }
 
 // The fifth of five inspections at once waits for a place, and its wait ends

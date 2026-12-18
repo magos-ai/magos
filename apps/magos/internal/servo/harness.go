@@ -188,7 +188,7 @@ func (s *servo) itemsOf(ctx context.Context, m protocol.Start) (sessionItems, bo
 	items, err := s.sessionTrees(ctx, m.Session, exts)
 	if err != nil {
 		if !s.stopped(ctx, m.Session) {
-			s.emit(m.Session, failed(err.Error()))
+			s.emit(m.Session, failed(errorText(err)))
 		}
 		return sessionItems{}, false
 	}
