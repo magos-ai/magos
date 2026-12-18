@@ -6,6 +6,7 @@
 
 ## Updates
 
+- 2026-12-18 #136: Decision, Rests on, Revisit when and Options considered. Was: "The rail: a floating glass column from the top of the window, tinted as the Dock so that it stands off the chat, which holds the window buttons.", "A flame and "+" stand bare, as the icons in the Dock; initials stand on a plate of the agent's colour.", "The pill at the rail's edge marks the open tile.", "An agent shows as its character's flame, or as its initials by the setting Agent icons in Settings (⌘,)." and "The native window is built (#103) and the owner walks it."
 - 2026-12-17 #124: Decision. Was: "The rail: a floating glass column from the top of the window, which holds the window buttons.", "Under them, the switcher of workspaces: a pull-down with the workspaces, a check on the open one, and New Workspace….", "Under it, the main agent of the workspace on a round plate, then a tile for each project of the workspace, on a square plate, with the count of what waits for the person, and "+", which makes a project (#112).", and "No ★ marks a main agent, on the rail, on the tabs or in text: its shape and its first place say it."
 - 2026-12-07 #103: Decision. Was: "Under it, the main agent ★ of the workspace, then a tile for each project of the workspace, with the count of what waits for the person, and "+", which makes a project.", "The agents of the open project as tabs above the chat. The project's main agent is the first tab, marked ★ and named as the project.", ""+" ends the strip.", "⌃Tab switches the agents of the open project; ⌘1–9 switch workspaces.", and "The menu bar holds movement and windows: Back, the agents, the projects, the workspaces, the panel, and Open in New Window."
 - 2026-12-06 #108: Decision. Was: "When the Constructor comes is Q-8 in `PRODUCT.md`."
@@ -16,18 +17,19 @@
 
 The window follows Safari. Left to right:
 
-- The rail: a floating glass column from the top of the window, tinted
-  as the Dock so that it stands off the chat, which holds the window
-  buttons. Under them, the switcher of workspaces: a
+- The rail: a flat grey column from the top to the bottom of the
+  window, 90 pt wide, with a hairline on its right edge, which holds
+  the window buttons. Under them, the switcher of workspaces: a
   pull-down with the workspaces, a check on the open one, and New
   Workspace…. Its button is the open workspace's tile, with no chevron,
   on a stack, as a stack in the Dock: a layer for each other place, two
   at most, in the tile's own colour, which fan out on hover. Nothing of another workspace shows at rest. Under it, the
   main agent of the workspace, then a tile for each project of the
   workspace, with the count of what waits for the person, and "+",
-  which makes a project (#112). A flame and "+" stand bare, as the
-  icons in the Dock; initials stand on a plate of the agent's colour.
-  The pill at the rail's edge marks the open tile.
+  which makes a project (#112). A flame of 60 pt and "+" stand bare;
+  initials stand on a plate of the agent's colour. A grey plate marks
+  the open tile, and a lighter one the tile under the pointer; with
+  Increase Contrast, the open plate gets a ring.
   The runners button stays at its foot (PDR 0003, PDR 0024). No tile
   for Home: whether Home and the router stand above the workspaces is
   Q-9 in `PRODUCT.md` (PDR 0008).
@@ -56,7 +58,9 @@ The window follows Safari. Left to right:
   Tasks, the agent's sessions.
 
 An agent shows as its character's flame, or as its initials by the
-setting Agent icons in Settings (⌘,). The main agent of a workspace is
+setting Agent icons in the pane Appearance of Settings (⌘,). The same
+pane picks the appearance of the app: Auto, which follows macOS, Light
+or Dark. The main agent of a workspace is
 its flame in the workspace's colour in both (PDR 0023).
 
 The window opens a workspace on its main agent. A switch back to a
@@ -132,8 +136,12 @@ page #115.
   workspaces rarely; the floating glass rail; tabs that look native;
   the icons by a setting, to judge both in the live app.
 - The owner's choices on 2026-12-17, on screenshots of the live app
-  in both appearances: the rail tinted as the Dock, the faces with no
-  plate and larger, "+" with no frame, and the switcher as a stack.
+  in both appearances: the faces with no plate at rest, "+" with no
+  frame, and the switcher as a stack.
+- The owner's choices on 2026-12-18, on the live app and a throwaway
+  build of it in both appearances: a flat grey rail as Grok's, the plate
+  on the open tile, faces of 60 pt, a rail of 90 pt between the window
+  buttons and Back, and the appearance of the app in Settings.
 - The owner's choices on 2026-12-06, in the brainstorm of #104: three
   levels, a workspace, its projects and the agents of a project; the
   switcher of workspaces on top of the rail, and the projects on the
@@ -157,7 +165,7 @@ page #115.
 
 ## Revisit when
 
-The native window is built (#103) and the owner walks it.
+The chat of #15 is built, and the owner walks the window with it.
 
 ## Options considered
 
@@ -166,6 +174,13 @@ The native window is built (#103) and the owner walks it.
   ⌃⌘1–9.
 - ★ on a main agent: dropped on 2026-12-07 (#103), because its shape and
   its first place say it.
+- The floating glass rail tinted as the Dock, the pill at the rail's
+  edge on the open tile, and the faces of 48 pt: dropped on 2026-12-18
+  (#136). The owner found the gradient of the glass heavy, and chose a
+  flat grey column with larger faces. A grey ring on the open tile, as
+  Slack's, and a raised card, as Ice Cubes', were dropped the same day
+  for the plate. A rail of 98 pt, with the window buttons in its middle,
+  was dropped because Back runs over it.
 - Plain glass on the rail: dropped on 2026-12-17 (#124). On the white
   chat it takes the chat's colour and fades into it, at 1.03:1; the tint
   as the Dock gives 1.40:1, and 1.80:1 in dark mode.
@@ -178,7 +193,7 @@ The native window is built (#103) and the owner walks it.
   and square for a project: dropped on 2026-12-17 (#124). The plates at
   rest drew more than the characters, and the pill marks the open tile.
   A plate on the open tile alone, as a sidebar's selection, was dropped
-  too.
+  too; it came back on 2026-12-18 (#136).
 - A dashed frame around "+": dropped on 2026-12-17 (#124). With bare
   faces it was the strongest frame on the rail.
 - The switcher as a tile with a chevron: dropped on 2026-12-17 (#124),
@@ -211,4 +226,4 @@ The native window is built (#103) and the owner walks it.
 
 PDR 0003, PDR 0008, PDR 0010, PDR 0013, PDR 0017, PDR 0023, PDR 0024,
 PDR 0025, #15, #63, #81, #103, #104, #105, #106, #107, #108, #109,
-#112, #115
+#112, #115, #136

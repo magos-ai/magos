@@ -42,7 +42,8 @@ struct AgentTabs: View {
     .overlay(Capsule().strokeBorder(.separator, lineWidth: 0.5))
     // #108 makes the tabs past the track scroll.
     .clipShape(Capsule())
-    .padding(.trailing, 8)
+    // The rail stands at the window's edge, so the track gets its own gap.
+    .padding(.horizontal, 8)
     .padding(.bottom, 8)
     .overlay(alignment: .bottom) { Divider() }
     .accessibilityElement(children: .contain)

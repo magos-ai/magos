@@ -35,12 +35,17 @@ enum WorkspaceLook {
     String(format: "#%06X", value(key))
   }
 
-  /// The colour of the glyph on a tile of that colour, as `#RRGGBB`: dark on
-  /// the light colours and on the grey of no colour, where white is under
-  /// the 3:1 of a glyph.
+  /// The colour of the glyph on a tile of that colour, as `#RRGGBB`: on the
+  /// light colours and on the grey of no colour, where white is under the
+  /// 3:1 of a glyph, a dark tone of the tile's colour, its red, green and
+  /// blue at 40%: 3.9–4.8:1, softer than near-black.
   static func onHex(_ key: String?) -> String {
     let light = ["amber", "orange", "green", "teal"].contains(key)
-    return light || !palette.contains { $0.key == key } ? "#1E2030" : "#FFFFFF"
+    guard light || !palette.contains(where: { $0.key == key }) else { return "#FFFFFF" }
+    let tone = [16, 8, 0].reduce(UInt32(0)) { tone, shift in
+      tone | UInt32((Double((value(key) >> shift) & 0xFF) * 0.4).rounded()) << shift
+    }
+    return String(format: "#%06X", tone)
   }
 
   /// The colour of the glyph on a tile of that colour.

@@ -17,9 +17,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// page stacks outlive a close of the window.
   private(set) lazy var places = WindowPlaces(workspaces: workspaces, sessions: store)
 
-  /// The delegate of the notifications is set before the launch ends, so
-  /// that a click on a notification that opens the app reaches it.
+  /// The appearance is set before the first window, so that no window
+  /// opens in the other one. The delegate of the notifications is set before
+  /// the launch ends, so that a click on a notification that opens the app
+  /// reaches it.
   func applicationWillFinishLaunching(_ notification: Notification) {
+    NSApp.appearance = AppAppearance.stored().appearance
     // Out of a bundle, UNUserNotificationCenter stops the process.
     if Bundle.main.bundleURL.pathExtension == "app" {
       notifier.start()
