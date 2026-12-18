@@ -14,7 +14,10 @@ struct MagosApp: App {
     Window("Magos", id: "main") {
       MainView(
         workspaces: delegate.workspaces, store: delegate.store, agents: delegate.agents,
-        places: delegate.places, checks: delegate.checks)
+        places: delegate.places
+      )
+      // Each sheet of the library reads the answers of the checks.
+      .environment(delegate.checks)
     }
     // The title of the open workspace or project stands in the toolbar.
     .windowToolbarStyle(.unified)

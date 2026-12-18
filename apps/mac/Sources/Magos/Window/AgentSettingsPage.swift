@@ -84,17 +84,11 @@ struct AgentSettingsPage: View {
     .formStyle(.grouped)
     .task { await workspaces.loadResources() }
     // Again when a Servo comes online, or the page shows another owner.
-    .task(id: Check(owner: owner, online: online)) {
+    .task(id: online ? owner : nil) {
       if online {
         checks.check(workspaces.extensions(of: owner))
       }
     }
-  }
-
-  /// What starts the checks of the page again.
-  private struct Check: Hashable {
-    let owner: GrantOwner
-    let online: Bool
   }
 
   private var head: some View {

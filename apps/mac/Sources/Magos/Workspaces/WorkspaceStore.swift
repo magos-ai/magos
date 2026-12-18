@@ -187,7 +187,7 @@ final class WorkspaceStore {
     waiting.insert(id)
     adding = Task {
       finish(await send(.addGrant(add), id), id: id, kind: "grant") {
-        change(grantsOf: owner) { grants in
+        change(owner, \.grants, \.grants) { grants in
           if !grants.contains(where: { $0.id == id }) {
             grants.append(grant)
           }
@@ -208,7 +208,7 @@ final class WorkspaceStore {
       removing.remove(grant)
       switch result.outcome {
       case .done, .alreadyDone:
-        change(grantsOf: owner) { $0.removeAll { $0.id == grant } }
+        change(owner, \.grants, \.grants) { $0.removeAll { $0.id == grant } }
       default:
         refusals[grant] = result.reason ?? "The core did not remove the grant."
       }
@@ -225,7 +225,7 @@ final class WorkspaceStore {
     adding = Task {
       let message = Message.changeGrant(ChangeGrant(id: id, grant: grant, hint: hint))
       finish(await send(message, id), id: id, kind: "change") {
-        change(grantsOf: owner) { grants in
+        change(owner, \.grants, \.grants) { grants in
           if let index = grants.firstIndex(where: { $0.id == grant }) {
             grants[index].hint = hint
           }
@@ -238,16 +238,20 @@ final class WorkspaceStore {
   /// The grants of a workspace or a project, or none when the list does not
   /// hold it.
   func grants(of owner: GrantOwner) -> [Grant] {
-    switch owner {
-    case .workspace(let id):
-      return workspaces.first { $0.id == id }?.grants ?? []
-    case .project(let id):
-      return workspaces.lazy.flatMap(\.projects).first { $0.id == id }?.grants ?? []
-    }
+    field(owner, \.grants, \.grants) ?? []
   }
 
-  private func change(grantsOf owner: GrantOwner, _ change: (inout [Grant]) -> Void) {
-    self.change(owner, \.grants, \.grants, change)
+  /// The field of the workspace or the project of owner, by its key path in
+  /// each, or nil when the list does not hold it.
+  private func field<T>(
+    _ owner: GrantOwner, _ workspace: KeyPath<Workspace, T>, _ project: KeyPath<Project, T>
+  ) -> T? {
+    switch owner {
+    case .workspace(let id):
+      return workspaces.first { $0.id == id }?[keyPath: workspace]
+    case .project(let id):
+      return workspaces.lazy.flatMap(\.projects).first { $0.id == id }?[keyPath: project]
+    }
   }
 
   /// Changes the field of the workspace or the project of owner, by its key
@@ -275,25 +279,14 @@ final class WorkspaceStore {
   /// The name of a workspace or a project, or "" when the list does not
   /// hold it.
   func name(of owner: GrantOwner) -> String {
-    switch owner {
-    case .workspace(let id):
-      return workspaces.first { $0.id == id }?.name ?? ""
-    case .project(let id):
-      return workspaces.lazy.flatMap(\.projects).first { $0.id == id }?.name ?? ""
-    }
+    field(owner, \.name, \.name) ?? ""
   }
 
   /// The skills and plugins of a workspace or a project, by name, or none
   /// when the list does not hold it. The core lists them in the order of
   /// their adds, and an update is an add: by name, a row never jumps.
   func extensions(of owner: GrantOwner) -> [Extension] {
-    let items: [Extension]?
-    switch owner {
-    case .workspace(let id):
-      items = workspaces.first { $0.id == id }?.extensions
-    case .project(let id):
-      items = workspaces.lazy.flatMap(\.projects).first { $0.id == id }?.extensions
-    }
+    let items = field(owner, \.extensions, \.extensions) ?? nil
     return (items ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
   }
 
