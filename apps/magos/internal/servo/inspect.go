@@ -41,17 +41,12 @@ func (s *servo) inspect(ctx context.Context, c *conn, m protocol.Inspect) {
 }
 
 // inspection reads the skill or the plugin at the link of m, and the diff
-// from m.From when it is set.
+// from m.From when it is set. With no ref, it takes the last release that
+// holds the folder, else HEAD.
 func (s *servo) inspection(ctx context.Context, m protocol.Inspect) (protocol.Inspected, error) {
-	ref := "HEAD"
-	if m.Ref != nil {
-		ref = *m.Ref
-		if strings.HasPrefix(ref, "-") || len(ref) > maxRef || strings.ContainsFunc(ref, func(r rune) bool { return r <= ' ' || r == 0x7f }) {
-			return protocol.Inspected{}, errors.New("the ref is not a branch, a tag or a commit")
-		}
-	}
-	if m.From != nil && !commitPattern.MatchString(*m.From) {
-		return protocol.Inspected{}, fmt.Errorf("the source has no commit %s", *m.From)
+	ref, err := inspectRef(m)
+	if err != nil {
+		return protocol.Inspected{}, err
 	}
 	leave, err := s.inspectPlace(ctx)
 	if err != nil {
@@ -63,7 +58,7 @@ func (s *servo) inspection(ctx context.Context, m protocol.Inspect) (protocol.In
 		return protocol.Inspected{}, err
 	}
 	defer unlock()
-	mirror, err := s.mirror(ctx, m.Source, true)
+	mirror, ref, err := s.inspectedRef(ctx, m, ref)
 	if err != nil {
 		return protocol.Inspected{}, err
 	}
@@ -93,20 +88,84 @@ func (s *servo) inspection(ctx context.Context, m protocol.Inspect) (protocol.In
 		return protocol.Inspected{}, err
 	}
 	got.ID, got.Commit, got.Files = m.ID, &commit, &files
+	name, err := s.refName(ctx, mirror, ref)
+	if err != nil {
+		return protocol.Inspected{}, err
+	}
+	if name != "" {
+		got.Ref = &name
+	}
 	if cut {
 		got.FilesCut = &cut
 	}
 	if m.From != nil {
-		diff, cut, err := s.diff(ctx, mirror, m, commit)
+		err = s.compare(ctx, mirror, m, &got)
 		if err != nil {
 			return protocol.Inspected{}, err
 		}
-		got.Diff = &diff
-		if cut {
-			got.DiffCut = &cut
-		}
 	}
 	return got, nil
+}
+
+// compare gives got the diff of m.Path from m.From to its commit, and
+// whether its commit comes after m.From.
+func (s *servo) compare(ctx context.Context, mirror string, m protocol.Inspect, got *protocol.Inspected) error {
+	commit := *got.Commit
+	diff, cut, err := s.diff(ctx, mirror, m, commit)
+	if err != nil {
+		return err
+	}
+	got.Diff = &diff
+	if cut {
+		got.DiffCut = &cut
+	}
+	ahead, err := s.isAhead(ctx, mirror, commit, *m.From)
+	if err != nil {
+		return err
+	}
+	got.Ahead = &ahead
+	return nil
+}
+
+// inspectRef gives the ref that m names, or "" for none, and refuses a ref
+// that starts like a flag of git and a from that is no full commit id.
+func inspectRef(m protocol.Inspect) (string, error) {
+	ref := ""
+	if m.Ref != nil {
+		ref = *m.Ref
+		if strings.HasPrefix(ref, "-") || len(ref) > maxRef || strings.ContainsFunc(ref, func(r rune) bool { return r <= ' ' || r == 0x7f }) {
+			return "", errors.New("the ref is not a branch, a tag or a commit")
+		}
+	}
+	if m.From != nil && !commitPattern.MatchString(*m.From) {
+		return "", fmt.Errorf("the source has no commit %s", *m.From)
+	}
+	return ref, nil
+}
+
+// inspectedRef gives the mirror of m.Source and the ref to read in it. A
+// full commit id that the mirror holds needs no fetch, so Show Contents
+// works with the source out of reach. With no ref, it is the last release
+// that holds the folder of m, else HEAD. The caller holds lockSource of the
+// source.
+func (s *servo) inspectedRef(ctx context.Context, m protocol.Inspect, ref string) (string, string, error) {
+	if commitPattern.MatchString(ref) {
+		mirror, err := s.commitIn(ctx, m.Source, ref)
+		return mirror, ref, err
+	}
+	mirror, err := s.mirror(ctx, m.Source, true)
+	if err != nil || ref != "" {
+		return mirror, ref, err
+	}
+	path := ""
+	if m.Path != nil {
+		path = *m.Path
+	}
+	tag, err := s.lastRelease(ctx, mirror, path)
+	if err != nil || tag == "" {
+		return mirror, "HEAD", err
+	}
+	return mirror, "refs/tags/" + tag, nil
 }
 
 // inspectPlace takes a place among the inspections that run, and gives the
