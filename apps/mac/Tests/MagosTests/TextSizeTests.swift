@@ -29,7 +29,7 @@ import Testing
 }
 
 /// ⌘= makes the text bigger, also with Caps Lock on and from the keypad;
-/// ⌥⌘= and ⌘- do not.
+/// ⇧⌘=, the ⌘+ of the menu, ⌥⌘=, ⌃⌘= and ⌘- do not.
 @Test func commandEqualsIsTheBiggerKey() {
   func key(_ characters: String, _ flags: NSEvent.ModifierFlags) -> NSEvent {
     NSEvent.keyEvent(
@@ -40,6 +40,8 @@ import Testing
   #expect(TextSize.isBiggerKey(key("=", .command)))
   #expect(TextSize.isBiggerKey(key("=", [.command, .capsLock])))
   #expect(TextSize.isBiggerKey(key("=", [.command, .numericPad])))
+  #expect(!TextSize.isBiggerKey(key("=", [.command, .shift])))
   #expect(!TextSize.isBiggerKey(key("=", [.command, .option])))
+  #expect(!TextSize.isBiggerKey(key("=", [.command, .control])))
   #expect(!TextSize.isBiggerKey(key("-", .command)))
 }
