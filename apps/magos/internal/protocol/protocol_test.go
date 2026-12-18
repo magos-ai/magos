@@ -2,6 +2,8 @@ package protocol
 
 import (
 	"bytes"
+	"encoding/json/jsontext"
+	json "encoding/json/v2"
 	"fmt"
 	"os"
 	"reflect"
@@ -103,6 +105,28 @@ func TestThreeHardestMessages(t *testing.T) {
 		kinds = append(kinds, fmt.Sprintf("%T", a))
 	}
 	assert.Equal(t, []string{"protocol.FileRef", "protocol.LinkRef"}, kinds, "attachments of line 3")
+}
+
+// Each line of refused.jsonl holds a message that misses a field that is not
+// T?, or gives it as null. Unmarshal refuses it with an error that names that
+// field, as the Swift types do, and gives no zero value in its place.
+func TestRefusedLines(t *testing.T) {
+	data, err := os.ReadFile("../../../../packages/protocol/refused.jsonl")
+	require.NoError(t, err)
+	lines := slices.Collect(bytes.Lines(data))
+	require.NotEmpty(t, lines, "lines of refused.jsonl")
+	for i, line := range lines {
+		var tc struct {
+			Name    string         `json:"name"`
+			Missing string         `json:"missing"`
+			Line    jsontext.Value `json:"line"`
+		}
+		require.NoError(t, json.Unmarshal(line, &tc, json.RejectUnknownMembers(true)), "line %d", i+1)
+		t.Run(tc.Name, func(t *testing.T) {
+			var m Message
+			assert.ErrorContains(t, Unmarshal(tc.Line, &m), fmt.Sprintf("has no %q", tc.Missing))
+		})
+	}
 }
 
 // A tag that this side does not know decodes into the Unknown type of its

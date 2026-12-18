@@ -487,9 +487,9 @@ func TestRefusedEventsAreAckedNotStored(t *testing.T) {
 	assert.Equal(t, 1, logs.count(fmt.Sprintf("[WARN] skipped: event %d ", unknown)), "skipped lines of event %d", unknown)
 }
 
-// An event with no body, and a question with no form, decode from a line, as
-// Go skips a field that is not there. The log could not give them back, so
-// the core refuses them, and each client and the next start read the log.
+// A question with a form of a kind that the core does not know decodes from
+// a line, and does not encode. The log could not give it back, so the core
+// refuses it, and each client and the next start read the log.
 func TestBodyTheCoreCannotReadBackIsRefused(t *testing.T) {
 	dir := shortDir(t)
 	v, s := uuid.NewV7(), uuid.NewV7()
@@ -500,25 +500,18 @@ func TestBodyTheCoreCannotReadBackIsRefused(t *testing.T) {
 	sv, _ := servo(t, sock, v, resume{live: []uuid.UUID{s}, last: 0})
 	c.read(3)
 
-	sv.sendLine(`{"t":"event","seq":1,"session":"` + s.String() + `","at":7}`)
-	sv.ack(1)
+	sv.event(1, s, protocol.AgentText{Text: "before it"})
+	require.Equal(t, protocol.AgentText{Text: "before it"}, c.read(1)[0].Body, "entry, want the one of event 1")
 	sv.sendLine(`{"t":"event","seq":2,"session":"` + s.String() + `` +
-		`","at":7,"body":{"kind":"question","id":"` + uuid.NewV7().String() + `","header":"h","text":"q"}}`)
+		`","at":7,"body":{"kind":"question","id":"` + uuid.NewV7().String() + `","header":"h","text":"q",` +
+		`"form":{"kind":"later"},"secret":false,"attachments":[]}}`)
 	sv.ack(2)
-	sv.event(3, s, protocol.AgentText{Text: "after them"})
-	require.Equal(t, protocol.AgentText{Text: "after them"}, c.read(1)[0].Body, "entry, want the one of event 3")
-	// A form of a kind that the core does not know does not encode.
-	sv.sendLine(`{"t":"event","seq":4,"session":"` + s.String() + `` +
-		`","at":7,"body":{"kind":"question","id":"` + uuid.NewV7().String() + `","header":"h","text":"q","form":{"kind":"later"}}}`)
-	sv.ack(4)
-	for _, n := range []int{1, 2, 4} {
-		line := fmt.Sprintf("[WARN] refused: event %d of Servo %s: the core cannot read the body back: ", n, v)
-		assert.Equal(t, 1, logs.count(line), "lines %q in the log", line)
-	}
+	line := fmt.Sprintf("[WARN] refused: event 2 of Servo %s: the core cannot read the body back: ", v)
+	assert.Equal(t, 1, logs.count(line), "lines %q in the log", line)
 
-	// Event 4 is the last one, so stored counts a refused event.
-	_, w := servo(t, sock, v, resume{live: []uuid.UUID{s}, last: 4})
-	require.Equal(t, int64(4), w.Stored, "stored of the welcome")
+	// Event 2 is the last one, so stored counts a refused event.
+	_, w := servo(t, sock, v, resume{live: []uuid.UUID{s}, last: 2})
+	require.Equal(t, int64(2), w.Stored, "stored of the welcome")
 	require.Equal(t, "ServoConnected", kinds(c.read(1)), "entry, want the servoConnected of the new connection")
 
 	stop()
@@ -905,15 +898,19 @@ func TestBadLineClosesOnlyThatConnection(t *testing.T) {
 	bad.sendLine(`{"t":`)
 	long, _ := client(t, sock, nil)
 	long.sendLine(strings.Repeat("a", protocol.MaxMessageBytes+1))
+	// A command with no id would get the result of the first such command.
+	noID, _ := client(t, sock, nil)
+	noID.sendLine(`{"t":"cancel","session":"` + s.String() + `"}`)
 	require.True(t, bad.closed(), "a connection with a bad line stays open")
 	require.True(t, long.closed(), "a connection with a long line stays open")
+	require.True(t, noID.closed(), "a connection with a command with no id stays open")
 
 	sv, _ := servo(t, sock, v, resume{live: []uuid.UUID{s}, last: 0})
 	sv.event(1, s, protocol.AgentText{Text: "after"})
 	want := "Dispatched ServoLost ServoConnected ServoLost ServoConnected AgentText"
 	require.Equal(t, want, kinds(c.read(6)), "entries")
 	assert.Equal(t, 1, logs.count("[WARN] closed: Servo "+v.String()+": "), "closed lines of the Servo")
-	assert.Equal(t, 1, logs.count("[WARN] closed: a client: "), "closed lines of a client")
+	assert.Equal(t, 2, logs.count("[WARN] closed: a client: "), "closed lines of a client")
 }
 
 func TestServoHelloWithNoServoClosesOnlyThatConnection(t *testing.T) {

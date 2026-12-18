@@ -182,8 +182,8 @@ func nullable(id *uuid.UUID) any {
 var errTooLong = errors.New("the body is longer than protocol.MaxBodyBytes as JSON")
 
 // errUnreadable means that the body of an entry does not encode, or does not
-// decode back as an EventBody, as a body with no kind or a question with no
-// form.
+// decode back as an EventBody, as a question with a form of a kind that the
+// core does not know.
 var errUnreadable = errors.New("the core cannot read the body back")
 
 // add stores e with a new seq, and returns it. servoSeq is the Servo's number

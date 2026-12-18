@@ -106,7 +106,9 @@ and in the centre (ADR 0013).
 - `packages/`: code that two directories of `apps/` or more use.
   - `packages/protocol`: the schema of the control protocol,
     `schema.json`; sample messages, one a line, in `samples.jsonl`; the
-    recorded cases, entries in and state out, in `cases/`; and the
+    messages that both sides refuse, each with the field that it misses,
+    in `refused.jsonl`; the recorded cases, entries in and state out, in
+    `cases/`; and the
     Swift package `MagosProtocol`, with the Swift types generated from
     the schema (ADR 0004) and two files by hand: `Fold.swift`, the
     same fold as `fold.go`, and `LineCutter.swift`, which cuts a stream
@@ -176,7 +178,11 @@ only code that touches `core.db`, in SQLite (ADR 0005).
   line, at most 16 MiB. A side never sends a longer line, and closes
   the connection on one. The two sides of a connection must have the
   same version. A side skips a field, a message kind or a body kind
-  that it does not know. The core and the Servo log each message kind
+  that it does not know. A side refuses a message that misses a field
+  that is not optional in the schema, or gives it as null: the message
+  does not decode, the error names the field, and the side closes the
+  connection, as on each line that does not decode (#127). The core and
+  the Servo log each message kind
   and body kind that they skip, and skip a field with no log line. A
   new field is added within v1 as an optional one, and a peer of an
   older build skips a field that it does not know (ADR 0008). The

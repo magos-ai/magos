@@ -8,8 +8,11 @@ repository.
   types of the protocol from `schema.json`. Run it after each change of
   the schema, and commit the files that it writes. A test of
   `apps/magos` fails when a generated file differs from the schema.
-- `make check-magos` tests `schema.json`, `samples.jsonl` and `cases/`
-  against the Go code, also on Linux.
+- `make check-magos` tests `schema.json`, `samples.jsonl`,
+  `refused.jsonl` and `cases/` against the Go code, also on Linux.
+  `refused.jsonl` holds messages that both sides refuse: each line
+  names the field that its message misses or gives as null, and the Go
+  and the Swift tests check that the decoder names it.
 - `make check-mac`, on macOS only, checks the Swift package:
   `swift format lint --strict`, and `swift test` on the toolchain of
   Xcode. When `xcode-select -p` names the Command Line Tools, it runs

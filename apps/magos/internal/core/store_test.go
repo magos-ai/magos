@@ -253,7 +253,8 @@ func TestVersionOneKeepsItsLog(t *testing.T) {
 		`INSERT INTO core (id) VALUES ('` + uuid.NewV7().String() + `')`,
 		`INSERT INTO log (at, kind, body) VALUES (1, 'servoLost', '{"kind":"servoLost"}')`,
 		`INSERT INTO log (at, kind, body, command) VALUES (2, ` +
-			`'dispatched', '{"kind":"dispatched","command":"` + cmd.String() + `"}', '` + cmd.String() + `')`,
+			`'dispatched', '{"kind":"dispatched","command":"` + cmd.String() + `","servo":"` + uuid.NewV7().String() +
+			`","harness":"claude","prompt":"p"}', '` + cmd.String() + `')`,
 		`PRAGMA user_version = 1`,
 	} {
 		_, err = db.Exec(q)
