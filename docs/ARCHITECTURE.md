@@ -61,13 +61,13 @@ and in the centre (ADR 0013).
     `extensions.go` runs the commands of the library,
     `store_extensions.go` keeps its table, and `inspect.go` forwards an
     inspection to a Servo. In the Servo, `git.go` runs git,
-    `extensions.go` keeps the mirrors and the trees of a session,
-    `tree.go` writes and reads a tree, and `inspect.go` answers an
-    inspection. The data folder of the Servo holds its `id`, the `files` and the harness `logs` of the
+    `extensions.go` keeps the mirrors and writes a tree, `tree.go` reads
+    a tree, and `inspect.go` answers an inspection. The data folder of
+    the Servo holds its `id`, the `files` and the harness `logs` of the
     sessions, the folders of the sessions in `sessions`, the mirrors and
-    the trees of the library in `extensions`, and
-    `checkouts`, which the person writes: one line
-    `owner/name /absolute/path` a repository. `internal/protocol` holds the types of the control protocol:
+    the trees of the library in `extensions`, and `checkouts`, which the
+    person writes: one line `owner/name /absolute/path` a repository.
+    `internal/protocol` holds the types of the control protocol:
     the program in `cmd/protocolgen` generates `protocol.go` from the
     schema (ADR 0004). Its other files are written by hand: `generate.go`
     holds the doc of the package and its `go:generate` line; `line.go` reads

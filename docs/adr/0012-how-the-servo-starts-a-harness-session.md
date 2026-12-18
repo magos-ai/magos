@@ -40,7 +40,8 @@
 - 2026-12-18 #94: Decision, *Every harness*. Was: "Once, at its first harness process, the Servo takes the `PATH` of the person's login shell".
 - 2026-12-18 #94: Decision, *Codex*. Was: "Which parts a session gets is #94's."
 - 2026-12-18 #94: Consequences. Was: "and a plugin that its settings turn on from the person's install." and "Until #94 a Claude Code session has no plugin and runs on the defaults of Claude Code,".
-- 2026-12-18 #94: Options considered. Was: "`--setting-sources project --strict-mcp-config`, as the way to keep the connectors of the claude.ai account out."
+- 2026-12-18 #94: Options considered. Two options added: `--strict-mcp-config`, and a plugin that the checkout's settings turn on left as it is.
+- 2026-12-18 #94: Confirmation. Was: "`TestLoginPath` and `TestHarnessEnv` check the environment; `TestSessionTakesNoDefaultFolder` checks the guard."
 
 ## Context
 

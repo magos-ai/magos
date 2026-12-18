@@ -7,12 +7,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"strings"
 	"syscall"
 	"time"
 )
+
+// emptyTree is the id of the tree with no entry, in a repository of SHA-1.
+const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 // gitRunner runs the git of the person, on the PATH of the login shell, with
 // the person's own config and credentials.
@@ -31,33 +35,54 @@ type gitError struct {
 
 func (e *gitError) Error() string { return "git " + e.sub + ": " + e.line }
 
+// gitIO holds the streams of a run of git.
+type gitIO struct {
+	in  io.Reader // the stdin of git, nil for none
+	out io.Writer // the stdout of git, nil for none
+}
+
 // run runs git with args in the repository gitDir, or in none when it is
-// empty, with its stdout into out, nil for none. Git runs in a session of
-// its own, with no terminal and no prompt, and its group ends at the end of
-// ctx or after limit. When git ends by itself with an error, the error is a
-// *gitError; else it names the limit or the cancel that ended git.
-func (g *gitRunner) run(ctx context.Context, gitDir string, out io.Writer, args ...string) error {
+// empty, with the streams std. Git runs in a session of its own, with no
+// terminal and no prompt, and its group ends at the end of ctx or after
+// limit. When git ends by itself with an error, the error is a *gitError;
+// else it names the limit or the cancel that ended git.
+func (g *gitRunner) run(ctx context.Context, gitDir string, std gitIO, args ...string) error {
 	g.login.use()
 	sub := args[0]
+	// No run reads the attributes of a tree of the source: git 2.43 to
+	// 2.45.2 read them from HEAD in a bare repository, and attr.tree of the
+	// person can name a tree. An older git skips the key.
+	global := []string{"-c", "attr.tree=" + emptyTree}
 	if gitDir != "" {
 		// --git-dir, not the folder of the process: a config with
 		// safe.bareRepository=explicit takes a bare repository only so, and
 		// it comes before GIT_DIR of the environment.
-		args = append([]string{"--git-dir=" + gitDir}, args...)
+		global = append(global, "--git-dir="+gitDir)
 	}
+	args = append(global, args...)
 	ctx, cancel := context.WithTimeoutCause(ctx, g.limit, fmt.Errorf("git ran longer than %v", g.limit))
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Env = append(os.Environ(), "GIT_ALLOW_PROTOCOL="+g.allow, "GIT_TERMINAL_PROMPT=0")
-	cmd.Stdout = out
+	// GIT_NO_REPLACE_OBJECTS: a refs/replace that the mirror fetched from
+	// the source changes no object of a pinned commit.
+	cmd.Env = append(os.Environ(), "GIT_ALLOW_PROTOCOL="+g.allow, "GIT_TERMINAL_PROMPT=0", "GIT_NO_REPLACE_OBJECTS=1")
+	cmd.Stdin, cmd.Stdout = std.in, std.out
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	// Git leads a session of its own, with no terminal to prompt on, and the
-	// end of ctx sends SIGTERM to its whole group, as ssh.
+	// end of ctx sends SIGTERM to its whole group, as ssh. WaitDelay is the
+	// grace of the group: then Go kills git alone.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Cancel = func() error { return signalGroup(cmd.Process.Pid, syscall.SIGTERM) }
 	cmd.WaitDelay = time.Second
 	err := cmd.Run()
+	if ctx.Err() != nil && cmd.Process != nil {
+		// After the grace, SIGKILL ends the rest of the group, as an ssh that
+		// ignores SIGTERM. A group with a process left keeps its id.
+		if kerr := signalGroup(cmd.Process.Pid, syscall.SIGKILL); kerr != nil {
+			log.Printf("[WARN] end the group of git %s: %v", sub, kerr)
+		}
+	}
 	if err == nil {
 		return nil
 	}
@@ -77,6 +102,6 @@ func (g *gitRunner) run(ctx context.Context, gitDir string, out io.Writer, args 
 // its ends.
 func (g *gitRunner) output(ctx context.Context, gitDir string, args ...string) (string, error) {
 	var out strings.Builder
-	err := g.run(ctx, gitDir, &out, args...)
+	err := g.run(ctx, gitDir, gitIO{out: &out}, args...)
 	return strings.TrimSpace(out.String()), err
 }

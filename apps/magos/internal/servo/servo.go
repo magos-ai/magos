@@ -57,10 +57,13 @@ type servo struct {
 	// termWait is the wait between the SIGTERM and the SIGKILL of the
 	// process group of a harness.
 	termWait time.Duration
-	// mirrorMu guards mirrorLocks: the lock of each source by its link, which
-	// lockSource gives.
+	// mirrorMu guards mirrorLocks: the lock of each source by its link, a
+	// channel of one place, which lockSource gives.
 	mirrorMu    sync.Mutex
-	mirrorLocks map[string]*sync.Mutex
+	mirrorLocks map[string]chan struct{}
+	// inspections has a place for each inspection that runs: one past its
+	// size waits.
+	inspections chan struct{}
 
 	mu sync.Mutex
 	// next is the number of the next event: 0 until the first welcome, which
@@ -127,8 +130,8 @@ func newServo(cfg Config) (*servo, error) {
 		start:    &execStarter{login: login},
 		git:      &gitRunner{login: login, allow: "https:ssh", limit: 2 * time.Minute},
 		stopWait: 10 * time.Second, termWait: time.Second,
-		mirrorLocks: map[string]*sync.Mutex{},
-		sessions:    map[uuid.UUID]*session{}, seen: map[uuid.UUID]bool{},
+		mirrorLocks: map[string]chan struct{}{}, inspections: make(chan struct{}, maxInspections),
+		sessions: map[uuid.UUID]*session{}, seen: map[uuid.UUID]bool{},
 	}, nil
 }
 

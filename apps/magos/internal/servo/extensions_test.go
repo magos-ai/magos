@@ -1,8 +1,8 @@
 package servo
 
 import (
-	"archive/tar"
-	"bytes"
+	"context"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -22,7 +22,8 @@ import (
 func (r *testRepo) treeOf(s *servo, commit, path string) (string, error) {
 	r.t.Helper()
 	dir := filepath.Join(r.t.TempDir(), "tree")
-	unlock := s.lockSource(r.url)
+	unlock, err := s.lockSource(r.t.Context(), r.url)
+	require.NoError(r.t, err)
 	defer unlock()
 	m, err := s.commitIn(r.t.Context(), r.url, commit)
 	if err != nil {
@@ -73,6 +74,41 @@ func TestTreeOfACommit(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join(dir, "run.sh"))
 	require.NoError(t, err)
 	assert.Equal(t, "#!/bin/sh\necho two\n", string(b))
+}
+
+// A replace ref of the source changes no pinned commit: the mirror fetches
+// refs/replace too, and git reads the commit as it is.
+func TestTreeOfAReplacedCommit(t *testing.T) {
+	repo := gitRepo(t)
+	first := repo.commit(map[string]string{"a.txt": "one\n"})
+	second := repo.commit(map[string]string{"a.txt": "two\n"})
+	repo.git("replace", first, second)
+	dir, err := repo.treeOf(gitServo(t, repo.allowFile), first, "")
+	require.NoError(t, err)
+	b, err := os.ReadFile(filepath.Join(dir, "a.txt"))
+	require.NoError(t, err)
+	assert.Equal(t, "one\n", string(b))
+}
+
+// The tree holds the blobs of the commit byte for byte: no attribute of
+// the tree drops a file, fills a placeholder or changes an end of line.
+func TestTreeIgnoresAttributes(t *testing.T) {
+	repo := gitRepo(t)
+	files := map[string]string{
+		".gitattributes": "subst.txt export-subst\nignored.txt export-ignore\ncrlf.txt text eol=crlf\nident.txt ident\n",
+		"subst.txt":      "commit $Format:%H$\n",
+		"ignored.txt":    "kept\n",
+		"crlf.txt":       "one\ntwo\n",
+		"ident.txt":      "$Id$\n",
+	}
+	commit := repo.commit(files)
+	dir, err := repo.treeOf(gitServo(t, repo.allowFile), commit, "")
+	require.NoError(t, err)
+	for name, want := range files {
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		require.NoError(t, err, name)
+		assert.Equal(t, want, string(b), name)
+	}
 }
 
 // A link out of the tree, also through a link before it, an id of an object
@@ -129,42 +165,73 @@ func TestTreeWithExplicitBareRepositories(t *testing.T) {
 	assert.FileExists(t, filepath.Join(dir, "a.txt"))
 }
 
-// An archive that git does not write is refused too: a name out of the
-// tree, an entry under a link, as a link that a link before it would carry
-// out of the tree, and an entry of another kind.
-func TestUntarRefuses(t *testing.T) {
+// A tree that git does not write is refused too: a name out of the tree,
+// an entry under a link, as a link that a link before it would carry out of
+// the tree, and an entry of another mode.
+func TestFillRefuses(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
-		entries []tar.Header
+		entries []treeEntry // the mode, the content of a file or a link, and the name
 		want    string
 	}{
-		{"a name out of the tree", []tar.Header{{Name: "../x", Typeflag: tar.TypeReg}}, "the name ../x leaves the tree"},
-		{"an absolute name", []tar.Header{{Name: "/x", Typeflag: tar.TypeReg}}, "the name /x leaves the tree"},
-		{"an absolute link", []tar.Header{{Name: "l", Typeflag: tar.TypeSymlink, Linkname: "/etc"}}, "the link l leaves the tree"},
-		{"an entry under a link", []tar.Header{
-			{Name: "a/", Typeflag: tar.TypeDir},
-			{Name: "a/b", Typeflag: tar.TypeSymlink, Linkname: ".."},
-			{Name: "a/b/x", Typeflag: tar.TypeSymlink, Linkname: ".."},
+		{"a name out of the tree", []treeEntry{{modeFile, "x", "../x"}}, "the name ../x leaves the tree"},
+		{"an absolute name", []treeEntry{{modeFile, "x", "/x"}}, "the name /x leaves the tree"},
+		{"an absolute link", []treeEntry{{modeLink, "/etc", "l"}}, "the link l leaves the tree"},
+		{"an entry under a link", []treeEntry{
+			{modeFolder, "", "a"},
+			{modeLink, "..", "a/b"},
+			{modeLink, "..", "a/b/x"},
 		}, "a/b/x is in no folder of the tree"},
-		{"an entry with no folder", []tar.Header{{Name: "a/x", Typeflag: tar.TypeReg}}, "a/x is in no folder of the tree"},
-		{"a hard link", []tar.Header{{Name: "h", Typeflag: tar.TypeLink, Linkname: "x"}}, "h is no file, folder or link"},
-		{"two files of one name", []tar.Header{{Name: "f", Typeflag: tar.TypeReg}, {Name: "f", Typeflag: tar.TypeReg}}, "write f"},
+		{"an entry with no folder", []treeEntry{{modeFile, "x", "a/x"}}, "a/x is in no folder of the tree"},
+		{"an entry of another mode", []treeEntry{{"100600", "x", "h"}}, "h is no file, folder or link"},
+		{"two files of one name", []treeEntry{{modeFile, "x", "f"}, {modeFile, "x", "f"}}, "write f"},
+		{"a link that is too long", []treeEntry{{modeLink, strings.Repeat("a", maxLink+1), "l"}}, "the link l is longer than 4096 bytes"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var b bytes.Buffer
-			w := tar.NewWriter(&b)
-			for _, h := range tc.entries {
-				h.Mode = 0o644
-				require.NoError(t, w.WriteHeader(&h))
+			// The list of ls-tree and the blobs of cat-file --batch, as git
+			// would give them for the entries.
+			var list, blobs strings.Builder
+			for i, e := range tc.entries {
+				id := fmt.Sprintf("%040x", i)
+				kind := "blob"
+				if e.mode == modeFolder {
+					kind = "tree"
+				} else {
+					fmt.Fprintf(&blobs, "%s blob %d\n%s\n", id, len(e.id), e.id)
+				}
+				fmt.Fprintf(&list, "%s %s %s\t%s\x00", e.mode, kind, id, e.name)
 			}
-			require.NoError(t, w.Close())
-			root := t.TempDir()
-			dir := filepath.Join(root, "tree")
+			parent := t.TempDir()
+			dir := filepath.Join(parent, "tree")
 			require.NoError(t, os.Mkdir(dir, 0o700))
-			require.ErrorContains(t, untar(&b, dir), tc.want)
-			assert.Equal(t, []string{"tree"}, namesIn(t, root), "a name out of the tree")
+			root, err := os.OpenRoot(dir)
+			require.NoError(t, err)
+			defer root.Close()
+			got, err := makeFolders(root, list.String())
+			if err == nil {
+				err = writeBlobs(root, got, strings.NewReader(blobs.String()))
+			}
+			require.ErrorContains(t, err, tc.want)
+			assert.Equal(t, []string{"tree"}, namesIn(t, parent), "a name out of the tree")
 		})
 	}
+}
+
+// The wait for the lock of a source ends with its context.
+func TestLockSourceEndsWithItsContext(t *testing.T) {
+	s := &servo{mirrorLocks: map[string]chan struct{}{}}
+	const source = "https://example.com/demo.git"
+	unlock, err := s.lockSource(t.Context(), source)
+	require.NoError(t, err)
+	defer unlock()
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.lockSource(ctx, source)
+		done <- err
+	}()
+	cancel()
+	require.ErrorIs(t, <-done, context.Canceled)
 }
 
 // readOnlyFolder makes the folder dir with a file in it, and takes away its
@@ -215,7 +282,11 @@ func TestMirrorOnceForTwoCallers(t *testing.T) {
 	errs := make([]error, 2)
 	for i := range 2 {
 		wg.Go(func() {
-			unlock := s.lockSource(repo.url)
+			unlock, err := s.lockSource(t.Context(), repo.url)
+			if err != nil {
+				errs[i] = err
+				return
+			}
 			defer unlock()
 			mirrors[i], errs[i] = s.commitIn(t.Context(), repo.url, sha)
 		})

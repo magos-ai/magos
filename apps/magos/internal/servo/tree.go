@@ -3,7 +3,8 @@ package servo
 import (
 	"bytes"
 	"cmp"
-	"encoding/json"
+	"encoding/json/jsontext"
+	json "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -33,6 +34,9 @@ var metadataKeys = []string{
 	"name", "version", "description", "author", "homepage", "repository",
 	"license", "keywords", "$schema",
 }
+
+// handledKeys are the manifest keys that the reader lists as parts.
+var handledKeys = []string{"commands", "agents", "skills", "hooks", "mcpServers", "lspServers"}
 
 // readTree lists the parts of the plugin or the lone skill in the tree at
 // root. The tree is untrusted: it is read through an os.Root, so that no path
@@ -92,7 +96,7 @@ func list[T any](v []T, c func(a, b T) int) *[]T {
 // plugin holds the state of the read of one plugin.
 type plugin struct {
 	fsys     fs.FS
-	manifest map[string]json.RawMessage
+	manifest map[string]jsontext.Value
 	other    []string
 }
 
@@ -106,7 +110,7 @@ func readPlugin(fsys fs.FS) (protocol.Inspected, error) {
 		return protocol.Inspected{}, fmt.Errorf("parse %s: %w", manifestFile, err)
 	}
 	// A null value is an absent key.
-	maps.DeleteFunc(p.manifest, func(_ string, v json.RawMessage) bool { return string(bytes.TrimSpace(v)) == "null" })
+	maps.DeleteFunc(p.manifest, func(_ string, v jsontext.Value) bool { return string(bytes.TrimSpace(v)) == "null" })
 	name := p.str("name")
 	if nameErr := checkName(name); nameErr != nil {
 		return protocol.Inspected{}, nameErr
@@ -163,9 +167,6 @@ func readPlugin(fsys fs.FS) (protocol.Inspected, error) {
 	return out, nil
 }
 
-// handledKeys are the manifest keys that the reader lists as parts.
-var handledKeys = []string{"commands", "agents", "skills", "hooks", "mcpServers", "lspServers"}
-
 func derefTools(t *[]string) []string {
 	if t == nil {
 		return nil
@@ -184,35 +185,39 @@ func (p *plugin) str(key string) string {
 	return s
 }
 
-// paths returns the paths of key, with def added. ok is false, and the key
-// goes into Other, when the value is not a path or a list of paths. Inline
-// holds the value when it is an object.
-func (p *plugin) paths(key, def string) (paths []string, inline json.RawMessage, err error) {
+// paths returns the paths of key, with def added, and the value of key when
+// it is an object. The key goes into Other when its value is neither, nor a
+// list of paths.
+func (p *plugin) paths(key, def string) ([]string, jsontext.Value, error) {
+	var out []string
+	var inline jsontext.Value
 	raw, has := p.manifest[key]
 	if has {
 		var one string
-		var many []string
 		switch {
 		case json.Unmarshal(raw, &one) == nil:
-			many = []string{one}
-		case json.Unmarshal(raw, &many) == nil:
+			out = []string{one}
+		case json.Unmarshal(raw, &out) == nil:
 		case bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) && slices.Contains([]string{"hooks", "mcpServers", "lspServers"}, key):
 			inline = raw
 		default:
+			// A list that failed can hold the paths before its error.
+			out = nil
 			p.other = append(p.other, key)
 		}
-		paths = many
 	}
 	if def != "" {
-		paths = append(paths, def)
+		out = append(out, def)
 	}
-	for i, v := range paths {
-		if paths[i], err = cleanPath(v); err != nil {
+	for i, v := range out {
+		c, err := cleanPath(v)
+		if err != nil {
 			return nil, nil, err
 		}
+		out[i] = c
 	}
-	slices.Sort(paths)
-	return slices.Compact(paths), inline, nil
+	slices.Sort(out)
+	return slices.Compact(out), inline, nil
 }
 
 // cleanPath makes a manifest path local to the tree, or refuses it.
@@ -306,15 +311,15 @@ func (p *plugin) markdown(key string) ([]string, error) {
 // manifest for an inline one, for the errors.
 type source struct {
 	label string
-	obj   map[string]json.RawMessage
+	obj   map[string]jsontext.Value
 }
 
 // objects reads each JSON file of paths as an object. A missing file is
 // skipped.
-func (p *plugin) objects(paths []string, inline json.RawMessage) ([]source, error) {
+func (p *plugin) objects(paths []string, inline jsontext.Value) ([]source, error) {
 	var out []source
 	if inline != nil {
-		var m map[string]json.RawMessage
+		var m map[string]jsontext.Value
 		if err := json.Unmarshal(inline, &m); err != nil {
 			return nil, fmt.Errorf("parse %s: %w", manifestFile, err)
 		}
@@ -328,7 +333,7 @@ func (p *plugin) objects(paths []string, inline json.RawMessage) ([]source, erro
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", v, err)
 		}
-		var m map[string]json.RawMessage
+		var m map[string]jsontext.Value
 		if err := json.Unmarshal(data, &m); err != nil {
 			return nil, fmt.Errorf("parse %s: %w", v, err)
 		}
@@ -339,12 +344,12 @@ func (p *plugin) objects(paths []string, inline json.RawMessage) ([]source, erro
 
 // unwrap returns the object under key when there is one, else the object
 // itself.
-func (s source) unwrap(key string) (map[string]json.RawMessage, error) {
+func (s source) unwrap(key string) (map[string]jsontext.Value, error) {
 	raw, ok := s.obj[key]
 	if !ok {
 		return s.obj, nil
 	}
-	var inner map[string]json.RawMessage
+	var inner map[string]jsontext.Value
 	if err := json.Unmarshal(raw, &inner); err != nil {
 		return nil, fmt.Errorf("parse %s of %s: %w", key, s.label, err)
 	}
@@ -481,10 +486,12 @@ func frontmatter(text string) (string, bool) {
 	return block, ok
 }
 
-// listFiles lists the files of the tree at root in path order, up to limit.
-// cut is true when there are more. It does not follow links.
-func listFiles(root string, limit int) (files []protocol.ExtensionFile, cut bool, err error) {
-	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+// listFiles lists the files of the tree at root in path order, up to limit,
+// and reports whether there are more. It does not follow links.
+func listFiles(root string, limit int) ([]protocol.ExtensionFile, bool, error) {
+	var files []protocol.ExtensionFile
+	cut := false
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}

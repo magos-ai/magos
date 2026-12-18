@@ -1,7 +1,8 @@
 package servo
 
 import (
-	"archive/tar"
+	"bufio"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -12,12 +13,25 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
-	"sync"
 	"uuid"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
+
+// The modes of the entries of a tree, as ls-tree gives them.
+const (
+	modeFolder    = "040000"
+	modeFile      = "100644"
+	modeExec      = "100755"
+	modeLink      = "120000"
+	modeSubmodule = "160000"
+)
+
+// maxLink is the longest target of a link in a tree, in bytes: PATH_MAX of
+// Linux, which no link can pass.
+const maxLink = 4096
 
 // extTree is the tree of an item of a session, in the folder dir, with the
 // kind, plugin or skill, and the name that its files give.
@@ -78,7 +92,11 @@ func (s *servo) sessionTree(ctx context.Context, dir string, item protocol.Exten
 // fetchTree writes the tree of item into the new folder dir, under the lock
 // of its source.
 func (s *servo) fetchTree(ctx context.Context, item protocol.Extension, dir string) error {
-	defer s.lockSource(item.Source)()
+	unlock, err := s.lockSource(ctx, item.Source)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	mirror, err := s.commitIn(ctx, item.Source, item.Commit)
 	if err != nil {
 		return err
@@ -88,17 +106,22 @@ func (s *servo) fetchTree(ctx context.Context, item protocol.Extension, dir stri
 
 // lockSource takes the lock of source, and gives the function that gives it
 // back. A caller holds it across all its runs of git on the mirror of
-// source, so two runs of git on one mirror never overlap.
-func (s *servo) lockSource(source string) func() {
+// source, so two runs of git on one mirror never overlap. The wait for the
+// lock ends with ctx, with its error.
+func (s *servo) lockSource(ctx context.Context, source string) (func(), error) {
 	s.mirrorMu.Lock()
-	mu := s.mirrorLocks[source]
-	if mu == nil {
-		mu = new(sync.Mutex)
-		s.mirrorLocks[source] = mu
+	lock := s.mirrorLocks[source]
+	if lock == nil {
+		lock = make(chan struct{}, 1)
+		s.mirrorLocks[source] = lock
 	}
 	s.mirrorMu.Unlock()
-	mu.Lock()
-	return mu.Unlock
+	select {
+	case lock <- struct{}{}:
+		return func() { <-lock }, nil
+	case <-ctx.Done():
+		return nil, fmt.Errorf("wait for the mirror of %s: %w", source, context.Cause(ctx))
+	}
 }
 
 // extensionsPath gives the path of parts in the folder extensions of the
@@ -117,7 +140,7 @@ func (s *servo) mirror(ctx context.Context, source string, fetch bool) (string, 
 	_, err := os.Stat(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		err = s.git.run(ctx, "", nil, "clone", "--mirror", "--config", "gc.auto=0", "--", source, path)
+		err = s.git.run(ctx, "", gitIO{}, "clone", "--mirror", "--config", "gc.auto=0", "--", source, path)
 		if err != nil {
 			// The error of the clone is the one to give: a part of a mirror
 			// that stays fills at the next fetch.
@@ -127,7 +150,7 @@ func (s *servo) mirror(ctx context.Context, source string, fetch bool) (string, 
 	case err != nil:
 		return "", fmt.Errorf("find the mirror of %s: %w", source, err)
 	case fetch:
-		if err := s.git.run(ctx, path, nil, "fetch", "origin"); err != nil {
+		if err := s.git.run(ctx, path, gitIO{}, "fetch", "origin"); err != nil {
 			return "", err
 		}
 	}
@@ -193,27 +216,7 @@ func (s *servo) writeTree(ctx context.Context, mirror string, item protocol.Exte
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return fmt.Errorf("make the tree %s: %w", dir, err)
 	}
-	pr, pw := io.Pipe()
-	done := make(chan error, 1)
-	go func() {
-		err := untar(pr, dir)
-		if err == nil {
-			// Git pads the archive with zeros after its end.
-			_, err = io.Copy(io.Discard, pr)
-		}
-		// After an error, a write of git fails at once, and git ends.
-		pr.CloseWithError(err)
-		done <- err
-	}()
-	runErr := s.git.run(ctx, mirror, pw, "archive", "--format=tar", "--end-of-options", tree)
-	// With no error, untar reads the end of the archive.
-	pw.CloseWithError(runErr)
-	err := <-done
-	// An error of untar that is not the one of git came first: git failed
-	// only as untar stopped its read.
-	if runErr != nil && (err == nil || errors.Is(err, runErr)) {
-		err = runErr
-	}
+	err := s.fillTree(ctx, mirror, tree, dir)
 	if err != nil {
 		// The error to give is the one of the tree: a part of a tree that
 		// stays is never used, as each tree is new.
@@ -222,66 +225,155 @@ func (s *servo) writeTree(ctx context.Context, mirror string, item protocol.Exte
 	return err
 }
 
-// untar writes the tar archive r into the folder dir: a folder 0700, a file
-// 0600, or 0700 when the archive marks it executable, and a symbolic link
-// whose target stays in dir. An entry goes only into a folder that the
-// archive made before it, never through a link. A name out of dir, a link
-// out of it and an entry of another kind are errors. It skips the pax header
-// of git, which holds the commit id.
-func untar(r io.Reader, dir string) error {
+// fillTree writes the tree of mirror into the empty folder dir: the blobs of
+// git byte for byte, from ls-tree and cat-file. Git archive would apply the
+// attributes of the tree and of the person, as export-subst, export-ignore,
+// eol and filters, and git 2.39 has no way to turn them off.
+func (s *servo) fillTree(ctx context.Context, mirror, tree, dir string) error {
+	var list bytes.Buffer
+	err := s.git.run(ctx, mirror, gitIO{out: &list}, "ls-tree", "-r", "-t", "-z", "--end-of-options", tree)
+	if err != nil {
+		return err
+	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return fmt.Errorf("open the tree %s: %w", dir, err)
 	}
 	defer root.Close()
+	blobs, err := makeFolders(root, list.String())
+	if err != nil || len(blobs) == 0 {
+		return err
+	}
+	var ids strings.Builder
+	for _, b := range blobs {
+		ids.WriteString(b.id + "\n")
+	}
+	pr, pw := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		werr := writeBlobs(root, blobs, pr)
+		// After an error, a write of git fails at once, and git ends.
+		pr.CloseWithError(werr)
+		done <- werr
+	}()
+	runErr := s.git.run(ctx, mirror, gitIO{in: strings.NewReader(ids.String()), out: pw}, "cat-file", "--batch")
+	// With no error, writeBlobs has read each blob.
+	pw.CloseWithError(runErr)
+	err = <-done
+	// An error of writeBlobs that is not the one of git came first: git
+	// failed only as writeBlobs stopped its read.
+	if runErr != nil && (err == nil || errors.Is(err, runErr)) {
+		err = runErr
+	}
+	return err
+}
+
+// treeEntry is a file or a link of a tree: its mode, its blob and its path.
+type treeEntry struct {
+	mode, id, name string
+}
+
+// makeFolders makes in root each folder of list, the output of ls-tree -r
+// -t -z, 0700, and a submodule as an empty folder, as git archive does. It
+// gives the files and the links of list in order. An entry goes only into a
+// folder that list made before it, never through a link. A name out of root
+// and an entry of another mode are errors.
+func makeFolders(root *os.Root, list string) ([]treeEntry, error) {
 	dirs := map[string]bool{".": true}
-	var links []string
-	tr := tar.NewReader(r)
-	for {
-		h, err := tr.Next()
-		if errors.Is(err, io.EOF) {
-			return checkLinks(root, links)
+	var blobs []treeEntry
+	for line := range strings.SplitSeq(strings.TrimSuffix(list, "\x00"), "\x00") {
+		if line == "" {
+			continue // the list of an empty tree
+		}
+		meta, name, ok := strings.Cut(line, "\t")
+		f := strings.Fields(meta)
+		if !ok || len(f) != 3 {
+			return nil, fmt.Errorf("read the entry %q of the tree", line)
+		}
+		clean := filepath.Clean(name)
+		switch {
+		case !filepath.IsLocal(clean):
+			return nil, fmt.Errorf("the name %s leaves the tree", name)
+		case !dirs[filepath.Dir(clean)]:
+			return nil, fmt.Errorf("%s is in no folder of the tree", clean)
+		}
+		var err error
+		switch f[0] {
+		case modeFolder:
+			dirs[clean] = true
+			err = root.Mkdir(clean, 0o700)
+		case modeSubmodule:
+			err = root.Mkdir(clean, 0o700)
+		case modeFile, modeExec, modeLink:
+			blobs = append(blobs, treeEntry{mode: f[0], id: f[2], name: clean})
+		default:
+			return nil, fmt.Errorf("%s is no file, folder or link", clean)
 		}
 		if err != nil {
-			return fmt.Errorf("read the archive: %w", err)
+			return nil, fmt.Errorf("write %s: %w", clean, err)
 		}
-		if h.Typeflag == tar.TypeXGlobalHeader {
-			continue
+	}
+	return blobs, nil
+}
+
+// writeBlobs writes blobs into root from r, the output of cat-file --batch
+// for their ids in order: a file 0600, or 0700 when its mode is executable,
+// and a symbolic link whose target stays in root.
+func writeBlobs(root *os.Root, blobs []treeEntry, r io.Reader) error {
+	br := bufio.NewReader(r)
+	var links []string
+	for _, b := range blobs {
+		size, err := blobSize(br, b)
+		if err != nil {
+			return err
 		}
-		name := filepath.Clean(h.Name)
 		switch {
-		case !filepath.IsLocal(name):
-			return fmt.Errorf("the name %s leaves the tree", h.Name)
-		case !dirs[filepath.Dir(name)]:
-			return fmt.Errorf("%s is in no folder of the tree", name)
-		}
-		switch h.Typeflag {
-		case tar.TypeDir:
-			dirs[name] = true
-			err = root.Mkdir(name, 0o700)
-		case tar.TypeReg:
+		case b.mode == modeLink && size > maxLink:
+			return fmt.Errorf("the link %s is longer than %d bytes", b.name, maxLink)
+		case b.mode == modeLink:
+			target := make([]byte, size)
+			if _, err = io.ReadFull(br, target); err == nil && !linkStays(b.name, string(target)) {
+				return fmt.Errorf("the link %s leaves the tree", b.name)
+			}
+			if err == nil {
+				links = append(links, b.name)
+				err = root.Symlink(string(target), b.name)
+			}
+		default:
 			perm := os.FileMode(0o600)
-			if h.Mode&0o111 != 0 {
+			if b.mode == modeExec {
 				perm = 0o700
 			}
 			var f *os.File
-			if f, err = root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm); err == nil {
-				_, err = io.CopyN(f, tr, h.Size)
+			if f, err = root.OpenFile(b.name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm); err == nil {
+				_, err = io.CopyN(f, br, size)
 				err = errors.Join(err, f.Close())
 			}
-		case tar.TypeSymlink:
-			if !linkStays(name, h.Linkname) {
-				return fmt.Errorf("the link %s leaves the tree", name)
-			}
-			links = append(links, name)
-			err = root.Symlink(h.Linkname, name)
-		default:
-			return fmt.Errorf("%s is no file, folder or link", name)
 		}
 		if err != nil {
-			return fmt.Errorf("write %s: %w", name, err)
+			return fmt.Errorf("write %s: %w", b.name, err)
+		}
+		if c, err := br.ReadByte(); err != nil || c != '\n' {
+			return fmt.Errorf("read the blob of %s: no newline after it", b.name)
 		}
 	}
+	return checkLinks(root, links)
+}
+
+// blobSize reads the line of cat-file --batch before the blob of b, and
+// gives the size of the blob.
+func blobSize(br *bufio.Reader, b treeEntry) (int64, error) {
+	line, err := br.ReadString('\n')
+	if err != nil {
+		return 0, fmt.Errorf("read the blob of %s: %w", b.name, err)
+	}
+	f := strings.Fields(line)
+	if len(f) == 3 && f[0] == b.id && f[1] == "blob" {
+		if size, err := strconv.ParseInt(f[2], 10, 64); err == nil && size >= 0 {
+			return size, nil
+		}
+	}
+	return 0, fmt.Errorf("read the blob of %s: git gave %q", b.name, strings.TrimSpace(line))
 }
 
 // linkStays reports whether the link name with target stays in the tree by

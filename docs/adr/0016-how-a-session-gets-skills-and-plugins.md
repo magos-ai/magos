@@ -69,13 +69,17 @@ We will keep a library in the core and let the Servo fetch it.
   bare mirror of each source, `sources/<key>.git` with `<key>` the
   SHA-256 of the source, with `gc.auto=0`, so a pinned commit stays. A
   session gets a new tree of each item, `sessions/<session>/<item id>`,
-  written from `git archive` by the standard library, at the same path at
-  each start of the session. The Servo removes the folder of the session
-  when it ends, and at its own start removes what `extensions/sessions/`
-  and `extensions/inspect/` hold. Trees are removed with a function that gives the user
-  write access to each folder first, as a session can leave a folder
-  with the mode 0555. A removal that fails at the start of the Servo logs
-  a `[WARN]`, and the Servo goes on.
+  at the same path at each start of the session. The Servo writes the
+  tree from `git ls-tree` and `git cat-file --batch`: the blobs of the
+  commit byte for byte. `git archive` applies the attributes of the tree
+  and of the person, as `export-subst`, `export-ignore`, `eol` and
+  filters, and git 2.39 cannot turn them off. The Servo removes the
+  folder of the session when it ends, and at its own start removes what
+  `extensions/sessions/` and `extensions/inspect/` hold. Trees are
+  removed with a function that gives the user write access to each
+  folder first, as a session can leave a folder with the mode 0555. A
+  removal that fails at the start of the Servo logs a `[WARN]`, and the
+  Servo goes on.
 - **A dispatch records the items.** `check` reads the live items of the
   project and of its workspace, the project's first, and leaves out an
   item of the workspace that has the source and the path of an item of
@@ -91,23 +95,32 @@ We will keep a library in the core and let the Servo fetch it.
   - Git runs with `GIT_ALLOW_PROTOCOL=https:ssh`, so `ext::`, `file` and
     a local path fail, with `GIT_TERMINAL_PROMPT=0`, in a session of its
     own, with `--` before a source and `--end-of-options` before a ref or
-    a commit, for at most 2 minutes. One lock for each source keeps two
-    runs of git off one mirror. Git runs in a mirror with
-    `--git-dir=<mirror>`, so the `safe.bareRepository=explicit` of a
-    person or a `GIT_DIR` in the environment neither breaks it nor
-    redirects it.
+    a commit, for at most 2 minutes. A stop or the limit sends SIGTERM to
+    the group of git, and SIGKILL 1 s later. `GIT_NO_REPLACE_OBJECTS=1`
+    keeps a `refs/replace` of the source off a pinned commit, and
+    `attr.tree` set to the empty tree keeps the attributes of a tree of
+    the source out of each run: git 2.43 to 2.45.2 read them from `HEAD`
+    in a bare repository. The diff of an inspection runs with
+    `--no-ext-diff --no-textconv`, so a diff tool of the person never
+    takes the place of the patch. One lock for each source keeps two
+    runs of git off one mirror, and the wait for it ends with the stop of
+    its session. At most 4 inspections run at once; the next one waits.
+    Git runs in a mirror with `--git-dir=<mirror>`, so the
+    `safe.bareRepository=explicit` of a person or a `GIT_DIR` in the
+    environment neither breaks it nor redirects it.
   - A ref is not empty, does not start with `-`, has no space or control
     character. A commit and a `from` are 40 or 64 lower-case hex digits.
   - A commit must be a commit: `cat-file -t` says `commit`. With a path,
     the Servo also checks with `cat-file -t` that the path is a folder
-    before the archive, so a timeout never reads as a wrong pin.
+    before the write, so a timeout never reads as a wrong pin.
   - A tree holds no `.git`. A symbolic link is refused when its target
     is not relative, leaves the tree, or holds `..` after a part that is
-    not `..`. After the archive each link is resolved inside the tree. A
-    tree of neither `.claude-plugin/plugin.json` nor `SKILL.md`, a name
-    that is not `^[a-z0-9-]{1,64}$`, and two plugins or two skills of one
-    name are refused. An inspection lists at most 10,000 files and 4 MiB
-    of diff, and marks the cut.
+    not `..`, or is longer than 4,096 bytes. After the write each link is
+    resolved inside the tree. A tree of neither
+    `.claude-plugin/plugin.json` nor `SKILL.md`, a name that is not
+    `^[a-z0-9-]{1,64}$`, and two plugins or two skills of one name are
+    refused. An inspection lists at most 10,000 files and 4 MiB of
+    diff, and marks the cut.
 - **`Hello.extensions` is a list of harnesses.** It names the harnesses
   whose items this Servo takes. A Servo of this build sends `["claude"]`.
   A Servo that sends the field, even `[]`, answers `inspect`. The core

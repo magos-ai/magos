@@ -179,9 +179,10 @@ linters:
       - linters: [noctx]
         path: ^internal/servo/process\.go$
         text: os/exec\.Command must not be called
-      # A fake login shell of a test must be a file that runs (G306).
+      # A fake login shell of a test, and the file of a tree that runs in a
+      # test of listFiles, must be files that run (G306).
       - linters: [gosec]
-        path: ^internal/servo/process_test\.go$
+        path: ^internal/servo/(process|tree)_test\.go$
         text: "^G306:"
       # The generator writes source files of the repository, which each user
       # may read (G306), at paths that are constants (G703).

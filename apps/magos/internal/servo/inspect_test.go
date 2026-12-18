@@ -1,8 +1,12 @@
 package servo
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"uuid"
 
@@ -23,16 +27,22 @@ const (
 	demoSkill  = "---\nname: one\ndescription: first\n---\n"
 )
 
-// inspectOn sends m to a Servo on repo and gives its answer.
+// inspectOn sends m to a Servo on repo and gives its answer. The Servo stops
+// before it returns: the check of its stop finds no goroutine of a Servo,
+// and a test can inspect more than once.
 func inspectOn(t *testing.T, repo *testRepo, m protocol.Inspect) (protocol.Inspected, *servo) {
 	t.Helper()
-	s, _, p := connected(t, Config{Dir: t.TempDir()}, loginOn(t, "/usr/bin:/bin"), repo.allowFile)
+	f := listen(t)
+	s, stop := startServo(t, Config{Dir: t.TempDir(), Core: f.sock}, loginOn(t, "/usr/bin:/bin"), repo.allowFile)
+	p, _ := f.accept()
+	p.welcome(s, 0)
 	m.ID = uuid.NewV7()
 	m.Source = repo.url
 	p.send(m)
 	got, ok := p.next().(protocol.Inspected)
 	require.True(t, ok, "want an inspected")
 	require.Equal(t, m.ID, got.ID)
+	stop()
 	return got, s
 }
 
@@ -79,6 +89,32 @@ func TestInspectRefAndDiff(t *testing.T) {
 	assert.True(t, *got.DiffCut)
 }
 
+// The diff is the patch of git: no external diff or textconv of the person,
+// and no attribute of the source, takes its place.
+func TestInspectDiffIsThePatch(t *testing.T) {
+	marker := fakeShell(t, "echo MARKER")
+	attributes := filepath.Join(t.TempDir(), "attributes")
+	require.NoError(t, os.WriteFile(attributes, []byte("* diff=conv\n"), 0o600))
+	for _, tc := range []struct{ name, config string }{
+		{"an external diff of the person", "[diff]\n\texternal = " + marker + "\n"},
+		{"a textconv of the person", "[core]\n\tattributesFile = " + attributes + "\n[diff \"conv\"]\n\ttextconv = " + marker + "\n"},
+		{"the attributes of the source at HEAD", "[attr]\n\ttree = HEAD\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := gitRepo(t)
+			from := repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin, "a.txt": "one\n"})
+			repo.commit(map[string]string{".gitattributes": "* -diff\n", "a.txt": "two\n"})
+			global := filepath.Join(t.TempDir(), "gitconfig")
+			require.NoError(t, os.WriteFile(global, []byte(tc.config), 0o600))
+			t.Setenv("GIT_CONFIG_GLOBAL", global)
+			got, _ := inspectOn(t, repo, protocol.Inspect{From: &from})
+			require.Nil(t, got.Error)
+			assert.Contains(t, *got.Diff, "+two")
+			assert.NotContains(t, *got.Diff, "MARKER")
+		})
+	}
+}
+
 func TestInspectNotUTF8(t *testing.T) {
 	repo := gitRepo(t)
 	a := repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin, "n.txt": "a \xff\xfe b\n"})
@@ -122,6 +158,32 @@ func TestInspectErrors(t *testing.T) {
 		got, _ := inspectOn(t, r, protocol.Inspect{})
 		require.NotNil(t, got.Error)
 		assert.Contains(t, *got.Error, "neither")
+	})
+}
+
+// The fifth of five inspections at once waits for a place, and its wait ends
+// with its context.
+func TestInspectionWaitsPastTheLimit(t *testing.T) {
+	s, err := newServo(Config{Dir: t.TempDir()})
+	require.NoError(t, err)
+	// With no git transport, an inspection that runs fails at once.
+	s.git.allow = "none"
+	synctest.Test(t, func(t *testing.T) {
+		// The channel of the bubble: a wait on it is durable.
+		s.inspections = make(chan struct{}, maxInspections)
+		for range maxInspections {
+			s.inspections <- struct{}{}
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() {
+			_, err := s.inspection(ctx, protocol.Inspect{ID: uuid.NewV7(), Source: "https://example.com/demo.git"})
+			done <- err
+		}()
+		synctest.Wait()
+		assert.Empty(t, done, "the fifth inspection runs")
+		cancel()
+		require.ErrorIs(t, <-done, context.Canceled)
 	})
 }
 

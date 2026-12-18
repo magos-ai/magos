@@ -166,7 +166,7 @@ func TestReadSkillsSameName(t *testing.T) {
 
 func TestListFiles(t *testing.T) {
 	root := writeTree(t, map[string]string{"a": "abc"})
-	require.NoError(t, os.WriteFile(filepath.Join(root, "x"), []byte("#!"), 0o700)) //nolint:gosec // the test needs an executable
+	require.NoError(t, os.WriteFile(filepath.Join(root, "x"), []byte("#!"), 0o700))
 	require.NoError(t, os.Symlink("a", filepath.Join(root, "l")))
 
 	files, cut, err := listFiles(root, 10)

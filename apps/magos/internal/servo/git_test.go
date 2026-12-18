@@ -1,11 +1,15 @@
 package servo
 
 import (
+	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -158,4 +162,32 @@ func TestGitLimit(t *testing.T) {
 			assert.Less(t, time.Since(start), 30*time.Second, "the wait for git")
 		})
 	}
+}
+
+// A stop of git ends its whole group: an ssh of git that ignores SIGTERM
+// gets SIGKILL after the grace.
+func TestGitStopEndsItsGroup(t *testing.T) {
+	gitRepo(t)
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	t.Setenv("GIT_SSH_COMMAND", fakeShell(t, "trap '' TERM\necho $$ > "+pidFile+".new\nmv "+pidFile+".new "+pidFile+"\nexec sleep 30"))
+	t.Setenv("GIT_SSH_VARIANT", "simple")
+	s := gitServo(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.mirror(ctx, "ssh://example.com/demo.git", false)
+		done <- err
+	}()
+	var pid int
+	require.Eventually(t, func() bool {
+		b, err := os.ReadFile(pidFile)
+		if err == nil {
+			pid, err = strconv.Atoi(strings.TrimSpace(string(b)))
+		}
+		return err == nil
+	}, 10*time.Second, 10*time.Millisecond, "the ssh of git starts")
+	cancel()
+	require.ErrorIs(t, <-done, context.Canceled)
+	assert.Eventually(t, func() bool { return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) },
+		10*time.Second, 10*time.Millisecond, "the ssh of git outlives the stop")
 }

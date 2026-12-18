@@ -11,9 +11,10 @@ import (
 )
 
 const (
-	maxDiff  = 4 << 20 // the longest diff that an answer holds, in bytes
-	maxFiles = 10000   // the most files that an answer lists
-	maxRef   = 256     // the longest ref that the Servo takes
+	maxDiff        = 4 << 20 // the longest diff that an answer holds, in bytes
+	maxFiles       = 10000   // the most files that an answer lists
+	maxRef         = 256     // the longest ref that the Servo takes
+	maxInspections = 4       // the most inspections that run at once
 )
 
 // extensionHarnesses are the harnesses that can take skills and plugins.
@@ -50,7 +51,16 @@ func (s *servo) inspection(ctx context.Context, m protocol.Inspect) (protocol.In
 	if m.From != nil && !commitPattern.MatchString(*m.From) {
 		return protocol.Inspected{}, fmt.Errorf("the source has no commit %s", *m.From)
 	}
-	defer s.lockSource(m.Source)()
+	leave, err := s.inspectPlace(ctx)
+	if err != nil {
+		return protocol.Inspected{}, err
+	}
+	defer leave()
+	unlock, err := s.lockSource(ctx, m.Source)
+	if err != nil {
+		return protocol.Inspected{}, err
+	}
+	defer unlock()
 	mirror, err := s.mirror(ctx, m.Source, true)
 	if err != nil {
 		return protocol.Inspected{}, err
@@ -62,7 +72,11 @@ func (s *servo) inspection(ctx context.Context, m protocol.Inspect) (protocol.In
 		return protocol.Inspected{}, err
 	}
 	dir := s.extensionsPath("inspect", m.ID.String())
-	defer func() { _ = removeTree(dir) }()
+	defer func() {
+		// The answer is the result of the inspection: a tree that stays goes
+		// at the next start of the Servo.
+		_ = removeTree(dir)
+	}()
 	item := protocol.Extension{Source: m.Source, Path: m.Path, Commit: commit}
 	err = s.writeTree(ctx, mirror, item, dir)
 	if err != nil {
@@ -93,6 +107,18 @@ func (s *servo) inspection(ctx context.Context, m protocol.Inspect) (protocol.In
 	return got, nil
 }
 
+// inspectPlace takes a place among the inspections that run, and gives the
+// function that gives it back. The wait for a place ends with ctx, with its
+// error.
+func (s *servo) inspectPlace(ctx context.Context) (func(), error) {
+	select {
+	case s.inspections <- struct{}{}:
+		return func() { <-s.inspections }, nil
+	case <-ctx.Done():
+		return nil, fmt.Errorf("wait for a place to inspect: %w", context.Cause(ctx))
+	}
+}
+
 // diff gives the diff of m.Path from m.From to commit, cut at maxDiff, and
 // whether it is cut.
 func (s *servo) diff(ctx context.Context, mirror string, m protocol.Inspect, commit string) (string, bool, error) {
@@ -108,7 +134,10 @@ func (s *servo) diff(ctx context.Context, mirror string, m protocol.Inspect, com
 		path = *m.Path
 	}
 	w := &capWriter{limit: maxDiff}
-	err = s.git.run(ctx, mirror, w, "diff", "--no-color", "--end-of-options", *m.From, commit, "--", path)
+	// No external diff or textconv of the person takes the place of the
+	// patch.
+	err = s.git.run(ctx, mirror, gitIO{out: w}, "diff", "--no-color", "--no-ext-diff", "--no-textconv",
+		"--end-of-options", *m.From, commit, "--", path)
 	if err != nil {
 		return "", false, err
 	}
