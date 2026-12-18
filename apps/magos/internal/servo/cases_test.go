@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	json "encoding/json/v2"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -15,6 +16,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 	"unicode"
 	"uuid"
 
@@ -28,6 +30,9 @@ import (
 // harness, "out: " for a line to its stdin, "err: " for a line of its stderr,
 // "exit: " for its exit code in a case by hand, and "event: " for an event
 // body that the Servo emitted, with no Taken, and a question with the nil id.
+// The line restartLine comes between the lines of a harness process and the
+// lines of the process that resumed it.
+const restartLine = "restart: "
 
 // recordedCase is a recorded session: the prompt of its start, and the
 // forwards that its drive sends on its events. A case with no prompt is
@@ -43,9 +48,9 @@ type harnessCases struct {
 	harness string // the name in a start, and the binary
 	dir     string // the folder of the recordings
 	cases   []recordedCase
-	args    func(sid uuid.UUID) []string // the arguments that the adapter gives
-	model   []string                     // the arguments that a recording adds
-	filter  func() lineFilter            // nil: a recording keeps each line
+	args    func(sid uuid.UUID, resume bool) []string // the arguments that the adapter gives at a start or a resume
+	model   []string                                  // the arguments that a recording adds
+	filter  func() lineFilter                         // nil: a recording keeps each line
 }
 
 // lineFilter gives the line to keep for a whole line with its prefix, and
@@ -68,14 +73,45 @@ func testCases(t *testing.T, h harnessCases, record bool) {
 	}
 }
 
-// driver drives a case: it reads the events of its session in order, and
-// keeps each body that is not a Taken.
+// driver drives a case on a Servo of the folder dir and the fake core f: it
+// reads the events of its session in order, and keeps each body that is not
+// a Taken. set changes each Servo before it runs.
 type driver struct {
-	t    *testing.T
-	p    *peer
-	sid  uuid.UUID
-	next int64
-	kept []protocol.EventBody
+	t       *testing.T
+	f       *fakeCore
+	dir     string
+	set     func(*servo)
+	halt    func() // stops the Servo
+	harness *lastHarness
+	p       *peer
+	sid     uuid.UUID
+	next    int64
+	kept    []protocol.EventBody
+}
+
+// connect runs a Servo on the folder of d, and takes its connection after a
+// welcome with stored: the Servo sends each event after stored again.
+func (d *driver) connect(stored int64) {
+	d.t.Helper()
+	s, halt := startServo(d.t, Config{Dir: d.dir, Core: d.f.sock}, d.set, func(s *servo) {
+		d.harness.starter, s.start = s.start, d.harness
+	})
+	d.p, _ = d.f.accept()
+	d.p.welcome(s, stored)
+	d.halt = halt
+}
+
+// restart restarts the Servo as a crash of the computer does: SIGKILL to the
+// group of the harness, the stop of the Servo once it waited for the
+// harness, about termWait later and well within the quitWait that the
+// session waits for it, and a new Servo on the same folder, which resumes
+// the run. The core has the events that the driver read, so the new Servo
+// sends the others again.
+func (d *driver) restart() {
+	d.t.Helper()
+	d.harness.kill(d.t)
+	d.halt()
+	d.connect(d.next - 1)
 }
 
 // until reads the events of the session up to the first body of kind, and
@@ -119,6 +155,48 @@ func (d *driver) stop() {
 	d.until("ended")
 }
 
+// lastHarness starts each harness with starter, and keeps the last process
+// for kill. mu guards proc and waited, as a goroutine of the Servo starts
+// the process.
+type lastHarness struct {
+	starter starter
+	mu      sync.Mutex
+	proc    harnessProc
+	waited  chan struct{} // closes when the wait of proc returns
+}
+
+func (l *lastHarness) start(dir string, argv []string, sid uuid.UUID) (harnessProc, error) {
+	p, err := l.starter.start(dir, argv, sid)
+	if err != nil {
+		return p, err
+	}
+	waited, wait := make(chan struct{}), p.wait
+	p.wait = func() error {
+		defer close(waited)
+		return wait()
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.proc, l.waited = p, waited
+	return p, nil
+}
+
+// kill sends SIGKILL to the group of the last process, and waits until the
+// Servo waited for it: its session then waits for the stop of the Servo.
+func (l *lastHarness) kill(t *testing.T) {
+	t.Helper()
+	l.mu.Lock()
+	p, waited := l.proc, l.waited
+	l.mu.Unlock()
+	require.NotNil(t, waited, "no harness started")
+	require.NoError(t, p.kill(syscall.SIGKILL))
+	select {
+	case <-waited:
+	case <-time.After(waitLimit):
+		require.Fail(t, "the Servo did not wait for its harness after the SIGKILL", "limit %v", waitLimit)
+	}
+}
+
 // kindOf gives the tag of an event body.
 func kindOf(t *testing.T, b protocol.EventBody) string {
 	t.Helper()
@@ -144,12 +222,14 @@ func eventLine(t *testing.T, b protocol.EventBody) string {
 }
 
 // runCase runs c of h on a new Servo, changed by set, and gives the session and
-// the bodies that its drive kept.
+// the bodies that its drive kept. A restart of the drive changes the new
+// Servo by set too.
 func runCase(t *testing.T, h harnessCases, c recordedCase, set func(*servo)) (uuid.UUID, []protocol.EventBody) {
 	t.Helper()
-	_, _, p := connected(t, Config{}, set)
-	m := p.startHarness(h.harness, c.prompt, nil)
-	d := &driver{t: t, p: p, sid: m.Session, next: 1}
+	d := &driver{t: t, f: listen(t), dir: t.TempDir(), set: set, harness: &lastHarness{}, next: 1}
+	d.connect(0)
+	m := d.p.startHarness(h.harness, c.prompt, nil)
+	d.sid = m.Session
 	c.drive(d)
 	return m.Session, d.kept
 }
@@ -194,9 +274,11 @@ func replayCase(t *testing.T, h harnessCases, c recordedCase) {
 		}
 		stream = append(stream, line)
 	}
+	next, resume := play(t, stream), false
 	mock := &starterMock{startFunc: func(_ string, argv []string, sid uuid.UUID) (harnessProc, error) {
-		assert.Equal(t, append([]string{h.harness}, h.args(sid)...), argv)
-		return play(t, stream), nil
+		assert.Equal(t, append([]string{h.harness}, h.args(sid, resume)...), argv)
+		resume = true
+		return next()
 	}}
 	var srv *servo
 	sid, kept := runCase(t, h, c, func(s *servo) { s.start = mock; srv = s })
@@ -210,12 +292,63 @@ func replayCase(t *testing.T, h harnessCases, c recordedCase) {
 	assert.Equal(t, stdout.String(), string(log), "the harness log holds the stdout of the harness")
 }
 
-// play gives a process that plays stream. It writes each in line to stdout
-// and each err line to stderr. At each out line it reads a line of stdin,
-// which must equal it as JSON, with the request_id of a control_request
-// that the Servo makes. With an exit line, it ends after the stream; else it
-// reads stdin to its end first, as a harness ends at the end of its input.
-func play(t *testing.T, stream []string) harnessProc {
+// play gives the start of a process that plays the next part of stream at
+// each call: restartLine ends a part. It reads the exit codes here, as a
+// require ends only the goroutine of the test.
+func play(t *testing.T, stream []string) func() (harnessProc, error) {
+	t.Helper()
+	parts := [][]string{nil}
+	for _, line := range stream {
+		if line == restartLine {
+			parts = append(parts, nil)
+			continue
+		}
+		parts[len(parts)-1] = append(parts[len(parts)-1], line)
+	}
+	exits := make([]error, len(parts))
+	for i, part := range parts {
+		if i < len(parts)-1 {
+			exits[i] = killedError(t)
+		}
+		for _, line := range part {
+			if body, ok := strings.CutPrefix(line, "exit: "); ok {
+				n, err := strconv.Atoi(body)
+				require.NoError(t, err)
+				exits[i] = exitError(n)
+			}
+		}
+	}
+	return func() (harnessProc, error) {
+		if len(parts) == 0 {
+			assert.Fail(t, "a start of a harness past the recording")
+			return harnessProc{}, errors.New("the recording has no part left")
+		}
+		p := playPart(t, parts[0], exits[0])
+		parts, exits = parts[1:], exits[1:]
+		return p, nil
+	}
+}
+
+// killedError gives the error of the wait of a process that SIGKILL ended.
+func killedError(t *testing.T) error {
+	t.Helper()
+	cmd := exec.Command("sleep", "60")
+	require.NoError(t, cmd.Start())
+	require.NoError(t, cmd.Process.Kill())
+	exit, ok := errors.AsType[*exec.ExitError](cmd.Wait())
+	require.True(t, ok && endedBySignal(exit), "the wait of a killed process: %v", exit)
+	return exit
+}
+
+// playPart gives a process that plays stream. It writes each in line to
+// stdout and each err line to stderr. At each out line it reads a line of
+// stdin, which must equal it as JSON, with the request_id of a
+// control_request that the Servo makes. Then it ends with exit. An exit code
+// ends it after the stream. With nil, it reads stdin to its end first, as a
+// harness ends at the end of its input. With the error of a process that a
+// signal ended, it waits after the stream for the SIGKILL of a restart, and
+// then reads stdin to its end.
+func playPart(t *testing.T, stream []string, exit error) harnessProc {
 	t.Helper()
 	inR, inW, err := os.Pipe()
 	require.NoError(t, err)
@@ -223,18 +356,10 @@ func play(t *testing.T, stream []string) harnessProc {
 	require.NoError(t, err)
 	errR, errW, err := os.Pipe()
 	require.NoError(t, err)
-	// The exit code is read here: a require ends only the goroutine of the
-	// test.
-	var exit error
-	for _, line := range stream {
-		if body, ok := strings.CutPrefix(line, "exit: "); ok {
-			n, err := strconv.Atoi(body)
-			require.NoError(t, err)
-			exit = exitError(n)
-		}
-	}
+	killedPart := endedBySignal(exit)
 	done := make(chan error, 1)
 	ended := make(chan struct{})
+	killed := make(chan struct{}) // closes at the SIGKILL of a killed part
 	var once sync.Once
 	end := func() {
 		once.Do(func() {
@@ -263,7 +388,14 @@ func play(t *testing.T, stream []string) harnessProc {
 				sameLine(t, body, got)
 			}
 		}
-		if exit == nil {
+		if killedPart {
+			// The SIGKILL ends the harness: its stdout and its stderr close,
+			// and the Servo closes its stdin.
+			<-killed
+			outW.Close()
+			errW.Close()
+		}
+		if exit == nil || killedPart {
 			rest, err := io.ReadAll(in)
 			assert.NoError(t, err)
 			assert.Empty(t, string(rest), "lines to the harness past the recording")
@@ -274,11 +406,17 @@ func play(t *testing.T, stream []string) harnessProc {
 		stdin: inW, stdout: outR, stderr: errR,
 		wait: func() error { return <-done },
 		// The group of each harness gets its signals at its end: only a
-		// signal before the end of the replay is wrong.
-		kill: func(syscall.Signal) error {
+		// signal before the end of the replay is wrong, but for the SIGKILL
+		// of a killed part.
+		kill: func(sig syscall.Signal) error {
 			select {
 			case <-ended:
+			case <-killed:
 			default:
+				if killedPart && sig == syscall.SIGKILL {
+					close(killed)
+					return nil
+				}
 				assert.Fail(t, "the replay got a signal before its end")
 				end()
 			}
@@ -356,16 +494,24 @@ func scrub(t *testing.T, text string, sid uuid.UUID) string {
 
 // recorder starts the real harness with the arguments model added, and keeps
 // each line of its stdout, stdin and stderr, with its prefix, in order, as
-// keep gives it.
+// keep gives it. restartLine comes before the lines of each start after the
+// first.
 type recorder struct {
-	real  starter
-	model []string
-	keep  lineFilter // nil keeps each line as it is
-	mu    sync.Mutex
-	lines []string
+	real    starter
+	model   []string
+	keep    lineFilter // nil keeps each line as it is
+	mu      sync.Mutex
+	started bool
+	lines   []string
 }
 
 func (r *recorder) start(dir string, argv []string, sid uuid.UUID) (harnessProc, error) {
+	r.mu.Lock()
+	if r.started {
+		r.lines = append(r.lines, restartLine)
+	}
+	r.started = true
+	r.mu.Unlock()
 	p, err := r.real.start(dir, append(slices.Clone(argv), r.model...), sid)
 	if err != nil {
 		return p, err
@@ -466,7 +612,9 @@ func accountKeys(v any) []string {
 	case map[string]any:
 		for k, x := range v {
 			lk := strings.ToLower(k)
-			for _, s := range []string{"account", "organization", "email", "user_id", "codexhome", "installationid", "hostname", "plantype"} {
+			for _, s := range []string{
+				"account", "organization", "email", "user_id", "codexhome", "installationid", "hostname", "plantype", "usagescopes",
+			} {
 				if strings.Contains(lk, s) {
 					found = append(found, k)
 				}

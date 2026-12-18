@@ -1,0 +1,38 @@
+out: {"id":1,"method":"initialize","params":{"clientInfo":{"name":"magos","title":"Magos","version":"dev"}}}
+in: {"id":1,"result":{}}
+out: {"method":"initialized"}
+out: {"id":2,"method":"thread/start","params":{"sandbox":"danger-full-access","developerInstructions":"When you ask the person a question with request_user_input_async, end your turn right after it: do not sleep or wait, and do not answer for the person. Their answer comes as the next user message.","approvalPolicy":"never"}}
+in: {"id":2,"result":{"thread":{"id":"01a28a8c-47a1-72c1-a7be-9e934a2ab076"},"model":"gpt-6-luna"}}
+out: {"id":3,"method":"hooks/list","params":{"threadId":"01a28a8c-47a1-72c1-a7be-9e934a2ab076"}}
+in: {"id":3,"result":{"data":[{"hooks":[]}]}}
+out: {"id":4,"method":"turn/start","params":{"threadId":"01a28a8c-47a1-72c1-a7be-9e934a2ab076","input":[{"type":"text","text":"Ask me with your question tool which greeting I prefer, with the options hello and hi. Then say my answer."}]}}
+in: {"id":4,"result":{"turn":{"id":"01a28a8c-47c2-7fa2-9aeb-b5815120d1b0","clientTurnId":null,"rootTurnId":"01a28a8c-47c2-7fa2-9aeb-b5815120d1b0","items":[],"itemsView":"notLoaded","status":"inProgress","error":null,"startedAt":null,"completedAt":null,"durationMs":null}}}
+in: {"method":"thread/status/changed","params":{"threadId":"01a28a8c-47a1-72c1-a7be-9e934a2ab076","status":{"type":"active","activeFlags":[]}},"emittedAtMs":1797620779087}
+in: {"method":"turn/started","params":{"threadId":"01a28a8c-47a1-72c1-a7be-9e934a2ab076","turn":{"id":"01a28a8c-47c2-7fa2-9aeb-b5815120d1b0","clientTurnId":null,"rootTurnId":"01a28a8c-47c2-7fa2-9aeb-b5815120d1b0","items":[],"itemsView":"notLoaded","status":"inProgress","error":null,"startedAt":1797620778,"completedAt":null,"durationMs":null}},"emittedAtMs":1797620779087}
+in: {"method":"item/completed","params":{"item":{"type":"agentMessage","moderation":null,"id":"call_1c0a4154bcff4c73a307692ae4752b2b","text":"Which greeting do you prefer?\n- hello\n- hi","phase":"final_answer","memoryCitation":null,"delivery":"async","questions":[{"title":"Which greeting do you prefer?","options":["hello","hi"]}],"startedAtMs":1797620782611,"completedAtMs":1797620782612},"threadId":"01a28a8c-47a1-72c1-a7be-9e934a2ab076","turnId":"01a28a8c-47c2-7fa2-9aeb-b5815120d1b0","contentTokenCount":null,"completedAtMs":1797620782612},"emittedAtMs":1797620782615}
+in: {"method":"item/completed","params":{"item":{"type":"agentMessage","moderation":null,"id":"msg_074a81b884265353016b25842f64a887d2a3086d01416e3708","text":"","phase":"final_answer","memoryCitation":null,"delivery":null,"questions":null,"startedAtMs":1797620783468,"completedAtMs":1797620783510},"threadId":"01a28a8c-47a1-72c1-a7be-9e934a2ab076","turnId":"01a28a8c-47c2-7fa2-9aeb-b5815120d1b0","contentTokenCount":1,"completedAtMs":1797620783510},"emittedAtMs":1797620783512}
+in: {"method":"thread/status/changed","params":{"threadId":"01a28a8c-47a1-72c1-a7be-9e934a2ab076","status":{"type":"idle"}},"emittedAtMs":1797620783541}
+in: {"method":"turn/completed","params":{"threadId":"01a28a8c-47a1-72c1-a7be-9e934a2ab076","turn":{"id":"01a28a8c-47c2-7fa2-9aeb-b5815120d1b0","clientTurnId":null,"rootTurnId":"01a28a8c-47c2-7fa2-9aeb-b5815120d1b0","items":[{"type":"agentMessage","moderation":null,"id":"call_1c0a4154bcff4c73a307692ae4752b2b","text":"Which greeting do you prefer?\n- hello\n- hi","phase":"final_answer","memoryCitation":null,"delivery":"async","questions":[{"title":"Which greeting do you prefer?","options":["hello","hi"]}],"startedAtMs":1797620782611,"completedAtMs":1797620782612}],"itemsView":"summary","status":"completed","error":null,"startedAt":1797620778,"completedAt":1797620783,"durationMs":4590}},"emittedAtMs":1797620783541}
+restart: 
+out: {"id":1,"method":"initialize","params":{"clientInfo":{"name":"magos","title":"Magos","version":"dev"}}}
+in: {"id":1,"result":{}}
+out: {"method":"initialized"}
+out: {"id":2,"method":"thread/resume","params":{"developerInstructions":"When you ask the person a question with request_user_input_async, end your turn right after it: do not sleep or wait, and do not answer for the person. Their answer comes as the next user message.","threadId":"01a28a8c-47a1-72c1-a7be-9e934a2ab076","excludeTurns":true,"approvalPolicy":"never","sandbox":"danger-full-access"}}
+in: {"method":"thread/status/changed","params":{"threadId":"01a28a8c-47a1-72c1-a7be-9e934a2ab076","status":{"type":"idle"}},"emittedAtMs":1797620784046}
+in: {"id":2,"result":{"thread":{"id":"01a28a8c-47a1-72c1-a7be-9e934a2ab076"},"model":"gpt-6-luna"}}
+out: {"id":3,"method":"hooks/list","params":{"threadId":"01a28a8c-47a1-72c1-a7be-9e934a2ab076"}}
+in: {"id":3,"result":{"data":[{"hooks":[]}]}}
+out: {"id":4,"method":"turn/start","params":{"threadId":"01a28a8c-47a1-72c1-a7be-9e934a2ab076","input":[{"type":"text","text":"Which greeting do you prefer?: hi"}]}}
+in: {"id":4,"result":{"turn":{"id":"01a28a8c-5bb0-7493-a08d-7fc7d9f49c9e","clientTurnId":null,"rootTurnId":"01a28a8c-5bb0-7493-a08d-7fc7d9f49c9e","items":[],"itemsView":"notLoaded","status":"inProgress","error":null,"startedAt":null,"completedAt":null,"durationMs":null}}}
+in: {"method":"thread/status/changed","params":{"threadId":"01a28a8c-47a1-72c1-a7be-9e934a2ab076","status":{"type":"active","activeFlags":[]}},"emittedAtMs":1797620784053}
+in: {"method":"turn/started","params":{"threadId":"01a28a8c-47a1-72c1-a7be-9e934a2ab076","turn":{"id":"01a28a8c-5bb0-7493-a08d-7fc7d9f49c9e","clientTurnId":null,"rootTurnId":"01a28a8c-5bb0-7493-a08d-7fc7d9f49c9e","items":[],"itemsView":"notLoaded","status":"inProgress","error":null,"startedAt":1797620784,"completedAt":null,"durationMs":null}},"emittedAtMs":1797620784053}
+in: {"method":"item/completed","params":{"item":{"type":"agentMessage","moderation":null,"id":"msg_074a81b884265353016b258432a36087d296c1822537f688ce","text":"hi","phase":"final_answer","memoryCitation":null,"delivery":null,"questions":null,"startedAtMs":1797620786718,"completedAtMs":1797620786769},"threadId":"01a28a8c-47a1-72c1-a7be-9e934a2ab076","turnId":"01a28a8c-5bb0-7493-a08d-7fc7d9f49c9e","contentTokenCount":2,"completedAtMs":1797620786769},"emittedAtMs":1797620786772}
+in: {"method":"thread/status/changed","params":{"threadId":"01a28a8c-47a1-72c1-a7be-9e934a2ab076","status":{"type":"idle"}},"emittedAtMs":1797620786813}
+in: {"method":"turn/completed","params":{"threadId":"01a28a8c-47a1-72c1-a7be-9e934a2ab076","turn":{"id":"01a28a8c-5bb0-7493-a08d-7fc7d9f49c9e","clientTurnId":null,"rootTurnId":"01a28a8c-5bb0-7493-a08d-7fc7d9f49c9e","items":[{"type":"agentMessage","moderation":null,"id":"msg_074a81b884265353016b258432a36087d296c1822537f688ce","text":"hi","phase":"final_answer","memoryCitation":null,"delivery":null,"questions":null,"startedAtMs":1797620786718,"completedAtMs":1797620786769}],"itemsView":"summary","status":"completed","error":null,"startedAt":1797620784,"completedAt":1797620786,"durationMs":2756}},"emittedAtMs":1797620786813}
+event: {"kind":"started","harness":"codex","model":"gpt-6-luna"}
+event: {"kind":"question","id":"00000000-0000-0000-0000-000000000000","header":"","text":"Which greeting do you prefer?","form":{"kind":"choice","options":[{"label":"hello","description":"","recommended":false},{"label":"hi","description":"","recommended":false}],"multiple":false,"freeText":true},"secret":false,"attachments":[],"callId":"call_1c0a4154bcff4c73a307692ae4752b2b"}
+event: {"kind":"turnEnded"}
+event: {"kind":"started","harness":"codex","model":"gpt-6-luna"}
+event: {"kind":"text","text":"hi"}
+event: {"kind":"turnEnded"}
+event: {"kind":"ended","outcome":"done","text":""}
