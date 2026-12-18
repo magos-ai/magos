@@ -63,6 +63,17 @@ type Hello struct {
 	Overview *bool       `json:"overview,omitzero"`
 }
 
+// UnmarshalJSONFrom refuses a Hello that misses a field that is not
+// optional, or gives it as null.
+func (v *Hello) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Hello", "role", "version", "live")
+	if err != nil {
+		return err
+	}
+	type plain Hello
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 func (Hello) isMessage() {}
 
 // MarshalJSONTo writes the tag of Hello first, and then its fields.
@@ -84,6 +95,17 @@ type Welcome struct {
 	Servos     *[]uuid.UUID `json:"servos,omitzero"`
 }
 
+// UnmarshalJSONFrom refuses a Welcome that misses a field that is not
+// optional, or gives it as null.
+func (v *Welcome) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Welcome", "version", "core", "stored", "reset")
+	if err != nil {
+		return err
+	}
+	type plain Welcome
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 func (Welcome) isMessage() {}
 
 // MarshalJSONTo writes the tag of Welcome first, and then its fields.
@@ -98,6 +120,17 @@ func (v Welcome) MarshalJSONTo(enc *jsontext.Encoder) error {
 type VersionMismatch struct {
 	Version int64 `json:"version"`
 	Theirs  int64 `json:"theirs"`
+}
+
+// UnmarshalJSONFrom refuses a VersionMismatch that misses a field that is not
+// optional, or gives it as null.
+func (v *VersionMismatch) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "VersionMismatch", "version", "theirs")
+	if err != nil {
+		return err
+	}
+	type plain VersionMismatch
+	return json.Unmarshal(val, (*plain)(v), options)
 }
 
 func (VersionMismatch) isMessage() {}
@@ -118,6 +151,17 @@ type Event struct {
 	Body    EventBody `json:"body"`
 }
 
+// UnmarshalJSONFrom refuses a Event that misses a field that is not
+// optional, or gives it as null.
+func (v *Event) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Event", "seq", "session", "at", "body")
+	if err != nil {
+		return err
+	}
+	type plain Event
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 func (Event) isMessage() {}
 
 // MarshalJSONTo writes the tag of Event first, and then its fields.
@@ -131,6 +175,17 @@ func (v Event) MarshalJSONTo(enc *jsontext.Encoder) error {
 
 type Ack struct {
 	Seq int64 `json:"seq"`
+}
+
+// UnmarshalJSONFrom refuses a Ack that misses a field that is not
+// optional, or gives it as null.
+func (v *Ack) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Ack", "seq")
+	if err != nil {
+		return err
+	}
+	type plain Ack
+	return json.Unmarshal(val, (*plain)(v), options)
 }
 
 func (Ack) isMessage() {}
@@ -150,6 +205,17 @@ type LogEntry struct {
 	Servo   *uuid.UUID `json:"servo,omitzero"`
 	Session *uuid.UUID `json:"session,omitzero"`
 	Body    EventBody  `json:"body"`
+}
+
+// UnmarshalJSONFrom refuses a LogEntry that misses a field that is not
+// optional, or gives it as null.
+func (v *LogEntry) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "LogEntry", "seq", "at", "body")
+	if err != nil {
+		return err
+	}
+	type plain LogEntry
+	return json.Unmarshal(val, (*plain)(v), options)
 }
 
 func (LogEntry) isMessage() {}
@@ -173,6 +239,17 @@ type Dispatch struct {
 	Repository *string    `json:"repository,omitzero"`
 }
 
+// UnmarshalJSONFrom refuses a Dispatch that misses a field that is not
+// optional, or gives it as null.
+func (v *Dispatch) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Dispatch", "id", "harness", "prompt")
+	if err != nil {
+		return err
+	}
+	type plain Dispatch
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 func (Dispatch) isMessage() {}
 
 // MarshalJSONTo writes the tag of Dispatch first, and then its fields.
@@ -188,6 +265,17 @@ type Send struct {
 	ID      uuid.UUID `json:"id"`
 	Session uuid.UUID `json:"session"`
 	Text    string    `json:"text"`
+}
+
+// UnmarshalJSONFrom refuses a Send that misses a field that is not
+// optional, or gives it as null.
+func (v *Send) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Send", "id", "session", "text")
+	if err != nil {
+		return err
+	}
+	type plain Send
+	return json.Unmarshal(val, (*plain)(v), options)
 }
 
 func (Send) isMessage() {}
@@ -208,6 +296,17 @@ type Answer struct {
 	Text     *string   `json:"text,omitzero"`
 }
 
+// UnmarshalJSONFrom refuses a Answer that misses a field that is not
+// optional, or gives it as null.
+func (v *Answer) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Answer", "id", "question", "options")
+	if err != nil {
+		return err
+	}
+	type plain Answer
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 func (Answer) isMessage() {}
 
 // MarshalJSONTo writes the tag of Answer first, and then its fields.
@@ -222,6 +321,17 @@ func (v Answer) MarshalJSONTo(enc *jsontext.Encoder) error {
 type Cancel struct {
 	ID      uuid.UUID `json:"id"`
 	Session uuid.UUID `json:"session"`
+}
+
+// UnmarshalJSONFrom refuses a Cancel that misses a field that is not
+// optional, or gives it as null.
+func (v *Cancel) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Cancel", "id", "session")
+	if err != nil {
+		return err
+	}
+	type plain Cancel
+	return json.Unmarshal(val, (*plain)(v), options)
 }
 
 func (Cancel) isMessage() {}
@@ -239,6 +349,17 @@ type Fetch struct {
 	ID      uuid.UUID  `json:"id"`
 	File    *uuid.UUID `json:"file,omitzero"`
 	Session *uuid.UUID `json:"session,omitzero"`
+}
+
+// UnmarshalJSONFrom refuses a Fetch that misses a field that is not
+// optional, or gives it as null.
+func (v *Fetch) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Fetch", "id")
+	if err != nil {
+		return err
+	}
+	type plain Fetch
+	return json.Unmarshal(val, (*plain)(v), options)
 }
 
 func (Fetch) isMessage() {}
@@ -259,6 +380,17 @@ type AddWorkspace struct {
 	Glyph *string   `json:"glyph,omitzero"`
 }
 
+// UnmarshalJSONFrom refuses a AddWorkspace that misses a field that is not
+// optional, or gives it as null.
+func (v *AddWorkspace) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "AddWorkspace", "id", "name")
+	if err != nil {
+		return err
+	}
+	type plain AddWorkspace
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 func (AddWorkspace) isMessage() {}
 
 // MarshalJSONTo writes the tag of AddWorkspace first, and then its fields.
@@ -276,6 +408,17 @@ type AddProject struct {
 	Name      string    `json:"name"`
 	Color     *string   `json:"color,omitzero"`
 	Detail    *string   `json:"detail,omitzero"`
+}
+
+// UnmarshalJSONFrom refuses a AddProject that misses a field that is not
+// optional, or gives it as null.
+func (v *AddProject) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "AddProject", "id", "workspace", "name")
+	if err != nil {
+		return err
+	}
+	type plain AddProject
+	return json.Unmarshal(val, (*plain)(v), options)
 }
 
 func (AddProject) isMessage() {}
@@ -298,6 +441,17 @@ type AddGrant struct {
 	Hint      string     `json:"hint"`
 }
 
+// UnmarshalJSONFrom refuses a AddGrant that misses a field that is not
+// optional, or gives it as null.
+func (v *AddGrant) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "AddGrant", "id", "connector", "resource", "hint")
+	if err != nil {
+		return err
+	}
+	type plain AddGrant
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 func (AddGrant) isMessage() {}
 
 // MarshalJSONTo writes the tag of AddGrant first, and then its fields.
@@ -312,6 +466,17 @@ func (v AddGrant) MarshalJSONTo(enc *jsontext.Encoder) error {
 type RemoveGrant struct {
 	ID    uuid.UUID `json:"id"`
 	Grant uuid.UUID `json:"grant"`
+}
+
+// UnmarshalJSONFrom refuses a RemoveGrant that misses a field that is not
+// optional, or gives it as null.
+func (v *RemoveGrant) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "RemoveGrant", "id", "grant")
+	if err != nil {
+		return err
+	}
+	type plain RemoveGrant
+	return json.Unmarshal(val, (*plain)(v), options)
 }
 
 func (RemoveGrant) isMessage() {}
@@ -330,6 +495,17 @@ type CommandResult struct {
 	Outcome Outcome    `json:"outcome"`
 	Reason  *string    `json:"reason,omitzero"`
 	Session *uuid.UUID `json:"session,omitzero"`
+}
+
+// UnmarshalJSONFrom refuses a CommandResult that misses a field that is not
+// optional, or gives it as null.
+func (v *CommandResult) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "CommandResult", "id", "outcome")
+	if err != nil {
+		return err
+	}
+	type plain CommandResult
+	return json.Unmarshal(val, (*plain)(v), options)
 }
 
 func (CommandResult) isMessage() {}
@@ -351,6 +527,17 @@ type Start struct {
 	Repository *string   `json:"repository,omitzero"`
 }
 
+// UnmarshalJSONFrom refuses a Start that misses a field that is not
+// optional, or gives it as null.
+func (v *Start) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Start", "id", "session", "harness", "prompt")
+	if err != nil {
+		return err
+	}
+	type plain Start
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 func (Start) isMessage() {}
 
 // MarshalJSONTo writes the tag of Start first, and then its fields.
@@ -370,6 +557,17 @@ type Reply struct {
 	Text     *string   `json:"text,omitzero"`
 }
 
+// UnmarshalJSONFrom refuses a Reply that misses a field that is not
+// optional, or gives it as null.
+func (v *Reply) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Reply", "id", "session", "question", "options")
+	if err != nil {
+		return err
+	}
+	type plain Reply
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 func (Reply) isMessage() {}
 
 // MarshalJSONTo writes the tag of Reply first, and then its fields.
@@ -384,6 +582,17 @@ func (v Reply) MarshalJSONTo(enc *jsontext.Encoder) error {
 type Stop struct {
 	ID      uuid.UUID `json:"id"`
 	Session uuid.UUID `json:"session"`
+}
+
+// UnmarshalJSONFrom refuses a Stop that misses a field that is not
+// optional, or gives it as null.
+func (v *Stop) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Stop", "id", "session")
+	if err != nil {
+		return err
+	}
+	type plain Stop
+	return json.Unmarshal(val, (*plain)(v), options)
 }
 
 func (Stop) isMessage() {}
@@ -404,6 +613,17 @@ type Part struct {
 	Error *string   `json:"error,omitzero"`
 }
 
+// UnmarshalJSONFrom refuses a Part that misses a field that is not
+// optional, or gives it as null.
+func (v *Part) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Part", "id", "data", "last")
+	if err != nil {
+		return err
+	}
+	type plain Part
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 func (Part) isMessage() {}
 
 // MarshalJSONTo writes the tag of Part first, and then its fields.
@@ -420,6 +640,17 @@ type Started struct {
 	Model   string `json:"model"`
 }
 
+// UnmarshalJSONFrom refuses a Started that misses a field that is not
+// optional, or gives it as null.
+func (v *Started) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Started", "harness", "model")
+	if err != nil {
+		return err
+	}
+	type plain Started
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 func (Started) isEventBody() {}
 
 // MarshalJSONTo writes the tag of Started first, and then its fields.
@@ -433,6 +664,17 @@ func (v Started) MarshalJSONTo(enc *jsontext.Encoder) error {
 
 type AgentText struct {
 	Text string `json:"text"`
+}
+
+// UnmarshalJSONFrom refuses a AgentText that misses a field that is not
+// optional, or gives it as null.
+func (v *AgentText) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "AgentText", "text")
+	if err != nil {
+		return err
+	}
+	type plain AgentText
+	return json.Unmarshal(val, (*plain)(v), options)
 }
 
 func (AgentText) isEventBody() {}
@@ -453,6 +695,17 @@ type ToolCall struct {
 	Input  string `json:"input"`
 }
 
+// UnmarshalJSONFrom refuses a ToolCall that misses a field that is not
+// optional, or gives it as null.
+func (v *ToolCall) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "ToolCall", "callId", "name", "arg", "input")
+	if err != nil {
+		return err
+	}
+	type plain ToolCall
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 func (ToolCall) isEventBody() {}
 
 // MarshalJSONTo writes the tag of ToolCall first, and then its fields.
@@ -468,6 +721,17 @@ type ToolResult struct {
 	CallID  string `json:"callId"`
 	Output  string `json:"output"`
 	IsError bool   `json:"isError"`
+}
+
+// UnmarshalJSONFrom refuses a ToolResult that misses a field that is not
+// optional, or gives it as null.
+func (v *ToolResult) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "ToolResult", "callId", "output", "isError")
+	if err != nil {
+		return err
+	}
+	type plain ToolResult
+	return json.Unmarshal(val, (*plain)(v), options)
 }
 
 func (ToolResult) isEventBody() {}
@@ -490,6 +754,17 @@ type FileRef struct {
 	CallID    *string   `json:"callId,omitzero"`
 }
 
+// UnmarshalJSONFrom refuses a FileRef that misses a field that is not
+// optional, or gives it as null.
+func (v *FileRef) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "FileRef", "id", "name", "mediaType", "size", "sha256")
+	if err != nil {
+		return err
+	}
+	type plain FileRef
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 func (FileRef) isEventBody() {}
 
 func (FileRef) isAttachment() {}
@@ -508,6 +783,17 @@ type LinkRef struct {
 	URL    string    `json:"url"`
 	Title  string    `json:"title"`
 	CallID *string   `json:"callId,omitzero"`
+}
+
+// UnmarshalJSONFrom refuses a LinkRef that misses a field that is not
+// optional, or gives it as null.
+func (v *LinkRef) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "LinkRef", "id", "url", "title")
+	if err != nil {
+		return err
+	}
+	type plain LinkRef
+	return json.Unmarshal(val, (*plain)(v), options)
 }
 
 func (LinkRef) isEventBody() {}
@@ -533,6 +819,17 @@ type Question struct {
 	CallID      *string      `json:"callId,omitzero"`
 }
 
+// UnmarshalJSONFrom refuses a Question that misses a field that is not
+// optional, or gives it as null.
+func (v *Question) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Question", "id", "header", "text", "form", "secret", "attachments")
+	if err != nil {
+		return err
+	}
+	type plain Question
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 func (Question) isEventBody() {}
 
 // MarshalJSONTo writes the tag of Question first, and then its fields.
@@ -546,6 +843,17 @@ func (v Question) MarshalJSONTo(enc *jsontext.Encoder) error {
 
 type Taken struct {
 	Command uuid.UUID `json:"command"`
+}
+
+// UnmarshalJSONFrom refuses a Taken that misses a field that is not
+// optional, or gives it as null.
+func (v *Taken) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Taken", "command")
+	if err != nil {
+		return err
+	}
+	type plain Taken
+	return json.Unmarshal(val, (*plain)(v), options)
 }
 
 func (Taken) isEventBody() {}
@@ -577,6 +885,17 @@ type Ended struct {
 	Text    string `json:"text"`
 }
 
+// UnmarshalJSONFrom refuses a Ended that misses a field that is not
+// optional, or gives it as null.
+func (v *Ended) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Ended", "outcome", "text")
+	if err != nil {
+		return err
+	}
+	type plain Ended
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 func (Ended) isEventBody() {}
 
 // MarshalJSONTo writes the tag of Ended first, and then its fields.
@@ -599,6 +918,17 @@ type Dispatched struct {
 	Agent      *uuid.UUID `json:"agent,omitzero"`
 }
 
+// UnmarshalJSONFrom refuses a Dispatched that misses a field that is not
+// optional, or gives it as null.
+func (v *Dispatched) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Dispatched", "command", "servo", "harness", "prompt")
+	if err != nil {
+		return err
+	}
+	type plain Dispatched
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 func (Dispatched) isEventBody() {}
 
 // MarshalJSONTo writes the tag of Dispatched first, and then its fields.
@@ -613,6 +943,17 @@ func (v Dispatched) MarshalJSONTo(enc *jsontext.Encoder) error {
 type Sent struct {
 	Command uuid.UUID `json:"command"`
 	Text    string    `json:"text"`
+}
+
+// UnmarshalJSONFrom refuses a Sent that misses a field that is not
+// optional, or gives it as null.
+func (v *Sent) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Sent", "command", "text")
+	if err != nil {
+		return err
+	}
+	type plain Sent
+	return json.Unmarshal(val, (*plain)(v), options)
 }
 
 func (Sent) isEventBody() {}
@@ -633,6 +974,17 @@ type Answered struct {
 	Text     *string   `json:"text,omitzero"`
 }
 
+// UnmarshalJSONFrom refuses a Answered that misses a field that is not
+// optional, or gives it as null.
+func (v *Answered) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Answered", "command", "question", "options")
+	if err != nil {
+		return err
+	}
+	type plain Answered
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 func (Answered) isEventBody() {}
 
 // MarshalJSONTo writes the tag of Answered first, and then its fields.
@@ -648,6 +1000,17 @@ type CancelRequested struct {
 	Command uuid.UUID `json:"command"`
 }
 
+// UnmarshalJSONFrom refuses a CancelRequested that misses a field that is not
+// optional, or gives it as null.
+func (v *CancelRequested) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "CancelRequested", "command")
+	if err != nil {
+		return err
+	}
+	type plain CancelRequested
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 func (CancelRequested) isEventBody() {}
 
 // MarshalJSONTo writes the tag of CancelRequested first, and then its fields.
@@ -661,6 +1024,17 @@ func (v CancelRequested) MarshalJSONTo(enc *jsontext.Encoder) error {
 
 type ServoConnected struct {
 	Live []uuid.UUID `json:"live"`
+}
+
+// UnmarshalJSONFrom refuses a ServoConnected that misses a field that is not
+// optional, or gives it as null.
+func (v *ServoConnected) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "ServoConnected", "live")
+	if err != nil {
+		return err
+	}
+	type plain ServoConnected
+	return json.Unmarshal(val, (*plain)(v), options)
 }
 
 func (ServoConnected) isEventBody() {}
@@ -706,6 +1080,17 @@ type Choice struct {
 	FreeText bool     `json:"freeText"`
 }
 
+// UnmarshalJSONFrom refuses a Choice that misses a field that is not
+// optional, or gives it as null.
+func (v *Choice) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Choice", "options", "multiple", "freeText")
+	if err != nil {
+		return err
+	}
+	type plain Choice
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 func (Choice) isQuestionForm() {}
 
 // MarshalJSONTo writes the tag of Choice first, and then its fields.
@@ -735,10 +1120,32 @@ type Cursor struct {
 	Seq  int64     `json:"seq"`
 }
 
+// UnmarshalJSONFrom refuses a Cursor that misses a field that is not
+// optional, or gives it as null.
+func (v *Cursor) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Cursor", "core", "seq")
+	if err != nil {
+		return err
+	}
+	type plain Cursor
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 type Option struct {
 	Label       string `json:"label"`
 	Description string `json:"description"`
 	Recommended bool   `json:"recommended"`
+}
+
+// UnmarshalJSONFrom refuses a Option that misses a field that is not
+// optional, or gives it as null.
+func (v *Option) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Option", "label", "description", "recommended")
+	if err != nil {
+		return err
+	}
+	type plain Option
+	return json.Unmarshal(val, (*plain)(v), options)
 }
 
 type Session struct {
@@ -757,8 +1164,30 @@ type Session struct {
 	Agent     *uuid.UUID `json:"agent,omitzero"`
 }
 
+// UnmarshalJSONFrom refuses a Session that misses a field that is not
+// optional, or gives it as null.
+func (v *Session) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Session", "id", "servo", "harness", "status", "connected", "questions", "title", "startedAt")
+	if err != nil {
+		return err
+	}
+	type plain Session
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 type Overview struct {
 	Sessions []Session `json:"sessions"`
+}
+
+// UnmarshalJSONFrom refuses a Overview that misses a field that is not
+// optional, or gives it as null.
+func (v *Overview) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Overview", "sessions")
+	if err != nil {
+		return err
+	}
+	type plain Overview
+	return json.Unmarshal(val, (*plain)(v), options)
 }
 
 type Workspace struct {
@@ -771,11 +1200,33 @@ type Workspace struct {
 	Agent    *Agent    `json:"agent,omitzero"`
 }
 
+// UnmarshalJSONFrom refuses a Workspace that misses a field that is not
+// optional, or gives it as null.
+func (v *Workspace) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Workspace", "id", "name", "grants", "projects")
+	if err != nil {
+		return err
+	}
+	type plain Workspace
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 type Project struct {
 	ID     uuid.UUID `json:"id"`
 	Name   string    `json:"name"`
 	Grants []Grant   `json:"grants"`
 	Agents *[]Agent  `json:"agents,omitzero"`
+}
+
+// UnmarshalJSONFrom refuses a Project that misses a field that is not
+// optional, or gives it as null.
+func (v *Project) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Project", "id", "name", "grants")
+	if err != nil {
+		return err
+	}
+	type plain Project
+	return json.Unmarshal(val, (*plain)(v), options)
 }
 
 type Agent struct {
@@ -786,11 +1237,33 @@ type Agent struct {
 	Detail *string   `json:"detail,omitzero"`
 }
 
+// UnmarshalJSONFrom refuses a Agent that misses a field that is not
+// optional, or gives it as null.
+func (v *Agent) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Agent", "id", "name", "main")
+	if err != nil {
+		return err
+	}
+	type plain Agent
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 type Grant struct {
 	ID        uuid.UUID `json:"id"`
 	Connector string    `json:"connector"`
 	Resource  string    `json:"resource"`
 	Hint      string    `json:"hint"`
+}
+
+// UnmarshalJSONFrom refuses a Grant that misses a field that is not
+// optional, or gives it as null.
+func (v *Grant) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Grant", "id", "connector", "resource", "hint")
+	if err != nil {
+		return err
+	}
+	type plain Grant
+	return json.Unmarshal(val, (*plain)(v), options)
 }
 
 // Message is a union by its tag.
@@ -1120,7 +1593,29 @@ func Marshal(v any) ([]byte, error) {
 }
 
 // Unmarshal decodes the JSON data into v. A union reads its tag first, and
-// a tag that this side does not know gives the Unknown type of the union.
+// a tag that this side does not know gives the Unknown type of the union. A
+// type refuses data that misses a field that is not optional.
 func Unmarshal(data []byte, v any) error {
 	return json.Unmarshal(data, v, options)
+}
+
+// readObject reads the next value of dec, and fails when it misses a member of
+// names or gives one as null. typ is the type of the value, for the error.
+func readObject(dec *jsontext.Decoder, typ string, names ...string) (jsontext.Value, error) {
+	val, err := dec.ReadValue()
+	if err != nil {
+		return nil, err
+	}
+	// ponytail: the map copies each member once more, a Part of 16 MiB too;
+	// read the names token by token if the copy shows in a profile.
+	var members map[string]jsontext.Value
+	if err := json.Unmarshal(val, &members); err != nil {
+		return nil, err
+	}
+	for _, name := range names {
+		if m, ok := members[name]; !ok || m.Kind() == 'n' {
+			return nil, fmt.Errorf("protocol: the %s has no %q", typ, name)
+		}
+	}
+	return val, nil
 }
