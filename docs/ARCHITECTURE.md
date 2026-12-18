@@ -244,3 +244,4 @@ None yet: the code is too small to set them from its own sizes.
 - [0013 How the Mac app plays the agents' Rive characters](adr/0013-how-the-mac-app-plays-the-agents-rive-characters.md)
 - [0014 The Mac part of a pull request is checked on a Mac and signed off](adr/0014-where-the-mac-part-is-checked.md)
 - [0015 The core and the Servo take only a private data folder, and the Servo only a core of its own user](adr/0015-what-keeps-another-user-out-of-the-core-and-the-servo.md)
+- [0016 Which motion of the apps Rive draws](adr/0016-which-motion-of-the-apps-rive-draws.md)

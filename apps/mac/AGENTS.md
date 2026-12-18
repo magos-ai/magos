@@ -39,8 +39,9 @@ The app plays the agents' characters with RiveRuntime of rive-ios, at
 the exact version in `Package.swift` (ADR 0013). The first build
 fetches it from GitHub, so it needs the network. To move the pin, read
 the release notes of rive-ios from the pinned version, walk the
-rail, the tabs and the centre of the window again, and commit
-`Package.resolved`. The four tests of the runtime in
+rail, the tabs, the centre of the window and the sheet of a new
+project again, and commit `Package.resolved`. The four tests of the
+runtime in
 `CharacterThemeTests` run only where there is a Metal device, as on
 the macOS runner of CI.
 
