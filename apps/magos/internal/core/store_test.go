@@ -314,7 +314,8 @@ func TestWorkspacesInOrder(t *testing.T) {
 	got, err := s.workspaces()
 	require.NoError(t, err)
 	same(t, got, []protocol.Workspace{
-		{ID: w2, Name: "W2", Grants: []protocol.Grant{}, Projects: []protocol.Project{}, Agent: mainAgent(w2, "W2")},
+		{ID: w2, Name: "W2", Grants: []protocol.Grant{}, Projects: []protocol.Project{}, Agent: mainAgent(w2, "W2"),
+			Extensions: &[]protocol.Extension{}},
 		{ID: w1, Name: "W1",
 			Grants: []protocol.Grant{
 				{ID: g1, Connector: "github", Resource: "a/b", Hint: "h1"},
@@ -322,10 +323,11 @@ func TestWorkspacesInOrder(t *testing.T) {
 			},
 			Projects: []protocol.Project{
 				{ID: p2, Name: "P2", Grants: []protocol.Grant{{ID: g2, Connector: "github", Resource: "c", Hint: "h2"}},
-					Agents: &[]protocol.Agent{*mainAgent(p2, "P2")}},
-				{ID: p1, Name: "P1", Grants: []protocol.Grant{}, Agents: &[]protocol.Agent{*mainAgent(p1, "P1")}},
+					Agents: &[]protocol.Agent{*mainAgent(p2, "P2")}, Extensions: &[]protocol.Extension{}},
+				{ID: p1, Name: "P1", Grants: []protocol.Grant{}, Agents: &[]protocol.Agent{*mainAgent(p1, "P1")},
+					Extensions: &[]protocol.Extension{}},
 			},
-			Agent: mainAgent(w1, "W1")},
+			Agent: mainAgent(w1, "W1"), Extensions: &[]protocol.Extension{}},
 	})
 }
 

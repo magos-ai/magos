@@ -15,8 +15,8 @@ import (
 // GitHub Enterprise has an underscore in its name, as octocat_acme.
 var githubPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,39}(/[A-Za-z0-9._-]{1,100})?$`)
 
-// manage runs a command that keeps workspaces, projects or grants: an add of
-// one of the three, or a remove of a grant. It reports false for a message
+// manage runs a command that keeps workspaces, projects, grants or extensions: an add of
+// one of the three, or a remove of a grant, or an add or a remove of an extension. It reports false for a message
 // that is none of them. Like command, it runs under c.mu and sends the client
 // one result.
 func (c *core) manage(k *conn, m protocol.Message) bool {
@@ -41,6 +41,12 @@ func (c *core) manage(k *conn, m protocol.Message) bool {
 	case protocol.RemoveGrant:
 		id = m.ID
 		outcome, reason, err = c.removeGrant(m)
+	case protocol.AddExtension:
+		id = m.ID
+		outcome, reason, err = c.addExtension(m)
+	case protocol.RemoveExtension:
+		id = m.ID
+		outcome, reason, err = c.removeExtension(m)
 	default:
 		return false
 	}
