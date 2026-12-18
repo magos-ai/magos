@@ -6,6 +6,7 @@
 
 ## Updates
 
+- 2026-12-18 #137: Decision, Rests on, Options considered and Links. Was: "The same pane picks the appearance of the app: Auto, which follows macOS, Light or Dark." and "View holds the panel;".
 - 2026-12-18 #136: Decision, Rests on, Revisit when and Options considered. Was: "The rail: a floating glass column from the top of the window, tinted as the Dock so that it stands off the chat, which holds the window buttons.", "A flame and "+" stand bare, as the icons in the Dock; initials stand on a plate of the agent's colour.", "The pill at the rail's edge marks the open tile.", "An agent shows as its character's flame, or as its initials by the setting Agent icons in Settings (⌘,)." and "The native window is built (#103) and the owner walks it."
 - 2026-12-17 #124: Decision. Was: "The rail: a floating glass column from the top of the window, which holds the window buttons.", "Under them, the switcher of workspaces: a pull-down with the workspaces, a check on the open one, and New Workspace….", "Under it, the main agent of the workspace on a round plate, then a tile for each project of the workspace, on a square plate, with the count of what waits for the person, and "+", which makes a project (#112).", and "No ★ marks a main agent, on the rail, on the tabs or in text: its shape and its first place say it."
 - 2026-12-07 #103: Decision. Was: "Under it, the main agent ★ of the workspace, then a tile for each project of the workspace, with the count of what waits for the person, and "+", which makes a project.", "The agents of the open project as tabs above the chat. The project's main agent is the first tab, marked ★ and named as the project.", ""+" ends the strip.", "⌃Tab switches the agents of the open project; ⌘1–9 switch workspaces.", and "The menu bar holds movement and windows: Back, the agents, the projects, the workspaces, the panel, and Open in New Window."
@@ -60,7 +61,13 @@ The window follows Safari. Left to right:
 An agent shows as its character's flame, or as its initials by the
 setting Agent icons in the pane Appearance of Settings (⌘,). The same
 pane picks the appearance of the app: Auto, which follows macOS, Light
-or Dark. The main agent of a workspace is
+or Dark; and the text size, a slider of five steps, 13, 15, 18, 22 and
+26 pt of body text, 13 by default, with Reset off the default. Only the
+text of the content scales, as in Messages and Mail: the centre, the
+pages of a tab and the chat. The pictures, the controls, the rail, the
+tabs, the toolbar, the panel, the sheets, the tray and the Settings
+window keep the size of macOS; a symbol inside a line of text scales
+with it. The main agent of a workspace is
 its flame in the workspace's colour in both (PDR 0023).
 
 The window opens a workspace on its main agent. A switch back to a
@@ -89,9 +96,10 @@ its settings page:
 
 No search field stands in the toolbar, anywhere.
 
-The menu bar holds movement and windows. A Go menu, as Finder's, holds
+The menu bar holds movement, windows and the size of the text. A Go menu, as Finder's, holds
 Back, Main Agent, the projects and a Workspace submenu with the
-workspaces; View holds the panel; and Open in New Window comes with
+workspaces; View holds the panel, and Make Text Bigger (⌘+), Make
+Text Smaller (⌘−) and Make Text Normal Size (⌘0), as Messages; and Open in New Window comes with
 #108. Beside
 them stand only the commands that make a place to talk in: New
 Workspace… (⇧⌘N, as built), New Project…, New Agent (⌘T) and New
@@ -141,7 +149,10 @@ page #115.
 - The owner's choices on 2026-12-18, on the live app and a throwaway
   build of it in both appearances: a flat grey rail as Grok's, the plate
   on the open tile, faces of 60 pt, a rail of 90 pt between the window
-  buttons and Back, and the appearance of the app in Settings.
+  buttons and Back, and the appearance of the app in Settings. The
+  text size, of the content's text only, as Messages and Mail, and
+  apart from the chat of #15. On macOS 27 `dynamicTypeSize` does not
+  change the size of text, and Dynamic Type is not a feature of macOS.
 - The owner's choices on 2026-12-06, in the brainstorm of #104: three
   levels, a workspace, its projects and the agents of a project; the
   switcher of workspaces on top of the rail, and the projects on the
@@ -169,6 +180,9 @@ The chat of #15 is built, and the owner walks the window with it.
 
 ## Options considered
 
+- A zoom of the whole window, as Slack's and Chrome's: dropped on
+  2026-12-18 (#137) for the text of the content, as Messages and Mail.
+  The toolbar and the window buttons keep their size in any case.
 - ⌘1–9 for the workspaces: dropped on 2026-12-07 (#103), for the
   projects, which the person switches more often. The workspaces took
   ⌃⌘1–9.
@@ -226,4 +240,4 @@ The chat of #15 is built, and the owner walks the window with it.
 
 PDR 0003, PDR 0008, PDR 0010, PDR 0013, PDR 0017, PDR 0023, PDR 0024,
 PDR 0025, #15, #63, #81, #103, #104, #105, #106, #107, #108, #109,
-#112, #115, #136
+#112, #115, #136, #137

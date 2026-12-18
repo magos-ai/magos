@@ -3,6 +3,7 @@ import SwiftUI
 /// The `Settings` scene, Magos › Settings… (⌘,): one pane, Appearance.
 struct AppSettings: View {
   @AppStorage(AppAppearance.key) private var appearance = AppAppearance.auto
+  @AppStorage(TextSize.key) private var textSize = TextSize.normal
   @AppStorage(AgentIcons.key) private var icons = AgentIcons.characters
 
   var body: some View {
@@ -16,6 +17,30 @@ struct AppSettings: View {
           }
           .pickerStyle(.radioGroup)
           .horizontalRadioGroupLayout()
+          LabeledContent("Text size:") {
+            HStack {
+              Slider(
+                value: Binding(
+                  get: { Double(TextSize.steps.firstIndex(of: textSize) ?? 0) },
+                  set: { textSize = TextSize.steps[Int($0.rounded())] }),
+                in: 0...Double(TextSize.steps.count - 1), step: 1
+              ) {
+                Text("Text size")
+              } minimumValueLabel: {
+                Text("A").font(.system(size: 10))
+              } maximumValueLabel: {
+                Text("A").font(.system(size: 16))
+              }
+              .labelsHidden()
+              // Shown off the default only; its place stays, so the slider
+              // keeps its width.
+              let normal = textSize == TextSize.normal
+              Button("Reset") { textSize = TextSize.normal }
+                .opacity(normal ? 0 : 1)
+                .disabled(normal)
+                .accessibilityHidden(normal)
+            }
+          }
           Picker("Agent icons:", selection: $icons) {
             Text("Characters").tag(AgentIcons.characters)
             Text("Initials").tag(AgentIcons.initials)

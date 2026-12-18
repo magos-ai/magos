@@ -27,6 +27,7 @@ struct MagosApp: App {
       WorkspaceCommands(
         workspaces: delegate.workspaces, store: delegate.store, appPlaces: delegate.places)
       InspectorCommands()
+      TextSizeCommands()
     }
     Settings {
       AppSettings()
