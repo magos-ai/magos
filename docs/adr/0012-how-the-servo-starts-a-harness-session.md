@@ -46,6 +46,8 @@
 - 2026-12-18 #37: Consequences. Was: "two sessions of one repository
   share the person's working tree until craft makes a worktree."
 - 2026-12-18 #37: Confirmation. Was: no test of the clone.
+- 2026-12-18 #37: Invariants. Was: "None. I-4 and I-5 hold as they are
+  written."
 
 ## Context
 
@@ -106,6 +108,11 @@ and its socket (ADR 0003).
 - The children of the login profile left running: dropped, as each one
   outlives the read for as long as it runs
   (`TestLoginPathEndsAChildOfTheProfile`).
+- A session of a repository in the person's own checkout, from the file
+  `checkouts` that the person writes, as #10 chose: dropped in #37, as
+  the person then keeps a folder for each repository on each computer,
+  and a session works in the person's own working tree. The person
+  names a repository, and the Servo clones it into its data.
 
 ## Decision
 
@@ -263,7 +270,10 @@ comes from the login shell.
 
 ## Invariants
 
-None. I-4 and I-5 hold as they are written.
+I-4, amended: Magos never reads, stores or passes the login of a harness
+or of a tool, as `gh` or `git`. The clone and the list command of a
+connector run with the person's own login of git and of `gh`, which the
+Servo does not read. I-5 holds as it is written.
 
 ## Confirmation
 

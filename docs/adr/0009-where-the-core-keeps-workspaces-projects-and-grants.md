@@ -33,6 +33,7 @@
 - 2026-12-18 #37: Decision, *The checkout folder is not in `grants`*. Was: "#37 and #10 keep the folder by Servo and repository, in a table of its own or in the data of the Servo."
 - 2026-12-18 #37: Consequences. Was: "A new connector needs new rules in the logic, not a new table."
 - 2026-12-18 #37: Confirmation. Was: no test of the connectors and the path rule.
+- 2026-12-18 #37: Invariants. Was: "None."
 
 ## Context
 
@@ -94,6 +95,18 @@ them, and a project gets more agents in M2 (#108).
   move from places to agents in M2.
 - Agents as entries of the log: dropped for the reasons that dropped
   the places as entries.
+- GitHub names, as #8 chose: a grant of the connector `github` only, of
+  an `owner` or an `owner/name` by GitHub's characters, checked by rules
+  in the code. Dropped in #37 (PDR 0027): each new service would need
+  new rules in the code, so a path of any connector, with one case
+  rule, replaces it.
+- The folder of a repository by Servo and repository, in a table of the
+  core or in a file of the Servo that the person writes, as `checkouts`
+  of #10: dropped in #37, as the person names a repository, not a
+  folder, and the Servo clones it into its own data (ADR 0012).
+- The connectors in a table of `core.db`, or in a file of the data
+  folder that the person edits: dropped for now, as no screen adds a
+  connector yet, and a file built into the binary needs no migration.
 
 ## Decision
 
@@ -209,7 +222,8 @@ threads in the log.
   address and no command, and `list` when it has a command (ADR 0008).
   A new connector is an entry of the file: no Go or Swift code names a
   service (I-10). The file holds one entry, `github`, whose command is
-  `gh api --paginate user/repos`.
+  `gh api --paginate user/repos?per_page=100 --jq .[].full_name`, which
+  prints one `owner/name` a line.
 - **The scope of a dispatch.** `Dispatch` may name a workspace, a
   project and a repository. One function, `scope`, checks them: `check`
   calls it before it picks a Servo. It refuses:
@@ -310,7 +324,8 @@ Bad:
 
 ## Invariants
 
-None.
+I-10, added: no Go or Swift code names a service; a service is data, as
+`internal/core/connectors.json`.
 
 ## Confirmation
 
@@ -319,7 +334,8 @@ None.
 `TestWorkspaceLook`, `TestAgentLook` and `TestDispatchOfAConnector` in
 `apps/magos/internal/core/workspaces_test.go`; `TestConnectorsFile`,
 `TestLoadConnectorsRefuses`, `TestCleanPath` and `TestParents` in
-`apps/magos/internal/core/connectors_test.go`;
+`apps/magos/internal/core/connectors_test.go`; the `Check:` grep of I-10
+in `docs/ARCHITECTURE.md`;
 `TestVersionOneKeepsItsLog`, `TestVersionTwoKeepsItsWorkspaces`,
 `TestVersionThreeGetsMainAgents`, `TestVersionFourKeepsAgentsWithNoLook`,
 `TestForeignKeysHold`,

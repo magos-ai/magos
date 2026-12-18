@@ -2,10 +2,9 @@ import MagosProtocol
 import SwiftUI
 
 /// The sheet "Connect to <name>": the connector, the resource with the
-/// suggestions of the connector's list, and a hint for the agents. It closes
-/// itself when its owner in the list holds its grant. With a grant to edit,
-/// the sheet "Edit <resource>" changes only the hint, and closes when the
-/// grant holds the new hint.
+/// suggestions of the connector's list, and a hint for the agents. With a
+/// grant to edit, the sheet "Edit <resource>" changes only the hint. It
+/// closes itself when its command ends with no refusal.
 struct ConnectSheet: View {
   let workspaces: WorkspaceStore
   /// The owner of the page that opened the sheet: a switch while it is open
@@ -22,13 +21,10 @@ struct ConnectSheet: View {
     self.owner = owner
     self.editing = editing
     _hint = State(initialValue: editing?.hint ?? "")
+    _connectorID = State(initialValue: editing?.connector ?? workspaces.connectors.first?.id)
   }
 
-  private var connector: Connector? {
-    let id = editing?.connector ?? connectorID
-    return workspaces.connectors.first { $0.id == id }
-      ?? (editing == nil ? workspaces.connectors.first : nil)
-  }
+  private var connector: Connector? { workspaces.connectors.first { $0.id == connectorID } }
   private var name: String {
     switch owner {
     case .workspace(let id):
@@ -51,9 +47,7 @@ struct ConnectSheet: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
-      Text(editing.map { "Edit \($0.resource)" } ?? "Connect to \(name)")
-        .font(.system(size: 15, weight: .semibold))
-        .lineLimit(1)
+      Text(editing.map { "Edit \($0.resource)" } ?? "Connect to \(name)").sheetTitle()
       VStack(alignment: .leading, spacing: 6) {
         Text("Connector").font(.caption).foregroundStyle(.secondary)
         if editing == nil, workspaces.connectors.count > 1 {
@@ -93,15 +87,8 @@ struct ConnectSheet: View {
     .padding(20)
     .frame(width: 440)
     .presentationCornerRadius(18)
-    .onChange(of: workspaces.workspaces) {
-      guard let adding else { return }
-      let grants = workspaces.grants(of: owner)
-      let done =
-        editing.map { edited in
-          !workspaces.waiting.contains(adding)
-            && grants.contains { $0.id == edited.id && $0.hint == trimmedHint }
-        } ?? grants.contains { $0.id == adding }
-      if done {
+    .onChange(of: workspaces.waiting) {
+      if let adding, !workspaces.waiting.contains(adding), refusal == nil {
         workspaces.sheet = nil
       }
     }
@@ -134,10 +121,7 @@ struct ConnectSheet: View {
 
   private func field(_ prompt: String, text: Binding<String>) -> some View {
     TextField(prompt, text: text)
-      .textFieldStyle(.plain)
-      .padding(.horizontal, 8)
-      .frame(height: 30)
-      .background(.quaternary, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+      .sheetField()
       .onSubmit(submit)
       .disabled(waiting)
   }

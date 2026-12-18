@@ -24,7 +24,7 @@ core refuses a dispatch whose repository no grant of its project or of
 its workspace covers (ADR 0009). The Servo runs Claude Code sessions,
 isolated from the person's own setup, and Codex sessions, with the
 person's own setup of Codex, in a folder of their own or in the
-person's checkout of their repository (ADR 0012), and scripted sessions
+Servo's clone of their repository (ADR 0012), and scripted sessions
 for the tests. The Mac app
 holds `magos` as its helper, and at its start registers the core and
 the Servo as two LaunchAgents, so launchd runs them also when the app
@@ -213,7 +213,7 @@ only code that touches `core.db`, in SQLite (ADR 0005).
   One exception: the core keeps the text of a thread as it is, on the
   Mac of its session, also a login that a session printed in it. Before
   that text leaves the Mac, the filter of #61 takes the logins out.
-  ADR: 0001, 0006.
+  ADR: 0001, 0006, 0012.
 - **I-5.** Each Servo starts the unmodified CLI of a harness, under the
   login of the person who owns that computer.
   ADR: 0001.

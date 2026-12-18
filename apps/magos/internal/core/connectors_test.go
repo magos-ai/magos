@@ -39,7 +39,7 @@ func TestConnectorsFile(t *testing.T) {
 	address, ok = cs.cloneAddress("github", "a b/c#d")
 	require.True(t, ok)
 	assert.Equal(t, "https://github.com/a%20b/c%23d.git", address)
-	_, ok = cs.cloneAddress("gitlab", "acme/shop")
+	_, ok = cs.cloneAddress("no-such", "acme/shop")
 	assert.False(t, ok, "an unknown connector")
 }
 
@@ -56,6 +56,8 @@ func TestLoadConnectorsRefuses(t *testing.T) {
 		{"a clone address that is not https", `[{"id":"a","title":"A","clone":"ssh://h/{path}.git"}]`},
 		{"a clone address with no path", `[{"id":"a","title":"A","clone":"https://h/x.git"}]`},
 		{"an empty list command", `[{"id":"a","title":"A","list":[]}]`},
+		{"a key in another case", `[{"id":"a","title":"A","Clone":"https://h/{path}.git"}]`},
+		{"a key twice", `[{"id":"a","title":"A","title":"B"}]`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

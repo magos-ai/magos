@@ -83,8 +83,8 @@ func (s *servo) cloneDir(ctx context.Context, connector, repository, address str
 }
 
 // cloned reports whether rel of root, the folder dir, holds .git. A folder
-// there with no .git is an error: the Servo clones into no folder of the
-// person.
+// there with no .git is an error: the Servo clones into no folder that it
+// did not make, and it may hold the clones of other repositories.
 func cloned(root *os.Root, rel, dir string) (bool, error) {
 	_, err := root.Stat(rel + "/.git")
 	if err == nil {
@@ -96,7 +96,7 @@ func cloned(root *os.Root, rel, dir string) (bool, error) {
 	_, err = root.Stat(rel)
 	switch {
 	case err == nil:
-		return false, fmt.Errorf("the folder %s is no clone: delete it", dir)
+		return false, fmt.Errorf("the folder %s is not a clone", dir)
 	case errors.Is(err, fs.ErrNotExist):
 		return false, nil
 	}

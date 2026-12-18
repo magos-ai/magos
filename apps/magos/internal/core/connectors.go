@@ -1,9 +1,8 @@
 package core
 
 import (
-	"bytes"
 	_ "embed"
-	"encoding/json"
+	json "encoding/json/v2"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -52,10 +51,8 @@ type connectors struct {
 // loadConnectors reads a JSON list of connector entries, and refuses a bad
 // entry.
 func loadConnectors(data []byte) (connectors, error) {
-	d := json.NewDecoder(bytes.NewReader(data))
-	d.DisallowUnknownFields()
 	var entries []connectorEntry
-	if err := d.Decode(&entries); err != nil {
+	if err := json.Unmarshal(data, &entries, json.RejectUnknownMembers(true)); err != nil {
 		return connectors{}, fmt.Errorf("read the connectors: %w", err)
 	}
 	cs := connectors{byID: map[string]connectorEntry{}, list: []protocol.Connector{}}

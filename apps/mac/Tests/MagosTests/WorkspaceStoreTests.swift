@@ -581,6 +581,21 @@ final class WorkspaceStoreTests {
     #expect(store.workspaces.first?.grants == [grant])
     #expect(store.refusals[id] == "the grant is removed")
   }
+
+  /// A welcome with no grant of the open Edit sheet closes it; one that
+  /// still holds the grant keeps it open.
+  @Test func editSheetClosesWhenItsGrantGoes() {
+    let grant = Grant(id: UUID(), connector: "git", resource: "acme", hint: "")
+    var work = workspace("Work")
+    work.grants = [grant]
+    store.replace([work])
+    store.sheet = .edit(.workspace(work.id), grant.id)
+    store.replace([work])
+    #expect(store.sheet == .edit(.workspace(work.id), grant.id))
+    work.grants = []
+    store.replace([work])
+    #expect(store.sheet == nil)
+  }
 }
 
 /// The lists of the connectors' resources, from a fake fetch.
@@ -628,6 +643,34 @@ struct ResourceListLoadTests {
     await store.loadResources()
     #expect(
       store.resources["git"] == ResourceList(paths: ["acme/shop"], loading: false, failure: reason))
+  }
+
+  /// A load while the list is on its way asks for no second list.
+  @Test func loadResourcesOnceAtATime() async {
+    var asked = 0
+    var release: CheckedContinuation<Void, Never>?
+    let store = WorkspaceStore(
+      send: { CommandResult(id: $1, outcome: .done, reason: nil, session: nil) },
+      fetch: { fetch in
+        asked += 1
+        if asked == 1 {
+          await withCheckedContinuation { release = $0 }
+        }
+        return (
+          CommandResult(id: fetch.id, outcome: .done, reason: nil, session: nil),
+          Data("acme/shop\n".utf8)
+        )
+      })
+    store.replace([workspace("Work")], connectors: [git])
+    let first = Task { await store.loadResources() }
+    while release == nil {
+      await Task.yield()
+    }
+    await store.loadResources()
+    #expect(asked == 1)
+    release?.resume()
+    await first.value
+    #expect(store.resources["git"] == ResourceList(paths: ["acme/shop"]))
   }
 
   /// An account with no repository gives an empty list and no failure.

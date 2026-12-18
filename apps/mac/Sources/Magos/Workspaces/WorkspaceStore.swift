@@ -47,10 +47,16 @@ final class WorkspaceStore {
     self.fetch = fetch
   }
 
-  /// Takes the lists of a welcome.
+  /// Takes the lists of a welcome. An Edit sheet whose grant is gone
+  /// closes.
   func replace(_ list: [Workspace], connectors: [Connector] = []) {
     workspaces = list
     self.connectors = connectors
+    if case .edit(let owner, let grant) = sheet,
+      !grants(of: owner).contains(where: { $0.id == grant })
+    {
+      sheet = nil
+    }
     addPersonalIfNone()
   }
 
@@ -252,11 +258,12 @@ final class WorkspaceStore {
     }
   }
 
-  /// Asks a Servo for the list of each connector that gives one. While it
-  /// comes, the list keeps its last paths; a failure keeps them too, with
-  /// its reason.
+  /// Asks a Servo for the list of each connector that gives one, unless
+  /// that list is on its way. While it comes, the list keeps its last paths;
+  /// a failure keeps them too, with its reason.
   func loadResources() async {
-    for connector in connectors where connector.list == true {
+    for connector in connectors
+    where connector.list == true && resources[connector.id]?.loading != true {
       let id = connector.id
       resources[id, default: ResourceList()].loading = true
       let (result, data) = await fetch(

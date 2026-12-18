@@ -90,7 +90,7 @@ func TestWorkspaceCommands(t *testing.T) {
 		"refused: the workspace does not exist")
 	expect(protocol.AddGrant{ID: uuid.NewV7(), Project: &unknown, Connector: gh, Resource: "a"},
 		"refused: the project does not exist")
-	expect(protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Connector: "gitlab", Resource: "a"},
+	expect(protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Connector: "no-such", Resource: "a"},
 		"refused: the core does not know the connector")
 	expect(protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Connector: gh, Resource: "a",
 		Hint: strings.Repeat("я", 1001)}, "refused: the hint is longer than 1000 characters")
@@ -265,7 +265,7 @@ func TestDispatchScope(t *testing.T) {
 			return protocol.Dispatch{Project: l.ref("P00"), Repository: new(repo)}
 		}, "", "refused: a repository needs its connector"},
 		{"unknown connector", []grantRow{{"W0", "magos-ai", false}}, func(l layout) protocol.Dispatch {
-			return protocol.Dispatch{Project: l.ref("P00"), Repository: new(repo), Connector: new("gitlab")}
+			return protocol.Dispatch{Project: l.ref("P00"), Repository: new(repo), Connector: new("no-such")}
 		}, "", "refused: the core does not know the connector"},
 		{"project of the other workspace", nil, func(l layout) protocol.Dispatch {
 			return protocol.Dispatch{Workspace: l.ref("W0"), Project: &l.p[1][0]}

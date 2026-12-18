@@ -53,6 +53,16 @@ func TestListFailure(t *testing.T) {
 	}
 }
 
+// A command that runs past the limit ends, and its part gives the limit.
+func TestListTimeLimit(t *testing.T) {
+	_, _, p := connected(t, Config{}, loginOn(t, os.Getenv("PATH")), func(s *servo) { s.listWait = time.Second })
+	argv := []string{"sleep", "30"}
+	m := protocol.Fetch{ID: uuid.NewV7(), Command: &argv}
+	p.send(m)
+	want := "the list took longer than 1 s"
+	same(t, p.next(), protocol.Part{ID: m.ID, Last: true, Error: &want})
+}
+
 // When the connection closes, the command ends.
 func TestListEndsWithItsConnection(t *testing.T) {
 	s, _, p := listOn(t, "sh", "-c", "echo $$ > pid; exec sleep 30")

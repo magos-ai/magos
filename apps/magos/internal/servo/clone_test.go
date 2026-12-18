@@ -108,7 +108,9 @@ func TestCloneDirRefuses(t *testing.T) {
 		{"a part .git", "acme-git", "acme/.git", address, `the repository "acme/.git" is no path of folders`},
 		{"an empty part", "acme-git", "acme//shop", address, `the repository "acme//shop" is no path of folders`},
 		{"a folder with no clone", "acme-git", "acme/half", address,
-			"the folder " + filepath.Join(repos, "acme-git", "acme", "half") + " is no clone: delete it"},
+			"the folder " + filepath.Join(repos, "acme-git", "acme", "half") + " is not a clone"},
+		{"a folder that holds a folder", "acme-git", "acme", address,
+			"the folder " + filepath.Join(repos, "acme-git", "acme") + " is not a clone"},
 		{"a link out of repos", "acme-git", "out/x", address, ""},
 		{"an ext address", "acme-git", "acme/ext", "ext::sh -c touch% " + pwned, "fatal: transport 'ext' not allowed"},
 		{"a missing source", "acme-git", "acme/missing", "file://" + filepath.Join(outside, "none"), ""},
@@ -134,10 +136,15 @@ func TestCloneStop(t *testing.T) {
 	needGit(t)
 	s := cloneServo(t)
 	s.gitProtocols = "ext"
+	ready := filepath.Join(t.TempDir(), "ready")
 	ctx, cancel := context.WithCancel(t.Context())
-	time.AfterFunc(100*time.Millisecond, cancel)
+	go func() {
+		// The stop comes once git runs the transport.
+		assert.Eventually(t, func() bool { _, err := os.Stat(ready); return err == nil }, waitLimit, 10*time.Millisecond)
+		cancel()
+	}()
 	start := time.Now()
-	_, err := s.cloneDir(ctx, "acme-git", "acme/slow", "ext::sh -c sleep% 30")
+	_, err := s.cloneDir(ctx, "acme-git", "acme/slow", "ext::sh -c touch% "+ready+";% sleep% 30")
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Less(t, time.Since(start), 3*time.Second, "the wait")
 	noTemp(t, s)

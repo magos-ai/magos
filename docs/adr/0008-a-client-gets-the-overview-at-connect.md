@@ -92,7 +92,8 @@ ADR 0003: a client that does not ask gets what ADR 0003 says.
 - `Welcome.connectors` is the list of the connectors of the core
   (ADR 0009), with the texts of their form and `list` when the core can
   fetch the paths of one (ADR 0003), and with no clone address and no
-  command. The core sends it to each client. An app that gets none, from
+  command. The core sends it with the overview, as `Welcome.servos`. An
+  app that gets none, from
   an older core, offers no Connect….
 
 ## Consequences

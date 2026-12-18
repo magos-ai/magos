@@ -211,7 +211,7 @@ func TestFetchListRefused(t *testing.T) {
 		{"a command alone", protocol.Fetch{Command: &[]string{"sh"}}, "refused: a client sends no command"},
 		{"a file and a connector", protocol.Fetch{File: new(uuid.NewV7()), Connector: new("git")}, one},
 		{"a session and a connector", protocol.Fetch{Session: new(uuid.NewV7()), Connector: new("git")}, one},
-		{"an unknown connector", protocol.Fetch{Connector: new("gitlab")}, "refused: the core does not know the connector"},
+		{"an unknown connector", protocol.Fetch{Connector: new("no-such")}, "refused: the core does not know the connector"},
 		{"a connector with no list", protocol.Fetch{Connector: new("plain")}, "refused: the connector gives no list"},
 		{"no Servo", protocol.Fetch{Connector: new("git")}, "unavailable: no Servo is online"},
 	} {

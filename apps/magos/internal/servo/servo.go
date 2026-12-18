@@ -60,6 +60,8 @@ type servo struct {
 	// gitProtocols is GIT_ALLOW_PROTOCOL of a clone: "https"; the tests add
 	// file.
 	gitProtocols string
+	// listWait is the longest run of the list command of a connector: 60 s.
+	listWait time.Duration
 
 	mu sync.Mutex
 	// next is the number of the next event: 0 until the first welcome, which
@@ -124,7 +126,7 @@ func newServo(cfg Config) (*servo, error) {
 	}
 	s := &servo{
 		cfg: cfg, id: id, uid: os.Getuid(), wake: make(chan struct{}, 1),
-		stopWait: 10 * time.Second, termWait: time.Second,
+		stopWait: 10 * time.Second, termWait: time.Second, listWait: time.Minute,
 		shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh"), gitProtocols: "https",
 		sessions: map[uuid.UUID]*session{}, seen: map[uuid.UUID]bool{},
 	}

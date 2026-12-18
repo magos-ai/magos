@@ -3,7 +3,9 @@ package servo
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -32,10 +34,16 @@ func TestRunCommand(t *testing.T) {
 
 // The end of ctx ends the command and each process of its group.
 func TestRunCommandEnd(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
-	defer cancel()
+	dir := t.TempDir()
+	ctx, cancel := context.WithCancel(t.Context())
+	go func() {
+		// The stop comes once sleep runs.
+		assert.Eventually(t, func() bool { _, err := os.Stat(filepath.Join(dir, "ready")); return err == nil },
+			waitLimit, 10*time.Millisecond)
+		cancel()
+	}()
 	start := time.Now()
-	out, _, err := runCommand(ctx, t.TempDir(), []string{"sh", "-c", "sleep 30 & echo $!; wait"}, nil)
+	out, _, err := runCommand(ctx, dir, []string{"sh", "-c", "sleep 30 & echo $!; touch ready; wait"}, nil)
 	require.Error(t, err)
 	assert.Less(t, time.Since(start), 3*time.Second, "the wait")
 	pid, err := strconv.Atoi(strings.TrimSpace(string(out)))
