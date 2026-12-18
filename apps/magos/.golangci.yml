@@ -143,11 +143,15 @@ linters:
       # LogEntry with no Servo or no session, not a missing one.
       - linters: [nilnil]
         path: ^internal/core/store\.go$
-      # The store takes no ctx: the core still writes entries after its ctx
+      # The store and the open of SQLite take no ctx: the core still writes entries after its ctx
       # ends, as the servoLost of a connection that the stop closes, and each
       # query is a short call to a local SQLite file.
+      # sqlite.Open names the file in each error, so core.db is not named twice.
+      - linters: [wrapcheck]
+        path: ^internal/core/store\.go$
+        text: internal/sqlite\.Open
       - linters: [noctx]
-        path: ^internal/core/store(_workspaces|_agents|_extensions)?\.go$
+        path: ^internal/(core/store(_workspaces|_agents|_extensions)?|sqlite/sqlite)\.go$
         text: database/sql
       # The data folder comes from the flag --data, a setting of the program
       # (G703), and the paths of the Servo are its data folder and a UUID, or

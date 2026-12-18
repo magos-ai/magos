@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
+	"github.com/magos-ai/magos/apps/magos/internal/sqlite"
 )
 
 func newStore(t *testing.T) *store {
@@ -31,10 +32,10 @@ func entry(servo *uuid.UUID, body protocol.EventBody) protocol.LogEntry {
 func TestMigrationsAreNumbered(t *testing.T) {
 	names, err := migrationNames()
 	require.NoError(t, err)
-	require.NoError(t, checkNumbers(names))
-	err = checkNumbers([]string{"0001_a.sql", "0003_b.sql"})
+	require.NoError(t, sqlite.CheckNumbers(names))
+	err = sqlite.CheckNumbers([]string{"0001_a.sql", "0003_b.sql"})
 	require.ErrorContains(t, err, "0002", "a gap must fail and name 0002")
-	require.Error(t, checkNumbers([]string{"0001_a.sql", "0001_b.sql"}), "a copy must fail")
+	require.Error(t, sqlite.CheckNumbers([]string{"0001_a.sql", "0001_b.sql"}), "a copy must fail")
 }
 
 func TestNewerDatabaseStops(t *testing.T) {
