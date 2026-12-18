@@ -2,9 +2,10 @@ import MagosProtocol
 import SwiftUI
 
 /// The rail of the window: a flat grey column from the top to the bottom of
-/// the window, as Grok's, which holds the window buttons, the switcher of workspaces, the main agent of
-/// the open workspace, a tile for each of its projects, and at the foot the
-/// runners button. Nothing of another workspace shows on it.
+/// the window, which holds the window buttons, the switcher of workspaces,
+/// the main agent of the open workspace, a tile for each of its projects,
+/// and at the foot the runners button. Nothing of another workspace shows
+/// on it.
 struct WorkspaceRail: View {
   let workspaces: WorkspaceStore
   let store: SessionStore

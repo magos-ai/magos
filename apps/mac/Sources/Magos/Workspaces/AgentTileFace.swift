@@ -35,9 +35,8 @@ struct AgentTileFace: View {
 }
 
 /// The grey plate behind the face of the open tile, and the lighter one under
-/// the pointer, as a selection in Grok and WhatsApp. With Increase Contrast,
-/// the open plate also gets a ring, as the plate alone stands off the rail at
-/// about 1.2:1.
+/// the pointer. With Increase Contrast, the open plate also gets a ring, as
+/// the plate alone stands off the rail at about 1.2:1.
 struct TilePlate: View {
   let open: Bool
   var hovering = false
