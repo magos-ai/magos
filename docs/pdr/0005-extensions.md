@@ -9,6 +9,7 @@
 - 2026-12-04 #10: Decision, a new line for Claude Code in M1. Was: no line.
 - 2026-11-28 #18: Decision. Was: "There are two kinds of extension only: Agent Skills with harness plugins, and MCP servers. Magos has no format of its own for them, and it knows no skill by name."
 - 2026-12-04 #19: Decision, themes. Was: "the built-in theme stays (#19, PDR 0023)."
+- 2026-12-18 #37: Decision. Was: "Tools and connectors are MCP servers. They are added at runtime, with no rebuild of the app, and a person can write them inside Magos."
 
 ## Decision
 
@@ -24,9 +25,12 @@
   and after a yes pins it at the commit it was taken from. A newer
   version upstream comes in only after the person sees its diff and
   says yes (#38).
-- Tools and connectors are MCP servers. They are added at runtime,
-  with no rebuild of the app, and a person can write them inside
-  Magos.
+- The tools that Magos adds are MCP servers. They are added at
+  runtime, with no rebuild of the app, and a person can write them
+  inside Magos. A tool can also be a CLI on the computer, as `gh`, or a
+  tool of the harness itself: Magos adds neither. A connector is a tool
+  with an account, its resources and a level (PDR 0027). An agent in
+  Magos writes skills with their scripts too (PDR 0027).
 - Magos's own contract is its versioned MCP tools: sessions, Servos, a
   question to the person, a dashboard card, a proposed task.
 - In M1, on Codex: craft, a set of Agent Skills for the flow of
@@ -75,10 +79,13 @@ drives takes neither Agent Skills nor MCP servers.
   (#18).
 - A theme as a plugin with code: dropped, because a theme from outside
   would run its code inside the app (#18).
+- Tools and connectors as MCP servers only: dropped on 2026-12-18,
+  because a coding harness needs `git` and `gh`, and neither is an MCP
+  server (PDR 0027).
 
 ## Links
 
-ADR 0007, ADR 0012, PDR 0004, PDR 0023, #5, #10, #11, #18, #19, #38, #54, #93, #94
+ADR 0007, ADR 0012, PDR 0004, PDR 0023, PDR 0027, #5, #10, #11, #18, #19, #38, #54, #93, #94
 
 ## Checked
 

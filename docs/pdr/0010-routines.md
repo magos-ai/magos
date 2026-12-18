@@ -4,6 +4,10 @@
 - Level: project
 - Date: 2026-11-27
 
+## Updates
+
+- 2026-12-18 #37: Decision, a line for Q-10. Was: no line.
+
 ## Decision
 
 - A routine is data: when, which workspace, which harness, which
@@ -24,6 +28,8 @@
   whether to turn it off (M2).
 - Magos sees GitHub by polling every 1 to 2 minutes with conditional
   requests. No webhooks, and no relay of a third party.
+- How Magos sees the events of a service with no code for that service
+  in Magos is open: Q-10 in `PRODUCT.md` (PDR 0027).
 
 ## Rests on
 
@@ -41,4 +47,4 @@ with a public address comes (M3), so that webhooks need no relay.
 
 ## Links
 
-PDR 0011, #41
+PDR 0011, PDR 0027, #41

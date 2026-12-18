@@ -8,6 +8,7 @@
 
 - 2026-12-03 #8: Decision. Was: "A grant goes to a workspace or to one of its projects. In M1 a resource is a GitHub repository or a GitHub organization, which covers all of its repositories, and the person connects them in the app (#8, #37). Other connectors join the same place later."
 - 2026-12-06 #104: Decision, the order of the grants and a new line for the rules that narrow them. Was: "a workspace or to one of its projects. A grant of a workspace covers all of its projects. A grant of a project adds to that project only.", no line for the rules, and in Options considered "A choice of repositories in each project, or a switch that keeps the grants of the workspace from a project: later, as a column, with no new model (#8)".
+- 2026-12-18 #37: Decision, a new line for what a connector and a resource are. Was: no line, and "A resource is a GitHub owner, an organization or a user, which covers all of its repositories, or one repository."
 
 ## Decision
 
@@ -26,11 +27,16 @@
   the repositories of its project", is no grant: the person writes it
   in the settings of the workspace or of the agent, in its prompt or
   in the settings of a tool (PDR 0013, #115).
+- A connector is a tool with an account, its resources and a level
+  (PDR 0027). A resource is a path, and a grant of a path covers each
+  path below it, for any connector: the core keeps no form of the names
+  of one service. How the core compares two paths, as in case, is in
+  ADR 0009.
 - In M1 the only connector is GitHub, and the person connects its
-  resources in the app (#37). A resource is a GitHub owner, an
-  organization or a user, which covers all of its repositories, or one
-  repository. A workspace may have no GitHub at all. Other connectors,
-  as mail or a calendar, join the same place later.
+  resources in the app (#37): a GitHub owner, an organization or a
+  user, which covers all of its repositories, or one repository. A
+  workspace may have no GitHub at all. Other connectors, as mail or a
+  calendar, join the same place later.
 - A session may run with no repository: then no grant is checked.
   Magos refuses only a session that names a repository that no grant
   of its project or of its workspace covers. Later this refusal can
@@ -71,7 +77,10 @@ A connector's service cannot grant access to one resource only.
 - A GitHub organization as the only owner that a grant covers: dropped,
   because a GitHub user owns repositories too, with a name of the same
   form (#8).
+- A form of the names of each service in the core, as `owner/name` for
+  GitHub and nested groups for GitLab: dropped on 2026-12-18, because
+  Magos knows no service by name (PDR 0027).
 
 ## Links
 
-ADR 0009, PDR 0003, PDR 0013, PDR 0024, #8, #37, #104, #115
+ADR 0009, PDR 0003, PDR 0013, PDR 0024, PDR 0027, #8, #37, #104, #115
