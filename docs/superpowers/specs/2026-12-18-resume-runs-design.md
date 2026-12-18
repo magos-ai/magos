@@ -244,8 +244,8 @@ harness id from the run, not from the session.
 The state of a run is what a resume needs:
 
 - whether the harness has its own session yet: Claude Code from its
-  first `started`, Codex from the answer to `thread/start`, which
-  gives the thread id;
+  first `init` line, which gives `started`, Codex from the answer to
+  `thread/start`, which gives the thread id;
 - whether the session is idle: it waits for the person after a turn;
 - whether a stop was taken;
 - its open questions, as the `question` bodies that the Servo emitted,
@@ -259,8 +259,8 @@ The state of a run is what a resume needs:
   whose questions all have their replies. A text leaves the state at
   the first `turnEnded` after the Servo wrote it to the harness: for
   Claude Code its line on stdin, as a user message or a
-  `control_response`; for Codex the request that carries it, which the
-  adapter reports, as Codex holds a send until a turn ends. So a text
+  `control_response`; for Codex the `turn/start` request that carries
+  it, as no line of Codex says when a turn reads a message. So a text
   that a turn read in its middle leaves when that turn ends, and a
   `turnEnded` that comes after a send but before its write does not
   take it. The recordings of the repository show both: a send during a
@@ -270,7 +270,10 @@ The state of a run is what a resume needs:
   them: a question of Claude Code comes in the middle of its turn, and
   else a resume sends the prompt, or the answer of an earlier call,
   again, and the model asks again;
-- for the script of the tests, the number of the next step.
+- for the script of the tests, the number of the next step. The
+  script writes to no harness, so it marks its texts as written
+  itself: its prompt at its start, and each text and reply when it
+  takes it.
 
 The core holds these texts too, but its forwards are done once their
 `taken` is stored, so the Servo keeps them until a turn reads them:
@@ -279,8 +282,8 @@ they are what a resume needs, not a copy of the thread.
 Writes:
 
 - `number` inserts the event into `queue`, sets `last`, and writes the
-  state of the run when the event changes it, in one transaction, under
-  `s.mu`. An `ended` deletes the row of its run in the same
+  row of the run of a session that has not ended, in one transaction,
+  under `s.mu`. An `ended` deletes the row of its run in the same
   transaction.
 - A forward that changes the state, as a send or a reply, changes the
   `session` first, and then numbers its `taken`: the `taken` and the
@@ -304,18 +307,27 @@ that resumes a session that ended.
 
 1. Open `servo.db`. Read `last`, the queue, and the runs.
 2. For each run with a process id: when a process with that id runs and
-   has the recorded start time, stop its group with the stop sequence
-   of a harness: SIGTERM, and SIGKILL the `termWait` of the Servo
-   later, through `signalGroup`, which holds the rule for a zombie on
-   macOS. `groupStop` takes the group, not a `harnessRun`, so the stop
-   of a harness, the stop of a command and this kill share one
-   sequence. The old group is no child of the new Servo, so the Servo
-   checks with signal 0 until the group is gone, and only then resumes
-   the run. The start time comes from `sysctl kern.proc.pid` on macOS
-   (`P_starttime` of `unix.SysctlKinfoProc`, a time of the clock) and
-   from `/proc/<pid>/stat` on Linux, with the boot id, as the time
-   there counts from the boot. They are in two files by the build tag,
-   as `peer_darwin.go` and `peer_linux.go`.
+   has the recorded start time, log an `[INFO]` line and stop its group
+   with the stop sequence of a harness: SIGTERM, and SIGKILL the
+   `termWait` of the Servo later, through `signalGroup`, which holds
+   the rule for a zombie on macOS. `groupStop` takes a function that
+   signals the group, not a `harnessRun`, so the stop of a harness and
+   this kill share one sequence. The stop of a command keeps its own in
+   `command.go`: `exec.CommandContext` runs `Cancel` beside `Wait`, so
+   a SIGKILL of the group `termWait` later can reach a group id that
+   the system gave out again. The old group is no child of the new
+   Servo, so the Servo checks with signal 0 until the group is gone,
+   and only then resumes the run. When the group is still there
+   `termWait` after its SIGKILL, as with a process in uninterruptible
+   sleep, the Servo logs a `[WARN]` with the process id and the
+   session, and resumes the run. The start time comes from
+   `sysctl kern.proc.pid` on macOS (`P_starttime` of
+   `unix.SysctlKinfoProcSlice`, a time of the clock:
+   `unix.SysctlKinfoProc` gives EIO for an id with no process) and from
+   `/proc/<pid>/stat` on Linux, with the boot id, as the time there
+   counts from the boot. They are in two files by the name of the
+   system, `procstart_darwin.go` and `procstart_linux.go`, as
+   `peer_darwin.go` and `peer_linux.go`.
 3. Make a `session` for each run, from its state: not ended, idle or
    not, and its open questions. A forward that comes before the resume
    finds the session: a send waits in the inbox, a reply to an open
@@ -360,6 +372,7 @@ the harness id, and the state:
 
 - The folder is the folder of the session: `sessions/<id>`, or the
   clone of its repository, which the start of the Servo never removes.
+  A folder that is gone ends the session as `failed`.
 - The trees of the skills and plugins of the session are made again,
   as at a start.
 - **Claude Code:** `--resume <harness id>` in place of
@@ -370,12 +383,15 @@ the harness id, and the state:
   for `started`. `begin` queues no prompt; `hooks/list` runs as at a
   start.
 - **The script of the tests:** it goes on from the next step of its
-  state.
+  state. After a turn step it goes on at any text that the state
+  keeps: the `turnEnded` of that step dropped each text that the
+  script took.
 - **No session of the harness yet:** the restart came before Claude
   Code gave its first `started`, or before Codex answered
   `thread/start`, as during the clone of a repository. The run starts
-  again as at its start, with its prompt, as a new session of its
-  harness: Claude Code gets a new session id, which the run records. An
+  again as at its start, with its prompt and then the sends that it
+  kept, as a new session of its harness: Claude Code gets a new
+  session id, which the run records. An
   old Claude Code can have made a session with the old id before its
   kill, and Claude Code refuses a `--session-id` that is in use.
 
@@ -480,6 +496,11 @@ reaches the queue, on disk or in memory.
 - A send that the Servo wrote to Claude Code just before the end of an
   older turn leaves the state at that end; when the Servo dies before
   Claude Code keeps the send in its history, the send is lost.
+- A process group whose leader is gone, but whose other processes live,
+  is not stopped at a start: no process has the recorded start time.
+- A send that Claude Code queued but did not read before its question
+  counts as read at that question, so it is lost when the Servo
+  restarts before the answer.
 - With a core on another computer (#21), three points need a new look:
   the delete of the queue at a welcome of another core, which deletes
   events with no ack; the resume that waits for the first welcome,
@@ -532,7 +553,8 @@ reaches the queue, on disk or in memory.
   hello.
 - The kill of an old group: a process of the test with a recorded
   start time dies, and the resume waits until it is gone; a process
-  with another start time stays.
+  with another start time stays; a group that is still there after
+  its SIGKILL holds the start for at most `termWait`.
 - The store of the Servo: an event and its state in one transaction; a
   `taken` and the state of its forward in one transaction; the queue
   and `last` after a reopen; an ack deletes up to its number; a write

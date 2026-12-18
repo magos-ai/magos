@@ -4,6 +4,10 @@
 - Level: feature
 - Date: 2026-11-27
 
+## Updates
+
+- 2026-12-18 #14: Decision. Was: "goes wrong (#14)."
+
 ## Decision
 
 - A question from a session shows as a card with its options, the
@@ -18,7 +22,7 @@
 - A message can carry images, such as a pasted screenshot (#15).
 - The id of a session can be copied, and the session opened in
   Terminal in its worktree, as a way out when Magos hangs or a session
-  goes wrong (#14).
+  goes wrong (#142).
 - The checks and the review verdicts on the merge question come in M2.
 - One macOS notification for each question that waits, and a badge on
   the Dock icon. Other events and sounds come later (#16, #36).
@@ -33,7 +37,7 @@ The UI of the thread is designed: the look may change then.
 
 ## Links
 
-#4, #9, #14, #15, #16, #36, #53
+#4, #9, #14, #15, #16, #36, #53, #142
 
 ## Checked
 

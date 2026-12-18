@@ -6,6 +6,8 @@
 ## Updates
 
 - 2026-12-18 #94: Decision. Was: "The core gives `core.db`, `core.db-wal` and `core.db-shm` the mode 0600 at each start" as the only rule of file modes.
+- 2026-12-18 #14: Decision. Was: "The core gives `core.db`, `core.db-wal` and `core.db-shm` the mode 0600 at each start: SQLite gives the -wal and -shm files the mode of `core.db`."
+- 2026-12-18 #14: Confirmation. Was: no test of the mode of `servo.db`.
 
 ## Context
 
@@ -48,9 +50,10 @@ We will refuse each folder and each core that another user can reach:
   the next step: `chmod 700` only when others can open the folder and
   not write it. The role then uses the path with no symbolic link, so
   no link that the check did not read can point elsewhere later.
-- The core gives `core.db`, `core.db-wal` and `core.db-shm` the mode
-  0600 at each start: SQLite gives the -wal and -shm files the mode of
-  `core.db`.
+- The core gives `core.db`, and the Servo `servo.db` (ADR 0018), with
+  their -wal and -shm files, the mode 0600 at each start, through
+  `internal/sqlite`: SQLite gives the -wal and -shm files the mode of
+  their database.
 - The folder `extensions` of the Servo's data (ADR 0017) has two
   modes that differ from 0600. A file that git marks as executable gets
   0700, so a script of a plugin runs. The mirrors under
@@ -84,5 +87,5 @@ None.
 
 Tests: `TestPrivateFolder`, `TestPrivateFolderFollowsALink` and
 `TestOpenDataFolderIsRefused` in `apps/magos`, `TestCoreDBIsPrivate`
-in `internal/core`, and `TestCoreOfAnotherUserStops` in
-`internal/servo`.
+in `internal/core`, and `TestCoreOfAnotherUserStops` and
+`TestStoreFilesArePrivate` in `internal/servo`.

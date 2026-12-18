@@ -6,6 +6,7 @@
 ## Updates
 
 - 2026-12-03 #8: Decision. Was: "The pragmas `busy_timeout` and `journal_mode` are in the DSN, so each new connection gets them."
+- 2026-12-18 #14: Consequences. Was: "The Servo needs SQLite too (#14). Then the code that opens the database moves from `internal/core` to a package of its own, as I-2 keeps the Servo from importing the core."
 
 ## Context
 
@@ -55,6 +56,10 @@ Good:
 
 - One binary with no cgo for the three platforms.
 - No server and no second process for the data.
+- The Servo keeps its own file, `servo.db`, with the same driver and
+  the same open (ADR 0018). `internal/sqlite` holds the open, with the
+  DSN, the one connection, the migrations and the mode 0600, for both
+  files, as I-2 keeps the Servo from importing the core.
 
 Bad:
 
@@ -65,9 +70,6 @@ Bad:
   that `go get` selects must be pinned back.
 - The driver is a big dependency: SQLite translated to Go adds to the
   build time and to the size of `magos` (ADR 0001).
-- The Servo needs SQLite too (#14). Then the code that opens the
-  database moves from `internal/core` to a package of its own, as I-2
-  keeps the Servo from importing the core.
 
 ## Invariants
 

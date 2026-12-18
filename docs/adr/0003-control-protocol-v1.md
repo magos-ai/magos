@@ -11,6 +11,9 @@
 - 2026-12-18 #37: Decision, *The command ids and their outcomes*. Was: "`addWorkspace`, `addProject`, `addGrant` and `removeGrant`."
 - 2026-12-18 #37: Decision, *The parts*. Was: "A file or the harness log of a session goes by request. The client sends `fetch`, and the core forwards it to the Servo."
 - 2026-12-18 #94: Decision. Was: "and the commands of ADR 0009: `addWorkspace`, `addProject`, `addGrant`, `removeGrant` and `changeGrant`." and "`unavailable`: a fetch did not get all its bytes (below)."
+- 2026-12-18 #14: Decision, *The numbers and the acks*. Was: "The Servo numbers its events from the `stored` of the first welcome of its process."
+- 2026-12-18 #14: Consequences. Was: "The queue of the Servo is in memory. A stop of the Servo loses the events that have no ack, and its live sessions are lost (#14)."
+- 2026-12-18 #14: Confirmation. Was: "The core stops at the four points of `MAGOS_TEST_STOP` and by SIGKILL twice, and the Servo stops by SIGKILL once."
 
 ## Context
 
@@ -87,9 +90,12 @@ v1.
   welcome to it says `reset` when the cursor names another core or a
   number past the end of the log. Then the client reads from the first
   entry. A hello with the id of a connected Servo closes the older
-  connection of that Servo.
-- **The numbers and the acks.** The Servo numbers its events from the
-  `stored` of the first welcome of its process. The core stores each
+  connection of that Servo. The Servo keeps the id of the core of its
+  welcome. A welcome of another core makes it drop its runs and its
+  queue (ADR 0018).
+- **The numbers and the acks.** The first welcome of a Servo process
+  gives its next number: one past the higher of `stored` and the `last`
+  that its `servo.db` keeps (ADR 0018). The core stores each
   event once for each Servo and number, and answers `ack` with its
   number. An event that the core holds already is a copy: the core acks
   it, and logs `copy: …`. An ack covers each number up to it. After
@@ -157,8 +163,9 @@ v1.
   hello, that the hello does not list as live, and that has not ended,
   gets `sessionLost`. After that, the core sends the forwards that wait
   for the sessions in the hello's `live`, and for the sessions that
-  this connection started. A session that the replay makes lost gets
-  none.
+  this connection started. They go in turns, as the queue of the
+  connection has room, and a new forward of a client goes after them
+  (#14). A session that the replay makes lost gets none.
 - **The parts.** A file or the harness log of a session goes by
   request, and so does the list of the paths of a connector (#37). The
   client sends `fetch`, and the core forwards it to the Servo. A fetch
@@ -198,13 +205,14 @@ Good:
   its `start`.
 - A file larger than a message goes through the same socket, in parts,
   with no second server and no second login.
+- The Servo keeps its queue and its runs in `servo.db`. A stop of the
+  Servo loses no event that it stored, and its live sessions resume
+  (ADR 0018).
 - The iPhone app (#26) and a remote core (#21) can change the transport
   and keep the messages.
 
 Bad:
 
-- The queue of the Servo is in memory. A stop of the Servo loses the
-  events that have no ack, and its live sessions are lost (#14).
 - The core folds its whole log at each start, in place, and a client
   with no cursor and no overview reads the whole log. #16 measured it:
   ADR 0008 gives the numbers and the overview at connect.
@@ -228,10 +236,10 @@ I-3, amended.
 ## Confirmation
 
 `TestTwoProcesses` in `apps/magos/main_test.go` runs the core and the
-Servo as two processes. The core stops at the four points of
-`MAGOS_TEST_STOP` and by SIGKILL twice, and the Servo stops by SIGKILL
-once. The test checks the log, the outcomes of the commands, the
-overviews of three clients, and the files in the folder of each role
-(I-3). `make check-magos` runs it on Linux and on macOS. The Go test
+Servo as two processes. The core stops five times at the four points
+of `MAGOS_TEST_STOP` and three times by SIGKILL, and the Servo stops
+twice by SIGKILL. The test checks the log, the outcomes of the
+commands, the overviews of three clients, and the files in the folder
+of each role (I-3). `make check-magos` runs it on Linux and on macOS. The Go test
 and the Swift test of the fold read the case that it records,
 `packages/protocol/cases/two-processes.json`.
