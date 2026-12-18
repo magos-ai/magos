@@ -2,8 +2,9 @@ import Foundation
 import MagosProtocol
 import Observation
 
-/// The workspaces of the last welcome and the adds of new ones, the grants of
-/// a workspace or a project and the lists of the connectors' resources.
+/// The workspaces of the last welcome and the adds of new ones, the grants
+/// and the skills and plugins of a workspace or a project, and the lists of
+/// the connectors' resources.
 @MainActor @Observable
 final class WorkspaceStore {
   /// The id of the first-run "Personal", the same in each copy of the app:
@@ -241,18 +242,91 @@ final class WorkspaceStore {
   }
 
   private func change(grantsOf owner: GrantOwner, _ change: (inout [Grant]) -> Void) {
+    self.change(owner, \.grants, \.grants, change)
+  }
+
+  /// Changes the field of the workspace or the project of owner, by its key
+  /// path in each.
+  private func change<T>(
+    _ owner: GrantOwner, _ workspace: WritableKeyPath<Workspace, T>,
+    _ project: WritableKeyPath<Project, T>, _ change: (inout T) -> Void
+  ) {
     for w in workspaces.indices {
       switch owner {
       case .workspace(let id) where workspaces[w].id == id:
-        change(&workspaces[w].grants)
+        change(&workspaces[w][keyPath: workspace])
         return
       case .project(let id):
         if let p = workspaces[w].projects.firstIndex(where: { $0.id == id }) {
-          change(&workspaces[w].projects[p].grants)
+          change(&workspaces[w].projects[p][keyPath: project])
           return
         }
       default:
         continue
+      }
+    }
+  }
+
+  /// The skills and plugins of a workspace or a project, by name, or none
+  /// when the list does not hold it. The core lists them in the order of
+  /// their adds, and an update is an add: by name, a row never jumps.
+  func extensions(of owner: GrantOwner) -> [Extension] {
+    let items: [Extension]?
+    switch owner {
+    case .workspace(let id):
+      items = workspaces.first { $0.id == id }?.extensions
+    case .project(let id):
+      items = workspaces.lazy.flatMap(\.projects).first { $0.id == id }?.extensions
+    }
+    return (items ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+  }
+
+  /// Sends the add of the skill or the plugin that an inspection read, with
+  /// its commit, ref, kind and name, and gives its id. On its result it takes
+  /// the place of the item of the same source and folder, or joins its
+  /// owner: an update is such an add.
+  @discardableResult
+  func addExtension(to owner: GrantOwner, source: String, path: String?, answer: Inspected)
+    -> UUID
+  {
+    let id = UUID()
+    let item = Extension(
+      id: id, source: source, path: path, commit: answer.commit ?? "", name: answer.name ?? "",
+      ref: answer.ref, kind: answer.kind)
+    var add = AddExtension(
+      id: id, workspace: nil, project: nil, source: source, path: path, commit: item.commit,
+      name: item.name, ref: item.ref, kind: item.kind)
+    switch owner {
+    case .workspace(let workspace): add.workspace = workspace
+    case .project(let project): add.project = project
+    }
+    waiting.insert(id)
+    adding = Task {
+      finish(await send(.addExtension(add), id), id: id, kind: "skill or plugin") {
+        change(owner, \.extensions, \.extensions) { items in
+          items =
+            (items ?? []).filter { $0.source != source || ($0.path ?? "") != (path ?? "") }
+            + [item]
+        }
+      }
+    }
+    return id
+  }
+
+  /// Sends the remove of a skill or a plugin. On its result it leaves its
+  /// owner; a refusal keeps it, with the reason.
+  func removeExtension(_ item: UUID, from owner: GrantOwner) {
+    removing.insert(item)
+    refusals[item] = nil
+    let id = UUID()
+    adding = Task {
+      let result = await send(.removeExtension(RemoveExtension(id: id, extension: item)), id)
+      removing.remove(item)
+      switch result.outcome {
+      case .done, .alreadyDone:
+        change(owner, \.extensions, \.extensions) { $0?.removeAll { $0.id == item } }
+      default:
+        refusals[item] = result.reason ?? "The core did not remove the skill or plugin."
       }
     }
   }
