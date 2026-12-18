@@ -38,9 +38,9 @@ func TestListFailure(t *testing.T) {
 		argv []string
 		want string
 	}{
-		{"the first line of stderr", []string{"sh", "-c", `echo "To get started with GitHub CLI, please run:  gh auth login" >&2; ` +
+		{"the first line of stderr", []string{"sh", "-c", `echo "To get started, please run:  tool auth login" >&2; ` +
 			`echo "Alternatively, populate the GH_TOKEN environment variable" >&2; exit 4`},
-			"To get started with GitHub CLI, please run:  gh auth login"},
+			"To get started, please run:  tool auth login"},
 		{"no stderr", []string{"sh", "-c", "exit 4"}, "run sh: exit status 4"},
 		{"too long", []string{"head", "-c", strconv.Itoa(partBytes + 1), "/dev/zero"}, "the list is longer than 1 MiB"},
 		{"no binary", []string{"no-such-bin-37"}, "no-such-bin-37 is not on the PATH of the login shell"},

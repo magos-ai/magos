@@ -52,12 +52,16 @@ and in the centre (ADR 0013).
     `jsonrpc.go` is the JSON-RPC of Codex; `questions.go` holds the rules
     of the questions of both;
     `process.go` starts a harness process with the login `PATH` and
-    reads its lines; `folder.go` gives the folder of a session; and
+    reads its lines; `command.go` runs a command in a process group of
+    its own; `folder.go` gives the folder of a session, and `clone.go`
+    clones its repository; `list.go` runs the list command of a
+    connector; and
     `script.go` is the scripted harness of the tests. The data folder of
     the Servo holds its `id`, the `files` and the harness `logs` of the
-    sessions, the folders of the sessions in `sessions`, and
-    `checkouts`, which the person writes: one line
-    `owner/name /absolute/path` a repository. `internal/protocol` holds the types of the control protocol:
+    sessions, the folders of the sessions in `sessions`, and the clones
+    of the repositories in `repos/<connector>/<path>` (ADR 0012). The
+    core embeds its connectors in `internal/core/connectors.json`
+    (ADR 0009). `internal/protocol` holds the types of the control protocol:
     the program in `cmd/protocolgen` generates `protocol.go` from the
     schema (ADR 0004). Its other files are written by hand: `generate.go`
     holds the doc of the package and its `go:generate` line; `line.go` reads
@@ -204,7 +208,8 @@ only code that touches `core.db`, in SQLite (ADR 0005).
   the folder of the core. Its test: `TestTwoProcesses` in
   `apps/magos/main_test.go`.
   ADR: 0001, 0003.
-- **I-4.** Magos never reads, stores or passes the login of a harness.
+- **I-4.** Magos never reads, stores or passes the login of a harness
+  or of a tool, as `gh` or `git`.
   One exception: the core keeps the text of a thread as it is, on the
   Mac of its session, also a login that a session printed in it. Before
   that text leaves the Mac, the filter of #61 takes the logins out.
@@ -222,6 +227,10 @@ only code that touches `core.db`, in SQLite (ADR 0005).
 - **I-9.** A theme in this repository holds no script and no shader.
   Check: grep `<(Script|ShaderAsset|CodeFile|LibraryCodeFile|CodeComponent)` in `themes/`.
   ADR: 0007.
+- **I-10.** No Go or Swift code names a service; a service is data, as
+  `apps/magos/internal/core/connectors.json`.
+  Check: grep `[Gg]it[Hh]ub([^.]|$)` in `apps/magos` `apps/mac/Sources` except `apps/magos/internal/core/connectors.json` `apps/magos/internal/core/connectors_test.go` `apps/magos/internal/servo/testdata`.
+  ADR: 0009.
 
 ## Limits of decomposition
 

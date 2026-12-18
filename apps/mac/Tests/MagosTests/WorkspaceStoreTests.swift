@@ -622,7 +622,7 @@ struct ResourceListLoadTests {
 
   /// A failed list keeps the paths of the last one, and gives its reason.
   @Test func loadResourcesFailureKeepsPaths() async {
-    let reason = "To get started with GitHub CLI, please run:  gh auth login"
+    let reason = "To get started, please run:  tool auth login"
     let (store, _) = store([(.done, nil, "acme/shop\n"), (.unavailable, reason, "")])
     await store.loadResources()
     await store.loadResources()

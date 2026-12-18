@@ -90,8 +90,7 @@ The closest products, checked again on 2026-11-28:
 - Have a format of its own for skills and tools, or run code from a
   theme (PDR 0005), or run a skill itself (PDR 0004).
 - Know a service, a skill or a flow by name in its code: any process
-  is built from skills, tools and connectors (PDR 0027). Until #37, the
-  core and the Servo still know the names of GitHub.
+  is built from skills, tools and connectors (PDR 0027).
 - Hold a harness login, or start another person's harness (PDR 0004).
 - Let an agent see across workspaces (PDR 0003, PDR 0008). In M1 the
   wall is in Magos's data only, and the app says so (PDR 0003).
