@@ -23,15 +23,26 @@
 
 ## Review Focus
 
-- A source with no version tag and a detached `HEAD`: the answer has no `ref`, the row says "commit 3f9c2e1" with no " of …", and nothing breaks (Task 2, Task 7).
+- A source with no version tag and a detached `HEAD`: the answer has no `ref`, the row says "commit 3f9c2e1" with no " of …", and nothing breaks (Task 3, Task 7).
 - A tag with `/`, `#` or `%` in its name: its link escapes each part (Task 7).
 - A diff with a binary file, or one cut at 4 MiB in the middle of a line: the counts and the lines come out, with no crash (Task 8).
 - The page opened twice while its checks run: an item that a check holds gets no second `inspect` (Task 10).
-- A version tag past `Int`, as `v99999999999999999999.0`: the order still holds, in Go and in Swift (Task 2, Task 7).
+- A version tag past `Int`, as `v99999999999999999999.0`: the order still holds, in Go and in Swift (Task 3, Task 7).
 
 ---
 
-### Task 1: The new fields of the protocol
+### Task 1: Move the lookups of sessions and the agents of a workspace out of `WorkspaceStore.swift`
+
+**Files:**
+- Create: `apps/mac/Sources/Magos/Workspaces/SessionPlaces.swift`: `extension WorkspaceStore` with `place(of:)` through `newestFirst(_:)` (`WorkspaceStore.swift:283-341`)
+- Create: `apps/mac/Sources/Magos/Workspaces/WorkspaceAgents.swift`: the `extension Workspace` and `extension Project` (`WorkspaceStore.swift:344-406`)
+- Modify: `apps/mac/Sources/Magos/Workspaces/WorkspaceStore.swift`
+
+- [ ] **Step 1: Move the code**, with no change but `private` that must become `fileprivate` or internal to compile, and the comment of the store's type, which no longer names the lookups.
+- [ ] **Step 2: Check.** Run: `make check-mac` and `git diff -M --color-moved=dimmed-zebra --stat HEAD`. Expected: the check passes and no test changes.
+- [ ] **Step 3: Commit** `refactor: move the lookups of sessions and the agents of a workspace out of the workspace store`.
+
+### Task 2: The new fields of the protocol
 
 **Files:**
 - Modify: `packages/protocol/schema.json:59-64`
@@ -49,7 +60,7 @@
 - [ ] **Step 5: Check.** Run: `PATH=$HOME/go/bin:$PATH make check-magos` and `make check-mac`. Expected: both pass.
 - [ ] **Step 6: Commit** `feat: carry the ref and kind of an item, the ahead of an inspection and the version links of a connector`.
 
-### Task 2: The Servo takes the last release
+### Task 3: The Servo takes the last release
 
 **Files:**
 - Create: `apps/magos/internal/servo/release.go`, `apps/magos/internal/servo/release_test.go`
@@ -57,11 +68,11 @@
 - Test: `apps/magos/internal/servo/inspect_test.go`
 
 **Interfaces:**
-- Consumes: `Inspected.Ref`, `Inspected.Ahead` (Task 1); `commitIn` (`extensions.go:227`), `mirror` (`extensions.go:169`).
+- Consumes: `Inspected.Ref`, `Inspected.Ahead` (Task 2); `commitIn` (`extensions.go:227`), `mirror` (`extensions.go:169`).
 - Produces:
-  - `func versionOf(tag string) ([]string, bool)`: the numbers of `v?N(.N)*`, as text with no leading zero dropped; false for anything else, as `v1.9.0-rc1` or `nightly`.
+  - `func versionOf(tag string) ([]string, bool)`: the numbers of `v?N(.N)*`, as text; false for anything else, as `v1.9.0-rc1`, `nightly` or a number with a leading zero, as `v01.2`.
   - `func versionLess(a, b []string) bool`: by each number, a shorter text first, then by text; more numbers win when the rest are equal.
-  - `func (s *servo) lastRelease(ctx context.Context, mirror, path string) (string, error)`: the tags of `git for-each-ref --format=%(refname:strip=2) refs/tags`, the version ones from the greatest down, and the first whose commit holds `path` (`git cat-file -e <tag>^{commit}:<path>`; the first for `""`), or `""`.
+  - `func (s *servo) lastRelease(ctx context.Context, mirror, path string) (string, error)`: the tags of `git for-each-ref --format=%(refname:strip=2) refs/tags`, the version ones from the greatest down, and the first whose commit holds `path` (`git cat-file -e <tag>:<path>`; the first for `""`), or `""`.
   - `func (s *servo) refName(ctx context.Context, mirror, ref string) (*string, error)`: `rev-parse --verify --symbolic-full-name --end-of-options <ref>`, kept only with `refs/heads/` or `refs/tags/` first.
 
 - [ ] **Step 1: Write the failing tests of the order** in `release_test.go`:
@@ -93,7 +104,7 @@ func TestVersionOrder(t *testing.T) {
 - [ ] **Step 5: Run the tests.** Expected: PASS, and `TestInspectFollowsTheDefaultBranch` still passes.
 - [ ] **Step 6: Commit** `feat: take the last release of a link when an inspection names no ref`.
 
-### Task 3: The core keeps the ref and the kind, and refuses two items of one name
+### Task 4: The core keeps the ref and the kind, and refuses two items of one name
 
 **Files:**
 - Create: `apps/magos/internal/core/migrations/0007_extension_ref_kind.sql`
@@ -101,7 +112,7 @@ func TestVersionOrder(t *testing.T) {
 - Test: `apps/magos/internal/core/extensions_test.go`
 
 **Interfaces:**
-- Consumes: `AddExtension.Ref`, `AddExtension.Kind`, `Extension.Ref`, `Extension.Kind` (Task 1); `checkRef` (`inspect.go:14`), `cleanLook` (`workspaces.go:92`).
+- Consumes: `AddExtension.Ref`, `AddExtension.Kind`, `Extension.Ref`, `Extension.Kind` (Task 2); `checkRef` (`inspect.go:14`), `cleanLook` (`workspaces.go:92`).
 - Produces:
   - columns `ref` and `kind`, `TEXT NOT NULL DEFAULT ''`;
   - `scanExtension` reads `id, source, path, sha, name, ref, kind`, then the extra columns;
@@ -111,21 +122,22 @@ func TestVersionOrder(t *testing.T) {
 - [ ] **Step 1: Write the failing tests:**
   - `TestExtensionRefAndKind`: an add with `Ref` `refs/tags/v2.14.0` and `Kind` `plugin` comes back in the welcome with both; an update of the same source and path with `refs/tags/v2.15.0` replaces it, with the new ref; an add with neither comes back with `Ref` and `Kind` nil, not `""`.
   - `TestExtensionRefAndKindChecks`: `Ref` `main` is refused with "the ref is not the full name of a branch or a tag"; `refs/pull/1/head` the same; a `Kind` of 33 characters is refused by the reason of `cleanLook`.
-  - `TestExtensionNameClash`: in workspace `Work`, a plugin `craft` from `https://h.example/a/craft.git`, then a plugin `craft` from `git@h.example:b/craft.git` is refused with "Work has a plugin named craft from h.example/a/craft: remove it first" (the spec's text; the core's reasons end with no full stop); a skill `craft` is not refused; an add of the first source and path again replaces it; an item of no kind takes no part.
+  - `TestExtensionNameClash`: in workspace `Work`, a plugin `craft` from `https://h.example/a/craft.git`, then a plugin `craft` from `git@h.example:b/craft.git` is refused with "Work has a plugin named craft from h.example/a/craft: remove it first."; a skill `craft` is not refused; an add of the first source and path again replaces it; an item of no kind takes no part.
+  - In `TestForwardOfCarriesExtensions`: the forwarded `Start` carries the `Ref` and `Kind` of each item.
   - `TestPlaceExtensionsByKindAndName`: the project has a plugin `craft` from a fork, its workspace a plugin `craft` from the first source and an item `craft` of no kind from a third; `placeExtensions` gives the project's plugin and the item of no kind. With `placeItems`, the twin of the same source and path is still left out.
 - [ ] **Step 2: Run them to see them fail.** Run: `go -C apps/magos test -count=1 -run 'TestExtension|TestPlaceExtensions' ./internal/core`. Expected: FAIL.
 - [ ] **Step 3: Implement:** the migration; `putExtension` writes `ref` and `kind`; the two queries read them; `addExtension` checks `ref` (`checkRef`, then the prefix) and `kind` (`cleanLook(m.Kind, "kind")`), then `clash`, whose source shows with no scheme and no `.git`; `placeExtensions` also drops an item whose kind, when not `""`, and name an earlier one has.
 - [ ] **Step 4: Run the tests.** Expected: PASS, with the tests of part 1.
 - [ ] **Step 5: Commit** `feat: keep the ref and kind of an item, and refuse two items of one name in a place`.
 
-### Task 4: An inspection with no Servo goes to the lowest id, and a connector gives version links
+### Task 5: An inspection with no Servo goes to the lowest id, and a connector gives version links
 
 **Files:**
 - Modify: `apps/magos/internal/core/inspect.go:30-60`, `apps/magos/internal/core/fetch.go:76-78`, `apps/magos/internal/core/connectors.go:32-109`, `apps/magos/internal/core/connectors.json`
 - Test: `apps/magos/internal/core/inspect_test.go`, `apps/magos/internal/core/connectors_test.go`
 
 **Interfaces:**
-- Consumes: `Connector.WebCommit`, `Connector.WebTag` (Task 1).
+- Consumes: `Connector.WebCommit`, `Connector.WebTag` (Task 2).
 - Produces: `func (c *core) firstServo() (uuid.UUID, bool)`, the lowest id, used by a fetch and by an `inspect` with no `servo`; `connectorEntry.WebCommit`, `WebTag` (`json:"webCommit"`, `json:"webTag"`), passed into the welcome.
 
 - [ ] **Step 1: Write the failing tests:**
@@ -136,17 +148,6 @@ func TestVersionOrder(t *testing.T) {
 - [ ] **Step 3: Implement** `firstServo`, its use in `startFetch` and in `startInspect` when `m.Servo` is nil (a named Servo still goes through `pick`); the two fields, their checks in `validate()`, and the two addresses in `connectors.json`.
 - [ ] **Step 4: Run the tests.** Expected: PASS.
 - [ ] **Step 5: Commit** `feat: send an inspection to the lowest Servo, and give the version links of a connector`.
-
-### Task 5: Move the lookups of sessions and the agents of a workspace out of `WorkspaceStore.swift`
-
-**Files:**
-- Create: `apps/mac/Sources/Magos/Workspaces/SessionPlaces.swift`: `extension WorkspaceStore` with `place(of:)` through `newestFirst(_:)` (`WorkspaceStore.swift:283-341`)
-- Create: `apps/mac/Sources/Magos/Workspaces/WorkspaceAgents.swift`: the `extension Workspace` and `extension Project` (`WorkspaceStore.swift:344-406`)
-- Modify: `apps/mac/Sources/Magos/Workspaces/WorkspaceStore.swift`
-
-- [ ] **Step 1: Move the code**, with no change but `private` that must become `fileprivate` or internal to compile, and the comment of the store's type, which no longer names the lookups.
-- [ ] **Step 2: Check.** Run: `make check-mac` and `git diff -M --color-moved=dimmed-zebra --stat HEAD`. Expected: the check passes and no test changes.
-- [ ] **Step 3: Commit** `refactor: move the lookups of sessions and the agents of a workspace out of the workspace store`.
 
 ### Task 6: `CoreLink.inspect`
 
@@ -173,17 +174,17 @@ func TestVersionOrder(t *testing.T) {
 - Test: `apps/mac/Tests/MagosTests/GitSourceTests.swift`, `apps/mac/Tests/MagosTests/VersionsTests.swift`, `apps/mac/Tests/MagosTests/ResourceListTests.swift`
 
 **Interfaces:**
-- Consumes: `Extension.ref`, `Inspected.ref`, `Inspected.ahead`, `Connector.webCommit`, `Connector.webTag` (Task 1).
+- Consumes: `Extension.ref`, `Inspected.ref`, `Inspected.ahead`, `Connector.webCommit`, `Connector.webTag` (Task 2).
 - Produces:
   - `struct GitSource: Equatable { let host: String; let path: String; let isWeb: Bool; init?(_ source: String); func line(folder: String?) -> String }`. `isWeb` is true for `https`. `line` is the source with no scheme, no user and no `.git`, `host/path` or, for the scp form, `host:path`, then " › " and the folder.
   - In `ResourceList.swift`: `func page(_ template: String?, path: String, _ values: [String: String] = [:]) -> URL?` on `Connector`, which `page(of:)` calls with `web`; each value escaped as each part of the path.
   - `func connector(of source: GitSource, in connectors: [Connector]) -> Connector?`: the connector whose `page(of: source.path)?.host()` is `source.host`.
-  - `func versionNumbers(_ ref: String?) -> [String]?`: the numbers of a `refs/tags/` ref by the rule of Task 2, else nil; `func versionLess(_ a: [String], _ b: [String]) -> Bool`, the order of Task 2.
+  - `func versionNumbers(_ ref: String?) -> [String]?`: the numbers of a `refs/tags/` ref by the rule of Task 3, else nil; `func versionLess(_ a: [String], _ b: [String]) -> Bool`, the order of Task 3.
   - `func versionText(kind: String?, ref: String?, commit: String, checked: String?) -> String`: "Plugin · v2.14.0", "Skill · commit 3f9c2e1", "… of main", "…, no release" when `checked`, the `ref` of the answer of a check, names a branch too. No kind reads as a plugin, as its icon.
   - `func isNewer(_ answer: Inspected, than item: Extension) -> Bool`: when both refs are version tags, by `versionLess`; else `answer.ahead == true`.
   - `func offersUpdate(_ item: Extension, _ answer: Inspected) -> Bool`: no `error`, another commit, `isNewer`, and a `diff` that is not empty.
   - `func updateLabel(_ answer: Inspected) -> String`: "Update to v2.15.0…", or "Update to 9e1f3b2…".
-  - `func twin(source: String, path: String?, kind: String?, name: String?, in items: [Extension]) -> Extension?`: the item with the same source and path, or, when `kind` is not nil, the same kind and name; the rule of the dispatch of Task 3, for the note of a project's page and the line of an add.
+  - `func twin(source: String, path: String?, kind: String?, name: String?, in items: [Extension]) -> Extension?`: the item with the same source and path, or, when `kind` is not nil, the same kind and name; the rule of the dispatch of Task 4, for the note of a project's page and the line of an add.
 
 - [ ] **Step 1: Write the failing tests:**
 
@@ -199,6 +200,8 @@ func TestVersionOrder(t *testing.T) {
 @Test func aTagLinkEscapesEachPart() {
   let c = Connector(/* web: "https://h.example/{path}", webTag: "https://h.example/{path}/releases/tag/{tag}", webCommit: "https://h.example/{path}/commit/{commit}" */)
   #expect(c.page(c.webTag, path: "acme/x", ["tag": "release/v1#2"])?.absoluteString == "https://h.example/acme/x/releases/tag/release/v1%232")
+  #expect(c.page(c.webCommit, path: "acme/x", ["commit": sha])?.absoluteString == "https://h.example/acme/x/commit/" + sha)
+  #expect(connector(of: GitSource("https://h.example/acme/x.git")!, in: [c]) == c)
   #expect(connector(of: GitSource("git@h.example:acme/x.git")!, in: [c]) == c)
   #expect(connector(of: GitSource("ssh://git@h.example/acme/x.git")!, in: [c]) == c)
   #expect(connector(of: GitSource("https://other.example/acme/x")!, in: [c]) == nil)
@@ -256,7 +259,7 @@ func TestVersionOrder(t *testing.T) {
 - Test: `apps/mac/Tests/MagosTests/WorkspaceStoreTests.swift`
 
 **Interfaces:**
-- Consumes: `AddExtension.ref`, `.kind` (Task 1).
+- Consumes: `AddExtension.ref`, `.kind` (Task 2).
 - Produces:
   - `func extensions(of owner: GrantOwner) -> [Extension]`, by name.
   - `@discardableResult func addExtension(to owner: GrantOwner, source: String, path: String?, answer: Inspected) -> UUID`: an `AddExtension` with `answer.commit`, `.ref`, `.kind` and `.name`; at `done` or `alreadyDone` the item takes the place of the one of the same source and path, or joins; a refusal goes to `refusals[id]`; `waiting` holds the id until the result.
@@ -288,7 +291,8 @@ final class LibraryChecks {
   private(set) var checking: Set<UUID>
   /// The error of the last check of an item that failed.
   private(set) var failures: [UUID: String]
-  /// Sends one inspect with `from`, no ref and no Servo for each item that no check holds.
+  /// Sends one inspect with `from`, no ref and no Servo for each item that no check holds:
+  /// a check that still runs from the last open gives its answer to this one (a call of the plan).
   func check(_ items: [Extension])
   /// One inspect; a refusal or an unavailable result comes back as an answer with its reason in `error`.
   func read(source: String, path: String?, ref: String?, from: String?) async -> Inspected
@@ -328,7 +332,7 @@ final class LibraryChecks {
 - Consumes: `DiffSummary`, `runChanges`, `summaryText` (Task 8); `isNewer` (Task 7); `addExtension` (Task 9); `LibraryChecks.answers`, `.read` (Task 10); `ContentsBlock` (Task 11).
 - Produces: `struct UpdateView: View { let item: Extension; let answer: Inspected; let owner: GrantOwner; let named: Bool }`, used by the sheet `.update`, with the answer of the check, and by the sheet of an add (Task 13); `named` is true when the person named a ref.
 
-- [ ] **Step 1: Build `UpdateView`** by *Update* of the spec: the title, the line from and to with the links of Task 7, the segmented Changes and Contents, "Changes in what runs" from `runChanges` after `checks.read` of the pinned commit, with "Comparing what runs…" and its failure, `summaryText`, `DiffView`, the note of `diffCut`, and Cancel and Update. Update sends `addExtension` and the sheet closes when the store holds its id; a refusal shows in red over the buttons. When `isNewer` is false and `named` is false: "This is not newer than the version in Work.", or "Work has craft at this version." for the same commit, and Update disabled.
+- [ ] **Step 1: Build `UpdateView`** by *Update* of the spec: the title, the line from and to with the links of Task 7, the segmented Changes and Contents, "Changes in what runs" from `runChanges` after `checks.read` of the pinned commit, with "Comparing what runs…" and its failure, `summaryText`, `DiffView`, the note of `diffCut`, and Cancel and Update. Update sends `addExtension` and the sheet closes when the store holds its id; a refusal shows in red over the buttons. When `isNewer` is false and `named` is false: "This is not newer than the version in Work.", or "Work has craft at this version." for the same commit, and Update disabled. A cut diff, a cut list of files or a failed comparison of what runs leaves Update on.
 - [ ] **Step 2: Build `DiffView`** from `DiffSummary.lines`: a file in bold on grey, a hunk head, the added lines on green, the removed on red, monospaced, as text that can be selected.
 - [ ] **Step 3: Check.** Run: `make check-mac`. Expected: PASS.
 - [ ] **Step 4: Commit** `feat: show the diff of a new version before an update`.
