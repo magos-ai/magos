@@ -13,7 +13,7 @@ type runState struct {
 	Own     bool         `json:"own"`     // the harness has its own session
 	Idle    bool         `json:"idle"`    // the session waits for the person after a turn
 	Stopped bool         `json:"stopped"` // a stop was taken
-	Asking  bool         `json:"asking"`  // a Question came after the last TurnEnded: the harness waits inside its turn
+	Asking  bool         `json:"asking"`  // a Question of Claude Code came after the last TurnEnded and resume
 	Asked   []askedEntry `json:"asked"`   // each question that is open, or whose reply is not read yet
 	Texts   []keptText   `json:"texts"`   // the prompt and the sends that a turn has not read
 	Step    int          `json:"step"`    // the script of the tests: the next step
@@ -63,8 +63,8 @@ func (st *runState) hasOpen() bool {
 
 // cut reports whether a restart cuts the turn of the run: the session is not
 // idle, and its harness does not wait inside its turn for the reply to an
-// open question. A question of Claude Code waits so. A question of Codex
-// ends its turn, so a send after it starts a turn that a restart cuts.
+// open question. A question of Claude Code waits so until a resume: the new
+// process waits for a user message. Codex never waits so.
 func (st *runState) cut() bool {
 	return !st.Idle && (!st.Asking || !st.hasOpen())
 }

@@ -84,6 +84,8 @@ func (s *servo) resume(ctx context.Context, ses *session) {
 // script, which resumes from its step, and for a harness that starts again.
 // It reports false when the session ended already, or when a write failed.
 // It empties the inbox: the texts and the replies in it are in the state.
+// After it decides whether the turn was cut, it ends the wait inside the
+// turn: the new process of the harness waits for a user message.
 func (s *servo) prepareResume(ses *session) (*resumption, protocol.EventBody, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -99,7 +101,8 @@ func (s *servo) prepareResume(ses *session) (*resumption, protocol.EventBody, bo
 		return nil, protocol.Ended{Outcome: protocol.EndingCancelled, Text: "stopped"}, true
 	}
 	save := false
-	if st.cut() {
+	cut := st.cut()
+	if cut {
 		// A cut turn: a crash loop has one.
 		now := time.Now().UnixMilli()
 		if now-rn.resume < quickResume.Milliseconds() {
@@ -111,6 +114,12 @@ func (s *servo) prepareResume(ses *session) (*resumption, protocol.EventBody, bo
 			return nil, failed(crashLoopText), true
 		}
 		rn.resume, save = now, true
+	}
+	if st.Asking {
+		// The new process waits for a user message, not inside a turn: a run
+		// that waited inside its turn is idle now. A message of the resume
+		// makes it busy again.
+		st.Idle, st.Asking, save = !cut, false, true
 	}
 	var re *resumption
 	ses.inbox = nil

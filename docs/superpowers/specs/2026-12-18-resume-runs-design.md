@@ -248,7 +248,8 @@ The state of a run is what a resume needs:
   `thread/start`, which gives the thread id;
 - whether the session is idle: it waits for the person after a turn;
 - whether the harness waits inside its turn for the answer to a
-  question: a `question` sets it, and a `turnEnded` clears it;
+  question: a `question` of Claude Code sets it, and a `turnEnded` and
+  each resume clear it: the resumed process waits for a user message;
 - whether a stop was taken;
 - its open questions, as the `question` bodies that the Servo emitted,
   each with the reply that it took for it, if any: a call with two
@@ -405,8 +406,12 @@ parts, and no message goes when it has none:
 
 - **A cut turn:** the session is not idle, and its harness does not
   wait inside its turn for the answer to an open question, as Claude
-  Code does. The count of quick resumes uses the same rule. The
-  message starts with: "Magos restarted this session, and your
+  Code does. Codex and the script never wait so: a Codex question ends
+  its turn, and its model can work on after it. The count of quick
+  resumes uses the same rule. Then the resume ends the wait: a run
+  that waited inside its turn becomes idle, so a send after the
+  resume, or the message of the resume, starts a turn that the next
+  restart cuts. The message starts with: "Magos restarted this session, and your
   last turn was cut. Before you do a step again, check what you
   already did, such as a commit, a push, a pull request or a comment.
   Then go on with the task."
@@ -464,9 +469,12 @@ the stdin of the harness open, so Codex ends with 0 only when
 something stopped it. When the Servo stops in that time, the session
 emits nothing, as at a stop of the Servo, and its run resumes at the
 next start. Else the session ends as `failed`, as today: the resume of
-a harness that dies while its Servo runs is #143. A harness whose end
-the Servo reads after its own stop began ends as at that stop,
-whatever its exit.
+a harness that dies while its Servo runs is #143. A harness whose
+stdout closes after the stop of the Servo or of the session began ends
+as at that stop, whatever its exit. The Servo takes that moment when
+the stdout closes, before it signals the group of the harness: a stop
+that begins during those signals comes after a harness that ended by
+itself, which ends as `failed`.
 
 ### The core
 

@@ -137,8 +137,8 @@ func (s *servo) waitsForPerson(ses *session) bool {
 // number. A TurnEnded drops each text, and each answered question, that went
 // to the harness: the turn read them. A Question drops them too, before it
 // opens: the turn that asked read them, so a resume sends only the texts
-// after it. A Question marks the turn as asking, and a TurnEnded clears the
-// mark. The caller holds s.mu.
+// after it. A Question of a harness that asksInTurn marks the turn as
+// asking, and a TurnEnded clears the mark. The caller holds s.mu.
 func (ses *session) follow(body protocol.EventBody) {
 	st := &ses.run.state
 	switch b := body.(type) {
@@ -151,7 +151,7 @@ func (ses *session) follow(body protocol.EventBody) {
 	case protocol.Question:
 		st.dropWritten()
 		st.Asked = append(st.Asked, askedEntry{Question: b})
-		st.Idle, st.Asking = false, true
+		st.Idle, st.Asking = false, asksInTurn(ses.run.start)
 	default:
 		st.Idle = false
 	}

@@ -165,16 +165,18 @@ func (s *servo) runProcess(ctx context.Context, ses *session, h harness, re *res
 
 // exited ends the session ses of r once the stdout of its harness closed, as
 // the harness ended by itself: as failed, with how the process ended. When
-// ctx has ended already, as the system stopped the harness and the Servo
-// together, it ends the session as at the end of ctx, whatever the exit. A
-// harness that stoppedBySignal says a signal can have stopped, as at a
-// restart of the Mac, waits up to signalWait for the end of ctx first: a stop
-// of the Servo emits nothing, so the run resumes at the next start, and a
-// stop of the session ends it as a stop does.
+// ctx had ended at that close, as the system stopped the harness and the
+// Servo together, it ends the session as at the end of ctx, whatever the
+// exit: a stop that begins later, during finish, comes after a harness that
+// ended by itself. A harness that stoppedBySignal says a signal can have
+// stopped, as at a restart of the Mac, waits up to signalWait for the end of
+// ctx first: a stop of the Servo emits nothing, so the run resumes at the
+// next start, and a stop of the session ends it as a stop does.
 // ponytail: a harness that closes its stdout and ends only at the SIGTERM of
 // finish, by the signal or with 143 or 0, counts as stopped by a signal too,
 // and waits; a check of the process before finish would tell the two apart.
 func (r *harnessRun) exited(ctx context.Context, ses *session, lastErr <-chan string) {
+	stopping := ctx.Err() != nil
 	close(r.in)
 	r.groupStop().finish()
 	// os/exec closes the pipes at Wait, so the last line of stderr comes
@@ -182,7 +184,7 @@ func (r *harnessRun) exited(ctx context.Context, ses *session, lastErr <-chan st
 	last := <-lastErr
 	err := r.p.wait()
 	switch {
-	case ctx.Err() != nil:
+	case stopping:
 		r.s.endAtStop(ctx, r.sid, r.s.waitsForPerson(ses))
 	case stoppedBySignal(err) && r.s.waitForStop(ctx, ses):
 	default:

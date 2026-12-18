@@ -289,6 +289,81 @@ func TestTurnAfterAQuestionIsCut(t *testing.T) {
 	}
 }
 
+// A resumed Claude Code waits for a user message, not inside its turn: a
+// send after the resume, or the text that the resume wrote, starts a turn
+// that the next restart cuts, and a run that still waits on its question
+// cuts no turn at a second restart. Codex never waits inside its turn: a
+// restart after its question, with no turnEnded, cuts the turn, as the model
+// can work on after the question.
+func TestResumeEndsTheWaitOfAQuestion(t *testing.T) {
+	// asked gives a session of harness whose turn read its prompt and asked
+	// one question, with its harnessRun.
+	asked := func(t *testing.T, harness string) (*servo, *session, *harnessRun) {
+		t.Helper()
+		s, _, _ := connected(t, Config{})
+		m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: harness, Prompt: "Ask me."}
+		ses, r := testRun(t, s, m)
+		r.own("h")
+		r.wrote(m.ID)
+		require.True(t, s.emit(m.Session, entryOf("call-1", "Color?", "red", "blue").Question))
+		return s, ses, r
+	}
+	// resumed resumes ses as a restart does, and gives its first message and
+	// the quick resumes in its row.
+	resumed := func(t *testing.T, s *servo, ses *session) (string, int) {
+		t.Helper()
+		re, end, ok := s.prepareResume(ses)
+		require.True(t, ok, "the resume goes on")
+		require.Nil(t, end, "the end of the run")
+		require.NotNil(t, re, "the resumption")
+		assert.Len(t, re.calls, 1, "the open calls of the resume")
+		return re.text, rowOf(t, s, ses.run.start.Session).quick
+	}
+	send := func(t *testing.T, s *servo, ses *session, text string) {
+		t.Helper()
+		s.forward(t.Context(), protocol.Send{ID: uuid.NewV7(), Session: ses.run.start.Session, Text: text})
+	}
+	sent := sentWords + "\n\nAlso the docs."
+
+	t.Run("a send after a resume of Claude Code starts a turn that a restart cuts", func(t *testing.T) {
+		s, ses, _ := asked(t, "claude")
+		text, quick := resumed(t, s, ses)
+		assert.Empty(t, text, "the first message of the first resume")
+		assert.Zero(t, quick, "the quick resumes after the first resume")
+		send(t, s, ses, "Also the docs.")
+		text, quick = resumed(t, s, ses)
+		assert.Equal(t, cutTurnWords+"\n\n"+sent, text, "the first message of the second resume")
+		assert.Equal(t, 1, quick, "the quick resumes after the second resume")
+	})
+	t.Run("the text of a resume of Claude Code starts a turn that a restart cuts", func(t *testing.T) {
+		s, ses, r := asked(t, "claude")
+		send(t, s, ses, "Also the docs.")
+		re, _, ok := s.prepareResume(ses)
+		require.True(t, ok, "the resume goes on")
+		assert.Equal(t, sent, re.text, "the first message of the first resume")
+		// begin writes the message, as it does at a resume.
+		r.busy()
+		r.wrote(re.ids...)
+		text, quick := resumed(t, s, ses)
+		assert.Equal(t, cutTurnWords+"\n\n"+sent, text, "the first message of the second resume")
+		assert.Equal(t, 1, quick, "the quick resumes after the second resume")
+	})
+	t.Run("Claude Code that still waits on its question cuts no turn at a second restart", func(t *testing.T) {
+		s, ses, _ := asked(t, "claude")
+		for i := range 2 {
+			text, quick := resumed(t, s, ses)
+			assert.Empty(t, text, "the first message of resume %d", i+1)
+			assert.Zero(t, quick, "the quick resumes after resume %d", i+1)
+		}
+	})
+	t.Run("a Codex question with no turnEnded leaves a turn that a restart cuts", func(t *testing.T) {
+		s, ses, _ := asked(t, "codex")
+		text, quick := resumed(t, s, ses)
+		assert.Equal(t, cutTurnWords, text, "the first message of the resume")
+		assert.Equal(t, 1, quick, "the quick resumes")
+	})
+}
+
 // restarted is a Servo that started on a data folder that a Servo used
 // before, with its connection after the welcome and the hello before it.
 type restarted struct {
@@ -665,6 +740,35 @@ func TestHarnessThatEndsAtTheStopOfTheServoResumes(t *testing.T) {
 	s.mu.Unlock()
 	assert.False(t, gone, "the session ended")
 	rowOf(t, s, m.Session)
+}
+
+// A harness that ends by itself just before a stop of the Servo ends as
+// failed, with its error: the stop began after its stdout closed, during the
+// signals to its group.
+func TestHarnessThatFailsBeforeTheStopOfTheServoFails(t *testing.T) {
+	s, _, _ := connected(t, Config{})
+	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Hello."}
+	ses, r := testRun(t, s, m)
+	r.wrote(m.ID) // The row of the run goes to servo.db.
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	r.bin = "claude"
+	r.p = harnessProc{wait: func() error { return exitError(1) }, kill: func(sig syscall.Signal) error {
+		if sig == syscall.SIGTERM {
+			cancel() // The Servo stops during finish.
+		}
+		return nil
+	}}
+	lastErr := make(chan string, 1)
+	lastErr <- "boom"
+	r.exited(ctx, ses, lastErr)
+	s.mu.Lock()
+	bodies := make([]protocol.EventBody, 0, len(s.queue))
+	for _, ev := range s.queue {
+		bodies = append(bodies, ev.Body)
+	}
+	s.mu.Unlock()
+	assert.Equal(t, []protocol.EventBody{failed("claude ended with code 1: boom")}, bodies, "the events of the session")
 }
 
 // A first welcome of another core drops the runs of servo.db: none of them

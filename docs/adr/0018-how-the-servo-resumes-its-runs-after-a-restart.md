@@ -82,7 +82,8 @@ Servo.
     `init` line, Codex from the answer to `thread/start`;
   - whether the session waits for the person after a turn;
   - whether the harness waits inside its turn for the answer to a
-    question: a `question` sets it, and a `turnEnded` clears it;
+    question: a `question` of Claude Code sets it, and a `turnEnded`
+    and each resume clear it;
   - whether a stop was taken;
   - each question that the Servo emitted and that is open, or whose
     answer the harness has not read, with the reply that it took;
@@ -135,13 +136,17 @@ Servo.
     waited for the person, else as cancelled.
   - A cut turn is a run that is not idle, unless its harness waits
     inside its turn for the answer to an open question, as Claude Code
-    does. A question of Codex ends its turn, so a send after it starts
-    a turn that a restart cuts. The count below and the first message
-    of a resume use this one rule (`runState.cut`). The resume of a cut
-    turn within 60 s of the last such resume of the same run adds one
-    to the count of the run, and a later one sets the count to 1. At 3
-    the run ends as failed: "Magos restarted this session 3 times
-    within a minute each, and stopped it".
+    does. Codex and the script never wait so: a question of Codex ends
+    its turn, and its model can work on after it. The count below and
+    the first message of a resume use this one rule (`runState.cut`).
+    Once a resume has applied the rule, it ends the wait: the new
+    process of the harness waits for a user message, so a run that
+    waited inside its turn becomes idle, and a send after the resume,
+    or the message of the resume, starts a turn that the next restart
+    cuts. The resume of a cut turn within 60 s of the last such resume
+    of the same run adds one to the count of the run, and a later one
+    sets the count to 1. At 3 the run ends as failed: "Magos restarted
+    this session 3 times within a minute each, and stopped it".
   - A run whose harness has no session yet starts again as at its
     start, with its prompt and then the sends that it kept. Claude Code
     gets a new session id: it refuses a `--session-id` that an old
@@ -176,8 +181,11 @@ Servo.
   only when something stopped it. When the Servo stops in that time,
   the session emits nothing, and its run resumes at the next start.
   Else the session ends as failed, as before (#143). A harness whose
-  end the Servo reads after its own stop began ends as at that stop,
-  whatever its exit.
+  stdout closes after the stop of the Servo or of the session began
+  ends as at that stop, whatever its exit. The Servo takes that moment
+  when the stdout closes, before it signals the group of the harness:
+  a stop that begins during those signals comes after a harness that
+  ended by itself, which ends as failed.
 - **The stops of a process group.** The stop of a harness and the stop
   of an old harness share `groupStop` in `harness.go`. The run of a
   command keeps its own stop in `command.go`: SIGTERM at the end of its
