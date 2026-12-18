@@ -11,6 +11,8 @@ struct MainView: View {
   let store: SessionStore
   let agents: Agents
   @Bindable var places: WindowPlaces
+  /// In the environment, so each sheet of the library reads its answers.
+  let checks: LibraryChecks
   /// The pointer over the window, for the look of the centre's character.
   @State private var pointer = Pointer()
   /// Each change nudges an agent once: its tab and its centre.
@@ -21,11 +23,15 @@ struct MainView: View {
   /// Shown at the first start, then as the person left it.
   @AppStorage("inspectorShown") private var inspectorShown = true
 
-  init(workspaces: WorkspaceStore, store: SessionStore, agents: Agents, places: WindowPlaces) {
+  init(
+    workspaces: WorkspaceStore, store: SessionStore, agents: Agents, places: WindowPlaces,
+    checks: LibraryChecks
+  ) {
     self.workspaces = workspaces
     self.store = store
     self.agents = agents
     self.places = places
+    self.checks = checks
   }
 
   var body: some View {
@@ -134,6 +140,7 @@ struct MainView: View {
     .background(PointerTracking(pointer: pointer))
     // Outermost, so that the centre reads it.
     .environment(pointer)
+    .environment(checks)
   }
 
   /// The sessions of the open agent, or of "Other".
