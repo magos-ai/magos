@@ -532,3 +532,20 @@ func TestHarnessEndedBySignalResumes(t *testing.T) {
 		got.p.bodies(5, m.Session, failed("claude ended with code -1"))
 	})
 }
+
+// A first welcome of another core drops the runs of servo.db: none of them
+// resumes, and the next hello has no live session.
+func TestWelcomeOfAnotherCoreResumesNoRun(t *testing.T) {
+	dir, f := t.TempDir(), listen(t)
+	r := savedRun(t, dir, runState{Own: true})
+	store := openTestStore(t, dir)
+	require.NoError(t, store.welcomed(uuid.NewV7()))
+	require.NoError(t, store.Close())
+	startServo(t, Config{Dir: dir, Core: f.sock}, fakeHarness(t, "claude", "chat"))
+	p, h := f.accept()
+	assert.Equal(t, []uuid.UUID{r.start.Session}, h.Live, "the live sessions of the first hello")
+	p.send(protocol.Welcome{Version: protocol.Version, Core: p.core})
+	_, h = f.accept()
+	assert.Empty(t, h.Live, "the live sessions of the next hello")
+	assert.NoFileExists(t, filepath.Join(sessionFolder(dir, r.start.Session), "fake.json"), "the run started a harness")
+}

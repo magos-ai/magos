@@ -465,10 +465,11 @@ func TestCallsWithoutARole(t *testing.T) {
 }
 
 // TestTwoProcesses runs the core and the Servo as two processes, with the
-// clients A, B and C in the test. The core stops four times at a point of
-// MAGOS_TEST_STOP and twice by SIGKILL, and the Servo once by SIGKILL. Then
-// the log holds each event of the Servo once, no start goes twice, each
-// question has one answer, and the clients and core.db give one overview.
+// clients A, B and C in the test. The core stops five times at a point of
+// MAGOS_TEST_STOP and three times by SIGKILL, and the Servo twice by
+// SIGKILL. Then the log holds each event of the Servo once, no start goes
+// twice, each question has one answer, and the clients and core.db give one
+// overview.
 // With -record-cases, a run that passes writes the entries of C to
 // cases/two-processes.json.
 func TestTwoProcesses(t *testing.T) {
@@ -579,7 +580,27 @@ func TestTwoProcesses(t *testing.T) {
 	a.outcome(m5, protocol.OutcomeDone)
 	a.status(s5, protocol.StatusDone)
 
-	// 11. B connects again with its cursor while S3 runs.
+	// 11. The core stops after it stores the taken of the start of S6, before
+	// its ack. S6 asks, and the Servo gets SIGKILL while the question is open.
+	// Both start again: the answer ends S6.
+	_ = core.stop(t, syscall.SIGKILL) // A killed process exits with an error.
+	core = s.startCore("afterStore")
+	d6 := a.dispatch(s.since,
+		servo.Step{Step: "question", Header: "Branch", Text: "Which branch?"},
+		servo.Step{Step: "end", Outcome: protocol.EndingDone})
+	core.stoppedAt(t, "afterStore")
+	waitForAsked(t, s.servoDir, d6)
+	_ = sv.stop(t, syscall.SIGKILL) // A killed process exits with an error.
+	core = s.startCore("")
+	sv = s.startServo()
+	s6 := a.session(d6)
+	q6 := a.question(s6)
+	x6 := uuid.NewV7()
+	a.send(x6, protocol.Answer{ID: x6, Question: q6.ID, Text: new("main")})
+	a.outcome(x6, protocol.OutcomeDone)
+	a.status(s6, protocol.StatusDone)
+
+	// 12. B connects again with its cursor while S3 runs.
 	d3 := a.dispatch(s.since,
 		servo.Step{Step: "text", Text: "I fix the typo."},
 		servo.Step{Step: "tool", Name: "Edit", Arg: "README.md", Output: "Saved."},
@@ -589,11 +610,11 @@ func TestTwoProcesses(t *testing.T) {
 	a.status(s3, protocol.StatusDone)
 	b.status(s3, protocol.StatusDone)
 
-	// 12. C has no cursor, so it reads the whole log.
+	// 13. C has no cursor, so it reads the whole log.
 	c := connect(t, "C", s.sock)
 	c.status(s3, protocol.StatusDone)
 
-	// 13. A client that goes adds no entry. A core that stops adds none, and
+	// 14. A client that goes adds no entry. A core that stops adds none, and
 	// so neither does the Servo after it.
 	a.close()
 	b.close()
@@ -612,8 +633,8 @@ func TestTwoProcesses(t *testing.T) {
 	for i, n := range numbers {
 		require.Equal(t, int64(i+1), n, "the numbers of the Servo in core.db are %v, want 1 to %d, each once", numbers, len(numbers))
 	}
-	// The start of S4 never went, so the Servos got four starts, each once.
-	s.checkStarts(map[string]int{d1.String(): 1, d2.String(): 1, d5.String(): 1, d3.String(): 1})
+	// The start of S4 never went, so the Servos got five starts, each once.
+	s.checkStarts(map[string]int{d1.String(): 1, d2.String(): 1, d5.String(): 1, d6.String(): 1, d3.String(): 1})
 
 	var folded protocol.Folder
 	for _, e := range log {
@@ -621,7 +642,7 @@ func TestTwoProcesses(t *testing.T) {
 	}
 	for id, want := range map[uuid.UUID]protocol.Status{
 		s1: protocol.StatusDone, s2: protocol.StatusDone, s3: protocol.StatusDone,
-		s4: protocol.StatusLost, s5: protocol.StatusDone,
+		s4: protocol.StatusLost, s5: protocol.StatusDone, s6: protocol.StatusDone,
 	} {
 		s, ok := folded.Session(id)
 		if assert.True(t, ok, "session %v is in the fold of core.db", id) {
@@ -629,9 +650,9 @@ func TestTwoProcesses(t *testing.T) {
 		}
 	}
 
-	// In S1, S2, S3 and S5, one answered names each question, and one taken
-	// names each command. S3 and S5 ask no question.
-	checkNamedOnce(t, log, []uuid.UUID{s1, s2, s3, s5})
+	// In S1, S2, S3, S5 and S6, one answered names each question, and one
+	// taken names each command. S3 and S5 ask no question.
+	checkNamedOnce(t, log, []uuid.UUID{s1, s2, s3, s5, s6})
 
 	want := marshal(t, folded.Copy())
 	for _, cl := range []*client{a, b, c} {
@@ -690,7 +711,7 @@ func (s *scene) checkStarts(want map[string]int) {
 			}
 		}
 	}
-	assert.Equal(s.t, want, starts, "the starts that the Servos got, want those of S1, S2, S5 and S3, each once")
+	assert.Equal(s.t, want, starts, "the starts that the Servos got, want those of S1, S2, S5, S6 and S3, each once")
 }
 
 // startCore starts the core with MAGOS_TEST_STOP=stop. With "", the core runs
@@ -838,6 +859,22 @@ func readLog(t *testing.T, dir string) ([]protocol.LogEntry, []int64) {
 	}
 	require.NoError(t, rows.Err())
 	return log, numbers
+}
+
+// waitForAsked waits until servo.db in the folder dir holds the run of the
+// start id with a question. The Servo writes the run, so this read does not
+// share its code.
+func waitForAsked(t *testing.T, dir string, id uuid.UUID) {
+	t.Helper()
+	db, err := sql.Open("sqlite", filepath.Join(dir, "servo.db"))
+	require.NoError(t, err)
+	defer db.Close()
+	require.Eventually(t, func() bool {
+		var n int
+		err := db.QueryRow(`SELECT count(*) FROM runs WHERE json_extract(run, '$.start.id') = ?
+			AND json_array_length(run, '$.state.asked') > 0`, id.String()).Scan(&n)
+		return err == nil && n > 0
+	}, waitLimit, 10*time.Millisecond, "the run of %v with a question in servo.db", id)
 }
 
 // holdsOnly checks that the folder dir holds no name that is not in names.
