@@ -1,0 +1,105 @@
+import Foundation
+import MagosProtocol
+import Testing
+
+@testable import Magos
+
+private let sha = "3f9c2e1" + String(repeating: "a", count: 33)
+private let next = "9e1f3b2" + String(repeating: "b", count: 33)
+
+private func text(_ s: AttributedString) -> String { String(s.characters) }
+
+@Test func theVersionText() {
+  #expect(
+    text(versionText(kind: "plugin", ref: "refs/tags/v2.14.0", commit: sha, checked: nil))
+      == "Plugin · v2.14.0")
+  #expect(
+    text(versionText(kind: "skill", ref: "refs/heads/main", commit: sha, checked: nil))
+      == "Skill · commit 3f9c2e1 of main")
+  #expect(
+    text(
+      versionText(kind: "skill", ref: "refs/heads/main", commit: sha, checked: "refs/heads/main"))
+      == "Skill · commit 3f9c2e1 of main, no release")
+  #expect(
+    text(versionText(kind: "skill", ref: "refs/heads/main", commit: sha, checked: "refs/tags/v1.0"))
+      == "Skill · commit 3f9c2e1 of main")
+  #expect(
+    text(versionText(kind: nil, ref: nil, commit: sha, checked: nil)) == "Plugin · commit 3f9c2e1")
+}
+
+@Test func theReleaseText() {
+  #expect(
+    text(releaseText(ref: "refs/tags/v7.0.2", commit: sha)) == "the release v7.0.2, commit 3f9c2e1")
+  #expect(text(releaseText(ref: "refs/heads/main", commit: sha)) == "commit 3f9c2e1 of main")
+  #expect(text(releaseText(ref: nil, commit: sha)) == "commit 3f9c2e1")
+}
+
+@Test func theTagAndTheCommitAreLinks() {
+  let pages = VersionPages(
+    connector: Connector(
+      id: "git", title: "Git", resource: nil, example: nil, help: nil, many: nil, one: nil,
+      list: nil, web: "https://h.example/{path}",
+      webCommit: "https://h.example/{path}/commit/{commit}",
+      webTag: "https://h.example/{path}/tag/{tag}"),
+    path: "acme/x")
+  let links = releaseText(ref: "refs/tags/v7.0.2", commit: sha, pages: pages).runs.compactMap(
+    \.link)
+  #expect(
+    links.map(\.absoluteString) == [
+      "https://h.example/acme/x/tag/v7.0.2", "https://h.example/acme/x/commit/" + sha,
+    ])
+}
+
+@Test func anUpdateIsOfferedOnlyForANewerChange() {
+  let item = Extension.item(commit: sha, ref: "refs/tags/v1.2.1")
+  // Releases on release branches: v1.9.0 is no descendant of v1.2.1.
+  #expect(
+    offersUpdate(item, .answer(commit: next, diff: "d", ref: "refs/tags/v1.9.0", ahead: false)))
+  #expect(
+    !offersUpdate(item, .answer(commit: next, diff: "d", ref: "refs/tags/v1.0.0", ahead: true)))
+  let onMain = Extension.item(commit: sha, ref: "refs/heads/main")
+  #expect(
+    offersUpdate(onMain, .answer(commit: next, diff: "d", ref: "refs/heads/main", ahead: true)))
+  #expect(
+    !offersUpdate(onMain, .answer(commit: next, diff: "", ref: "refs/heads/main", ahead: true)))
+  #expect(
+    !offersUpdate(onMain, .answer(commit: next, diff: "d", ref: "refs/heads/main", ahead: nil)))
+  #expect(
+    !offersUpdate(onMain, .answer(commit: sha, diff: "d", ref: "refs/heads/main", ahead: true)))
+  #expect(
+    !offersUpdate(onMain, .answer(commit: next, diff: "d", error: "x", ref: nil, ahead: true)))
+  let nine = Extension.item(commit: sha, ref: "refs/tags/v9.0")
+  #expect(
+    offersUpdate(
+      nine, .answer(commit: next, diff: "d", ref: "refs/tags/v99999999999999999999.0", ahead: false)
+    ))
+}
+
+@Test func theLabelOfAnUpdate() {
+  #expect(updateLabel(.answer(commit: next, ref: "refs/tags/v2.15.0")) == "Update to v2.15.0…")
+  #expect(updateLabel(.answer(commit: next, ref: "refs/heads/main")) == "Update to 9e1f3b2…")
+}
+
+@Test func aTwinBySourceOrByKindAndName() {
+  let items = [
+    Extension.item(
+      source: "https://h.example/a/craft.git", commit: sha, name: "craft", kind: "plugin")
+  ]
+  #expect(
+    twin(source: "https://h.example/a/craft.git", path: nil, kind: nil, name: "x", in: items) != nil
+  )
+  #expect(
+    twin(
+      source: "https://h.example/b/craft.git", path: nil, kind: "plugin", name: "craft", in: items)
+      != nil)
+  #expect(
+    twin(
+      source: "https://h.example/b/craft.git", path: nil, kind: "skill", name: "craft", in: items)
+      == nil)
+  #expect(
+    twin(source: "https://h.example/b/craft.git", path: nil, kind: nil, name: "craft", in: items)
+      == nil)
+  #expect(
+    twin(source: "https://h.example/a/craft.git", path: "skills/x", kind: nil, name: "x", in: items)
+      == nil)
+}
