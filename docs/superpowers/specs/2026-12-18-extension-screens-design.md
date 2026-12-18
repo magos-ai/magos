@@ -99,7 +99,10 @@ as part 1 does.
   rule, so each new commit there is an offer.
 - A live update of another client: a client sees a change of another
   client at its next welcome (ADR 0009).
-- A check on a timer: the check runs when the page opens.
+- A check on a schedule, a trusted item that updates by itself, and a
+  recommendation for the rest in the pulse of the main agent: #145, by
+  the owner's decision of 2026-12-18. Here the check runs when the page
+  opens.
 - A guard against another client that changes the same item while the
   sheet of an update is open: one person runs the clients, and the next
   welcome shows the pin (my call).
