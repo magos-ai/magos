@@ -93,6 +93,9 @@ The closest products, checked again on 2026-11-28:
   is built from skills, tools and connectors (PDR 0027). Until #37, the
   core and the Servo still know the names of GitHub.
 - Hold a harness login, or start another person's harness (PDR 0004).
+- Give a session what the person installed in a harness on the
+  computer: its skills and plugins come from Magos's library (PDR
+  0005).
 - Let an agent see across workspaces (PDR 0003, PDR 0008). In M1 the
   wall is in Magos's data only, and the app says so (PDR 0003).
 - Require a relay of a third party (PDR 0010).

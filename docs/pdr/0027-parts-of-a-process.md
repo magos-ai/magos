@@ -4,6 +4,10 @@
 - Level: project
 - Date: 2026-12-18
 
+## Updates
+
+- 2026-12-18 #94: Decision. Was: "as a skill from a link does (#38)."
+
 ## Decision
 
 - The person can build any process in Magos, not only development and
@@ -33,7 +37,7 @@
   another agent, in the same format. Its scripts run in a harness
   session, as the scripts of any skill do (PDR 0004). A new skill, or a
   change of one, comes into use after the person sees it and says yes,
-  as a skill from a link does (#38). The person can let an agent change
+  as a skill from a link does (#94). The person can let an agent change
   its own skills by itself, and take that back, as for a routine (PDR
   0010).
 - The core knows a resource only as a path: a grant of `a` covers `a/b`
