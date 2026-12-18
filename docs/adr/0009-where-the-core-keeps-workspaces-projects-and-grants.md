@@ -240,8 +240,8 @@ threads in the log.
   - a repository that no live grant of its connector, of the project or
     of its workspace, covers, also a repository with no workspace.
 
-  A dispatch with no repository runs, with a workspace or without one:
-  no grant is checked for it. A refused dispatch stores nothing, so the
+  A dispatch with no repository and no unknown connector runs, with a
+  workspace or without one: no grant is checked for it. A refused dispatch stores nothing, so the
   same id starts its session after the person adds the grant.
   `Dispatched` records the workspace and the project, the connector,
   and the repository in lower case. When the dispatch names only the project,

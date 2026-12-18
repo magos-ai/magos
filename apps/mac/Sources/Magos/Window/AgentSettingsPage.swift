@@ -189,8 +189,8 @@ private struct GrantRow: View {
       // An older core names no connector, and has no changeGrant.
       if !workspaces.connectors.isEmpty {
         Button("Edit…") { workspaces.sheet = .edit(owner, grant.id) }
+        Divider()
       }
-      Divider()
       Button("Disconnect…", role: .destructive) { confirming = true }
     }
   }
