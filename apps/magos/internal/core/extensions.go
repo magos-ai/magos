@@ -4,8 +4,10 @@ import (
 	"io/fs"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
+	"uuid"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
@@ -32,7 +34,7 @@ func checkSource(s string) string {
 	switch {
 	case strings.HasPrefix(s, "https://"), strings.HasPrefix(s, "ssh://"):
 		u, err := url.Parse(s)
-		if err != nil || u.Hostname() == "" {
+		if err != nil || u.Hostname() == "" || u.Hostname()[0] == '-' {
 			return notGit
 		}
 		if u.User != nil {
@@ -44,6 +46,9 @@ func checkSource(s string) string {
 		}
 		return ""
 	case scpPattern.MatchString(s):
+		if strings.HasPrefix(s[strings.Index(s, "@")+1:], "-") {
+			return notGit
+		}
 		return ""
 	}
 	return notGit
@@ -123,4 +128,25 @@ func (c *core) removeExtension(m protocol.RemoveExtension) (protocol.Outcome, st
 		return "", "", err
 	}
 	return protocol.OutcomeDone, "", nil
+}
+
+// sessionExtensions gives the items of the place of d for a session of harness
+// on servo, nil for none, or the reason to refuse the dispatch. A Servo that
+// says no harness list cannot take items. The caller holds c.mu.
+func (c *core) sessionExtensions(d protocol.Dispatch, servo uuid.UUID, harness string) (*[]protocol.Extension, string, error) {
+	if d.Workspace == nil {
+		return nil, "", nil
+	}
+	items, err := c.store.placeExtensions(*d.Workspace, d.Project)
+	if err != nil || len(items) == 0 {
+		return nil, "", err
+	}
+	named := c.servos[servo].harnesses
+	switch {
+	case named == nil:
+		return nil, "the Servo cannot give the skills and plugins of this place: update it", nil
+	case !slices.Contains(*named, harness):
+		return nil, "", nil
+	}
+	return &items, "", nil
 }

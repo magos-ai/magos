@@ -182,16 +182,18 @@ func client(t *testing.T, sock string, cursor *protocol.Cursor) (*peer, protocol
 }
 
 // resume is what a Servo says of its past in its hello: its live sessions, and
-// the last entry it holds, with 0 for none.
+// the last entry it holds, with 0 for none, and the harnesses that it says it
+// can give extensions to, nil for a build that says none.
 type resume struct {
-	live []uuid.UUID
-	last int64
+	live      []uuid.UUID
+	last      int64
+	harnesses *[]string
 }
 
 // servo connects as Servo v with the resume r, and reads its welcome.
 func servo(t *testing.T, sock string, v uuid.UUID, r resume) (*peer, protocol.Welcome) {
 	t.Helper()
-	h := protocol.Hello{Role: protocol.RoleServo, Version: protocol.Version, Servo: &v, Live: r.live}
+	h := protocol.Hello{Role: protocol.RoleServo, Version: protocol.Version, Servo: &v, Live: r.live, Extensions: r.harnesses}
 	if r.last > 0 {
 		h.Last = &r.last
 	}

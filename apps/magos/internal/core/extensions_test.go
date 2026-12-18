@@ -58,7 +58,8 @@ func TestExtensionSourceChecks(t *testing.T) {
 	const good = "https://example.com/a.git"
 	notGit := "refused: the source is not a git URL of https or ssh, or user@host:path"
 	for _, s := range []string{"http://example.com/a.git", "file:///tmp/a", "/tmp/a", "ext::sh -c x",
-		"-oProxyCommand=x", "https://example.com/a b", "https://", "ssh://"} {
+		"-oProxyCommand=x", "https://example.com/a b", "https://", "ssh://",
+		"ssh://-oProxyCommand=x/a", "a@-oProxy:x"} {
 		require.Equal(t, notGit, try(s, nil, sha), s)
 	}
 	login := "refused: the source holds a login"
@@ -161,4 +162,88 @@ func TestPlaceExtensions(t *testing.T) {
 	got, err = st.placeExtensions(w, nil)
 	require.NoError(t, err)
 	require.Equal(t, []protocol.Extension{wide, same1}, got)
+}
+
+// placeItems adds P to project l.p[0][0], and W1, its twin, and W2 to its
+// workspace l.w[0]. It gives the items that a dispatch in the project takes.
+func placeItems(t *testing.T, c *peer, l layout) []protocol.Extension {
+	t.Helper()
+	sha := strings.Repeat("a", 40)
+	const s1, s2 = "https://example.com/a.git", "https://example.com/b.git"
+	p := protocol.AddExtension{ID: uuid.NewV7(), Project: &l.p[0][0], Source: s1, Commit: sha, Name: "p"}
+	w1 := protocol.AddExtension{ID: uuid.NewV7(), Workspace: &l.w[0], Source: s1, Commit: sha, Name: "w1"}
+	w2 := protocol.AddExtension{ID: uuid.NewV7(), Workspace: &l.w[0], Source: s2, Commit: sha, Name: "w2"}
+	for _, m := range []protocol.AddExtension{p, w1, w2} {
+		require.Equal(t, "done", show(c.do(m)))
+	}
+	return []protocol.Extension{
+		{ID: p.ID, Source: s1, Commit: sha, Name: "p"},
+		{ID: w2.ID, Source: s2, Commit: sha, Name: "w2"},
+	}
+}
+
+func TestDispatchTakesTheItemsOfItsPlace(t *testing.T) {
+	dir := shortDir(t)
+	sock, stop := runCore(t, Config{Dir: dir})
+	c, _ := client(t, sock, nil)
+	l := newLayout(t, c)
+	want := placeItems(t, c, l)
+	sv, _ := servo(t, sock, uuid.NewV7(), resume{harnesses: &[]string{"claude"}})
+
+	try := func(harness string, project, workspace *uuid.UUID) protocol.Start {
+		t.Helper()
+		d := protocol.Dispatch{ID: uuid.NewV7(), Harness: harness, Prompt: "[]", Project: project, Workspace: workspace}
+		require.Equal(t, protocol.OutcomeDone, c.do(d).Outcome, harness)
+		st, ok := sv.next().(protocol.Start)
+		require.True(t, ok, "want a start")
+		return st
+	}
+	same(t, try("claude", &l.p[0][0], nil).Extensions, &want)
+	require.Nil(t, try("claude", nil, &l.w[1]).Extensions)
+	require.Nil(t, try("codex", &l.p[0][0], nil).Extensions)
+
+	var got []*[]protocol.Extension
+	for _, e := range finalLog(t, dir, stop) {
+		if d, ok := e.Body.(protocol.Dispatched); ok {
+			got = append(got, d.Extensions)
+		}
+	}
+	require.Len(t, got, 3)
+	same(t, got[0], &want)
+	require.Nil(t, got[1])
+	require.Nil(t, got[2])
+}
+
+func TestDispatchWithItemsToAnOlderServo(t *testing.T) {
+	sock := startCore(t, Config{Dir: shortDir(t)})
+	c, _ := client(t, sock, nil)
+	l := newLayout(t, c)
+	placeItems(t, c, l)
+	servo(t, sock, uuid.NewV7(), resume{})
+	d := protocol.Dispatch{ID: uuid.NewV7(), Harness: "claude", Prompt: "[]", Project: &l.p[0][0]}
+	require.Equal(t, "refused: the Servo cannot give the skills and plugins of this place: update it", show(c.do(d)))
+	d = protocol.Dispatch{ID: uuid.NewV7(), Harness: "claude", Prompt: "[]", Workspace: &l.w[1]}
+	require.Equal(t, protocol.OutcomeDone, c.do(d).Outcome)
+}
+
+func TestForwardOfCarriesExtensions(t *testing.T) {
+	dir := shortDir(t)
+	v, s := uuid.NewV7(), uuid.NewV7()
+	e := dispatched(v, s)
+	b := e.Body.(protocol.Dispatched)
+	b.Extensions = &[]protocol.Extension{
+		{ID: uuid.NewV7(), Source: "https://example.com/a.git", Commit: strings.Repeat("a", 40), Name: "a"},
+		{ID: uuid.NewV7(), Source: "https://example.com/b.git", Path: new("p"), Commit: strings.Repeat("b", 40), Name: "b"},
+	}
+	e.Body = b
+	seed(t, dir, e)
+	st, err := openStore(dir)
+	require.NoError(t, err)
+	defer st.Close()
+	es, err := st.after(0, pageSize)
+	require.NoError(t, err)
+	require.Len(t, es, 1)
+	start, ok := forwardOf(es[0]).(protocol.Start)
+	require.True(t, ok)
+	same(t, start.Extensions, b.Extensions)
 }
