@@ -77,4 +77,8 @@ private let sha = "3f9c2e1" + String(repeating: "a", count: 33)
     GitSource("https://git.example/acme/craft.git")?.page?.absoluteString
       == "https://git.example/acme/craft")
   #expect(GitSource("git@git.example:acme/craft.git")?.page == nil)
+  // The path of a link is escaped once.
+  #expect(
+    GitSource("https://dev.example/org/My%20Project/_git/repo")?.page?.absoluteString
+      == "https://dev.example/org/My%20Project/_git/repo")
 }

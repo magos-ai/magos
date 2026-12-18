@@ -55,7 +55,8 @@ struct GitSource: Equatable {
     parts.scheme = "https"
     parts.host = host
     parts.port = port
-    parts.path = "/" + path
+    // The path of a URL is escaped already.
+    parts.percentEncodedPath = "/" + path
     return parts.url
   }
 

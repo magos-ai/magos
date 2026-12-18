@@ -3,7 +3,6 @@ package servo
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -56,22 +55,23 @@ func (s *servo) lastRelease(ctx context.Context, mirror, path string) (string, e
 		return "", nil
 	}
 	slices.SortFunc(tags, func(a, b string) int { return compareTags(b, a) })
-	want, object := "tree", "refs/tags/%s^{commit}:"+path
+	want, folder := "tree", ":"+path
 	if path == "" {
-		want, object = "commit", "refs/tags/%s^{commit}"
+		want, folder = "commit", ""
 	}
 	var in, answer strings.Builder
 	for _, tag := range tags {
-		fmt.Fprintf(&in, object+"\n", tag)
+		in.WriteString("refs/tags/" + tag + "^{commit}" + folder + "\n")
 	}
-	// Each line of the answer is "<id> <type> <size>", or "<object> missing"
-	// for a tag of no commit or a commit with no such path.
-	err = s.git.run(ctx, mirror, gitIO{in: strings.NewReader(in.String()), out: &answer}, "cat-file", "--batch-check")
+	// Each line of the answer is the type of the object, or "<object>
+	// missing" for a tag of no commit or a commit with no such path.
+	err = s.git.run(ctx, mirror, gitIO{in: strings.NewReader(in.String()), out: &answer},
+		"cat-file", "--batch-check=%(objecttype)")
 	if err != nil {
 		return "", err
 	}
-	for i, line := range strings.Split(strings.TrimSuffix(answer.String(), "\n"), "\n") {
-		if fields := strings.Fields(line); i < len(tags) && len(fields) == 3 && fields[1] == want {
+	for i, line := range strings.Split(answer.String(), "\n") {
+		if i < len(tags) && line == want {
 			return tags[i], nil
 		}
 	}

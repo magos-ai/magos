@@ -333,6 +333,38 @@ func TestInspectSkipsAReleaseItCannotRead(t *testing.T) {
 	assert.Equal(t, new("refs/tags/v1.0.0"), got.Ref)
 }
 
+// The name of a folder goes to git as it is: a % is no verb of a format,
+// and a name that ends in " tree" is no answer of git.
+func TestInspectReleaseOfAFolderOfAnyName(t *testing.T) {
+	repo := gitRepo(t)
+	one := repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin, "skills/50%off/SKILL.md": demoSkill})
+	repo.tag("v1.0.0")
+	head := repo.commit(map[string]string{"skills/decision tree/SKILL.md": demoSkill})
+	got, _ := inspectOn(t, repo, protocol.Inspect{Path: new("skills/50%off")})
+	require.Nil(t, got.Error)
+	assert.Equal(t, &one, got.Commit)
+	got, _ = inspectOn(t, repo, protocol.Inspect{Path: new("skills/decision tree")})
+	require.Nil(t, got.Error)
+	assert.Equal(t, &head, got.Commit)
+	assert.Equal(t, new("refs/heads/main"), got.Ref)
+}
+
+// The diff names its files as a/… and b/…, as the app reads them, also
+// when the person's git config drops those prefixes.
+func TestInspectDiffKeepsItsPrefixes(t *testing.T) {
+	repo := gitRepo(t)
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "diff.noprefix")
+	t.Setenv("GIT_CONFIG_VALUE_0", "true")
+	a := repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin})
+	b := repo.commit(map[string]string{"a.txt": "a\n"})
+	s := gitServo(t, repo.allowFile)
+	got, err := s.inspection(t.Context(), protocol.Inspect{ID: uuid.NewV7(), Source: repo.url, Ref: &b, From: &a})
+	require.NoError(t, err)
+	require.NotNil(t, got.Diff)
+	assert.True(t, strings.HasPrefix(*got.Diff, "diff --git a/a.txt b/a.txt\n"), *got.Diff)
+}
+
 // A skill that came into a repository after its last release takes the
 // default branch.
 func TestInspectSkipsAReleaseWithoutTheFolder(t *testing.T) {

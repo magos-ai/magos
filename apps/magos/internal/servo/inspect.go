@@ -198,7 +198,8 @@ func (s *servo) diff(ctx context.Context, mirror string, m protocol.Inspect, com
 	// No external diff or textconv of the person takes the place of the
 	// patch.
 	err = s.git.run(ctx, mirror, gitIO{out: w}, "diff", "--no-color", "--no-ext-diff", "--no-textconv",
-		"--end-of-options", *m.From, commit, "--", path)
+		// The app reads a/ and b/, whatever diff.noprefix of the person says.
+		"--src-prefix=a/", "--dst-prefix=b/", "--end-of-options", *m.From, commit, "--", path)
 	if err != nil {
 		return "", false, err
 	}
