@@ -431,7 +431,8 @@ git gets:
 The fetch of an item: when the mirror lacks the commit, `git fetch`
 into the mirror (a `git clone --mirror` the first time). `git cat-file
 -t <commit>` must say `commit`: a commit id that names a tree or a blob
-is refused. Then `git archive <commit> <path>` streams the tree, and the
+is refused. Then `git archive <commit>:<path>` streams the folder as the
+root of the tree, and the
 Servo writes it with `archive/tar` of the standard library: a folder
 0700, a file 0600, or 0700 when git marks it executable; a symbolic link
 whose target leaves the tree is refused. Each session gets a new tree:
