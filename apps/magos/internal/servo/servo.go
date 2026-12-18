@@ -77,9 +77,17 @@ type servo struct {
 	treeEntries int
 
 	mu sync.Mutex
+	// end ends the context of run with a cause: fail calls it.
+	end context.CancelCauseFunc
+	// store is servo.db: each change of next, last, core, queue and the run
+	// of a session is in it first.
+	store *servoStore
 	// next is the number of the next event: 0 until the first welcome, which
 	// sets it. last is the highest number given, and 0 while none is.
 	next, last int64
+	// core is the id of the core whose welcome the Servo took last, and
+	// uuid.Nil() before the first welcome of servo.db.
+	core uuid.UUID
 	// queue holds each event that the core has not acked, in the order of
 	// their numbers.
 	queue []protocol.Event
@@ -97,8 +105,9 @@ type servo struct {
 
 // Run runs the Servo until ctx is done: it keeps its link to the core and
 // runs its sessions. It returns nil when ctx ends, and an error when the path
-// of the core is too long, when it cannot read its id or make its folders,
-// or when the core speaks another version.
+// of the core is too long, when it cannot read its id, make its folders or
+// open servo.db, when the core speaks another version, or when a write to
+// servo.db fails.
 func Run(ctx context.Context, cfg Config) error {
 	if n := len(cfg.Core); n > maxSocketPath {
 		return fmt.Errorf("the socket path %s of the core is %d bytes, and macOS allows %d: give a shorter --core",
@@ -119,7 +128,8 @@ func Run(ctx context.Context, cfg Config) error {
 // skills and plugins, and sessions and inspect, the trees of the sessions
 // and of the inspections, which each start empties first: a Servo that was
 // killed left them. Each start removes the clones that did not end, in repos
-// and in sources.
+// and in sources. Last, it opens servo.db, and reads last, the id of the core
+// and the queue in it. The Servo closes servo.db at the end of run.
 func newServo(cfg Config) (*servo, error) {
 	id, err := readID(filepath.Join(cfg.Dir, "id"))
 	if err != nil {
@@ -145,7 +155,17 @@ func newServo(cfg Config) (*servo, error) {
 			return nil, err
 		}
 	}
+	store, err := openServoStore(cfg.Dir)
+	if err != nil {
+		return nil, err
+	}
+	sv, err := store.load()
+	if err != nil {
+		store.Close()
+		return nil, err
+	}
 	s := &servo{
+		store: store, last: sv.last, core: sv.core, queue: sv.queue,
 		cfg: cfg, id: id, uid: os.Getuid(), wake: make(chan struct{}, 1),
 		stopWait: 10 * time.Second, termWait: time.Second, listWait: time.Minute,
 		shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh"), gitProtocols: "https",

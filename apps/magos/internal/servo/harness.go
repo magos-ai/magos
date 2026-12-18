@@ -216,7 +216,8 @@ func (r *harnessRun) busy() {
 	r.s.mu.Lock()
 	defer r.s.mu.Unlock()
 	if ses := r.s.sessions[r.sid]; ses != nil {
-		ses.idle = false
+		// The next event saves the row of the run.
+		ses.run.state.Idle = false
 	}
 }
 

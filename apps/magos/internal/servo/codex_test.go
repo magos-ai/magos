@@ -2,9 +2,7 @@ package servo
 
 import (
 	"encoding/json/jsontext"
-	"maps"
 	"path/filepath"
-	"slices"
 	"testing"
 	"time"
 	"uuid"
@@ -67,7 +65,7 @@ func TestServoStopEndsCodex(t *testing.T) {
 func TestCodexAnswerIsWork(t *testing.T) {
 	s, _, _ := connected(t, Config{Script: true})
 	sid := uuid.NewV7()
-	ses := &session{anytime: true, open: map[uuid.UUID]bool{}, got: make(chan struct{}, 1), stop: func(error) {}}
+	ses := &session{anytime: true, got: make(chan struct{}, 1), stop: func(error) {}}
 	s.mu.Lock()
 	s.sessions[sid] = ses
 	s.mu.Unlock()
@@ -78,14 +76,14 @@ func TestCodexAnswerIsWork(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, c.message(r, asked))
 	require.True(t, r.emit(protocol.TurnEnded{}))
-	q := slices.Collect(maps.Keys(ses.open))
-	require.Len(t, q, 1)
+	require.Len(t, ses.run.state.Asked, 1)
+	q := ses.run.state.Asked[0].Question.ID
 
 	other := protocol.Reply{ID: uuid.NewV7(), Session: sid, Question: uuid.NewV7(), Options: []int64{0}}
 	c.inbox(r, []protocol.Message{other})
 	assert.Empty(t, r.in, "a line for a reply that Codex does not get")
 
-	reply := protocol.Reply{ID: uuid.NewV7(), Session: sid, Question: q[0], Options: []int64{1}}
+	reply := protocol.Reply{ID: uuid.NewV7(), Session: sid, Question: q, Options: []int64{1}}
 	s.forward(t.Context(), reply)
 	assert.True(t, s.waitsForPerson(ses), "the session waits before Codex gets the answer")
 	c.inbox(r, s.take(ses))

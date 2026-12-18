@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"uuid"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
@@ -15,15 +16,16 @@ type session struct {
 	// ended is true once the Ended of the session has a number: a hello
 	// lists only the sessions that have not ended.
 	ended bool
+	// dropped is true once a welcome of another core dropped the run of the
+	// session: its events get no number.
+	dropped bool
 	// anytime is true for a harness that takes a send at any time: each one
 	// but the script of the tests.
 	anytime bool
-	// idle is true while the last event of the session, past each Taken, is
-	// a TurnEnded, and no send came after it and the harness started no
-	// work.
-	idle bool
-	// open holds the ids of the open questions of the session.
-	open map[uuid.UUID]bool
+	// run is the run of the session, whose row servo.db keeps. Its state is
+	// idle while the last event of the session, past each Taken, is a
+	// TurnEnded, and no send came after it and the harness started no work.
+	run run
 	// inbox holds the sends and the replies that the harness has not taken,
 	// in order.
 	inbox []protocol.Message
@@ -38,12 +40,13 @@ type session struct {
 var errStopped = errors.New("stopped")
 
 // forward takes a forward of the core: a start, a send, a reply or a stop. It
-// logs it, and skips an id that this process has seen. Else it emits taken
-// for the session of the forward, and then hands the forward on: a start
-// makes the session and runs its harness in a goroutine, a stop stops the
-// session, and a send or a reply goes to the session when the session waits
-// for it. The goroutine that reads calls forward, so forward never waits for
-// a session.
+// logs it, and skips an id that this process has seen. Else it changes the
+// session first, and then emits taken for it, so the taken and the new state
+// of the run go to servo.db in one transaction. Then it hands the forward
+// on: a start makes the session and runs its harness in a goroutine, a stop
+// stops the session, and a send or a reply goes to the session when the
+// session waits for it. The goroutine that reads calls forward, so forward
+// never waits for a session.
 func (s *servo) forward(ctx context.Context, m protocol.Message) {
 	var kind string
 	var id, sid uuid.UUID
@@ -69,30 +72,37 @@ func (s *servo) forward(ctx context.Context, m protocol.Message) {
 		log.Printf("[WARN] skipped: %s %v: this Servo holds no session %v", kind, id, sid)
 		return
 	}
-	s.number(sid, protocol.Taken{Command: id})
+	taken := protocol.Taken{Command: id}
 	switch m := m.(type) {
 	case protocol.Start:
 		sctx, stop := context.WithCancelCause(ctx)
-		ses = &session{anytime: m.Harness != "script", open: map[uuid.UUID]bool{}, got: make(chan struct{}, 1), stop: stop}
+		ses = &session{anytime: m.Harness != "script", run: newRun(m), got: make(chan struct{}, 1), stop: stop}
 		s.sessions[sid] = ses
+		s.number(sid, taken)
 		s.running.Go(func() {
 			defer stop(nil)
 			s.runHarness(sctx, ses, m)
 		})
 	case protocol.Stop:
+		ses.run.state.Stopped = true
+		s.number(sid, taken)
 		ses.stop(errStopped)
 	default:
 		if !ses.awaits(m) {
+			s.number(sid, taken)
 			log.Printf("[INFO] %s %v changes nothing: the session %v does not wait for it", kind, id, sid)
 			return
 		}
 		ses.inbox = append(ses.inbox, m)
+		st := &ses.run.state
 		switch m := m.(type) {
 		case protocol.Send:
-			ses.idle = false
+			st.Idle = false
+			st.Texts = append(st.Texts, keptText{ID: m.ID, Text: m.Text})
 		case protocol.Reply:
-			delete(ses.open, m.Question)
+			st.openEntry(m.Question).Reply = &m
 		}
+		s.number(sid, taken)
 		select {
 		case ses.got <- struct{}{}:
 		default:
@@ -115,24 +125,27 @@ func (s *servo) take(ses *session) []protocol.Message {
 func (s *servo) waitsForPerson(ses *session) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return ses.idle && len(ses.open) == 0
+	return ses.run.state.Idle && !ses.run.state.hasOpen()
 }
 
 // follow keeps the session in step with body, an event of it that gets its
-// number. The caller holds s.mu.
+// number. A TurnEnded drops each text, and each answered question, that went
+// to the harness: the turn read them. The caller holds s.mu.
 func (ses *session) follow(body protocol.EventBody) {
+	st := &ses.run.state
 	switch b := body.(type) {
 	case protocol.Taken:
 	case protocol.Ended:
-		ses.ended, ses.idle = true, false
-		clear(ses.open)
+		ses.ended, st.Idle = true, false
 	case protocol.TurnEnded:
-		ses.idle = true
+		st.Idle = true
+		st.Texts = slices.DeleteFunc(st.Texts, func(t keptText) bool { return t.Wrote })
+		st.Asked = slices.DeleteFunc(st.Asked, func(e askedEntry) bool { return e.Reply != nil && e.Wrote })
 	case protocol.Question:
-		ses.open[b.ID] = true
-		ses.idle = false
+		st.Asked = append(st.Asked, askedEntry{Question: b})
+		st.Idle = false
 	default:
-		ses.idle = false
+		st.Idle = false
 	}
 }
 
@@ -145,9 +158,9 @@ func (ses *session) awaits(m protocol.Message) bool {
 	}
 	switch m := m.(type) {
 	case protocol.Send:
-		return ses.anytime || ses.idle
+		return ses.anytime || ses.run.state.Idle
 	case protocol.Reply:
-		return ses.open[m.Question]
+		return ses.run.state.openEntry(m.Question) != nil
 	}
 	return false
 }
@@ -187,6 +200,17 @@ func (s *servo) stopped(ctx context.Context, sid uuid.UUID) bool {
 		s.emit(sid, protocol.Ended{Outcome: protocol.EndingCancelled, Text: "stopped"})
 	}
 	return true
+}
+
+// newRun gives the run that the start m makes: the prompt is its first text.
+// The session id of Claude Code is the id of the session, as --session-id
+// gives it; Codex gives its thread id later.
+func newRun(m protocol.Start) run {
+	r := run{start: m, state: runState{Texts: []keptText{{ID: m.ID, Text: m.Prompt}}}}
+	if m.Harness == "claude" {
+		r.hid = m.Session.String()
+	}
+	return r
 }
 
 // failed is the end of a session that failed, with why.
