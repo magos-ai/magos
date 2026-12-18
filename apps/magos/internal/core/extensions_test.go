@@ -105,6 +105,73 @@ func TestExtensionUpdateTakesThePlace(t *testing.T) {
 	require.Equal(t, b.ID, (*(*w.Workspaces)[0].Extensions)[0].ID)
 }
 
+func TestExtensionRefAndKind(t *testing.T) {
+	sock := startCore(t, Config{Dir: shortDir(t)})
+	c, _ := client(t, sock, nil)
+	l := newLayout(t, c)
+	a := protocol.AddExtension{ID: uuid.NewV7(), Workspace: &l.w[0], Source: "https://example.com/a.git",
+		Commit: strings.Repeat("a", 40), Name: "a", Ref: new("refs/tags/v2.14.0"), Kind: new("plugin")}
+	b := a
+	b.ID, b.Commit, b.Ref = uuid.NewV7(), strings.Repeat("b", 40), new("refs/tags/v2.15.0")
+	plain := protocol.AddExtension{ID: uuid.NewV7(), Workspace: &l.w[1], Source: "https://example.com/c.git",
+		Commit: strings.Repeat("c", 40), Name: "c", Kind: new("")}
+	for _, m := range []protocol.AddExtension{a, b, plain} {
+		require.Equal(t, "done", show(c.do(m)))
+	}
+	_, w := overviewClient(t, sock, nil)
+	same(t, (*w.Workspaces)[0].Extensions, &[]protocol.Extension{
+		{ID: b.ID, Source: b.Source, Commit: b.Commit, Name: "a", Ref: b.Ref, Kind: b.Kind},
+	})
+	same(t, (*w.Workspaces)[1].Extensions, &[]protocol.Extension{
+		{ID: plain.ID, Source: plain.Source, Commit: plain.Commit, Name: "c"},
+	})
+}
+
+func TestExtensionRefAndKindChecks(t *testing.T) {
+	sock := startCore(t, Config{Dir: shortDir(t)})
+	c, _ := client(t, sock, nil)
+	l := newLayout(t, c)
+	sha := strings.Repeat("a", 40)
+	try := func(ref, kind *string) string {
+		return show(c.do(protocol.AddExtension{ID: uuid.NewV7(), Workspace: &l.w[0], Source: "https://example.com/a.git",
+			Commit: sha, Name: "x", Ref: ref, Kind: kind}))
+	}
+	for _, r := range []string{"main", "v1.0.0", "refs/pull/1/head", sha} {
+		require.Equal(t, "refused: the ref is not the full name of a branch or a tag", try(&r, nil), r)
+	}
+	require.Equal(t, "refused: the ref is not a branch, a tag or a commit", try(new("-x"), nil))
+	require.Equal(t, "refused: the kind is longer than 32 characters", try(nil, new(strings.Repeat("k", 33))))
+	for _, r := range []string{"refs/heads/main", "refs/tags/v1.0.0"} {
+		require.Equal(t, "done", try(&r, new("skill")), r)
+	}
+}
+
+// A place takes no two items of one kind and one name: the Servo refuses
+// each session that gets them.
+func TestExtensionNameClash(t *testing.T) {
+	sock := startCore(t, Config{Dir: shortDir(t)})
+	c, _ := client(t, sock, nil)
+	work := uuid.NewV7()
+	require.Equal(t, "done", show(c.do(protocol.AddWorkspace{ID: work, Name: "Work"})))
+	mk := func(source, kind string) protocol.AddExtension {
+		m := protocol.AddExtension{ID: uuid.NewV7(), Workspace: &work, Source: source,
+			Commit: strings.Repeat("a", 40), Name: "craft"}
+		if kind != "" {
+			m.Kind = &kind
+		}
+		return m
+	}
+	const first, fork = "https://h.example/a/craft.git", "git@h.example:b/craft.git"
+	require.Equal(t, "done", show(c.do(mk(first, "plugin"))))
+	require.Equal(t, "refused: Work has a plugin named craft from h.example/a/craft: remove it first.",
+		show(c.do(mk(fork, "plugin"))))
+	require.Equal(t, "done", show(c.do(mk(fork, "skill"))))
+	require.Equal(t, "refused: Work has a skill named craft from h.example:b/craft: remove it first.",
+		show(c.do(mk("ssh://git@h.example:2222/c/craft.git", "skill"))))
+	require.Equal(t, "done", show(c.do(mk(first, "plugin"))), "an update of the same source and folder")
+	require.Equal(t, "done", show(c.do(mk("https://h.example/d/craft.git", ""))), "an item of no kind")
+}
+
 func TestWelcomeListsExtensions(t *testing.T) {
 	sock := startCore(t, Config{Dir: shortDir(t)})
 	c, _ := client(t, sock, nil)
@@ -162,6 +229,29 @@ func TestPlaceExtensions(t *testing.T) {
 	got, err = st.placeExtensions(w, nil)
 	require.NoError(t, err)
 	require.Equal(t, []protocol.Extension{wide, same1}, got)
+}
+
+// The project's own item wins over one of its workspace of the same kind
+// and name; an item of no kind takes no part in the rule.
+func TestPlaceExtensionsByKindAndName(t *testing.T) {
+	st, err := openStore(shortDir(t))
+	require.NoError(t, err)
+	defer st.Close()
+	w, p := uuid.NewV7(), uuid.NewV7()
+	require.NoError(t, st.insertWorkspace(protocol.AddWorkspace{ID: w, Name: "w"}))
+	require.NoError(t, st.insertProject(protocol.AddProject{ID: p, Workspace: w, Name: "p"}))
+	at := func(source string, kind *string) protocol.Extension {
+		return protocol.Extension{ID: uuid.NewV7(), Source: source, Commit: strings.Repeat("a", 40), Name: "craft", Kind: kind}
+	}
+	wide := at("https://example.com/craft.git", new("plugin"))
+	noKind := at("https://example.com/other.git", nil)
+	own := at("https://example.com/fork.git", new("plugin"))
+	require.NoError(t, st.putExtension(wide, &w, nil))
+	require.NoError(t, st.putExtension(noKind, &w, nil))
+	require.NoError(t, st.putExtension(own, nil, &p))
+	got, err := st.placeExtensions(w, &p)
+	require.NoError(t, err)
+	require.Equal(t, []protocol.Extension{own, noKind}, got)
 }
 
 // placeItems adds P to project l.p[0][0], and W1, its twin, and W2 to its
@@ -233,7 +323,8 @@ func TestForwardOfCarriesExtensions(t *testing.T) {
 	b := e.Body.(protocol.Dispatched)
 	b.Extensions = &[]protocol.Extension{
 		{ID: uuid.NewV7(), Source: "https://example.com/a.git", Commit: strings.Repeat("a", 40), Name: "a"},
-		{ID: uuid.NewV7(), Source: "https://example.com/b.git", Path: new("p"), Commit: strings.Repeat("b", 40), Name: "b"},
+		{ID: uuid.NewV7(), Source: "https://example.com/b.git", Path: new("p"), Commit: strings.Repeat("b", 40), Name: "b",
+			Ref: new("refs/tags/v1.0.0"), Kind: new("plugin")},
 	}
 	e.Body = b
 	seed(t, dir, e)
