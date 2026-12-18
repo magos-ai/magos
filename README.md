@@ -39,7 +39,9 @@ piece by piece; an earlier private prototype is its reference.
 - The Servo runs Claude Code and Codex sessions, in a folder of the
   session's own or in its clone of the session's repository. A Claude
   Code session runs the person's own `claude`, with none of the
-  person's plugins, skills or MCP servers. A Codex session runs the
+  person's plugins, skills or MCP servers: it gets the skills and
+  plugins of its workspace and project from Magos's library, each from
+  a git link at a pinned commit. A Codex session runs the
   person's own `codex app-server`, with the person's own setup of Codex
   and its memories off. No app starts one yet: the thread comes next.
 - The Mac app holds `magos` and registers the core and the Servo as
@@ -64,8 +66,8 @@ The goal of M1: the development of Magos runs through Magos.app on one
 Mac, from `#N` in a chat to a merged pull request, with three
 sessions at once and nothing lost after a reboot.
 
-- The plugins, skills and MCP servers of a Claude Code session, which
-  Magos picks from what is on the computer.
+- The screens that add a skill or a plugin to a workspace or a project
+  from its link, and the skills and plugins of a Codex session.
 - A session shown as a chat thread, with the agent's character.
 - Runs that resume after a reboot or a crash.
 
