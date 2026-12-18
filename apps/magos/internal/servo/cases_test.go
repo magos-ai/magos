@@ -3,7 +3,6 @@ package servo
 import (
 	"bufio"
 	"bytes"
-	"cmp"
 	json "encoding/json/v2"
 	"io"
 	"os"
@@ -320,11 +319,11 @@ func recordCase(t *testing.T, h harnessCases, c recordedCase) {
 	require.NoError(t, err)
 	version := versionOf(string(out))
 	require.NotEmpty(t, version, "the version in %q", out)
-	rec := &recorder{real: &execStarter{shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh")}, model: h.model}
+	rec := &recorder{model: h.model}
 	if h.filter != nil {
 		rec.keep = h.filter()
 	}
-	sid, kept := runCase(t, h, c, func(s *servo) { s.start = rec })
+	sid, kept := runCase(t, h, c, func(s *servo) { rec.real, s.start = s.start, rec })
 	lines := rec.lines
 	for _, b := range kept {
 		lines = append(lines, "event: "+eventLine(t, b))

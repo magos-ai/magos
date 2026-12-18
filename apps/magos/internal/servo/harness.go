@@ -64,9 +64,11 @@ type harnessRun struct {
 // when the process ends, or when the Servo stops.
 func (s *servo) runProcess(ctx context.Context, ses *session, m protocol.Start, h harness) {
 	sid := m.Session
-	dir, err := s.sessionDir(sid, m.Repository)
+	dir, err := s.sessionDir(ctx, sid, m)
 	if err != nil {
-		s.emit(sid, failed(err.Error()))
+		if !s.stopped(ctx, sid) {
+			s.emit(sid, failed(err.Error()))
+		}
 		return
 	}
 	logFile, err := os.OpenFile(s.logPath(sid), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)

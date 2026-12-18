@@ -54,6 +54,12 @@ type servo struct {
 	// termWait is the wait between the SIGTERM and the SIGKILL of the
 	// process group of a harness.
 	termWait time.Duration
+	// shell is the login shell, whose PATH usePath sets once, in pathOnce.
+	shell    string
+	pathOnce sync.Once
+	// gitProtocols is GIT_ALLOW_PROTOCOL of a clone: "https"; the tests add
+	// file.
+	gitProtocols string
 
 	mu sync.Mutex
 	// next is the number of the next event: 0 until the first welcome, which
@@ -91,25 +97,39 @@ func Run(ctx context.Context, cfg Config) error {
 }
 
 // newServo reads the id of the Servo in <Dir>/id. The first start makes the
-// file, with a new id, and the folders files, logs and sessions: the copies
-// of the files of the sessions, their harness logs, and the folders of the
-// sessions with no repository.
+// file, with a new id, and the folders files, logs, repos and sessions: the
+// copies of the files of the sessions, their harness logs, the clones of
+// the repositories, and the folders of the sessions with no repository. Each
+// start removes the clones that did not end.
 func newServo(cfg Config) (*servo, error) {
 	id, err := readID(filepath.Join(cfg.Dir, "id"))
 	if err != nil {
 		return nil, err
 	}
-	for _, dir := range []string{"files", "logs", "sessions"} {
-		if err := os.MkdirAll(filepath.Join(cfg.Dir, dir), 0o700); err != nil {
+	for _, dir := range []string{"files", "logs", "repos", "sessions"} {
+		err = os.MkdirAll(filepath.Join(cfg.Dir, dir), 0o700)
+		if err != nil {
 			return nil, fmt.Errorf("make the folder %s: %w", dir, err)
 		}
 	}
-	return &servo{
+	temps, err := filepath.Glob(filepath.Join(cfg.Dir, "repos", tempPrefix+"*"))
+	if err != nil {
+		return nil, fmt.Errorf("find the clones that did not end: %w", err)
+	}
+	for _, t := range temps {
+		err = os.RemoveAll(t)
+		if err != nil {
+			return nil, fmt.Errorf("remove the clone %s that did not end: %w", t, err)
+		}
+	}
+	s := &servo{
 		cfg: cfg, id: id, uid: os.Getuid(), wake: make(chan struct{}, 1),
-		start:    &execStarter{shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh")},
 		stopWait: 10 * time.Second, termWait: time.Second,
+		shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh"), gitProtocols: "https",
 		sessions: map[uuid.UUID]*session{}, seen: map[uuid.UUID]bool{},
-	}, nil
+	}
+	s.start = &execStarter{usePath: s.usePath}
+	return s, nil
 }
 
 // readID reads the id in path, and makes the file with a new id when there

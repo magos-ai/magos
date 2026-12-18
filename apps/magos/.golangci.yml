@@ -158,10 +158,10 @@ linters:
       - linters: [gosec]
         path: ^internal/servo/(files|folder|servo)\.go$
         text: "^G304:"
-      # The Servo starts the CLI of a harness and the login shell of the
-      # person, by their names (G204).
+      # The Servo starts the CLI of a harness, the login shell of the person,
+      # git and the list command of a connector, by their names (G204).
       - linters: [gosec]
-        path: ^internal/servo/process\.go$
+        path: ^internal/servo/(process|command)\.go$
         text: "^G204:"
       # The Servo ends a harness process itself, as a stop of the harness
       # says: a ctx of exec would kill it at once.

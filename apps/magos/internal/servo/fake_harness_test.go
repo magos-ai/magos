@@ -73,5 +73,5 @@ func loginOn(t *testing.T, path string) func(*servo) {
 	t.Helper()
 	t.Setenv("PATH", os.Getenv("PATH"))
 	shell := fakeShell(t, "printf '__MAGOS_PATH__"+path+"__MAGOS_PATH__'")
-	return func(s *servo) { s.start = &execStarter{shell: shell} }
+	return func(s *servo) { s.shell = shell }
 }
