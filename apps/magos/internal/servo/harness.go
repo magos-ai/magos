@@ -140,9 +140,10 @@ func (s *servo) runProcess(ctx context.Context, ses *session, h harness, re *res
 		case l, ok := <-lines:
 			if !ok {
 				close(r.in)
+				r.groupStop().finish()
 				// os/exec closes the pipes at Wait, so the last line of
 				// stderr comes first.
-				last := newGroupStop(r, s.termWait).finish(lastErr)
+				last := <-lastErr
 				s.emit(sid, failed(exitText(bin, p.wait(), last)))
 				return
 			}
@@ -284,7 +285,8 @@ func (r *harnessRun) change(f func(*run) bool) {
 func (r *harnessRun) end(lines <-chan []byte, lastErr <-chan string, wait time.Duration) {
 	r.h.interrupt(r)
 	close(r.in)
-	g := newGroupStop(r, wait)
+	g := r.groupStop()
+	g.timer.Reset(wait)
 	for open := true; open; {
 		select {
 		case _, open = <-lines:
@@ -292,33 +294,42 @@ func (r *harnessRun) end(lines <-chan []byte, lastErr <-chan string, wait time.D
 			g.send()
 		}
 	}
-	g.finish(lastErr)
+	g.finish()
+	<-lastErr
 	if err := r.p.wait(); err != nil {
 		log.Printf("[INFO] session %v: %s ended: %v", r.sid, r.bin, err)
 	}
 }
 
-// groupStop sends the signals that end the process group of a harness:
-// SIGTERM when its timer fires, and SIGKILL the termWait of the Servo later.
-type groupStop struct {
-	r     *harnessRun
-	timer *time.Timer
-	next  syscall.Signal // the next signal, and 0 after the SIGKILL
+// groupStop gives the stop of the process group of r.
+func (r *harnessRun) groupStop() *groupStop {
+	return newGroupStop(r.p.kill, r.bin+" of the session "+r.sid.String(), r.s.termWait)
 }
 
-// newGroupStop gives the stop of the group of r, with its SIGTERM after wait.
-func newGroupStop(r *harnessRun, wait time.Duration) *groupStop {
-	return &groupStop{r: r, timer: time.NewTimer(wait), next: syscall.SIGTERM}
+// groupStop sends the signals that end a process group: SIGTERM when its
+// timer fires, and SIGKILL termWait later.
+type groupStop struct {
+	kill     func(syscall.Signal) error // sends a signal to the group
+	what     string                     // the group, as the log names it
+	termWait time.Duration              // the wait between the SIGTERM and the SIGKILL
+	timer    *time.Timer
+	next     syscall.Signal // the next signal, and 0 after the SIGKILL
+}
+
+// newGroupStop gives the stop of a group whose SIGTERM is due at once: a
+// caller that waits before it resets the timer.
+func newGroupStop(kill func(syscall.Signal) error, what string, termWait time.Duration) *groupStop {
+	return &groupStop{kill: kill, what: what, termWait: termWait, timer: time.NewTimer(0), next: syscall.SIGTERM}
 }
 
 // send sends the next signal to the group.
 func (g *groupStop) send() {
-	if err := g.r.p.kill(g.next); err != nil {
-		log.Printf("[WARN] session %v: stop %s: %v", g.r.sid, g.r.bin, err)
+	if err := g.kill(g.next); err != nil {
+		log.Printf("[WARN] stop %s: %v", g.what, err)
 	}
 	if g.next == syscall.SIGTERM {
 		g.next = syscall.SIGKILL
-		g.timer.Reset(g.r.s.termWait)
+		g.timer.Reset(g.termWait)
 	} else {
 		g.next = 0
 	}
@@ -326,12 +337,12 @@ func (g *groupStop) send() {
 
 // finish sends the signals that are left, once the stdout of the harness has
 // closed, as at its end, so that no process of its group outlives it, also
-// one that holds its stderr. Then it gives the last line of stderr. The group
-// keeps its id up to the wait of the harness, which comes after.
+// one that holds its stderr. The group keeps its id up to the wait of the
+// harness, which comes after.
 // ponytail: each end of a session waits termWait, also for a group with no
 // process left; a check of the group would end it at once, but macOS and
 // Linux give different answers for a group of a zombie alone.
-func (g *groupStop) finish(lastErr <-chan string) string {
+func (g *groupStop) finish() {
 	if g.next == syscall.SIGTERM {
 		g.send()
 	}
@@ -340,7 +351,6 @@ func (g *groupStop) finish(lastErr <-chan string) string {
 		g.send()
 	}
 	g.timer.Stop()
-	return <-lastErr
 }
 
 // write puts the line b, with its newline, in the lines for stdin, and logs
