@@ -455,40 +455,108 @@ func readSkill(fsys fs.FS, file, fallback string) (protocol.Skill, error) {
 	if err != nil {
 		return protocol.Skill{}, fmt.Errorf("read %s: %w", shortName(file), err)
 	}
-	var fm struct {
-		Name        string `yaml:"name"`
-		Description string `yaml:"description"`
-		Tools       any    `yaml:"allowed-tools"`
-	}
+	var sk protocol.Skill
 	block, opened, closed := frontmatter(string(data[:min(len(data), maxFrontmatter)]))
 	switch {
 	case opened && !closed && len(data) > maxFrontmatter:
 		return protocol.Skill{}, fmt.Errorf("%s has no frontmatter in its first 64 KiB", shortName(file))
 	case closed:
-		if err := yaml.Unmarshal([]byte(block), &fm); err != nil {
-			return protocol.Skill{}, fmt.Errorf("parse %s: %w", shortName(file), err)
+		if sk, err = skillFields(block, file); err != nil {
+			return protocol.Skill{}, err
 		}
 	}
-	sk := protocol.Skill{Name: cmp.Or(fm.Name, fallback), Description: strings.TrimSpace(fm.Description)}
+	sk.Name = cmp.Or(sk.Name, fallback)
+	return sk, nil
+}
+
+// skillFields reads the name, the description and the allowed-tools of the
+// frontmatter block of the SKILL.md at file from its YAML nodes. The YAML
+// library decodes no key: its error for a repeated key grows with the square
+// of their count, and its decode expands each alias. An alias at a field
+// gives the value that it names, one level only. A repeated key is an
+// error, as it was in the library.
+func skillFields(block, file string) (protocol.Skill, error) {
+	// A Node takes the document as it is: no check of keys, no alias
+	// expanded.
+	var doc yaml.Node
+	if err := yaml.Unmarshal([]byte(block), &doc); err != nil {
+		return protocol.Skill{}, fmt.Errorf("parse %s: %w", shortName(file), err)
+	}
+	var sk protocol.Skill
+	if len(doc.Content) == 0 {
+		return sk, nil // an empty frontmatter
+	}
+	fields := doc.Content[0]
+	if fields.Kind != yaml.MappingNode {
+		return sk, fmt.Errorf("parse %s: the frontmatter is not a map", shortName(file))
+	}
+	seen := map[string]bool{}
+	for i := 0; i+1 < len(fields.Content); i += 2 {
+		key, value := fields.Content[i], unalias(fields.Content[i+1])
+		if key.Kind != yaml.ScalarNode {
+			continue // a key of another kind names no field
+		}
+		if seen[key.Value] {
+			return sk, fmt.Errorf("%s repeats the key %s", shortName(file), shortName(key.Value))
+		}
+		seen[key.Value] = true
+		switch key.Value {
+		case "name":
+			sk.Name = scalarText(value)
+		case "description":
+			sk.Description = strings.TrimSpace(scalarText(value))
+		case "allowed-tools":
+			sk.Tools = toolsOf(value)
+		}
+	}
+	return sk, nil
+}
+
+// unalias gives the node that the alias n names, or n. The node of an
+// anchor is never an alias, so one level ends it.
+func unalias(n *yaml.Node) *yaml.Node {
+	if n.Kind == yaml.AliasNode && n.Alias != nil {
+		return n.Alias
+	}
+	return n
+}
+
+// scalarText gives the text of the scalar n, and "" for a null or a node of
+// another kind.
+func scalarText(n *yaml.Node) string {
+	if n.Kind != yaml.ScalarNode || n.ShortTag() == "!!null" {
+		return ""
+	}
+	return n.Value
+}
+
+// toolsOf gives the allowed-tools of n, nil for none: a string split at its
+// commas, or the strings of a list, each an alias of one level at most.
+func toolsOf(n *yaml.Node) *[]string {
 	var tools []string
-	switch v := fm.Tools.(type) {
-	case string:
-		for t := range strings.SplitSeq(v, ",") {
+	switch n.Kind {
+	case yaml.ScalarNode:
+		if n.ShortTag() != "!!str" {
+			break
+		}
+		for t := range strings.SplitSeq(n.Value, ",") {
 			if t = strings.TrimSpace(t); t != "" {
 				tools = append(tools, t)
 			}
 		}
-	case []any:
-		for _, t := range v {
-			if s, ok := t.(string); ok {
-				tools = append(tools, strings.TrimSpace(s))
+	case yaml.SequenceNode:
+		for _, item := range n.Content {
+			if item = unalias(item); item.Kind == yaml.ScalarNode && item.ShortTag() == "!!str" {
+				tools = append(tools, strings.TrimSpace(item.Value))
 			}
 		}
+	default:
+		// a map or another kind names no tool
 	}
-	if len(tools) > 0 {
-		sk.Tools = &tools
+	if len(tools) == 0 {
+		return nil
 	}
-	return sk, nil
+	return &tools
 }
 
 // frontmatter returns the text between a first line "---" and the next one,

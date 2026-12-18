@@ -28,9 +28,9 @@ const (
 	demoSkill  = "---\nname: one\ndescription: first\n---\n"
 )
 
-// longSkill is a SKILL.md whose error is longer than 4096 bytes: the YAML
-// reader names each pair of its 100 keys of one name.
-var longSkill = "---\nname: demo\n" + strings.Repeat("x: 1\n", 100) + "---\n"
+// longPlugin is a manifest whose error is longer than 4096 bytes: the error
+// of the file system for its path of commands quotes that path whole.
+var longPlugin = `{"name":"demo","commands":"` + strings.Repeat("x", 5000) + `"}`
 
 // inspectOn sends m to a Servo on repo and gives its answer. The Servo stops
 // before it returns: the check of its stop finds no goroutine of a Servo,
@@ -175,7 +175,7 @@ func TestInspectErrorFits(t *testing.T) {
 		files []string // the entries of the root, each "<mode> <content>\t<name>"
 		want  string
 	}{
-		{"a long error", []string{"100644 " + longSkill + "\tSKILL.md"}, "…"},
+		{"a long error", []string{"100644 " + longPlugin + "\t.claude-plugin/plugin.json"}, "…"},
 		{"a long name", []string{"100644 {\"name\":\"" + strings.Repeat("A", 1000) + "\"}\t.claude-plugin/plugin.json"},
 			`the name "` + strings.Repeat("A", 64) + `…" is not`},
 		{"a name that is not UTF-8", []string{"100644 " + demoPlugin + "\t.claude-plugin/plugin.json", "120000 ../../x\t\xff"},

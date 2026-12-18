@@ -105,7 +105,7 @@ func TestClaudeTurnsOffTheCheckoutPlugins(t *testing.T) {
 // items of one source take its lock in turn.
 func TestClaudeExtensionFailures(t *testing.T) {
 	repo, commit := itemsRepo(t)
-	long := repo.commit(map[string]string{"long/SKILL.md": longSkill})
+	long := repo.commit(map[string]string{"long/.claude-plugin/plugin.json": longPlugin})
 	missing := protocol.Extension{ID: uuid.NewV7(), Source: "file://" + filepath.Join(t.TempDir(), "missing"), Commit: commit, Name: "demo"}
 	for _, tc := range []struct {
 		name  string

@@ -1,6 +1,7 @@
 package servo
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -125,6 +126,28 @@ func TestReadSkillWithALongBody(t *testing.T) {
 	got, err := readTree(writeTree(t, map[string]string{"SKILL.md": "---\nname: long\n---\n" + strings.Repeat("body\n", 1<<18)}))
 	require.NoError(t, err)
 	assert.Equal(t, "long", *got.Name)
+}
+
+// A frontmatter that would make the YAML library build an error or a value
+// past its size ends at once: a repeated key is refused in a short error, and
+// an alias gives the value that it names, one level only.
+func TestReadSkillYAMLBombs(t *testing.T) {
+	_, err := readTree(writeTree(t, map[string]string{"SKILL.md": "---\nname: a\n" + strings.Repeat("x: 1\n", 2000) + "---\n"}))
+	require.EqualError(t, err, "SKILL.md repeats the key x")
+
+	var bomb strings.Builder
+	bomb.WriteString("---\nname: bomb\na0: &a0 [" + strings.Repeat("lol, ", 9) + "lol]\n")
+	for i := 1; i < 10; i++ {
+		fmt.Fprintf(&bomb, "a%d: &a%d [%s*a%d]\n", i, i, strings.Repeat(fmt.Sprintf("*a%d, ", i-1), 9), i-1)
+	}
+	bomb.WriteString("allowed-tools: *a9\n---\n")
+	got, err := readTree(writeTree(t, map[string]string{"SKILL.md": bomb.String()}))
+	require.NoError(t, err)
+	assert.Equal(t, []protocol.Skill{{Name: "bomb"}}, *got.Skills)
+
+	got, err = readTree(writeTree(t, map[string]string{"SKILL.md": "---\nname: &n sketch\ntools: &t [Read, Write]\nallowed-tools: *t\n---\n"}))
+	require.NoError(t, err)
+	assert.Equal(t, []protocol.Skill{{Name: "sketch", Tools: &[]string{"Read", "Write"}}}, *got.Skills)
 }
 
 func TestReadTreeLinkOutside(t *testing.T) {

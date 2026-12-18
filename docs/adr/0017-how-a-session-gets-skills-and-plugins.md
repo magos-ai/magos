@@ -147,8 +147,12 @@ We will keep a library in the core and let the Servo fetch it.
     `.claude-plugin/plugin.json` nor `SKILL.md`, a name that is not
     `^[a-z0-9-]{1,64}$`, and two plugins or two skills of one name are
     refused. The Servo reads the frontmatter of a `SKILL.md` from its
-    first 64 KiB, and refuses a `plugin.json`, a hooks file, an
-    `.mcp.json` or an `.lsp.json` of more than 1 MiB before it reads it.
+    first 64 KiB, as YAML nodes: the YAML library decodes no key, as its
+    error for a repeated key grows with the square of their count and its
+    decode expands each alias. A repeated key is refused, and an alias at
+    a field gives the value that it names, one level only. The Servo
+    refuses a `plugin.json`, a hooks file, an `.mcp.json` or an
+    `.lsp.json` of more than 1 MiB before it reads it.
     An inspection lists at most 10,000 files and 4 MiB of diff, and
     marks the cut.
   - An error text that goes to the core, the `error` of `inspected` and

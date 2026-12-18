@@ -459,8 +459,10 @@ git repository at <path>`). It ends git as soon as a limit is passed.
 The core refuses the path of an item with a `.git` part (`the path is
 not a folder inside the repository`), and the Servo does too (`the tree
 holds .git at <path>`). It reads a `SKILL.md` frontmatter from its first
-64 KiB (`SKILL.md has no frontmatter in its first 64 KiB`), and refuses a
-manifest of more than 1 MiB (`<path> is larger than 1 MiB`). An error
+64 KiB (`SKILL.md has no frontmatter in its first 64 KiB`), as YAML nodes,
+with no alias expanded past one level, refuses a repeated key in it
+(`SKILL.md repeats the key <key>`), and refuses a manifest of more than
+1 MiB (`<path> is larger than 1 MiB`). An error
 text that goes to the core is at most 4,096 bytes, cut with `…`, and
 quotes at most 64 characters of a name of the tree.
 
