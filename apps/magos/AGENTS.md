@@ -17,8 +17,8 @@ a Servo. The commands run from the root of the repository.
   not in `/tmp`, which other users can write and macOS cleans.
 - `go -C apps/magos test -count=1 -timeout 20m -run TestClaudeCases ./internal/servo -record-claude`
   records the Claude Code sessions of `internal/servo/testdata/claude`
-  again, with the person's own `claude` on Claude Haiku: 10 sessions on
-  the person's plan, about 70 s. Record them when a release of Claude
+  again, with the person's own `claude` on Claude Haiku: 11 sessions on
+  the person's plan, about 75 s. Record them when a release of Claude
   Code changes a line that the adapter reads. The recorder drops the
   `rate_limit_event` lines, which hold the usage of the person's plan.
   Read each new recording before its commit:

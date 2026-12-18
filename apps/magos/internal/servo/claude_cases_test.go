@@ -96,6 +96,17 @@ var claudeCases = []recordedCase{
 			d.until("turnEnded")
 			d.stop()
 		}},
+	// A question stays open through a restart, and its answer goes as a user
+	// message.
+	{"resume-with-question", "Use the AskUserQuestion tool once: ask which greeting I prefer, with the options hello and hi. " +
+		"Then say my answer.",
+		func(d *driver) {
+			q := d.until("question").(protocol.Question)
+			d.restart()
+			d.reply(q, []int64{1}, "")
+			d.until("turnEnded")
+			d.stop()
+		}},
 	// An idle session resumes with no message, and waits for the next send.
 	{"resume-idle", "Say hi in one word.",
 		func(d *driver) {
