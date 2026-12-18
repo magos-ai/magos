@@ -1,0 +1,145 @@
+package servo
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/magos-ai/magos/apps/magos/internal/protocol"
+)
+
+// writeTree writes the files of a tree, each by its path under root.
+func writeTree(t *testing.T, files map[string]string) string {
+	t.Helper()
+	root := t.TempDir()
+	for name, body := range files {
+		p := filepath.Join(root, name)
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o700))
+		require.NoError(t, os.WriteFile(p, []byte(body), 0o600))
+	}
+	return root
+}
+
+func strs(v *[]string) []string {
+	if v == nil {
+		return nil
+	}
+	return *v
+}
+
+func TestReadPluginDefaults(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		".claude-plugin/plugin.json": `{"name":"demo","version":"1.2.0","description":"d","author":{"name":"x"}}`,
+		"skills/one/SKILL.md":        "---\nname: one\ndescription: first\nallowed-tools: Read, Bash(git add:*)\n---\nbody\n",
+		"commands/go.md":             "go",
+		"agents/helper.md":           "helper",
+		"hooks/hooks.json":           `{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"echo hi"}]}]}}`,
+		".mcp.json":                  `{"mcpServers":{"db":{"command":"node","args":["server.js"]}}}`,
+		".lsp.json":                  `{"go":{"command":"gopls"}}`,
+	})
+	got, err := readTree(root)
+	require.NoError(t, err)
+	assert.Equal(t, "plugin", *got.Kind)
+	assert.Equal(t, "demo", *got.Name)
+	assert.Equal(t, "1.2.0", *got.Version)
+	assert.Equal(t, "d", *got.Description)
+	assert.Equal(t, []protocol.Skill{{Name: "one", Description: "first", Tools: &[]string{"Read", "Bash(git add:*)"}}}, *got.Skills)
+	assert.Equal(t, []string{"go"}, strs(got.Commands))
+	assert.Equal(t, []string{"helper"}, strs(got.Agents))
+	assert.Equal(t, []protocol.Hook{{Event: "SessionStart", Type: "command", Run: "echo hi"}}, *got.Hooks)
+	assert.Equal(t, []protocol.Server{{Name: "db", Run: "node server.js"}}, *got.Servers)
+	assert.Equal(t, []protocol.Server{{Name: "go", Run: "gopls"}}, *got.Lsp)
+	assert.Nil(t, got.Other)
+}
+
+func TestReadPluginManifestPaths(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		".claude-plugin/plugin.json": `{"name":"demo","commands":"./cmds","skills":["./more"],
+			"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"http","url":"https://h"}]}]},
+			"mcpServers":"./servers.json","outputStyles":"./styles","userConfig":{},"agents":{"x":1}}`,
+		"cmds/run.md":             "run",
+		"more/two/SKILL.md":       "---\nname: two\ndescription: second\n---\n",
+		"servers.json":            `{"api":{"url":"https://m"}}`,
+		"commands/ignored-ok.txt": "x",
+	})
+	got, err := readTree(root)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"run"}, strs(got.Commands))
+	require.NotNil(t, got.Skills)
+	assert.Equal(t, "two", (*got.Skills)[0].Name)
+	assert.Equal(t, []protocol.Hook{{Event: "PreToolUse", Type: "http", Run: "https://h"}}, *got.Hooks)
+	assert.Equal(t, []protocol.Server{{Name: "api", Run: "https://m"}}, *got.Servers)
+	assert.Equal(t, []string{"agents", "outputStyles", "userConfig"}, strs(got.Other))
+}
+
+func TestReadSkill(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"SKILL.md": "---\nname: sketch\ndescription: >\n  draws a\n  thing\nallowed-tools:\n  - Read\n  - Write\n---\nbody\n",
+	})
+	got, err := readTree(root)
+	require.NoError(t, err)
+	assert.Equal(t, "skill", *got.Kind)
+	assert.Equal(t, "sketch", *got.Name)
+	assert.Equal(t, []protocol.Skill{{Name: "sketch", Description: "draws a thing", Tools: &[]string{"Read", "Write"}}}, *got.Skills)
+}
+
+func TestReadTreeRefuses(t *testing.T) {
+	for name, tc := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"empty": {map[string]string{"x": "y"}, "the tree has neither .claude-plugin/plugin.json nor SKILL.md"},
+		"badname": {
+			map[string]string{".claude-plugin/plugin.json": `{"name":"Bad Name"}`},
+			`the name "Bad Name" is not lower-case letters, digits and hyphens, at most 64`,
+		},
+		"noname": {map[string]string{"SKILL.md": "---\ndescription: d\n---\n"}, "SKILL.md has no name in its frontmatter"},
+		"escape": {
+			map[string]string{".claude-plugin/plugin.json": `{"name":"a","commands":"../x"}`},
+			`the manifest path "../x" leaves the tree`,
+		},
+		"badjson":  {map[string]string{".claude-plugin/plugin.json": `{`}, ".claude-plugin/plugin.json"},
+		"badyaml":  {map[string]string{"SKILL.md": "---\nname: [\n---\n"}, "SKILL.md"},
+		"badmcp":   {map[string]string{".claude-plugin/plugin.json": `{"name":"a"}`, ".mcp.json": `{`}, ".mcp.json"},
+		"abs path": {map[string]string{".claude-plugin/plugin.json": `{"name":"a","skills":"/etc"}`}, `the manifest path "/etc" leaves the tree`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := readTree(writeTree(t, tc.files))
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.want)
+		})
+	}
+}
+
+func TestReadTreeLinkOutside(t *testing.T) {
+	outside := writeTree(t, map[string]string{"x.md": "x"})
+	root := writeTree(t, map[string]string{".claude-plugin/plugin.json": `{"name":"a","commands":"./out"}`})
+	require.NoError(t, os.Symlink(outside, filepath.Join(root, "out")))
+	got, err := readTree(root)
+	if err == nil {
+		assert.Nil(t, got.Commands)
+	}
+}
+
+func TestListFiles(t *testing.T) {
+	root := writeTree(t, map[string]string{"a": "abc"})
+	require.NoError(t, os.WriteFile(filepath.Join(root, "x"), []byte("#!"), 0o700)) //nolint:gosec // the test needs an executable
+	require.NoError(t, os.Symlink("a", filepath.Join(root, "l")))
+
+	files, cut, err := listFiles(root, 10)
+	require.NoError(t, err)
+	assert.False(t, cut)
+	link := "a"
+	assert.Equal(t, protocol.ExtensionFile{Path: "a", Size: 3}, files[0])
+	assert.Equal(t, link, *files[1].Link)
+	assert.Equal(t, "l", files[1].Path)
+	assert.Equal(t, protocol.ExtensionFile{Path: "x", Size: 2, Executable: true}, files[2])
+
+	files, cut, err = listFiles(root, 2)
+	require.NoError(t, err)
+	assert.Len(t, files, 2)
+	assert.True(t, cut)
+}

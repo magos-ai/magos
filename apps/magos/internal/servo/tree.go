@@ -1,0 +1,494 @@
+package servo
+
+import (
+	"bytes"
+	"cmp"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/magos-ai/magos/apps/magos/internal/protocol"
+)
+
+// namePattern is the form of the name of a plugin or a lone skill.
+var namePattern = regexp.MustCompile(`^[a-z0-9-]{1,64}$`)
+
+const (
+	manifestFile = ".claude-plugin/plugin.json"
+	skillFile    = "SKILL.md"
+)
+
+// metadataKeys are the manifest keys that load and run nothing.
+var metadataKeys = []string{
+	"name", "version", "description", "author", "homepage", "repository",
+	"license", "keywords", "$schema",
+}
+
+// readTree lists the parts of the plugin or the lone skill in the tree at
+// root. The tree is untrusted: it is read through an os.Root, so that no path
+// or link leaves it. It leaves ID, Commit, Files and Diff unset.
+func readTree(root string) (protocol.Inspected, error) {
+	rt, err := os.OpenRoot(root)
+	if err != nil {
+		return protocol.Inspected{}, fmt.Errorf("open tree %s: %w", root, err)
+	}
+	defer rt.Close()
+	fsys := rt.FS()
+	if _, err := fs.Stat(fsys, manifestFile); err == nil {
+		return readPlugin(fsys)
+	}
+	if _, err := fs.Stat(fsys, skillFile); err == nil {
+		return readLoneSkill(fsys)
+	}
+	return protocol.Inspected{}, errors.New("the tree has neither .claude-plugin/plugin.json nor SKILL.md")
+}
+
+func readLoneSkill(fsys fs.FS) (protocol.Inspected, error) {
+	sk, err := readSkill(fsys, skillFile, "")
+	if err != nil {
+		return protocol.Inspected{}, err
+	}
+	if sk.Name == "" {
+		return protocol.Inspected{}, errors.New("SKILL.md has no name in its frontmatter")
+	}
+	if err := checkName(sk.Name); err != nil {
+		return protocol.Inspected{}, err
+	}
+	return protocol.Inspected{
+		Kind:        new("skill"),
+		Name:        &sk.Name,
+		Description: &sk.Description,
+		Skills:      &[]protocol.Skill{sk},
+	}, nil
+}
+
+func checkName(name string) error {
+	if !namePattern.MatchString(name) {
+		return fmt.Errorf("the name %q is not lower-case letters, digits and hyphens, at most 64", name)
+	}
+	return nil
+}
+
+// list returns a pointer to a sorted copy of v, or nil when v is empty.
+func list[T any](v []T, c func(a, b T) int) *[]T {
+	if len(v) == 0 {
+		return nil
+	}
+	slices.SortFunc(v, c)
+	v = slices.CompactFunc(v, func(a, b T) bool { return c(a, b) == 0 })
+	return &v
+}
+
+// plugin holds the state of the read of one plugin.
+type plugin struct {
+	fsys     fs.FS
+	manifest map[string]json.RawMessage
+	other    []string
+}
+
+func readPlugin(fsys fs.FS) (protocol.Inspected, error) {
+	data, err := fs.ReadFile(fsys, manifestFile)
+	if err != nil {
+		return protocol.Inspected{}, fmt.Errorf("read %s: %w", manifestFile, err)
+	}
+	p := &plugin{fsys: fsys}
+	if err = json.Unmarshal(data, &p.manifest); err != nil {
+		return protocol.Inspected{}, fmt.Errorf("parse %s: %w", manifestFile, err)
+	}
+	name := p.str("name")
+	if nameErr := checkName(name); nameErr != nil {
+		return protocol.Inspected{}, nameErr
+	}
+	out := protocol.Inspected{Kind: new("plugin"), Name: &name}
+	if v := p.str("version"); v != "" {
+		out.Version = &v
+	}
+	if v := p.str("description"); v != "" {
+		out.Description = &v
+	}
+
+	skills, err := p.skills()
+	if err != nil {
+		return out, err
+	}
+	commands, err := p.markdown("commands")
+	if err != nil {
+		return out, err
+	}
+	agents, err := p.markdown("agents")
+	if err != nil {
+		return out, err
+	}
+	hooks, err := p.hooks()
+	if err != nil {
+		return out, err
+	}
+	servers, err := p.servers("mcpServers", ".mcp.json")
+	if err != nil {
+		return out, err
+	}
+	lsp, err := p.servers("lspServers", ".lsp.json")
+	if err != nil {
+		return out, err
+	}
+	for k := range p.manifest {
+		if !slices.Contains(metadataKeys, k) && !slices.Contains(handledKeys, k) {
+			p.other = append(p.other, k)
+		}
+	}
+	out.Skills = list(skills, func(a, b protocol.Skill) int { return cmp.Compare(a.Name, b.Name) })
+	out.Commands = list(commands, cmp.Compare)
+	out.Agents = list(agents, cmp.Compare)
+	out.Hooks = list(hooks, func(a, b protocol.Hook) int {
+		return cmp.Or(cmp.Compare(a.Event, b.Event), cmp.Compare(a.Type, b.Type), cmp.Compare(a.Run, b.Run))
+	})
+	out.Servers = list(servers, compareServers)
+	out.Lsp = list(lsp, compareServers)
+	out.Other = list(p.other, cmp.Compare)
+	return out, nil
+}
+
+// handledKeys are the manifest keys that the reader lists as parts.
+var handledKeys = []string{"commands", "agents", "skills", "hooks", "mcpServers", "lspServers"}
+
+func compareServers(a, b protocol.Server) int {
+	return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Run, b.Run))
+}
+
+// str is a string value of the manifest, or "" when it has another form.
+func (p *plugin) str(key string) string {
+	var s string
+	_ = json.Unmarshal(p.manifest[key], &s) // another form or no key: no value
+	return s
+}
+
+// paths returns the paths of key, with def added. ok is false, and the key
+// goes into Other, when the value is not a path or a list of paths. Inline
+// holds the value when it is an object.
+func (p *plugin) paths(key, def string) (paths []string, inline json.RawMessage, err error) {
+	raw, has := p.manifest[key]
+	if has {
+		var one string
+		var many []string
+		switch {
+		case json.Unmarshal(raw, &one) == nil:
+			many = []string{one}
+		case json.Unmarshal(raw, &many) == nil:
+		case bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) && slices.Contains([]string{"hooks", "mcpServers", "lspServers"}, key):
+			inline = raw
+		default:
+			p.other = append(p.other, key)
+		}
+		paths = many
+	}
+	if def != "" {
+		paths = append(paths, def)
+	}
+	for i, v := range paths {
+		if paths[i], err = cleanPath(v); err != nil {
+			return nil, nil, err
+		}
+	}
+	slices.Sort(paths)
+	return slices.Compact(paths), inline, nil
+}
+
+// cleanPath makes a manifest path local to the tree, or refuses it.
+func cleanPath(v string) (string, error) {
+	c := strings.TrimPrefix(v, "./")
+	if !filepath.IsLocal(c) {
+		return "", fmt.Errorf("the manifest path %q leaves the tree", v)
+	}
+	return path.Clean(filepath.ToSlash(c)), nil
+}
+
+// skills reads the skill folders, or the folders of skill folders.
+func (p *plugin) skills() ([]protocol.Skill, error) {
+	dirs, _, err := p.paths("skills", "skills")
+	if err != nil {
+		return nil, err
+	}
+	var out []protocol.Skill
+	for _, d := range dirs {
+		if sk, ok, err := p.skillAt(d); err != nil {
+			return nil, err
+		} else if ok {
+			out = append(out, sk)
+			continue
+		}
+		entries, err := fs.ReadDir(p.fsys, d)
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrInvalid) {
+			continue // a missing path lists nothing
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", d, err)
+		}
+		for _, e := range entries {
+			if sk, ok, err := p.skillAt(path.Join(d, e.Name())); err != nil {
+				return nil, err
+			} else if ok {
+				out = append(out, sk)
+			}
+		}
+	}
+	return out, nil
+}
+
+func (p *plugin) skillAt(dir string) (protocol.Skill, bool, error) {
+	file := path.Join(dir, skillFile)
+	if _, err := fs.Stat(p.fsys, file); errors.Is(err, fs.ErrNotExist) {
+		return protocol.Skill{}, false, nil // no skill here
+	} else if err != nil {
+		return protocol.Skill{}, false, fmt.Errorf("stat %s: %w", file, err)
+	}
+	sk, err := readSkill(p.fsys, file, path.Base(dir))
+	return sk, err == nil, err
+}
+
+// markdown reads the .md files of key, as names under their folder.
+func (p *plugin) markdown(key string) ([]string, error) {
+	paths, _, err := p.paths(key, key)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, v := range paths {
+		info, err := fs.Stat(p.fsys, v)
+		if err != nil {
+			continue // a missing path lists nothing
+		}
+		if !info.IsDir() {
+			if strings.HasSuffix(v, ".md") {
+				out = append(out, strings.TrimSuffix(path.Base(v), ".md"))
+			}
+			continue
+		}
+		err = fs.WalkDir(p.fsys, v, func(f string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() && strings.HasSuffix(f, ".md") {
+				rel, _ := filepath.Rel(v, f) // f is under v
+				out = append(out, strings.TrimSuffix(filepath.ToSlash(rel), ".md"))
+			}
+			return err
+		})
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", v, err)
+		}
+	}
+	return out, nil
+}
+
+// objects reads each JSON file of paths as an object, with its label for
+// errors. A missing file is skipped.
+func (p *plugin) objects(paths []string, inline json.RawMessage) ([]map[string]json.RawMessage, error) {
+	var out []map[string]json.RawMessage
+	if inline != nil {
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(inline, &m); err != nil {
+			return nil, fmt.Errorf("parse %s: %w", manifestFile, err)
+		}
+		out = append(out, m)
+	}
+	for _, v := range paths {
+		data, err := fs.ReadFile(p.fsys, v)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // a missing path lists nothing
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", v, err)
+		}
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(data, &m); err != nil {
+			return nil, fmt.Errorf("parse %s: %w", v, err)
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+// unwrap returns the object under key when there is one, else m itself.
+func unwrap(m map[string]json.RawMessage, key, label string) (map[string]json.RawMessage, error) {
+	raw, ok := m[key]
+	if !ok {
+		return m, nil
+	}
+	var inner map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &inner); err != nil {
+		return nil, fmt.Errorf("parse %s of %s: %w", key, label, err)
+	}
+	return inner, nil
+}
+
+type hookGroup struct {
+	Hooks []struct {
+		Type    string `json:"type"`
+		Command string `json:"command"`
+		URL     string `json:"url"`
+		Prompt  string `json:"prompt"`
+	} `json:"hooks"`
+}
+
+func (p *plugin) hooks() ([]protocol.Hook, error) {
+	paths, inline, err := p.paths("hooks", "hooks/hooks.json")
+	if err != nil {
+		return nil, err
+	}
+	objs, err := p.objects(paths, inline)
+	if err != nil {
+		return nil, err
+	}
+	var out []protocol.Hook
+	for _, o := range objs {
+		events, err := unwrap(o, "hooks", "a hooks file")
+		if err != nil {
+			return nil, err
+		}
+		for event, raw := range events {
+			var groups []hookGroup
+			if err := json.Unmarshal(raw, &groups); err != nil {
+				return nil, fmt.Errorf("parse hooks of %s: %w", event, err)
+			}
+			for _, g := range groups {
+				for _, h := range g.Hooks {
+					out = append(out, protocol.Hook{Event: event, Type: h.Type, Run: cmp.Or(h.Command, h.URL, h.Prompt)})
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
+func (p *plugin) servers(key, def string) ([]protocol.Server, error) {
+	paths, inline, err := p.paths(key, def)
+	if err != nil {
+		return nil, err
+	}
+	var out []protocol.Server
+	var files []string
+	for _, v := range paths {
+		if path.Ext(v) == ".json" {
+			files = append(files, v)
+		} else {
+			out = append(out, protocol.Server{Name: v, Run: v}) // a bare path names a server
+		}
+	}
+	objs, err := p.objects(files, inline)
+	if err != nil {
+		return nil, err
+	}
+	for _, o := range objs {
+		servers, err := unwrap(o, key, "a servers file")
+		if err != nil {
+			return nil, err
+		}
+		for name, raw := range servers {
+			var s struct {
+				Command string   `json:"command"`
+				Args    []string `json:"args"`
+				URL     string   `json:"url"`
+			}
+			if err := json.Unmarshal(raw, &s); err != nil {
+				return nil, fmt.Errorf("parse server %s: %w", name, err)
+			}
+			run := s.URL
+			if s.Command != "" {
+				run = strings.Join(append([]string{s.Command}, s.Args...), " ")
+			}
+			out = append(out, protocol.Server{Name: name, Run: run})
+		}
+	}
+	return out, nil
+}
+
+// readSkill reads the frontmatter of the SKILL.md at file. A skill with no
+// name takes fallback.
+func readSkill(fsys fs.FS, file, fallback string) (protocol.Skill, error) {
+	data, err := fs.ReadFile(fsys, file)
+	if err != nil {
+		return protocol.Skill{}, fmt.Errorf("read %s: %w", file, err)
+	}
+	var fm struct {
+		Name        string `yaml:"name"`
+		Description string `yaml:"description"`
+		Tools       any    `yaml:"allowed-tools"`
+	}
+	if block, ok := frontmatter(string(data)); ok {
+		if err := yaml.Unmarshal([]byte(block), &fm); err != nil {
+			return protocol.Skill{}, fmt.Errorf("parse %s: %w", file, err)
+		}
+	}
+	sk := protocol.Skill{Name: cmp.Or(fm.Name, fallback), Description: strings.TrimSpace(fm.Description)}
+	var tools []string
+	switch v := fm.Tools.(type) {
+	case string:
+		for t := range strings.SplitSeq(v, ",") {
+			if t = strings.TrimSpace(t); t != "" {
+				tools = append(tools, t)
+			}
+		}
+	case []any:
+		for _, t := range v {
+			if s, ok := t.(string); ok {
+				tools = append(tools, strings.TrimSpace(s))
+			}
+		}
+	}
+	if len(tools) > 0 {
+		sk.Tools = &tools
+	}
+	return sk, nil
+}
+
+// frontmatter returns the text between a first line "---" and the next one.
+func frontmatter(text string) (string, bool) {
+	rest, ok := strings.CutPrefix(strings.ReplaceAll(text, "\r\n", "\n"), "---\n")
+	if !ok {
+		return "", false
+	}
+	block, _, ok := strings.Cut(rest, "\n---")
+	return block, ok
+}
+
+// listFiles lists the files of the tree at root in path order, up to limit.
+// cut is true when there are more. It does not follow links.
+func listFiles(root string, limit int) (files []protocol.ExtensionFile, cut bool, err error) {
+	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		if len(files) == limit {
+			cut = true
+			return fs.SkipAll
+		}
+		info, err := d.Info()
+		if err != nil {
+			return fmt.Errorf("stat %s: %w", p, err)
+		}
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			return fmt.Errorf("relative %s: %w", p, err)
+		}
+		f := protocol.ExtensionFile{Path: filepath.ToSlash(rel), Size: info.Size(), Executable: info.Mode()&0o111 != 0}
+		if d.Type()&fs.ModeSymlink != 0 {
+			target, err := os.Readlink(p)
+			if err != nil {
+				return fmt.Errorf("read link %s: %w", p, err)
+			}
+			f.Link = &target
+		}
+		files = append(files, f)
+		return nil
+	})
+	if err != nil {
+		return nil, false, fmt.Errorf("list files of %s: %w", root, err)
+	}
+	return files, cut, nil
+}
