@@ -101,6 +101,10 @@ struct MainView: View {
       case .workspace: NewWorkspaceSheet(workspaces: workspaces)
       case .project(let id): NewProjectSheet(workspaces: workspaces, workspace: id)
       case .connect(let owner): ConnectSheet(workspaces: workspaces, owner: owner)
+      case .edit(let owner, let id):
+        if let grant = workspaces.grants(of: owner).first(where: { $0.id == id }) {
+          ConnectSheet(workspaces: workspaces, owner: owner, editing: grant)
+        }
       }
     }
     // The tray and a notification ask for a session, also before they open

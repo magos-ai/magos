@@ -204,6 +204,26 @@ final class WorkspaceStore {
     }
   }
 
+  /// Sends a new hint of a grant, trimmed, and gives the id of the command.
+  /// On its result the grant takes the hint; a refusal keeps the old one.
+  @discardableResult
+  func changeGrant(_ grant: UUID, of owner: GrantOwner, hint: String) -> UUID {
+    let id = UUID()
+    let hint = hint.trimmingCharacters(in: .whitespacesAndNewlines)
+    waiting.insert(id)
+    adding = Task {
+      let message = Message.changeGrant(ChangeGrant(id: id, grant: grant, hint: hint))
+      finish(await send(message, id), id: id, kind: "change") {
+        change(grantsOf: owner) { grants in
+          if let index = grants.firstIndex(where: { $0.id == grant }) {
+            grants[index].hint = hint
+          }
+        }
+      }
+    }
+    return id
+  }
+
   /// The grants of a workspace or a project, or none when the list does not
   /// hold it.
   func grants(of owner: GrantOwner) -> [Grant] {
@@ -380,11 +400,13 @@ extension Project {
 
 extension WorkspaceStore {
   /// A sheet of the window: the one of a new workspace, the one of a new
-  /// project in the workspace of this id, or the one of a new grant.
+  /// project in the workspace of this id, the one of a new grant, or the
+  /// one of a change of the grant of this id.
   enum Sheet: Hashable, Identifiable {
     case workspace
     case project(UUID)
     case connect(GrantOwner)
+    case edit(GrantOwner, UUID)
 
     var id: Self { self }
   }

@@ -111,6 +111,16 @@ func TestWorkspaceCommands(t *testing.T) {
 	expect(grant, "alreadyDone")
 	g2 := uuid.NewV7()
 	expect(protocol.AddGrant{ID: g2, Workspace: &l.w[0], Connector: gh, Resource: "MAGOS-AI", Hint: "  h  "}, "done")
+	change := protocol.ChangeGrant{ID: uuid.NewV7(), Grant: g2, Hint: "  the company  "}
+	expect(change, "done")
+	// A resend after a restart finds the hint changed.
+	expect(change, "alreadyDone")
+	expect(protocol.ChangeGrant{ID: uuid.NewV7(), Grant: g2, Hint: "the company"}, "alreadyDone")
+	expect(protocol.ChangeGrant{ID: uuid.NewV7(), Grant: g, Hint: "x"}, "refused: the grant is removed")
+	expect(protocol.ChangeGrant{ID: uuid.NewV7(), Grant: uuid.NewV7(), Hint: "x"},
+		"refused: the grant does not exist")
+	expect(protocol.ChangeGrant{ID: uuid.NewV7(), Grant: g2, Hint: strings.Repeat("я", 1001)},
+		"refused: the hint is longer than 1000 characters")
 
 	stop()
 	st, err := openStore(dir)
@@ -132,7 +142,7 @@ func TestWorkspaceCommands(t *testing.T) {
 			require.Len(t, x.Grants, 1, "grants of the first workspace")
 			require.Equal(t, g2, x.Grants[0].ID, "grant of the first workspace")
 			require.Equal(t, "magos-ai", x.Grants[0].Resource, "grant of the first workspace")
-			require.Equal(t, "h", x.Grants[0].Hint, "grant of the first workspace")
+			require.Equal(t, "the company", x.Grants[0].Hint, "grant of the first workspace")
 		}
 	}
 	require.Equal(t, 1, named, "times the workspace is listed")

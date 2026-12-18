@@ -549,6 +549,38 @@ final class WorkspaceStoreTests {
     #expect(store.workspaces.first?.grants == [grant])
     #expect(store.refusals[grant.id] == "the core went away")
   }
+
+  /// A new hint goes trimmed, and the grant takes it at its result.
+  @Test func changeGrantSetsHint() async {
+    let grant = Grant(id: UUID(), connector: "git", resource: "acme", hint: "old")
+    var work = workspace("Work")
+    work.grants = [grant]
+    store.replace([work])
+    let id = store.changeGrant(grant.id, of: .workspace(work.id), hint: "  the company ")
+    #expect(store.waiting.contains(id))
+    core.answer(.done)
+    await store.adding?.value
+    guard case .changeGrant(let change) = core.sent.last else {
+      Issue.record("no changeGrant was sent")
+      return
+    }
+    #expect(change == ChangeGrant(id: id, grant: grant.id, hint: "the company"))
+    #expect(store.workspaces.first?.grants.first?.hint == "the company")
+    #expect(!store.waiting.contains(id))
+  }
+
+  /// A refused change keeps the old hint, and gives its reason.
+  @Test func changeGrantRefusalKeepsHint() async {
+    let grant = Grant(id: UUID(), connector: "git", resource: "acme", hint: "old")
+    var work = workspace("Work")
+    work.grants = [grant]
+    store.replace([work])
+    let id = store.changeGrant(grant.id, of: .workspace(work.id), hint: "new")
+    core.answer(.refused, reason: "the grant is removed")
+    await store.adding?.value
+    #expect(store.workspaces.first?.grants == [grant])
+    #expect(store.refusals[id] == "the grant is removed")
+  }
 }
 
 /// The lists of the connectors' resources, from a fake fetch.

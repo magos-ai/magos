@@ -19,7 +19,7 @@ struct AgentSettingsPage: View {
     Form {
       Section {
         ForEach(workspaces.grants(of: owner), id: \.id) { grant in
-          GrantRow(grant: grant, owner: owner, workspaces: workspaces)
+          GrantRow(grant: grant, owner: owner, ownerName: name, workspaces: workspaces)
         }
         if workspaces.grants(of: owner).isEmpty {
           if project == nil {
@@ -55,7 +55,7 @@ struct AgentSettingsPage: View {
       if project != nil {
         Section {
           ForEach(workspace.grants, id: \.id) { grant in
-            GrantRow(grant: grant, owner: nil, workspaces: workspaces)
+            GrantRow(grant: grant, owner: nil, ownerName: workspace.name, workspaces: workspaces)
           }
           if workspace.grants.isEmpty {
             Empty(title: "\(workspace.name) has nothing connected.", text: nil)
@@ -97,12 +97,15 @@ struct AgentSettingsPage: View {
 }
 
 /// A grant: the connector's icon, the resource, the connector and the kind,
-/// the hint, and Disconnect for a grant of the page's own owner.
+/// the hint, and Edit… and Disconnect for a grant of the page's own owner.
+/// Disconnect asks first.
 private struct GrantRow: View {
   let grant: Grant
   /// Nil for a grant of the workspace on a project's page: read only.
   let owner: GrantOwner?
+  let ownerName: String
   let workspaces: WorkspaceStore
+  @State private var confirming = false
 
   var body: some View {
     let connector = workspaces.connectors.first { $0.id == grant.connector }
@@ -133,9 +136,21 @@ private struct GrantRow: View {
         if let owner {
           ProgressView().controlSize(.small).opacity(removing ? 1 : 0)
             .accessibilityHidden(!removing)
-          Button("Disconnect") { workspaces.removeGrant(grant.id, from: owner) }
+          Button("Edit…") { workspaces.sheet = .edit(owner, grant.id) }
+            .disabled(removing)
+            .accessibilityLabel("Edit \(grant.resource)")
+          Button("Disconnect") { confirming = true }
             .disabled(removing)
             .accessibilityLabel("Disconnect \(grant.resource)")
+            .confirmationDialog(
+              "Disconnect \(grant.resource) from \(ownerName)?", isPresented: $confirming
+            ) {
+              Button("Disconnect", role: .destructive) {
+                workspaces.removeGrant(grant.id, from: owner)
+              }
+            } message: {
+              Text("The agents of \(ownerName) can no longer work in it.")
+            }
         }
       }
       if owner != nil, let refusal = workspaces.refusals[grant.id] {

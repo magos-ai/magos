@@ -494,6 +494,34 @@ func (v RemoveGrant) MarshalJSONTo(enc *jsontext.Encoder) error {
 	}{"removeGrant", plain(v)})
 }
 
+type ChangeGrant struct {
+	ID    uuid.UUID `json:"id"`
+	Grant uuid.UUID `json:"grant"`
+	Hint  string    `json:"hint"`
+}
+
+// UnmarshalJSONFrom refuses a ChangeGrant that misses a field that is not
+// optional, or gives it as null.
+func (v *ChangeGrant) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "ChangeGrant", "id", "grant", "hint")
+	if err != nil {
+		return err
+	}
+	type plain ChangeGrant
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+func (ChangeGrant) isMessage() {}
+
+// MarshalJSONTo writes the tag of ChangeGrant first, and then its fields.
+func (v ChangeGrant) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain ChangeGrant
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"changeGrant", plain(v)})
+}
+
 type CommandResult struct {
 	ID      uuid.UUID  `json:"id"`
 	Outcome Outcome    `json:"outcome"`
@@ -1383,6 +1411,10 @@ func unmarshalMessage(dec *jsontext.Decoder, v *Message) error {
 		*v = c
 	case "removeGrant":
 		var c RemoveGrant
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "changeGrant":
+		var c ChangeGrant
 		err = json.Unmarshal(val, &c, options)
 		*v = c
 	case "result":

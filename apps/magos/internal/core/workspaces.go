@@ -11,7 +11,7 @@ import (
 )
 
 // manage runs a command that keeps workspaces, projects or grants: an add of
-// one of the three, or a remove of a grant. It reports false for a message
+// one of the three, or a remove or a change of a grant. It reports false for a message
 // that is none of them. Like command, it runs under c.mu and sends the client
 // one result.
 func (c *core) manage(k *conn, m protocol.Message) bool {
@@ -36,6 +36,9 @@ func (c *core) manage(k *conn, m protocol.Message) bool {
 	case protocol.RemoveGrant:
 		id = m.ID
 		outcome, reason, err = c.removeGrant(m)
+	case protocol.ChangeGrant:
+		id = m.ID
+		outcome, reason, err = c.changeGrant(m)
 	default:
 		return false
 	}
@@ -308,6 +311,33 @@ func (c *core) removeGrant(m protocol.RemoveGrant) (protocol.Outcome, string, er
 	}
 	if err := c.store.removeGrant(m.Grant); err != nil {
 		return "", "", err
+	}
+	return protocol.OutcomeDone, "", nil
+}
+
+// changeGrant sets the hint of a grant. A grant whose hint is that hint
+// already, as at a resend, is already done.
+func (c *core) changeGrant(m protocol.ChangeGrant) (protocol.Outcome, string, error) {
+	found, removed, err := c.store.grantState(m.Grant)
+	if err != nil {
+		return "", "", err
+	}
+	switch {
+	case !found:
+		return refuse("the grant does not exist")
+	case removed:
+		return refuse("the grant is removed")
+	}
+	hint, why := cleanText(m.Hint, 1000, "hint")
+	if why != "" {
+		return refuse(why)
+	}
+	changed, err := c.store.changeHint(m.Grant, hint)
+	if err != nil {
+		return "", "", err
+	}
+	if !changed {
+		return protocol.OutcomeAlreadyDone, "", nil
 	}
 	return protocol.OutcomeDone, "", nil
 }

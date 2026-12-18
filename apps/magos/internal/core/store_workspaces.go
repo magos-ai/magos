@@ -132,6 +132,20 @@ func (s *store) removeGrant(id uuid.UUID) error {
 	return nil
 }
 
+// changeHint sets the hint of grant id, and reports whether it had another
+// one.
+func (s *store) changeHint(id uuid.UUID, hint string) (bool, error) {
+	r, err := s.db.Exec(`UPDATE grants SET hint = ? WHERE id = ? AND hint <> ?`, hint, id.String(), hint)
+	if err != nil {
+		return false, fmt.Errorf("change the hint of grant %v: %w", id, err)
+	}
+	n, err := r.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("change the hint of grant %v: %w", id, err)
+	}
+	return n > 0, nil
+}
+
 // covers tells whether a grant of the connector that is not removed, of the
 // workspace or of the project, has the path or a path above it. A nil project
 // binds NULL, which matches no row.

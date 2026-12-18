@@ -259,6 +259,18 @@ public struct RemoveGrant: Codable, Sendable, Equatable {
   }
 }
 
+public struct ChangeGrant: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var grant: UUID
+  public var hint: String
+
+  public init(id: UUID, grant: UUID, hint: String) {
+    self.id = id
+    self.grant = grant
+    self.hint = hint
+  }
+}
+
 public struct CommandResult: Codable, Sendable, Equatable {
   public var id: UUID
   public var outcome: Outcome
@@ -703,6 +715,7 @@ public enum Message: Codable, Sendable, Equatable {
   case addProject(AddProject)
   case addGrant(AddGrant)
   case removeGrant(RemoveGrant)
+  case changeGrant(ChangeGrant)
   case result(CommandResult)
   case start(Start)
   case reply(Reply)
@@ -735,6 +748,7 @@ public enum Message: Codable, Sendable, Equatable {
     case "addProject": self = try .addProject(AddProject(from: decoder))
     case "addGrant": self = try .addGrant(AddGrant(from: decoder))
     case "removeGrant": self = try .removeGrant(RemoveGrant(from: decoder))
+    case "changeGrant": self = try .changeGrant(ChangeGrant(from: decoder))
     case "result": self = try .result(CommandResult(from: decoder))
     case "start": self = try .start(Start(from: decoder))
     case "reply": self = try .reply(Reply(from: decoder))
@@ -792,6 +806,9 @@ public enum Message: Codable, Sendable, Equatable {
       try value.encode(to: encoder)
     case .removeGrant(let value):
       try container.encode("removeGrant", forKey: .tag)
+      try value.encode(to: encoder)
+    case .changeGrant(let value):
+      try container.encode("changeGrant", forKey: .tag)
       try value.encode(to: encoder)
     case .result(let value):
       try container.encode("result", forKey: .tag)
