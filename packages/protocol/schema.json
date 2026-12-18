@@ -8,7 +8,7 @@
     "Ending": ["done", "failed", "cancelled"]
   },
   "types": {
-    "Hello": {"role": "Role", "version": "int", "servo": "uuid?", "live": "[uuid]", "last": "int?", "cursor": "Cursor?", "overview": "bool?"},
+    "Hello": {"role": "Role", "version": "int", "servo": "uuid?", "live": "[uuid]", "last": "int?", "cursor": "Cursor?", "overview": "bool?", "extensions": "[string]?"},
     "Welcome": {"version": "int", "core": "uuid", "stored": "int", "reset": "bool", "overview": "Overview?", "workspaces": "[Workspace]?", "servos": "[uuid]?"},
     "VersionMismatch": {"version": "int", "theirs": "int"},
     "Event": {"seq": "int", "session": "uuid", "at": "int", "body": "EventBody"},
@@ -24,7 +24,7 @@
     "AddGrant": {"id": "uuid", "workspace": "uuid?", "project": "uuid?", "connector": "string", "resource": "string", "hint": "string"},
     "RemoveGrant": {"id": "uuid", "grant": "uuid"},
     "CommandResult": {"id": "uuid", "outcome": "Outcome", "reason": "string?", "session": "uuid?"},
-    "Start": {"id": "uuid", "session": "uuid", "harness": "string", "prompt": "string", "repository": "string?"},
+    "Start": {"id": "uuid", "session": "uuid", "harness": "string", "prompt": "string", "repository": "string?", "extensions": "[Extension]?"},
     "Reply": {"id": "uuid", "session": "uuid", "question": "uuid", "options": "[int]", "text": "string?"},
     "Stop": {"id": "uuid", "session": "uuid"},
     "Part": {"id": "uuid", "data": "bytes", "last": "bool", "error": "string?"},
@@ -38,7 +38,7 @@
     "Taken": {"command": "uuid"},
     "TurnEnded": {},
     "Ended": {"outcome": "Ending", "text": "string"},
-    "Dispatched": {"command": "uuid", "servo": "uuid", "harness": "string", "prompt": "string", "workspace": "uuid?", "project": "uuid?", "repository": "string?", "agent": "uuid?"},
+    "Dispatched": {"command": "uuid", "servo": "uuid", "harness": "string", "prompt": "string", "workspace": "uuid?", "project": "uuid?", "repository": "string?", "agent": "uuid?", "extensions": "[Extension]?"},
     "Sent": {"command": "uuid", "text": "string"},
     "Answered": {"command": "uuid", "question": "uuid", "options": "[int]", "text": "string?"},
     "CancelRequested": {"command": "uuid"},
@@ -51,10 +51,19 @@
     "Option": {"label": "string", "description": "string", "recommended": "bool"},
     "Session": {"id": "uuid", "servo": "uuid", "harness": "string", "status": "Status", "connected": "bool", "questions": "[Question]", "lastStep": "string?", "title": "string", "model": "string?", "startedAt": "int", "endedAt": "int?", "workspace": "uuid?", "agent": "uuid?"},
     "Overview": {"sessions": "[Session]"},
-    "Workspace": {"id": "uuid", "name": "string", "color": "string?", "glyph": "string?", "grants": "[Grant]", "projects": "[Project]", "agent": "Agent?"},
-    "Project": {"id": "uuid", "name": "string", "grants": "[Grant]", "agents": "[Agent]?"},
+    "Workspace": {"id": "uuid", "name": "string", "color": "string?", "glyph": "string?", "grants": "[Grant]", "projects": "[Project]", "agent": "Agent?", "extensions": "[Extension]?"},
+    "Project": {"id": "uuid", "name": "string", "grants": "[Grant]", "agents": "[Agent]?", "extensions": "[Extension]?"},
     "Agent": {"id": "uuid", "name": "string", "main": "bool", "color": "string?", "detail": "string?"},
-    "Grant": {"id": "uuid", "connector": "string", "resource": "string", "hint": "string"}
+    "Grant": {"id": "uuid", "connector": "string", "resource": "string", "hint": "string"},
+    "Extension": {"id": "uuid", "source": "string", "path": "string?", "commit": "string", "name": "string"},
+    "AddExtension": {"id": "uuid", "workspace": "uuid?", "project": "uuid?", "source": "string", "path": "string?", "commit": "string", "name": "string"},
+    "RemoveExtension": {"id": "uuid", "extension": "uuid"},
+    "Inspect": {"id": "uuid", "source": "string", "path": "string?", "ref": "string?", "from": "string?", "servo": "uuid?"},
+    "Inspected": {"id": "uuid", "commit": "string?", "kind": "string?", "name": "string?", "description": "string?", "version": "string?", "skills": "[Skill]?", "commands": "[string]?", "agents": "[string]?", "hooks": "[Hook]?", "servers": "[Server]?", "lsp": "[Server]?", "other": "[string]?", "files": "[ExtensionFile]?", "filesCut": "bool?", "diff": "string?", "diffCut": "bool?", "error": "string?"},
+    "Skill": {"name": "string", "description": "string", "tools": "[string]?"},
+    "Hook": {"event": "string", "type": "string", "run": "string"},
+    "Server": {"name": "string", "run": "string"},
+    "ExtensionFile": {"path": "string", "size": "int", "executable": "bool", "link": "string?"}
   },
   "unions": {
     "Message": {"tag": "t", "cases": {
@@ -77,7 +86,11 @@
       "start": "Start",
       "reply": "Reply",
       "stop": "Stop",
-      "part": "Part"
+      "part": "Part",
+      "addExtension": "AddExtension",
+      "removeExtension": "RemoveExtension",
+      "inspect": "Inspect",
+      "inspected": "Inspected"
     }},
     "EventBody": {"tag": "kind", "cases": {
       "started": "Started",

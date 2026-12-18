@@ -5,7 +5,9 @@ import Testing
 @testable import Magos
 
 private func workspace(_ name: String, id: UUID = UUID()) -> Workspace {
-  Workspace(id: id, name: name, color: nil, glyph: nil, grants: [], projects: [], agent: nil)
+  Workspace(
+    id: id, name: name, color: nil, glyph: nil, grants: [], projects: [], agent: nil,
+    extensions: nil)
 }
 
 private func session(
@@ -23,7 +25,7 @@ private func session(
 }
 
 private func project(_ name: String, agents: [Agent]?, id: UUID = UUID()) -> Project {
-  Project(id: id, name: name, grants: [], agents: agents)
+  Project(id: id, name: name, grants: [], agents: agents, extensions: nil)
 }
 
 @MainActor

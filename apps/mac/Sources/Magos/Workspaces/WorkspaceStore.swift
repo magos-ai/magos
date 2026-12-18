@@ -57,7 +57,7 @@ final class WorkspaceStore {
     // (ADR 0009).
     let workspace = Workspace(
       id: id, name: cut, color: color, glyph: glyph, grants: [], projects: [],
-      agent: Agent(id: id, name: cut, main: true, color: nil, detail: nil))
+      agent: Agent(id: id, name: cut, main: true, color: nil, detail: nil), extensions: nil)
     waiting.insert(workspace.id)
     if select {
       selecting = workspace.id
@@ -92,7 +92,7 @@ final class WorkspaceStore {
     // The core makes the main agent of a project with the id of its add
     // (ADR 0009).
     let main = Agent(id: id, name: cut, main: true, color: look?.color, detail: look?.detail)
-    let project = Project(id: id, name: cut, grants: [], agents: [main])
+    let project = Project(id: id, name: cut, grants: [], agents: [main], extensions: nil)
     waiting.insert(id)
     selecting = id
     let message = Message.addProject(

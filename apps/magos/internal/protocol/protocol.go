@@ -54,13 +54,14 @@ const (
 )
 
 type Hello struct {
-	Role     Role        `json:"role"`
-	Version  int64       `json:"version"`
-	Servo    *uuid.UUID  `json:"servo,omitzero"`
-	Live     []uuid.UUID `json:"live"`
-	Last     *int64      `json:"last,omitzero"`
-	Cursor   *Cursor     `json:"cursor,omitzero"`
-	Overview *bool       `json:"overview,omitzero"`
+	Role       Role        `json:"role"`
+	Version    int64       `json:"version"`
+	Servo      *uuid.UUID  `json:"servo,omitzero"`
+	Live       []uuid.UUID `json:"live"`
+	Last       *int64      `json:"last,omitzero"`
+	Cursor     *Cursor     `json:"cursor,omitzero"`
+	Overview   *bool       `json:"overview,omitzero"`
+	Extensions *[]string   `json:"extensions,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Hello that misses a field that is not
@@ -520,11 +521,12 @@ func (v CommandResult) MarshalJSONTo(enc *jsontext.Encoder) error {
 }
 
 type Start struct {
-	ID         uuid.UUID `json:"id"`
-	Session    uuid.UUID `json:"session"`
-	Harness    string    `json:"harness"`
-	Prompt     string    `json:"prompt"`
-	Repository *string   `json:"repository,omitzero"`
+	ID         uuid.UUID    `json:"id"`
+	Session    uuid.UUID    `json:"session"`
+	Harness    string       `json:"harness"`
+	Prompt     string       `json:"prompt"`
+	Repository *string      `json:"repository,omitzero"`
+	Extensions *[]Extension `json:"extensions,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Start that misses a field that is not
@@ -908,14 +910,15 @@ func (v Ended) MarshalJSONTo(enc *jsontext.Encoder) error {
 }
 
 type Dispatched struct {
-	Command    uuid.UUID  `json:"command"`
-	Servo      uuid.UUID  `json:"servo"`
-	Harness    string     `json:"harness"`
-	Prompt     string     `json:"prompt"`
-	Workspace  *uuid.UUID `json:"workspace,omitzero"`
-	Project    *uuid.UUID `json:"project,omitzero"`
-	Repository *string    `json:"repository,omitzero"`
-	Agent      *uuid.UUID `json:"agent,omitzero"`
+	Command    uuid.UUID    `json:"command"`
+	Servo      uuid.UUID    `json:"servo"`
+	Harness    string       `json:"harness"`
+	Prompt     string       `json:"prompt"`
+	Workspace  *uuid.UUID   `json:"workspace,omitzero"`
+	Project    *uuid.UUID   `json:"project,omitzero"`
+	Repository *string      `json:"repository,omitzero"`
+	Agent      *uuid.UUID   `json:"agent,omitzero"`
+	Extensions *[]Extension `json:"extensions,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Dispatched that misses a field that is not
@@ -1191,13 +1194,14 @@ func (v *Overview) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 }
 
 type Workspace struct {
-	ID       uuid.UUID `json:"id"`
-	Name     string    `json:"name"`
-	Color    *string   `json:"color,omitzero"`
-	Glyph    *string   `json:"glyph,omitzero"`
-	Grants   []Grant   `json:"grants"`
-	Projects []Project `json:"projects"`
-	Agent    *Agent    `json:"agent,omitzero"`
+	ID         uuid.UUID    `json:"id"`
+	Name       string       `json:"name"`
+	Color      *string      `json:"color,omitzero"`
+	Glyph      *string      `json:"glyph,omitzero"`
+	Grants     []Grant      `json:"grants"`
+	Projects   []Project    `json:"projects"`
+	Agent      *Agent       `json:"agent,omitzero"`
+	Extensions *[]Extension `json:"extensions,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Workspace that misses a field that is not
@@ -1212,10 +1216,11 @@ func (v *Workspace) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 }
 
 type Project struct {
-	ID     uuid.UUID `json:"id"`
-	Name   string    `json:"name"`
-	Grants []Grant   `json:"grants"`
-	Agents *[]Agent  `json:"agents,omitzero"`
+	ID         uuid.UUID    `json:"id"`
+	Name       string       `json:"name"`
+	Grants     []Grant      `json:"grants"`
+	Agents     *[]Agent     `json:"agents,omitzero"`
+	Extensions *[]Extension `json:"extensions,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Project that misses a field that is not
@@ -1263,6 +1268,226 @@ func (v *Grant) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 		return err
 	}
 	type plain Grant
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+type Extension struct {
+	ID     uuid.UUID `json:"id"`
+	Source string    `json:"source"`
+	Path   *string   `json:"path,omitzero"`
+	Commit string    `json:"commit"`
+	Name   string    `json:"name"`
+}
+
+// UnmarshalJSONFrom refuses a Extension that misses a field that is not
+// optional, or gives it as null.
+func (v *Extension) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Extension", "id", "source", "commit", "name")
+	if err != nil {
+		return err
+	}
+	type plain Extension
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+type AddExtension struct {
+	ID        uuid.UUID  `json:"id"`
+	Workspace *uuid.UUID `json:"workspace,omitzero"`
+	Project   *uuid.UUID `json:"project,omitzero"`
+	Source    string     `json:"source"`
+	Path      *string    `json:"path,omitzero"`
+	Commit    string     `json:"commit"`
+	Name      string     `json:"name"`
+}
+
+// UnmarshalJSONFrom refuses a AddExtension that misses a field that is not
+// optional, or gives it as null.
+func (v *AddExtension) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "AddExtension", "id", "source", "commit", "name")
+	if err != nil {
+		return err
+	}
+	type plain AddExtension
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+func (AddExtension) isMessage() {}
+
+// MarshalJSONTo writes the tag of AddExtension first, and then its fields.
+func (v AddExtension) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain AddExtension
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"addExtension", plain(v)})
+}
+
+type RemoveExtension struct {
+	ID        uuid.UUID `json:"id"`
+	Extension uuid.UUID `json:"extension"`
+}
+
+// UnmarshalJSONFrom refuses a RemoveExtension that misses a field that is not
+// optional, or gives it as null.
+func (v *RemoveExtension) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "RemoveExtension", "id", "extension")
+	if err != nil {
+		return err
+	}
+	type plain RemoveExtension
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+func (RemoveExtension) isMessage() {}
+
+// MarshalJSONTo writes the tag of RemoveExtension first, and then its fields.
+func (v RemoveExtension) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain RemoveExtension
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"removeExtension", plain(v)})
+}
+
+type Inspect struct {
+	ID     uuid.UUID  `json:"id"`
+	Source string     `json:"source"`
+	Path   *string    `json:"path,omitzero"`
+	Ref    *string    `json:"ref,omitzero"`
+	From   *string    `json:"from,omitzero"`
+	Servo  *uuid.UUID `json:"servo,omitzero"`
+}
+
+// UnmarshalJSONFrom refuses a Inspect that misses a field that is not
+// optional, or gives it as null.
+func (v *Inspect) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Inspect", "id", "source")
+	if err != nil {
+		return err
+	}
+	type plain Inspect
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+func (Inspect) isMessage() {}
+
+// MarshalJSONTo writes the tag of Inspect first, and then its fields.
+func (v Inspect) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Inspect
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"inspect", plain(v)})
+}
+
+type Inspected struct {
+	ID          uuid.UUID        `json:"id"`
+	Commit      *string          `json:"commit,omitzero"`
+	Kind        *string          `json:"kind,omitzero"`
+	Name        *string          `json:"name,omitzero"`
+	Description *string          `json:"description,omitzero"`
+	Version     *string          `json:"version,omitzero"`
+	Skills      *[]Skill         `json:"skills,omitzero"`
+	Commands    *[]string        `json:"commands,omitzero"`
+	Agents      *[]string        `json:"agents,omitzero"`
+	Hooks       *[]Hook          `json:"hooks,omitzero"`
+	Servers     *[]Server        `json:"servers,omitzero"`
+	Lsp         *[]Server        `json:"lsp,omitzero"`
+	Other       *[]string        `json:"other,omitzero"`
+	Files       *[]ExtensionFile `json:"files,omitzero"`
+	FilesCut    *bool            `json:"filesCut,omitzero"`
+	Diff        *string          `json:"diff,omitzero"`
+	DiffCut     *bool            `json:"diffCut,omitzero"`
+	Error       *string          `json:"error,omitzero"`
+}
+
+// UnmarshalJSONFrom refuses a Inspected that misses a field that is not
+// optional, or gives it as null.
+func (v *Inspected) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Inspected", "id")
+	if err != nil {
+		return err
+	}
+	type plain Inspected
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+func (Inspected) isMessage() {}
+
+// MarshalJSONTo writes the tag of Inspected first, and then its fields.
+func (v Inspected) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Inspected
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"inspected", plain(v)})
+}
+
+type Skill struct {
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	Tools       *[]string `json:"tools,omitzero"`
+}
+
+// UnmarshalJSONFrom refuses a Skill that misses a field that is not
+// optional, or gives it as null.
+func (v *Skill) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Skill", "name", "description")
+	if err != nil {
+		return err
+	}
+	type plain Skill
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+type Hook struct {
+	Event string `json:"event"`
+	Type  string `json:"type"`
+	Run   string `json:"run"`
+}
+
+// UnmarshalJSONFrom refuses a Hook that misses a field that is not
+// optional, or gives it as null.
+func (v *Hook) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Hook", "event", "type", "run")
+	if err != nil {
+		return err
+	}
+	type plain Hook
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+type Server struct {
+	Name string `json:"name"`
+	Run  string `json:"run"`
+}
+
+// UnmarshalJSONFrom refuses a Server that misses a field that is not
+// optional, or gives it as null.
+func (v *Server) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Server", "name", "run")
+	if err != nil {
+		return err
+	}
+	type plain Server
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+type ExtensionFile struct {
+	Path       string  `json:"path"`
+	Size       int64   `json:"size"`
+	Executable bool    `json:"executable"`
+	Link       *string `json:"link,omitzero"`
+}
+
+// UnmarshalJSONFrom refuses a ExtensionFile that misses a field that is not
+// optional, or gives it as null.
+func (v *ExtensionFile) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "ExtensionFile", "path", "size", "executable")
+	if err != nil {
+		return err
+	}
+	type plain ExtensionFile
 	return json.Unmarshal(val, (*plain)(v), options)
 }
 
@@ -1374,6 +1599,22 @@ func unmarshalMessage(dec *jsontext.Decoder, v *Message) error {
 		*v = c
 	case "part":
 		var c Part
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "addExtension":
+		var c AddExtension
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "removeExtension":
+		var c RemoveExtension
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "inspect":
+		var c Inspect
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "inspected":
+		var c Inspected
 		err = json.Unmarshal(val, &c, options)
 		*v = c
 	default:

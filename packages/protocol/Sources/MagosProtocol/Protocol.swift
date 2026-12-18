@@ -45,8 +45,9 @@ public struct Hello: Codable, Sendable, Equatable {
   public var last: Int?
   public var cursor: Cursor?
   public var overview: Bool?
+  public var extensions: [String]?
 
-  public init(role: Role, version: Int, servo: UUID?, live: [UUID], last: Int?, cursor: Cursor?, overview: Bool?) {
+  public init(role: Role, version: Int, servo: UUID?, live: [UUID], last: Int?, cursor: Cursor?, overview: Bool?, extensions: [String]?) {
     self.role = role
     self.version = version
     self.servo = servo
@@ -54,6 +55,7 @@ public struct Hello: Codable, Sendable, Equatable {
     self.last = last
     self.cursor = cursor
     self.overview = overview
+    self.extensions = extensions
   }
 }
 
@@ -271,13 +273,15 @@ public struct Start: Codable, Sendable, Equatable {
   public var harness: String
   public var prompt: String
   public var repository: String?
+  public var extensions: [Extension]?
 
-  public init(id: UUID, session: UUID, harness: String, prompt: String, repository: String?) {
+  public init(id: UUID, session: UUID, harness: String, prompt: String, repository: String?, extensions: [Extension]?) {
     self.id = id
     self.session = session
     self.harness = harness
     self.prompt = prompt
     self.repository = repository
+    self.extensions = extensions
   }
 }
 
@@ -448,8 +452,9 @@ public struct Dispatched: Codable, Sendable, Equatable {
   public var project: UUID?
   public var repository: String?
   public var agent: UUID?
+  public var extensions: [Extension]?
 
-  public init(command: UUID, servo: UUID, harness: String, prompt: String, workspace: UUID?, project: UUID?, repository: String?, agent: UUID?) {
+  public init(command: UUID, servo: UUID, harness: String, prompt: String, workspace: UUID?, project: UUID?, repository: String?, agent: UUID?, extensions: [Extension]?) {
     self.command = command
     self.servo = servo
     self.harness = harness
@@ -458,6 +463,7 @@ public struct Dispatched: Codable, Sendable, Equatable {
     self.project = project
     self.repository = repository
     self.agent = agent
+    self.extensions = extensions
   }
 }
 
@@ -595,8 +601,9 @@ public struct Workspace: Codable, Sendable, Equatable {
   public var grants: [Grant]
   public var projects: [Project]
   public var agent: Agent?
+  public var extensions: [Extension]?
 
-  public init(id: UUID, name: String, color: String?, glyph: String?, grants: [Grant], projects: [Project], agent: Agent?) {
+  public init(id: UUID, name: String, color: String?, glyph: String?, grants: [Grant], projects: [Project], agent: Agent?, extensions: [Extension]?) {
     self.id = id
     self.name = name
     self.color = color
@@ -604,6 +611,7 @@ public struct Workspace: Codable, Sendable, Equatable {
     self.grants = grants
     self.projects = projects
     self.agent = agent
+    self.extensions = extensions
   }
 }
 
@@ -612,12 +620,14 @@ public struct Project: Codable, Sendable, Equatable {
   public var name: String
   public var grants: [Grant]
   public var agents: [Agent]?
+  public var extensions: [Extension]?
 
-  public init(id: UUID, name: String, grants: [Grant], agents: [Agent]?) {
+  public init(id: UUID, name: String, grants: [Grant], agents: [Agent]?, extensions: [Extension]?) {
     self.id = id
     self.name = name
     self.grants = grants
     self.agents = agents
+    self.extensions = extensions
   }
 }
 
@@ -651,6 +661,160 @@ public struct Grant: Codable, Sendable, Equatable {
   }
 }
 
+public struct Extension: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var source: String
+  public var path: String?
+  public var commit: String
+  public var name: String
+
+  public init(id: UUID, source: String, path: String?, commit: String, name: String) {
+    self.id = id
+    self.source = source
+    self.path = path
+    self.commit = commit
+    self.name = name
+  }
+}
+
+public struct AddExtension: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var workspace: UUID?
+  public var project: UUID?
+  public var source: String
+  public var path: String?
+  public var commit: String
+  public var name: String
+
+  public init(id: UUID, workspace: UUID?, project: UUID?, source: String, path: String?, commit: String, name: String) {
+    self.id = id
+    self.workspace = workspace
+    self.project = project
+    self.source = source
+    self.path = path
+    self.commit = commit
+    self.name = name
+  }
+}
+
+public struct RemoveExtension: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var `extension`: UUID
+
+  public init(id: UUID, `extension`: UUID) {
+    self.id = id
+    self.`extension` = `extension`
+  }
+}
+
+public struct Inspect: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var source: String
+  public var path: String?
+  public var ref: String?
+  public var from: String?
+  public var servo: UUID?
+
+  public init(id: UUID, source: String, path: String?, ref: String?, from: String?, servo: UUID?) {
+    self.id = id
+    self.source = source
+    self.path = path
+    self.ref = ref
+    self.from = from
+    self.servo = servo
+  }
+}
+
+public struct Inspected: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var commit: String?
+  public var kind: String?
+  public var name: String?
+  public var description: String?
+  public var version: String?
+  public var skills: [Skill]?
+  public var commands: [String]?
+  public var agents: [String]?
+  public var hooks: [Hook]?
+  public var servers: [Server]?
+  public var lsp: [Server]?
+  public var other: [String]?
+  public var files: [ExtensionFile]?
+  public var filesCut: Bool?
+  public var diff: String?
+  public var diffCut: Bool?
+  public var error: String?
+
+  public init(id: UUID, commit: String?, kind: String?, name: String?, description: String?, version: String?, skills: [Skill]?, commands: [String]?, agents: [String]?, hooks: [Hook]?, servers: [Server]?, lsp: [Server]?, other: [String]?, files: [ExtensionFile]?, filesCut: Bool?, diff: String?, diffCut: Bool?, error: String?) {
+    self.id = id
+    self.commit = commit
+    self.kind = kind
+    self.name = name
+    self.description = description
+    self.version = version
+    self.skills = skills
+    self.commands = commands
+    self.agents = agents
+    self.hooks = hooks
+    self.servers = servers
+    self.lsp = lsp
+    self.other = other
+    self.files = files
+    self.filesCut = filesCut
+    self.diff = diff
+    self.diffCut = diffCut
+    self.error = error
+  }
+}
+
+public struct Skill: Codable, Sendable, Equatable {
+  public var name: String
+  public var description: String
+  public var tools: [String]?
+
+  public init(name: String, description: String, tools: [String]?) {
+    self.name = name
+    self.description = description
+    self.tools = tools
+  }
+}
+
+public struct Hook: Codable, Sendable, Equatable {
+  public var event: String
+  public var type: String
+  public var run: String
+
+  public init(event: String, type: String, run: String) {
+    self.event = event
+    self.type = type
+    self.run = run
+  }
+}
+
+public struct Server: Codable, Sendable, Equatable {
+  public var name: String
+  public var run: String
+
+  public init(name: String, run: String) {
+    self.name = name
+    self.run = run
+  }
+}
+
+public struct ExtensionFile: Codable, Sendable, Equatable {
+  public var path: String
+  public var size: Int
+  public var executable: Bool
+  public var link: String?
+
+  public init(path: String, size: Int, executable: Bool, link: String?) {
+    self.path = path
+    self.size = size
+    self.executable = executable
+    self.link = link
+  }
+}
+
 public enum Message: Codable, Sendable, Equatable {
   case hello(Hello)
   case welcome(Welcome)
@@ -672,6 +836,10 @@ public enum Message: Codable, Sendable, Equatable {
   case reply(Reply)
   case stop(Stop)
   case part(Part)
+  case addExtension(AddExtension)
+  case removeExtension(RemoveExtension)
+  case inspect(Inspect)
+  case inspected(Inspected)
   /// A tag that this side does not know.
   case unknown(String)
 
@@ -704,6 +872,10 @@ public enum Message: Codable, Sendable, Equatable {
     case "reply": self = try .reply(Reply(from: decoder))
     case "stop": self = try .stop(Stop(from: decoder))
     case "part": self = try .part(Part(from: decoder))
+    case "addExtension": self = try .addExtension(AddExtension(from: decoder))
+    case "removeExtension": self = try .removeExtension(RemoveExtension(from: decoder))
+    case "inspect": self = try .inspect(Inspect(from: decoder))
+    case "inspected": self = try .inspected(Inspected(from: decoder))
     default: self = .unknown(tag)
     }
   }
@@ -771,6 +943,18 @@ public enum Message: Codable, Sendable, Equatable {
       try value.encode(to: encoder)
     case .part(let value):
       try container.encode("part", forKey: .tag)
+      try value.encode(to: encoder)
+    case .addExtension(let value):
+      try container.encode("addExtension", forKey: .tag)
+      try value.encode(to: encoder)
+    case .removeExtension(let value):
+      try container.encode("removeExtension", forKey: .tag)
+      try value.encode(to: encoder)
+    case .inspect(let value):
+      try container.encode("inspect", forKey: .tag)
+      try value.encode(to: encoder)
+    case .inspected(let value):
+      try container.encode("inspected", forKey: .tag)
       try value.encode(to: encoder)
     case .unknown(let tag):
       throw EncodingError.invalidValue(
