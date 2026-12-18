@@ -31,7 +31,8 @@ import (
 // "exit: " for its exit code in a case by hand, and "event: " for an event
 // body that the Servo emitted, with no Taken, and a question with the nil id.
 // The line restartLine comes between the lines of a harness process and the
-// lines of the process that resumed it.
+// lines of the process that resumed it. A replay takes it with no trailing
+// space too, as an editor can trim it.
 const restartLine = "restart: "
 
 // recordedCase is a recorded session: the prompt of its start, and the
@@ -299,7 +300,7 @@ func play(t *testing.T, stream []string) func() (harnessProc, error) {
 	t.Helper()
 	parts := [][]string{nil}
 	for _, line := range stream {
-		if line == restartLine {
+		if strings.TrimSpace(line) == strings.TrimSpace(restartLine) {
 			parts = append(parts, nil)
 			continue
 		}

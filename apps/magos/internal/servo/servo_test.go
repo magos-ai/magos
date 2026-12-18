@@ -622,18 +622,19 @@ func TestFirstStartMakesTheStore(t *testing.T) {
 }
 
 // The taken of a reply and the reply in the row of its run go in one
-// transaction: once the core has the taken, servo.db has both.
+// transaction: once the core has the taken, servo.db has both. The session
+// runs no harness, so no event after the taken changes the row: a next
+// question or turnEnded drops a reply that went to the harness.
 func TestTakenAndItsReplyGoTogether(t *testing.T) {
 	dir := t.TempDir()
-	_, _, p := connected(t, Config{Dir: dir, Script: true})
-	// No turn ends after the reply, so the run keeps the reply: a turnEnded
-	// would drop it. The question dropped the prompt, which the script read.
-	m := p.start(Step{Step: "question", Text: "Which?"}, Step{Step: "question", Text: "And then?"})
-	p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, scriptStarted)
-	q := body[protocol.Question](p, 3, m.Session)
+	s, _, p := connected(t, Config{Dir: dir})
+	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Hello."}
+	testRun(t, s, m)
+	q := entryOf("call-1", "Which?", "a", "b").Question
+	require.True(t, s.emit(m.Session, q))
 	reply := protocol.Reply{ID: uuid.NewV7(), Session: m.Session, Question: q.ID, Options: []int64{}, Text: new("This one.")}
 	p.send(reply)
-	p.bodies(4, m.Session, protocol.Taken{Command: reply.ID})
+	p.bodies(1, m.Session, q, protocol.Taken{Command: reply.ID})
 
 	sv := loaded(t, openTestStore(t, dir))
 	taken := protocol.EventBody(protocol.Taken{Command: reply.ID})
@@ -642,9 +643,8 @@ func TestTakenAndItsReplyGoTogether(t *testing.T) {
 	require.Len(t, sv.runs, 1, "the runs")
 	r := sv.runs[0]
 	assert.Equal(t, m, r.start, "the start of the run")
-	assert.Empty(t, r.hid, "the script has no harness id")
-	assert.Empty(t, r.state.Texts, "the texts of the run after the question")
-	require.NotEmpty(t, r.state.Asked, "the questions of the run")
+	assert.Equal(t, []keptText{{ID: m.ID, Text: m.Prompt}}, r.state.Texts, "the prompt, which no harness read, is a text of the run")
+	require.Len(t, r.state.Asked, 1, "the questions of the run")
 	same(t, r.state.Asked[0].Question, q)
 	same(t, r.state.Asked[0].Reply, reply)
 }

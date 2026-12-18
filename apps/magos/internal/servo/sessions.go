@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"slices"
 	"uuid"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
@@ -136,9 +135,9 @@ func (s *servo) waitsForPerson(ses *session) bool {
 
 // follow keeps the session in step with body, an event of it that gets its
 // number. A TurnEnded drops each text, and each answered question, that went
-// to the harness: the turn read them. A Question drops each text that went
-// to the harness too: the turn that asked read them, so a resume sends only
-// the texts after it. The caller holds s.mu.
+// to the harness: the turn read them. A Question drops them too, before it
+// opens: the turn that asked read them, so a resume sends only the texts
+// after it. The caller holds s.mu.
 func (ses *session) follow(body protocol.EventBody) {
 	st := &ses.run.state
 	switch b := body.(type) {
@@ -147,11 +146,10 @@ func (ses *session) follow(body protocol.EventBody) {
 		ses.ended, st.Idle = true, false
 	case protocol.TurnEnded:
 		st.Idle = true
-		st.Texts = slices.DeleteFunc(st.Texts, func(t keptText) bool { return t.Wrote })
-		st.Asked = slices.DeleteFunc(st.Asked, func(e askedEntry) bool { return e.Reply != nil && e.Wrote })
+		st.dropWritten()
 	case protocol.Question:
+		st.dropWritten()
 		st.Asked = append(st.Asked, askedEntry{Question: b})
-		st.Texts = slices.DeleteFunc(st.Texts, func(t keptText) bool { return t.Wrote })
 		st.Idle = false
 	default:
 		st.Idle = false

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -199,10 +200,10 @@ func TestTextLeavesAtTheEndOfTheTurnThatGotIt(t *testing.T) {
 	assert.Empty(t, stateOf(s, ses).Asked, "the answer left at the end of the turn after it")
 }
 
-// A question drops the texts that went to the harness before it, as the turn
-// that asked read them: a resume gives its call and no text. A send after
-// the question stays, and goes at the resume after the line.
-func TestQuestionDropsTheTextsThatWent(t *testing.T) {
+// A question drops the texts and the answers that went to the harness before
+// it, as the turn that asked read them: a resume gives its call and no text.
+// A send after the question stays, and goes at the resume after the line.
+func TestQuestionDropsWhatWentBeforeIt(t *testing.T) {
 	s, _, _ := connected(t, Config{})
 	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Hello."}
 	ses, r := testRun(t, s, m)
@@ -224,6 +225,17 @@ func TestQuestionDropsTheTextsThatWent(t *testing.T) {
 	assert.Equal(t, sentWords+"\n\nAlso the docs.", re.text, "the first message of a resume")
 	assert.Equal(t, []uuid.UUID{send.ID}, re.ids, "the ids of the texts of a resume")
 	assert.Len(t, re.calls, 1, "the open calls of a resume")
+
+	// The answer of the call goes as its control_response, and the model asks
+	// again in the same turn.
+	for _, e := range stateOf(s, ses).Asked {
+		s.forward(t.Context(), protocol.Reply{ID: uuid.NewV7(), Session: m.Session, Question: e.Question.ID, Options: []int64{0}})
+	}
+	c.inbox(r, s.take(ses))
+	require.True(t, c.line(r, []byte(strings.NewReplacer(`"r1"`, `"r2"`, `"q1"`, `"q2"`).Replace(askRequest))))
+	re = resumeOf(stateOf(s, ses))
+	assert.Empty(t, re.text, "the first message of a resume after the second call")
+	assert.Len(t, re.calls, 1, "the open calls of a resume after the second call")
 }
 
 // restarted is a Servo that started on a data folder that a Servo used

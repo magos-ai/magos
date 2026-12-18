@@ -59,3 +59,10 @@ func (st *runState) openEntry(q uuid.UUID) *askedEntry {
 func (st *runState) hasOpen() bool {
 	return slices.ContainsFunc(st.Asked, func(e askedEntry) bool { return e.Reply == nil })
 }
+
+// dropWritten drops each text, and each answered question, that went to the
+// harness.
+func (st *runState) dropWritten() {
+	st.Texts = slices.DeleteFunc(st.Texts, func(t keptText) bool { return t.Wrote })
+	st.Asked = slices.DeleteFunc(st.Asked, func(e askedEntry) bool { return e.Reply != nil && e.Wrote })
+}
