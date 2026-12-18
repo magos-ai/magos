@@ -59,6 +59,9 @@ func parseScript(prompt string) ([]Step, error) {
 // as one line of JSON, and then gives its events. A question waits for its
 // reply, and a turn for a send. The script ends after an end or its last
 // step, at a stop, at an event that does not fit, and when the Servo stops.
+// The last event of each step keeps the next step in the run, so a resume
+// goes on from there, and first waits for the forward that the step before
+// it waits for, unless it came. A resume starts with no last file.
 func (s *servo) script(ctx context.Context, sid uuid.UUID, ses *session, steps []Step) {
 	logFile, err := os.OpenFile(s.logPath(sid), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
 	if err != nil {
@@ -66,11 +69,22 @@ func (s *servo) script(ctx context.Context, sid uuid.UUID, ses *session, steps [
 		return
 	}
 	defer logFile.Close()
-	if !s.emit(sid, protocol.Started{Harness: "script", Model: "script"}) {
+	// The script writes to no harness: it marks as written what it takes,
+	// so a turnEnded drops it, as for an adapter.
+	r := &harnessRun{s: s, sid: sid}
+	r.wrote(ses.run.start.ID)
+	s.mu.Lock()
+	next := min(ses.run.state.Step, len(steps))
+	s.mu.Unlock()
+	if next == 0 && !s.emit(sid, protocol.Started{Harness: "script", Model: "script"}) {
+		return
+	}
+	if next > 0 && !s.await(ctx, r, ses, steps[next-1].Step) {
 		return
 	}
 	var last []protocol.Attachment
-	for i, st := range steps {
+	for i := next; i < len(steps); i++ {
+		st := steps[i]
 		if s.stopped(ctx, sid) {
 			return
 		}
@@ -89,27 +103,20 @@ func (s *servo) script(ctx context.Context, sid uuid.UUID, ses *session, steps [
 			}
 			return
 		}
-		for _, b := range events {
-			if !s.emit(sid, b) {
+		for j, b := range events {
+			step := 0
+			if j == len(events)-1 {
+				step = i + 1
+			}
+			if !s.emitStep(sid, b, step) {
 				return
 			}
 			if f, ok := b.(protocol.FileRef); ok {
 				last = []protocol.Attachment{f}
 			}
 		}
-		switch st.Step {
-		case "end":
+		if st.Step == "end" || !s.await(ctx, r, ses, st.Step) {
 			return
-		case "question", "turn":
-			select {
-			case <-ses.got:
-				// The script takes only the signal: awaits let in only the
-				// forward that it waits for.
-				s.take(ses)
-			case <-ctx.Done():
-				s.stopped(ctx, sid)
-				return
-			}
 		}
 	}
 	// A stop during the last step comes after the check at the top of the loop.
@@ -149,4 +156,71 @@ func (s *servo) events(ctx context.Context, st Step, n int, last []protocol.Atta
 		return []protocol.EventBody{protocol.TurnEnded{}}, nil
 	}
 	return []protocol.EventBody{protocol.Ended{Outcome: cmp.Or(st.Outcome, protocol.EndingDone), Text: st.Text}}, nil
+}
+
+// emitStep emits body as emit does. A step above 0 becomes the next step of
+// the run in the same hold of s.mu, so the row that goes with body holds it:
+// the last event of a step gives the step after it.
+func (s *servo) emitStep(sid uuid.UUID, body protocol.EventBody, step int) bool {
+	b, ok := fitted(sid, body)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ses := s.sessions[sid]; ses != nil && step > 0 {
+		ses.run.state.Step = step
+	}
+	s.number(sid, b)
+	return ok
+}
+
+// await waits after a step of the kind until the run of ses holds the
+// forward that the step waits for: the reply of a question, or a send after
+// a turn. The steps of other kinds wait for none. It reports false when ctx
+// ends, after stopped.
+func (s *servo) await(ctx context.Context, r *harnessRun, ses *session, kind string) bool {
+	if kind != "question" && kind != "turn" {
+		return true
+	}
+	for !took(r, ses, kind) {
+		select {
+		case <-ses.got:
+		case <-ctx.Done():
+			s.stopped(ctx, r.sid)
+			return false
+		}
+	}
+	return true
+}
+
+// took takes the forward that a step of the kind waits for, when the run of
+// ses holds it, and reports whether it did. After a question, it came when
+// no question is open. After a turn, it came when the run keeps a text, as
+// the turnEnded dropped each text that the script had taken. It marks the
+// texts and the replies of the run as written, and empties the inbox: the
+// forward is in the run.
+func took(r *harnessRun, ses *session, kind string) bool {
+	came := false
+	r.change(func(rn *run) bool {
+		st := &rn.state
+		came = len(st.Texts) > 0
+		if kind == "question" {
+			came = !st.hasOpen()
+		}
+		if !came {
+			return false
+		}
+		ses.inbox = nil
+		changed := false
+		for i := range st.Texts {
+			if t := &st.Texts[i]; !t.Wrote {
+				t.Wrote, changed = true, true
+			}
+		}
+		for i := range st.Asked {
+			if e := &st.Asked[i]; e.Reply != nil && !e.Wrote {
+				e.Wrote, changed = true, true
+			}
+		}
+		return changed
+	})
+	return came
 }

@@ -83,7 +83,7 @@ func (s *servo) forward(ctx context.Context, m protocol.Message) {
 		}
 		s.running.Go(func() {
 			defer stop(nil)
-			s.runHarness(sctx, ses, m)
+			s.runHarness(sctx, ses, m, nil)
 		})
 	case protocol.Stop:
 		ses.run.state.Stopped = true
@@ -171,17 +171,18 @@ func (ses *session) awaits(m protocol.Message) bool {
 	return false
 }
 
-// runHarness runs the harness of the session m starts until it ends. ctx
-// ends at a stop of the session, with the cause errStopped, and when the
-// Servo stops.
-func (s *servo) runHarness(ctx context.Context, ses *session, m protocol.Start) {
+// runHarness runs the harness of the session m starts until it ends. re is
+// nil at a start, and else the resume of the harness session of the run; the
+// script resumes from the step of its state. ctx ends at a stop of the
+// session, with the cause errStopped, and when the Servo stops.
+func (s *servo) runHarness(ctx context.Context, ses *session, m protocol.Start, re *resumption) {
 	sid := m.Session
 	switch {
 	case m.Harness == "claude":
-		s.runProcess(ctx, ses, &claudeHarness{calls: map[string]*askCall{}}, nil)
+		s.runProcess(ctx, ses, &claudeHarness{calls: map[string]*askCall{}}, re)
 		return
 	case m.Harness == "codex":
-		s.runProcess(ctx, ses, newCodexHarness(), nil)
+		s.runProcess(ctx, ses, newCodexHarness(), re)
 		return
 	case !s.cfg.Script || m.Harness != "script":
 		s.emit(sid, failed(fmt.Sprintf("this Servo has no harness %q", m.Harness)))

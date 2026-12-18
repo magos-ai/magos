@@ -159,7 +159,7 @@ func (s *servo) serve(ctx context.Context, nc net.Conn) (bool, error) {
 		}
 		switch m := m.(type) {
 		case protocol.Welcome:
-			if !s.welcome(c, m) {
+			if !s.welcome(ctx, c, m) {
 				return welcomed, nil
 			}
 			welcomed = true
@@ -185,8 +185,9 @@ func (s *servo) serve(ctx context.Context, nc net.Conn) (bool, error) {
 // welcome of servo.db gives the id of its core. A welcome of another core
 // drops the runs and the queue, and then c must close. The first welcome of
 // the process, or the first after such a drop, gives the next number. Each
-// one drops the events up to stored, and lets c send the rest.
-func (s *servo) welcome(c *conn, w protocol.Welcome) bool {
+// one drops the events up to stored, and lets c send the rest. Then the runs
+// of servo.db resume, after the events that c sends again.
+func (s *servo) welcome(ctx context.Context, c *conn, w protocol.Welcome) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.failed {
@@ -210,6 +211,7 @@ func (s *servo) welcome(c *conn, w protocol.Welcome) bool {
 	c.welcomed = true
 	s.conn = c
 	s.wakeWriter()
+	s.resumeLoaded(ctx)
 	return true
 }
 
@@ -236,7 +238,7 @@ func (s *servo) forget(core uuid.UUID) {
 	}
 	log.Printf("[WARN] dropped %d runs and %d events with no ack: the core %v is not the core %v of servo.db",
 		runs, len(s.queue), core, s.core)
-	s.queue = nil
+	s.queue, s.loaded = nil, nil
 	s.core, s.next, s.last = core, 0, 0
 }
 
@@ -326,6 +328,17 @@ func bySeq(e protocol.Event, seq int64) int { return cmp.Compare(e.Seq, seq) }
 // Ended{failed} in its place, and reports false: the session ends. Else it
 // reports true.
 func (s *servo) emit(session uuid.UUID, body protocol.EventBody) bool {
+	b, ok := fitted(session, body)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.number(session, b)
+	return ok
+}
+
+// fitted gives body as fit cuts it, and reports whether it fit. A body that
+// does not fit or does not encode is logged, and gives Ended{failed} of the
+// session in its place.
+func fitted(session uuid.UUID, body protocol.EventBody) (protocol.EventBody, bool) {
 	b, ok, err := fit(body)
 	switch {
 	case err != nil:
@@ -338,10 +351,7 @@ func (s *servo) emit(session uuid.UUID, body protocol.EventBody) bool {
 		log.Printf("[WARN] dropped: session %v: the %s of %d bytes does not fit in a message", session, protocol.Name(body), len(raw))
 		b = failed(fmt.Sprintf("an event of %d bytes does not fit in a message", len(raw)))
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.number(session, b)
-	return ok
+	return b, ok
 }
 
 // number gives body the next number, stores it, puts it in the queue, and

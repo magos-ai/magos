@@ -1,6 +1,7 @@
 package servo
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"strings"
@@ -19,6 +20,14 @@ const (
 	// sentText comes before the texts of the person in the first message of a
 	// resume.
 	sentText = "Before the restart the person sent these messages. Some of them can be in your history already:"
+	// crashLoopText ends a run at its maxQuickResumes-th quick resume of a cut
+	// turn.
+	crashLoopText = "Magos restarted this session 3 times within a minute each, and stopped it"
+	// quickResume is the longest time between two resumes of a run that
+	// count as quick, and maxQuickResumes the count of quick resumes of a cut
+	// turn at which the run does not resume.
+	quickResume     = 60 * time.Second
+	maxQuickResumes = 3
 	// goneWait is the pause between two checks that the old group of a run
 	// is gone.
 	goneWait = 10 * time.Millisecond
@@ -30,6 +39,116 @@ type resumption struct {
 	calls []*questionCall // the calls with an open question, with the replies that the state holds
 	text  string          // the first message, and "" for none
 	ids   []uuid.UUID     // the ids of the texts and of the questions in text
+}
+
+// resumeLoaded resumes each run of servo.db, each in a goroutine of its own,
+// whose ctx is the ctx of the session. The first welcome calls it, under
+// s.mu.
+func (s *servo) resumeLoaded(ctx context.Context) {
+	for _, ses := range s.loaded {
+		sctx, stop := context.WithCancelCause(ctx)
+		ses.stop = stop
+		s.running.Go(func() {
+			defer stop(nil)
+			s.resume(sctx, ses)
+		})
+	}
+	s.loaded = nil
+}
+
+// resume runs the session ses again from its run, as a restart cut its
+// harness. A run whose stop the Servo took ends as a stop ends it. A cut turn
+// that resumes quickly for the maxQuickResumes-th time ends as failed. A run
+// whose harness has no session of its own yet starts again as at its start.
+// Else the harness resumes its session in the folder of the session, which
+// must exist, with the first message and the open calls of resumeOf. #143
+// can call it too, for a harness that ends while the Servo runs.
+func (s *servo) resume(ctx context.Context, ses *session) {
+	m := ses.run.start
+	re, end, ok := s.prepareResume(ses)
+	switch {
+	case !ok:
+		return
+	case end != nil:
+		s.emit(m.Session, end)
+		return
+	case re != nil:
+		if err := s.checkFolder(m); err != nil {
+			s.emit(m.Session, failed(err.Error()))
+			return
+		}
+	}
+	s.runHarness(ctx, ses, m, re)
+}
+
+// prepareResume takes the steps of the resume of ses that change its run,
+// under s.mu, and saves the row. It gives the end of a run that does not
+// resume, and else the resumption of its harness session: nil for the
+// script, which resumes from its step, and for a harness that starts again.
+// It reports false when the session ended already, or when a write failed.
+// It empties the inbox: the texts and the replies in it are in the state.
+func (s *servo) prepareResume(ses *session) (*resumption, protocol.EventBody, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failed || ses.ended {
+		return nil, nil, false
+	}
+	rn := &ses.run
+	st := &rn.state
+	waits := st.hasOpen()
+	if st.Stopped {
+		if st.Idle && !waits {
+			return nil, protocol.Ended{Outcome: protocol.EndingDone}, true
+		}
+		return nil, protocol.Ended{Outcome: protocol.EndingCancelled, Text: "stopped"}, true
+	}
+	save := false
+	if !st.Idle && !waits {
+		// A cut turn: a crash loop has one.
+		now := time.Now().UnixMilli()
+		if now-rn.resume < quickResume.Milliseconds() {
+			rn.quick++
+		} else {
+			rn.quick = 1
+		}
+		if rn.quick >= maxQuickResumes {
+			return nil, failed(crashLoopText), true
+		}
+		rn.resume, save = now, true
+	}
+	var re *resumption
+	ses.inbox = nil
+	switch {
+	case rn.start.Harness == "script":
+	case st.Own:
+		re = resumeOf(*st)
+	default:
+		// The harness starts again with its prompt, and then the sends that
+		// it kept. Claude Code refuses a --session-id that an old process
+		// can have made.
+		for _, t := range st.Texts {
+			if t.ID != rn.start.ID {
+				ses.inbox = append(ses.inbox, protocol.Send{ID: t.ID, Session: rn.start.Session, Text: t.Text})
+			}
+		}
+		if len(ses.inbox) > 0 {
+			select {
+			case ses.got <- struct{}{}:
+			default:
+				// A signal of a forward waits already.
+			}
+		}
+		if rn.start.Harness == "claude" {
+			rn.hid, save = uuid.NewV7().String(), true
+		}
+	}
+	if save {
+		if err := s.store.saveRun(*rn); err != nil {
+			s.fail(err)
+			return nil, nil, false
+		}
+	}
+	return re, nil, true
 }
 
 // killOld stops the process group of the harness of r that a killed Servo

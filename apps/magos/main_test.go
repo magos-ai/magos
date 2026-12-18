@@ -562,18 +562,22 @@ func TestTwoProcesses(t *testing.T) {
 	a.outcome(m, protocol.OutcomeDone)
 	a.status(s2, protocol.StatusDone)
 
-	// 10. The Servo stops while S5 waits at its turn. Its new process does not
-	// hold S5.
+	// 10. The Servo stops while S5 waits at its turn. Its new process resumes
+	// S5, which waits again, and a send ends it.
 	d5 := a.dispatch(s.since, servo.Step{Step: "text", Text: "Over to you."}, servo.Step{Step: "turn"})
 	s5 := a.session(d5)
 	turn, _ := find(a, func(e protocol.LogEntry, _ protocol.TurnEnded) bool { return *e.Session == s5 })
 	_ = sv.stop(t, syscall.SIGKILL) // A killed process exits with an error.
-	find(a, func(e protocol.LogEntry, _ protocol.ServoLost) bool { return e.Seq > turn.Seq })
+	lost, _ := find(a, func(e protocol.LogEntry, _ protocol.ServoLost) bool { return e.Seq > turn.Seq })
 	f2 := uuid.NewV7()
 	a.send(f2, protocol.Fetch{ID: f2, File: &file.ID})
 	a.outcome(f2, protocol.OutcomeUnavailable)
 	sv = s.startServo()
-	a.status(s5, protocol.StatusLost)
+	find(a, func(e protocol.LogEntry, _ protocol.ServoConnected) bool { return e.Seq > lost.Seq })
+	m5 := uuid.NewV7()
+	a.send(m5, protocol.Send{ID: m5, Session: s5, Text: "go on"})
+	a.outcome(m5, protocol.OutcomeDone)
+	a.status(s5, protocol.StatusDone)
 
 	// 11. B connects again with its cursor while S3 runs.
 	d3 := a.dispatch(s.since,
@@ -617,7 +621,7 @@ func TestTwoProcesses(t *testing.T) {
 	}
 	for id, want := range map[uuid.UUID]protocol.Status{
 		s1: protocol.StatusDone, s2: protocol.StatusDone, s3: protocol.StatusDone,
-		s4: protocol.StatusLost, s5: protocol.StatusLost,
+		s4: protocol.StatusLost, s5: protocol.StatusDone,
 	} {
 		s, ok := folded.Session(id)
 		if assert.True(t, ok, "session %v is in the fold of core.db", id) {
@@ -625,9 +629,9 @@ func TestTwoProcesses(t *testing.T) {
 		}
 	}
 
-	// In S1, S2 and S3, one answered names each question, and one taken names
-	// each command. S3 asks no question.
-	checkNamedOnce(t, log, []uuid.UUID{s1, s2, s3})
+	// In S1, S2, S3 and S5, one answered names each question, and one taken
+	// names each command. S3 and S5 ask no question.
+	checkNamedOnce(t, log, []uuid.UUID{s1, s2, s3, s5})
 
 	want := marshal(t, folded.Copy())
 	for _, cl := range []*client{a, b, c} {

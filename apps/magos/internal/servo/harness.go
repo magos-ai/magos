@@ -133,6 +133,7 @@ func (s *servo) runProcess(ctx context.Context, ses *session, h harness, re *res
 	}()
 
 	r := &harnessRun{s: s, sid: sid, bin: bin, p: p, h: h, in: make(chan []byte, inLines)}
+	r.record()
 	go r.writer()
 	h.begin(r, m, re)
 	for {
@@ -209,6 +210,20 @@ func dropItems(sid uuid.UUID, items sessionItems) {
 	if err := removeTree(items.dir); err != nil {
 		log.Printf("[WARN] session %v: %v", sid, err)
 	}
+}
+
+// record keeps the id of the process of r and its start time in the run: a
+// Servo that is killed leaves the process, and the next start kills it by
+// this record.
+func (r *harnessRun) record() {
+	since, err := procStart(r.p.pid)
+	if err != nil {
+		log.Printf("[WARN] session %v: %v", r.sid, err)
+	}
+	r.change(func(rn *run) bool {
+		rn.pid, rn.since = r.p.pid, since
+		return true
+	})
 }
 
 // emit emits body for the session of r, and reports whether it fit.

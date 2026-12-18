@@ -2,8 +2,12 @@ package servo
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
+	"syscall"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/stretchr/testify/assert"
@@ -193,4 +197,297 @@ func TestTextLeavesAtTheEndOfTheTurnThatGotIt(t *testing.T) {
 	}
 	feed(resultText)
 	assert.Empty(t, stateOf(s, ses).Asked, "the answer left at the end of the turn after it")
+}
+
+// restarted is a Servo that started on a data folder that a Servo used
+// before, with its connection after the welcome and the hello before it.
+type restarted struct {
+	s     *servo
+	stop  func()
+	p     *peer
+	hello protocol.Hello
+}
+
+// restart runs a Servo on the data folder dir and the fake core f, changed
+// by sets, as a start after a restart. The welcome stores each event up to
+// last of the hello, so the next event is last + 1.
+func restart(t *testing.T, dir string, f *fakeCore, sets ...func(*servo)) restarted {
+	t.Helper()
+	s, stop := startServo(t, Config{Dir: dir, Core: f.sock}, sets...)
+	p, h := f.accept()
+	stored := int64(0)
+	if h.Last != nil {
+		stored = *h.Last
+	}
+	p.welcome(s, stored)
+	return restarted{s: s, stop: stop, p: p, hello: h}
+}
+
+// savedRun writes a run of Claude Code with the state st into servo.db of
+// dir, as a Servo that stopped leaves it, and makes the folder of its
+// session.
+func savedRun(t *testing.T, dir string, st runState) run {
+	t.Helper()
+	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Hello."}
+	r := run{start: m, hid: uuid.NewV7().String(), state: st}
+	require.NoError(t, os.MkdirAll(sessionFolder(dir, m.Session), 0o700))
+	putRuns(t, dir, r)
+	return r
+}
+
+// putRuns writes the rows of runs into servo.db of dir.
+func putRuns(t *testing.T, dir string, runs ...run) {
+	t.Helper()
+	store := openTestStore(t, dir)
+	for _, r := range runs {
+		require.NoError(t, store.saveRun(r))
+	}
+	require.NoError(t, store.Close())
+}
+
+// sessionFolder is the folder of the session sid with no repository, in
+// the data folder dir.
+func sessionFolder(dir string, sid uuid.UUID) string {
+	return filepath.Join(dir, "sessions", sid.String())
+}
+
+// newHarness waits for fake.json of the harness that the next start of the
+// session sid starts: it removes the one of the last harness first.
+func newHarness(t *testing.T, dir string, sid uuid.UUID) func() fakeInfo {
+	t.Helper()
+	path := filepath.Join(sessionFolder(dir, sid), "fake.json")
+	require.NoError(t, os.RemoveAll(path))
+	return func() fakeInfo { return fakeInfoIn(t, sessionFolder(dir, sid)) }
+}
+
+// A run that is not idle resumes its session of Claude Code with --resume,
+// and its first message tells that the turn was cut. The hello lists the
+// run as live.
+func TestCutTurnGetsTheMessage(t *testing.T) {
+	dir := t.TempDir()
+	r := savedRun(t, dir, runState{Own: true})
+	harness := newHarness(t, dir, r.start.Session)
+	got := restart(t, dir, listen(t), fakeHarness(t, "claude", "chat"))
+	assert.Equal(t, []uuid.UUID{r.start.Session}, got.hello.Live, "the live sessions of the hello")
+	got.p.bodies(1, r.start.Session, claudeStarted, protocol.AgentText{Text: "echo: " + cutTurnWords}, protocol.TurnEnded{})
+	args := harness().Args
+	assert.Equal(t, []string{"--resume", r.hid}, args[len(args)-2:])
+}
+
+// A run with an open question resumes with no message, and the reply to the
+// question reaches Claude Code as a user message.
+func TestOpenQuestionStaysOpen(t *testing.T) {
+	dir := t.TempDir()
+	open := entryOf("toolu_1", "Color?", "red", "blue")
+	r := savedRun(t, dir, runState{Own: true, Asked: []askedEntry{open}})
+	harness := newHarness(t, dir, r.start.Session)
+	got := restart(t, dir, listen(t), fakeHarness(t, "claude", "chat"))
+	assert.Equal(t, []uuid.UUID{r.start.Session}, got.hello.Live, "the live sessions of the hello")
+	// The reply goes once the harness runs, so the resume found the question open.
+	harness()
+	reply := protocol.Reply{ID: uuid.NewV7(), Session: r.start.Session, Question: open.Question.ID, Options: []int64{1}}
+	got.p.send(reply)
+	got.p.bodies(1, r.start.Session, protocol.Taken{Command: reply.ID}, claudeStarted,
+		protocol.AgentText{Text: "echo: Color?: blue"}, protocol.TurnEnded{})
+}
+
+// A run whose stop the Servo took ends as a stop ends it, and starts no
+// process: done when it waited for the person, else cancelled.
+func TestTakenStopEndsWithNoResume(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		state runState
+		want  protocol.Ended
+	}{
+		{"an idle run ends as done", runState{Own: true, Idle: true, Stopped: true}, protocol.Ended{Outcome: protocol.EndingDone}},
+		{"a cut turn ends as cancelled", runState{Own: true, Stopped: true},
+			protocol.Ended{Outcome: protocol.EndingCancelled, Text: "stopped"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			r := savedRun(t, dir, tc.state)
+			got := restart(t, dir, listen(t), fakeHarness(t, "claude", "chat"))
+			got.p.bodies(1, r.start.Session, tc.want)
+			got.stop()
+			assert.NoFileExists(t, filepath.Join(sessionFolder(dir, r.start.Session), "fake.json"), "the run started a process")
+			assert.Empty(t, loaded(t, openTestStore(t, dir)).runs, "the runs")
+		})
+	}
+}
+
+// A run of Claude Code with no session of its harness yet starts again with
+// a new session id, which its row keeps, with its prompt and then the sends
+// that it kept.
+func TestRunWithNoSessionStartsAgain(t *testing.T) {
+	dir := t.TempDir()
+	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Hello."}
+	send := keptText{ID: uuid.NewV7(), Text: "And the docs."}
+	r := run{start: m, hid: m.Session.String(), state: runState{Texts: []keptText{{ID: m.ID, Text: m.Prompt, Wrote: true}, send}}}
+	putRuns(t, dir, r)
+	harness := newHarness(t, dir, m.Session)
+	got := restart(t, dir, listen(t), fakeHarness(t, "claude", "chat"))
+	got.p.bodies(1, m.Session, claudeStarted, protocol.AgentText{Text: "echo: Hello."}, protocol.TurnEnded{},
+		claudeStarted, protocol.AgentText{Text: "echo: And the docs."}, protocol.TurnEnded{})
+	args := harness().Args
+	require.Equal(t, "--session-id", args[len(args)-2])
+	hid := args[len(args)-1]
+	assert.NotEqual(t, m.Session.String(), hid, "the session id of the new start")
+	row := rowOf(t, got.s, m.Session)
+	assert.Equal(t, hid, row.hid, "the session id in the row")
+	assert.True(t, row.state.Own, "the run owns its new session")
+}
+
+// The third quick resume of a cut turn ends the run as failed. An idle run
+// adds nothing to the count, and lives through 4 restarts.
+func TestCrashLoopEnds(t *testing.T) {
+	t.Run("a cut turn", func(t *testing.T) {
+		dir, f := t.TempDir(), listen(t)
+		r := savedRun(t, dir, runState{Own: true})
+		sid := r.start.Session
+		short := func(s *servo) { s.stopWait = time.Millisecond }
+		for quick := 1; quick < maxQuickResumes; quick++ {
+			harness := newHarness(t, dir, sid)
+			got := restart(t, dir, f, fakeHarness(t, "claude", "deaf"), short)
+			harness()
+			assert.Equal(t, quick, rowOf(t, got.s, sid).quick, "the quick resumes")
+			got.stop()
+		}
+		got := restart(t, dir, f, fakeHarness(t, "claude", "deaf"), short)
+		got.p.bodies(1, sid, failed("Magos restarted this session 3 times within a minute each, and stopped it"))
+		got.stop()
+		assert.Empty(t, loaded(t, openTestStore(t, dir)).runs, "the runs")
+	})
+	t.Run("an idle run", func(t *testing.T) {
+		dir, f := t.TempDir(), listen(t)
+		r := savedRun(t, dir, runState{Own: true, Idle: true})
+		sid := r.start.Session
+		var got restarted
+		for i := range 4 {
+			if i > 0 {
+				got.stop()
+			}
+			harness := newHarness(t, dir, sid)
+			got = restart(t, dir, f, fakeHarness(t, "claude", "chat"))
+			assert.Equal(t, []uuid.UUID{sid}, got.hello.Live, "the live sessions of hello %d", i+1)
+			harness()
+		}
+		send := protocol.Send{ID: uuid.NewV7(), Session: sid, Text: "Go on."}
+		got.p.send(send)
+		got.p.bodies(1, sid, protocol.Taken{Command: send.ID}, claudeStarted, protocol.AgentText{Text: "echo: Go on."}, protocol.TurnEnded{})
+		assert.Zero(t, rowOf(t, got.s, sid).quick, "the quick resumes")
+	})
+}
+
+// A resume makes the trees of the skills and plugins of the session again:
+// the start of the Servo emptied extensions/sessions.
+func TestResumeMakesTheTreesAgain(t *testing.T) {
+	skills := gitRepo(t)
+	skill := skills.item(skills.commit(map[string]string{"sketch/SKILL.md": sketchSkill}), "sketch", "sketch")
+	dir := t.TempDir()
+	m := startItems("claude", skill)
+	r := run{start: m, hid: uuid.NewV7().String(), state: runState{Own: true, Idle: true}}
+	require.NoError(t, os.MkdirAll(sessionFolder(dir, m.Session), 0o700))
+	putRuns(t, dir, r)
+	ext := filepath.Join(dir, "extensions", "sessions", m.Session.String())
+	left := filepath.Join(ext, skill.ID.String(), "left")
+	require.NoError(t, os.MkdirAll(filepath.Dir(left), 0o700))
+	require.NoError(t, os.WriteFile(left, nil, 0o600))
+	harness := newHarness(t, dir, m.Session)
+	restart(t, dir, listen(t), fakeHarness(t, "claude", "chat"), skills.allowFile)
+	want := append(slices.Clone(claudeArgs), "--settings", claudeSettings(nil), "--add-dir", filepath.Join(ext, "skills"), "--resume", r.hid)
+	assert.Equal(t, want, harness().Args)
+	assert.NoFileExists(t, left, "a file of the tree before the restart")
+	assert.FileExists(t, filepath.Join(ext, skill.ID.String(), "SKILL.md"), "the new tree of the skill")
+}
+
+// A run whose folder is gone fails once, and its row goes: the next start
+// does not try again.
+func TestResumeWithNoFolderFails(t *testing.T) {
+	dir, f := t.TempDir(), listen(t)
+	r := savedRun(t, dir, runState{Own: true, Idle: true})
+	folder := sessionFolder(dir, r.start.Session)
+	require.NoError(t, os.Remove(folder))
+	got := restart(t, dir, f, fakeHarness(t, "claude", "chat"))
+	got.p.bodies(1, r.start.Session, failed("the folder "+folder+" of the session is gone"))
+	got.stop()
+	got = restart(t, dir, f, fakeHarness(t, "claude", "chat"))
+	assert.Empty(t, got.hello.Live, "the live sessions of the next hello")
+	assert.NoDirExists(t, folder, "the folder of the session")
+}
+
+// Three runs resume at once: each gets its own harness, and the numbers of
+// their events run on with no gap and no copy.
+func TestThreeRunsResume(t *testing.T) {
+	dir := t.TempDir()
+	runs := map[uuid.UUID][]protocol.EventBody{}
+	harnesses := make([]func() fakeInfo, 0, 3)
+	for range 3 {
+		r := savedRun(t, dir, runState{Own: true})
+		runs[r.start.Session] = nil
+		harnesses = append(harnesses, newHarness(t, dir, r.start.Session))
+	}
+	got := restart(t, dir, listen(t), fakeHarness(t, "claude", "chat"))
+	for seq := range int64(9) {
+		ev := got.p.event(seq + 1)
+		require.Contains(t, runs, ev.Session, "the session of event %d", ev.Seq)
+		runs[ev.Session] = append(runs[ev.Session], ev.Body)
+	}
+	for sid, bodies := range runs {
+		assert.Equal(t, []protocol.EventBody{claudeStarted, protocol.AgentText{Text: "echo: " + cutTurnWords}, protocol.TurnEnded{}},
+			bodies, "the events of the session %v", sid)
+	}
+	pids := map[int]bool{}
+	for _, harness := range harnesses {
+		pids[harness().Pid] = true
+	}
+	assert.Len(t, pids, 3, "the harness processes")
+}
+
+// A Servo that is killed while its resumes run leaves their harnesses: the
+// next start kills each one by its new record before it resumes the run, so
+// the run never has two harness processes.
+func TestRestartDuringAResumeLeavesOneHarness(t *testing.T) {
+	dir, f := t.TempDir(), listen(t)
+	r := savedRun(t, dir, runState{Own: true})
+	sid := r.start.Session
+	harness := newHarness(t, dir, sid)
+	first := servoProcess(t, dir, f.sock, "deaf")
+	p, h := f.accept()
+	assert.Equal(t, []uuid.UUID{sid}, h.Live, "the live sessions of the hello")
+	p.send(protocol.Welcome{Version: protocol.Version, Core: p.core})
+	old := harness()
+	store := openTestStore(t, dir)
+	require.Eventually(t, func() bool {
+		sv, err := store.load()
+		return err == nil && len(sv.runs) == 1 && sv.runs[0].pid == old.Pid
+	}, waitLimit, 10*time.Millisecond, "the record of the resumed harness")
+	require.NoError(t, store.Close())
+	require.NoError(t, first.Process.Kill())
+	require.NoError(t, syscall.Kill(old.Pid, 0), "the harness of the killed Servo runs on")
+
+	harness = newHarness(t, dir, sid)
+	restart(t, dir, f, fakeHarness(t, "claude", "chat"))
+	info := harness()
+	assert.NotEqual(t, old.Pid, info.Pid, "the harness of the second start")
+	require.Error(t, syscall.Kill(-old.Pid, 0), "the group of the old harness while the new one runs")
+	for _, pid := range old.Children {
+		ended(t, pid)
+	}
+}
+
+// A scripted run that waits at its turn waits again after a restart, with
+// no event, and a send ends it as done.
+func TestIdleRunWaitsAfterARestart(t *testing.T) {
+	dir, f := t.TempDir(), listen(t)
+	script := func(s *servo) { s.cfg.Script = true }
+	got := restart(t, dir, f, script)
+	m := got.p.start(Step{Step: "text", Text: "Over to you."}, Step{Step: "turn"}, Step{Step: "end"})
+	got.p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, scriptStarted, protocol.AgentText{Text: "Over to you."}, protocol.TurnEnded{})
+	got.stop()
+
+	got = restart(t, dir, f, script)
+	assert.Equal(t, []uuid.UUID{m.Session}, got.hello.Live, "the live sessions of the hello")
+	send := protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: "Go on."}
+	got.p.send(send)
+	got.p.bodies(5, m.Session, protocol.Taken{Command: send.ID}, protocol.Ended{Outcome: protocol.EndingDone})
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"uuid"
@@ -26,4 +27,24 @@ func (s *servo) sessionDir(ctx context.Context, sid uuid.UUID, m protocol.Start)
 		return "", fmt.Errorf("make the folder of the session: %w", err)
 	}
 	return dir, nil
+}
+
+// checkFolder checks that the folder of the session that m started is
+// there, as a resume needs: a new folder would hold none of the work of the
+// session. It is <Dir>/sessions/<sid>, or the clone of the repository.
+func (s *servo) checkFolder(m protocol.Start) error {
+	dir := filepath.Join(s.cfg.Dir, "sessions", m.Session.String())
+	if m.Repository != nil && *m.Repository != "" && m.Connector != nil {
+		// The start made the clone, so its connector and its repository
+		// are names of folders.
+		dir = filepath.Join(s.cfg.Dir, "repos", *m.Connector, filepath.FromSlash(*m.Repository))
+	}
+	_, err := os.Stat(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("the folder %s of the session is gone", dir)
+	}
+	if err != nil {
+		return fmt.Errorf("check the folder of the session: %w", err)
+	}
+	return nil
 }

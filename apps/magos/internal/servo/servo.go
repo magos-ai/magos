@@ -99,6 +99,9 @@ type servo struct {
 	conn *conn
 	// sessions holds the sessions of this process by their ids.
 	sessions map[uuid.UUID]*session
+	// loaded holds the sessions of the runs of servo.db until the first
+	// welcome resumes them.
+	loaded []*session
 	// seen holds the id of each forward that this process has read.
 	// ponytail: it grows by one id for each forward while the process runs;
 	// drop an id once the core acks its taken, as the core sends a forward
@@ -131,8 +134,10 @@ func Run(ctx context.Context, cfg Config) error {
 // skills and plugins, and sessions and inspect, the trees of the sessions
 // and of the inspections, which each start empties first: a Servo that was
 // killed left them. Each start removes the clones that did not end, in repos
-// and in sources. Last, it opens servo.db, and reads last, the id of the core
-// and the queue in it. The Servo closes servo.db at the end of run.
+// and in sources. Last, it opens servo.db, and reads last, the id of the core,
+// the queue and the runs in it. It kills the harness that a killed Servo left
+// for each run, and makes a session of each run, which the first welcome
+// resumes. The Servo closes servo.db at the end of run.
 func newServo(cfg Config) (*servo, error) {
 	id, err := readID(filepath.Join(cfg.Dir, "id"))
 	if err != nil {
@@ -177,6 +182,15 @@ func newServo(cfg Config) (*servo, error) {
 	}
 	s.start = &execStarter{usePath: s.usePath}
 	s.git = &gitRunner{usePath: s.usePath, allow: "https:ssh", limit: 2 * time.Minute}
+	// ponytail: each old harness that runs adds termWait to the start; kill
+	// them at once when a Servo holds many runs.
+	for _, r := range sv.runs {
+		s.killOld(r)
+		// The first welcome gives the session its stop.
+		ses := &session{anytime: r.start.Harness != "script", run: r, got: make(chan struct{}, 1), stop: func(error) {}}
+		s.sessions[r.start.Session] = ses
+		s.loaded = append(s.loaded, ses)
+	}
 	return s, nil
 }
 
