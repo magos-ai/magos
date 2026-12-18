@@ -77,8 +77,10 @@ func summaryText(_ diff: DiffSummary) -> String {
 /// with " b/" in it shows twice, as a/name b/name; the name of a rename
 /// comes again in its line "rename to".
 private func headerName(_ rest: Substring) -> String {
+  // b/ goes by its scalars: a name that starts with a combining mark joins
+  // it to the / in one Character.
   if let (_, after) = quoted(rest), after.hasPrefix(" ") {
-    return String(gitPath(after.dropFirst()).dropFirst(2))
+    return String(gitPath(after.dropFirst()).unicodeScalars.dropFirst(2))
   }
   let half = (rest.count - 5) / 2
   if half > 0, rest == "a/\(rest.dropFirst(2).prefix(half)) b/\(rest.dropFirst(2).prefix(half))" {
@@ -87,7 +89,7 @@ private func headerName(_ rest: Substring) -> String {
   guard let b = rest.range(of: " b/", options: .backwards) ?? rest.range(of: " \"b/") else {
     return String(rest)
   }
-  return String(gitPath(rest[rest.index(after: b.lowerBound)...]).dropFirst(2))
+  return String(gitPath(rest[rest.index(after: b.lowerBound)...]).unicodeScalars.dropFirst(2))
 }
 
 /// A path of git as a person reads it: a quoted one decoded, any other as

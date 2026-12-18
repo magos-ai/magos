@@ -364,20 +364,24 @@ func TestInspectSkipsAReleaseWithNoItem(t *testing.T) {
 	}
 }
 
-// The diff names its files as a/… and b/…, as the app reads them, also
-// when the person's git config drops those prefixes.
-func TestInspectDiffKeepsItsPrefixes(t *testing.T) {
+// The diff names its files as a/… and b/…, and quotes a name that is not
+// ASCII, as the app reads them, also when the person's git config drops the
+// prefixes and the quotes.
+func TestInspectDiffKeepsItsForm(t *testing.T) {
 	repo := gitRepo(t)
-	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_COUNT", "2")
 	t.Setenv("GIT_CONFIG_KEY_0", "diff.noprefix")
 	t.Setenv("GIT_CONFIG_VALUE_0", "true")
+	t.Setenv("GIT_CONFIG_KEY_1", "core.quotePath")
+	t.Setenv("GIT_CONFIG_VALUE_1", "false")
 	a := repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin})
-	b := repo.commit(map[string]string{"a.txt": "a\n"})
+	b := repo.commit(map[string]string{"a.txt": "a\n", "\u0301x.sh": "x\n"})
 	s := gitServo(t, repo.allowFile)
 	got, err := s.inspection(t.Context(), protocol.Inspect{ID: uuid.NewV7(), Source: repo.url, Ref: &b, From: &a})
 	require.NoError(t, err)
 	require.NotNil(t, got.Diff)
 	assert.True(t, strings.HasPrefix(*got.Diff, "diff --git a/a.txt b/a.txt\n"), *got.Diff)
+	assert.Contains(t, *got.Diff, `diff --git "a/\314\201x.sh" "b/\314\201x.sh"`+"\n")
 }
 
 // A skill that came into a repository after its last release takes the

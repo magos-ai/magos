@@ -121,3 +121,12 @@ private let gitDiff =
   #expect(summary.lines.contains(DiffSummary.Line(kind: .added, text: "\u{301}added")))
   #expect(summary.lines.contains(DiffSummary.Line(kind: .removed, text: "\u{200D}gone")))
 }
+
+/// The Servo quotes a name that is not ASCII: a combining mark at its
+/// start stays in the name, not with the b/ before it.
+@Test func aQuotedNameThatStartsWithAMark() {
+  let summary = DiffSummary(
+    "diff --git \"a/\\314\\201x.sh\" \"b/\\314\\201x.sh\"\nnew file mode 100755\n"
+      + "@@ -0,0 +1 @@\n+x\n")
+  #expect(summary.files == ["\u{301}x.sh"])
+}
