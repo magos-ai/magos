@@ -240,11 +240,11 @@ func unfit(form protocol.QuestionForm, options []int64, text *string) string {
 // forward sends the command of e to the Servo of its session. A start goes
 // at once, as the dispatch found its Servo connected, and never again. A
 // send, a reply or a stop waits in pending until its taken: it goes at once
-// when the Servo is connected and its replay has ended, and else
-// finishReplay sends it. The caller holds c.mu.
+// when the Servo is connected and the forwards that waited at its replay have
+// all gone, and else drain sends it. The caller holds c.mu.
 func (c *core) forward(e protocol.LogEntry) {
 	sc := c.servos[*e.Servo]
-	if _, start := e.Body.(protocol.Dispatched); sc != nil && (start || sc.replayed) {
+	if _, start := e.Body.(protocol.Dispatched); sc != nil && (start || sc.drained) {
 		sc.send(forwardOf(e))
 	}
 }

@@ -29,6 +29,9 @@ type servoConn struct {
 	harnesses *[]string
 	// replayed is true once the replay after the hello has ended.
 	replayed bool
+	// drained is true once the forwards that waited at the replay have all
+	// gone (drain).
+	drained bool
 }
 
 // serveServo runs the connection of a Servo after its hello.
@@ -195,9 +198,8 @@ func web(raw string) bool {
 // stored, refused or skipped each event of it up to the last of the hello.
 // Each session that the core noted at the hello, that the Servo does not
 // list as live, and that has not ended, is lost. A session dispatched after
-// the hello is not noted, so it is not lost. Then the Servo gets each forward
-// in pending for a session that it holds, in the order of the log. The
-// caller holds c.mu.
+// the hello is not noted, so it is not lost. Then drain gives the Servo each
+// forward in pending for a session that it holds. The caller holds c.mu.
 func (c *core) finishReplay(servo uuid.UUID) {
 	sc := c.servos[servo]
 	sc.replayed = true
@@ -212,19 +214,49 @@ func (c *core) finishReplay(servo uuid.UUID) {
 			return
 		}
 	}
-	var waiting []protocol.LogEntry
-	for _, e := range c.pending {
-		if *e.Servo == servo && sc.holds(*e.Session) {
-			waiting = append(waiting, e)
+	waiting := c.waitingFor(sc, 0)
+	c.wg.Go(func() { c.drain(sc, waiting) })
+}
+
+// drain puts each forward of waiting in the queue of sc, in the order of the
+// log. put waits for room, so drain runs outside c.mu. A forward that a client
+// adds meanwhile waits in pending, and drain puts it next. drain sets drained
+// when no forward is left. It ends when the connection closes, or when a new
+// connection of the Servo takes its place.
+func (c *core) drain(sc *servoConn, waiting []protocol.LogEntry) {
+	var last int64
+	for {
+		for _, e := range waiting {
+			if !sc.put(forwardOf(e)) {
+				return
+			}
+			last = e.Seq
+		}
+		c.mu.Lock()
+		if c.servos[sc.id] != sc {
+			c.mu.Unlock()
+			return
+		}
+		waiting = c.waitingFor(sc, last)
+		sc.drained = len(waiting) == 0
+		c.mu.Unlock()
+		if len(waiting) == 0 {
+			return
 		}
 	}
-	slices.SortFunc(waiting, func(a, b protocol.LogEntry) int { return cmp.Compare(a.Seq, b.Seq) })
-	// ponytail: send puts all the forwards in the queue of 64 at once, so
-	// about 60 forwards that wait for one Servo close its connection at each
-	// connect; send them in turns, outside c.mu, when that many can wait.
-	for _, e := range waiting {
-		sc.send(forwardOf(e))
+}
+
+// waitingFor gives each forward in pending for a session that sc holds, past
+// the entry after, in the order of the log. The caller holds c.mu.
+func (c *core) waitingFor(sc *servoConn, after int64) []protocol.LogEntry {
+	var es []protocol.LogEntry
+	for _, e := range c.pending {
+		if *e.Servo == sc.id && e.Seq > after && sc.holds(*e.Session) {
+			es = append(es, e)
+		}
 	}
+	slices.SortFunc(es, func(a, b protocol.LogEntry) int { return cmp.Compare(a.Seq, b.Seq) })
+	return es
 }
 
 // holds reports whether the Servo holds s, a session of it: its hello lists
