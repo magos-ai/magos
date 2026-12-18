@@ -491,3 +491,44 @@ func TestIdleRunWaitsAfterARestart(t *testing.T) {
 	got.p.send(send)
 	got.p.bodies(5, m.Session, protocol.Taken{Command: send.ID}, protocol.Ended{Outcome: protocol.EndingDone})
 }
+
+// A harness that a signal ends, as at a restart of the Mac, waits for the
+// stop of the Servo: then it emits nothing, and its run resumes at the next
+// start. When the Servo does not stop, it ends as failed after the wait.
+func TestHarnessEndedBySignalResumes(t *testing.T) {
+	// startTerm starts a session of the fake claude on got, and ends its
+	// harness with SIGTERM once its turn ended.
+	startTerm := func(t *testing.T, got restarted) protocol.Start {
+		t.Helper()
+		m := got.p.startHarness("claude", "Hello.", nil)
+		got.p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, claudeStarted, protocol.AgentText{Text: "echo: Hello."}, protocol.TurnEnded{})
+		pid := fakeInfoOf(t, got.s, m.Session).Pid
+		require.NoError(t, syscall.Kill(pid, syscall.SIGTERM))
+		ended(t, pid)
+		return m
+	}
+	t.Run("the Servo stops", func(t *testing.T) {
+		dir, f := t.TempDir(), listen(t)
+		got := restart(t, dir, f, fakeHarness(t, "claude", "chat"))
+		m := startTerm(t, got)
+		harness := newHarness(t, dir, m.Session)
+		got.stop()
+
+		got = restart(t, dir, f, fakeHarness(t, "claude", "chat"))
+		assert.Equal(t, []uuid.UUID{m.Session}, got.hello.Live, "the live sessions of the hello")
+		require.NotNil(t, got.hello.Last, "last of the hello")
+		assert.EqualValues(t, 4, *got.hello.Last, "last of the hello")
+		args := harness().Args
+		assert.Equal(t, []string{"--resume", m.Session.String()}, args[len(args)-2:])
+		send := protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: "Go on."}
+		got.p.send(send)
+		got.p.bodies(5, m.Session, protocol.Taken{Command: send.ID}, claudeStarted, protocol.AgentText{Text: "echo: Go on."},
+			protocol.TurnEnded{})
+	})
+	t.Run("the Servo runs on", func(t *testing.T) {
+		got := restart(t, t.TempDir(), listen(t), fakeHarness(t, "claude", "chat"),
+			func(s *servo) { s.signalWait = 100 * time.Millisecond })
+		m := startTerm(t, got)
+		got.p.bodies(5, m.Session, failed("claude ended with code -1"))
+	})
+}

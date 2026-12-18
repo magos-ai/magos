@@ -57,6 +57,9 @@ type servo struct {
 	// termWait is the wait between the SIGTERM and the SIGKILL of the
 	// process group of a harness.
 	termWait time.Duration
+	// signalWait is the longest wait for the stop of the Servo after a signal
+	// that the Servo did not send ended a harness process: quitWait.
+	signalWait time.Duration
 	// shell is the login shell, whose PATH usePath sets once, in pathOnce.
 	shell    string
 	pathOnce sync.Once
@@ -175,7 +178,7 @@ func newServo(cfg Config) (*servo, error) {
 	s := &servo{
 		store: store, last: sv.last, core: sv.core, queue: sv.queue,
 		cfg: cfg, id: id, uid: os.Getuid(), wake: make(chan struct{}, 1),
-		stopWait: 10 * time.Second, termWait: time.Second, listWait: time.Minute,
+		stopWait: 10 * time.Second, termWait: time.Second, signalWait: quitWait, listWait: time.Minute,
 		shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh"), gitProtocols: "https",
 		mirrorLocks: map[string]chan struct{}{}, inspections: make(chan struct{}, maxInspections), treeEntries: maxTreeEntries,
 		sessions: map[uuid.UUID]*session{}, seen: map[uuid.UUID]bool{},

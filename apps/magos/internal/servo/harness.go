@@ -140,12 +140,7 @@ func (s *servo) runProcess(ctx context.Context, ses *session, h harness, re *res
 		select {
 		case l, ok := <-lines:
 			if !ok {
-				close(r.in)
-				r.groupStop().finish()
-				// os/exec closes the pipes at Wait, so the last line of
-				// stderr comes first.
-				last := <-lastErr
-				s.emit(sid, failed(exitText(bin, p.wait(), last)))
+				r.exited(ctx, ses, lastErr)
 				return
 			}
 			if !h.line(r, l) {
@@ -172,6 +167,49 @@ func (s *servo) runProcess(ctx context.Context, ses *session, h harness, re *res
 			return
 		}
 	}
+}
+
+// exited ends the session ses of r once the stdout of its harness closed
+// while the Servo runs, as the harness ended by itself: as failed, with how
+// the process ended. A harness that a signal ended, as at a restart of the
+// Mac, waits up to signalWait for the end of ctx first: a stop of the Servo
+// emits nothing, so the run resumes at the next start, and a stop of the
+// session ends it as a stop does.
+// ponytail: a harness that closes its stdout and ends only at the SIGTERM of
+// finish counts as ended by a signal too, and waits; a check of the process
+// before finish would tell the two apart.
+func (r *harnessRun) exited(ctx context.Context, ses *session, lastErr <-chan string) {
+	close(r.in)
+	r.groupStop().finish()
+	// os/exec closes the pipes at Wait, so the last line of stderr comes
+	// first.
+	last := <-lastErr
+	err := r.p.wait()
+	if endedBySignal(err) && r.s.waitForStop(ctx, ses) {
+		return
+	}
+	r.emit(failed(exitText(r.bin, err, last)))
+}
+
+// waitForStop waits up to signalWait for the end of ctx, and reports whether
+// it ended. At a stop of the session it ends the session as a stop does: done
+// when it waited for the person, else cancelled. At a stop of the Servo it
+// emits nothing.
+func (s *servo) waitForStop(ctx context.Context, ses *session) bool {
+	wait := time.NewTimer(s.signalWait)
+	defer wait.Stop()
+	select {
+	case <-wait.C:
+		return false
+	case <-ctx.Done():
+	}
+	sid := ses.run.start.Session
+	if errors.Is(context.Cause(ctx), errStopped) && s.waitsForPerson(ses) {
+		s.emit(sid, protocol.Ended{Outcome: protocol.EndingDone})
+		return true
+	}
+	s.stopped(ctx, sid)
+	return true
 }
 
 // itemsOf gives the trees of the items of m for a harness of
@@ -392,6 +430,17 @@ func (r *harnessRun) writer() {
 	if err := r.p.stdin.Close(); err != nil {
 		log.Printf("[WARN] session %v: close the stdin of %s: %v", r.sid, r.bin, err)
 	}
+}
+
+// endedBySignal reports whether err, of the wait of a harness process, says
+// that a signal ended the process.
+func endedBySignal(err error) bool {
+	exit, ok := errors.AsType[*exec.ExitError](err)
+	if !ok {
+		return false
+	}
+	status, ok := exit.Sys().(syscall.WaitStatus)
+	return ok && status.Signaled()
 }
 
 // exitText says how the process bin ended by itself, with last, the last line
