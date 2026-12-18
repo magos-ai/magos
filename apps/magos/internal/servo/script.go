@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"log"
 	"os"
 	"slices"
 	"uuid"
@@ -62,7 +61,9 @@ func parseScript(prompt string) ([]Step, error) {
 // step, at a stop, at an event that does not fit, and when the Servo stops.
 // The last event of each step keeps the next step in the run, so a resume
 // goes on from there, and first waits for the forward that the step before
-// it waits for, unless it came. A resume starts with no last file.
+// it waits for, unless it came. A resume starts with no last file. A kill
+// during a step gives the events of that step again at the resume: the
+// script is a harness of the tests, so the copies do no harm.
 func (s *servo) script(ctx context.Context, sid uuid.UUID, ses *session, steps []Step) {
 	logFile, err := os.OpenFile(s.logPath(sid), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
 	if err != nil {
@@ -157,32 +158,6 @@ func (s *servo) events(ctx context.Context, st Step, n int, last []protocol.Atta
 		return []protocol.EventBody{protocol.TurnEnded{}}, nil
 	}
 	return []protocol.EventBody{protocol.Ended{Outcome: cmp.Or(st.Outcome, protocol.EndingDone), Text: st.Text}}, nil
-}
-
-// emitStep emits body as emit does, which is emitStep with step 0. A step
-// above 0 becomes the next step of the run in the same hold of s.mu, so the
-// row that goes with body holds it: the last event of a step gives the step
-// after it.
-func (s *servo) emitStep(sid uuid.UUID, body protocol.EventBody, step int) bool {
-	b, ok, err := fit(body)
-	switch {
-	case err != nil:
-		why := err.Error()
-		log.Printf("[WARN] dropped: session %v: %s", sid, why)
-		b = failed(why)
-	case !ok:
-		// fit encoded the same body with no error, so this encode has none.
-		raw, _ := protocol.Marshal(body)
-		log.Printf("[WARN] dropped: session %v: the %s of %d bytes does not fit in a message", sid, protocol.Name(body), len(raw))
-		b = failed(fmt.Sprintf("an event of %d bytes does not fit in a message", len(raw)))
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if ses := s.sessions[sid]; ses != nil && step > 0 {
-		ses.run.state.Step = step
-	}
-	s.number(sid, b)
-	return ok
 }
 
 // await waits after a step of the kind until the run of ses holds the

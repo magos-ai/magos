@@ -15,6 +15,8 @@
 - 2026-12-18 #14: Consequences. Was: "The queue of the Servo is in memory. A stop of the Servo loses the events that have no ack, and its live sessions are lost (#14)."
 - 2026-12-18 #14: Confirmation. Was: "The core stops at the four points of `MAGOS_TEST_STOP` and by SIGKILL twice, and the Servo stops by SIGKILL once."
 - 2026-12-18 #14: Options considered. One option added: the numbers from the `stored` of the first welcome alone.
+- 2026-12-18 #14: Decision, *`hello` and `welcome`*. Two sentences added: the Servo keeps the id of the core of its welcome, and a welcome of another core makes it drop its runs and its queue.
+- 2026-12-18 #14: Decision, *The replay*. One sentence added: the forwards go in turns, and a new send, reply or stop of a client goes after them.
 
 ## Context
 

@@ -163,15 +163,17 @@ func (s *servo) runProcess(ctx context.Context, ses *session, h harness, re *res
 	}
 }
 
-// exited ends the session ses of r once the stdout of its harness closed
-// while the Servo runs, as the harness ended by itself: as failed, with how
-// the process ended. A harness that a signal ended, as at a restart of the
-// Mac, waits up to signalWait for the end of ctx first: a stop of the Servo
-// emits nothing, so the run resumes at the next start, and a stop of the
-// session ends it as a stop does.
+// exited ends the session ses of r once the stdout of its harness closed, as
+// the harness ended by itself: as failed, with how the process ended. When
+// ctx has ended already, as the system stopped the harness and the Servo
+// together, it ends the session as at the end of ctx, whatever the exit. A
+// harness that stoppedBySignal says a signal can have stopped, as at a
+// restart of the Mac, waits up to signalWait for the end of ctx first: a stop
+// of the Servo emits nothing, so the run resumes at the next start, and a
+// stop of the session ends it as a stop does.
 // ponytail: a harness that closes its stdout and ends only at the SIGTERM of
-// finish counts as ended by a signal too, and waits; a check of the process
-// before finish would tell the two apart.
+// finish, by the signal or with 143 or 0, counts as stopped by a signal too,
+// and waits; a check of the process before finish would tell the two apart.
 func (r *harnessRun) exited(ctx context.Context, ses *session, lastErr <-chan string) {
 	close(r.in)
 	r.groupStop().finish()
@@ -179,10 +181,13 @@ func (r *harnessRun) exited(ctx context.Context, ses *session, lastErr <-chan st
 	// first.
 	last := <-lastErr
 	err := r.p.wait()
-	if endedBySignal(err) && r.s.waitForStop(ctx, ses) {
-		return
+	switch {
+	case ctx.Err() != nil:
+		r.s.endAtStop(ctx, r.sid, r.s.waitsForPerson(ses))
+	case stoppedBySignal(err) && r.s.waitForStop(ctx, ses):
+	default:
+		r.emit(failed(exitText(r.bin, err, last)))
 	}
-	r.emit(failed(exitText(r.bin, err, last)))
 }
 
 // waitForStop waits up to signalWait for the end of ctx, and reports whether
@@ -431,6 +436,21 @@ func endedBySignal(err error) bool {
 	}
 	status, ok := exit.Sys().(syscall.WaitStatus)
 	return ok && status.Signaled()
+}
+
+// stoppedBySignal reports whether err, of the wait of a harness that ended
+// while the Servo ran, can come from a signal that the Servo did not send:
+// the signal ended the process, or the process handled SIGTERM and exited
+// with 143 (128 + SIGTERM) or 0. Measured in #14: at a SIGTERM, Claude Code
+// 2.1.x exits with code 143, and codex app-server exits with code 0. The
+// Servo still holds the stdin of the harness open, so Codex ends with 0 only
+// when something stopped it.
+func stoppedBySignal(err error) bool {
+	if err == nil {
+		return true
+	}
+	var exit interface{ ExitCode() int }
+	return endedBySignal(err) || errors.As(err, &exit) && exit.ExitCode() == 128+int(syscall.SIGTERM)
 }
 
 // exitText says how the process bin ended by itself, with last, the last line

@@ -46,10 +46,11 @@ func sampleRun() run {
 	return run{
 		start: start, hid: sid.String(),
 		state: runState{
-			Own:   true,
-			Asked: []askedEntry{{Question: answered, Reply: &reply, Wrote: true}, {Question: open}},
-			Texts: []keptText{{ID: start.ID, Text: start.Prompt, Wrote: true}},
-			Step:  2,
+			Own:    true,
+			Asking: true,
+			Asked:  []askedEntry{{Question: answered, Reply: &reply, Wrote: true}, {Question: open}},
+			Texts:  []keptText{{ID: start.ID, Text: start.Prompt, Wrote: true}},
+			Step:   2,
 		},
 		pid: 4242, since: "1766000000.123456", quick: 1, resume: 1766000000123,
 	}

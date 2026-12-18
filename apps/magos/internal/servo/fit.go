@@ -23,7 +23,8 @@ func mark(n int) string { return fmt.Sprintf("\n[magos: cut %d bytes]", n) }
 // of AgentText, the arg and the input of ToolCall, the output of ToolResult,
 // and the text of Question and of Ended. The ids, the options and the other
 // fields stay. fit reports false when no cut makes the body fit, and gives the
-// error of a body that does not encode, as a text that is not UTF-8.
+// error of a body that does not encode, as a text that is not UTF-8, or does
+// not decode again.
 func fit(body protocol.EventBody) (protocol.EventBody, bool, error) {
 	switch b := body.(type) {
 	case protocol.AgentText:
@@ -47,7 +48,7 @@ func fitTexts[T protocol.EventBody](body *T, texts ...*string) (protocol.EventBo
 	for i := 0; ; i++ {
 		raw, err := protocol.MarshalBody(*body)
 		if err != nil {
-			return *body, false, fmt.Errorf("encode the event %s: %w", protocol.Name(*body), err)
+			return *body, false, fmt.Errorf("encode and decode the event %s: %w", protocol.Name(*body), err)
 		}
 		over := len(raw) - protocol.MaxBodyBytes
 		if over <= 0 {

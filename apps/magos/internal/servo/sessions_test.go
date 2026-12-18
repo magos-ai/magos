@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -494,7 +495,7 @@ func TestEventThatDoesNotEncodeEndsItsSession(t *testing.T) {
 	text := protocol.AgentText{Text: "\xff"}
 	_, err := protocol.Marshal(text)
 	require.Error(t, err, "the text \\xff must not encode")
-	why := "encode the event AgentText: " + err.Error()
+	why := "encode and decode the event AgentText: " + err.Error()
 	require.False(t, s.emit(sid, text), "emit gives false for an event that does not encode")
 	p.bodies(1, sid, protocol.Ended{Outcome: protocol.EndingFailed, Text: why})
 	line := fmt.Sprintf("[WARN] dropped: session %v: %s\n", sid, why)
@@ -508,7 +509,14 @@ func TestEventThatDoesNotDecodeEndsItsSession(t *testing.T) {
 	s, _, p := connected(t, Config{})
 	sid := uuid.NewV7()
 	q := protocol.Question{ID: uuid.NewV7(), Header: "h", Text: "t"}
+	_, err := protocol.MarshalBody(q)
+	require.Error(t, err, "a question with no form must not decode")
 	require.False(t, s.emit(sid, q), "emit gives false for an event that does not decode")
-	ended := body[protocol.Ended](p, 1, sid)
-	assert.Equal(t, protocol.EndingFailed, ended.Outcome)
+	p.bodies(1, sid, failed("encode and decode the event Question: "+err.Error()))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	assert.False(t, slices.ContainsFunc(s.queue, func(ev protocol.Event) bool {
+		_, asked := ev.Body.(protocol.Question)
+		return asked
+	}), "a question in the queue")
 }

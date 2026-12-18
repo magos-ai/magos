@@ -81,6 +81,8 @@ Servo.
   - whether the harness has its own session: Claude Code from its first
     `init` line, Codex from the answer to `thread/start`;
   - whether the session waits for the person after a turn;
+  - whether the harness waits inside its turn for the answer to a
+    question: a `question` sets it, and a `turnEnded` clears it;
   - whether a stop was taken;
   - each question that the Servo emitted and that is open, or whose
     answer the harness has not read, with the reply that it took;
@@ -116,8 +118,10 @@ Servo.
   process id and the session, and goes on. The start time comes from
   `sysctl kern.proc.pid` on macOS (`procstart_darwin.go`), and from
   `/proc/<pid>/stat` with the boot id on Linux (`procstart_linux.go`).
-  Then the Servo makes a session of each run, and connects. Its hello
-  lists each run as live, and gives `last`.
+  Then the Servo makes a session of each run. Only then does it empty
+  the trees of `extensions/sessions` and `extensions/inspect` and make
+  its folders: an old harness can write into its tree until it stops.
+  Then it connects. Its hello lists each run as live, and gives `last`.
 - **The first welcome.** The next number is one past the higher of
   `last` and `stored`. The queue past `stored` goes to the core. Then
   each run resumes in a goroutine of its own (`resume.go`).
@@ -129,8 +133,12 @@ Servo.
 - **A resume.**
   - A run whose stop was taken does not resume. It ends as done when it
     waited for the person, else as cancelled.
-  - A cut turn is a run that is not idle and has no open question. Its
-    resume within 60 s of the last such resume of the same run adds one
+  - A cut turn is a run that is not idle, unless its harness waits
+    inside its turn for the answer to an open question, as Claude Code
+    does. A question of Codex ends its turn, so a send after it starts
+    a turn that a restart cuts. The count below and the first message
+    of a resume use this one rule (`runState.cut`). The resume of a cut
+    turn within 60 s of the last such resume of the same run adds one
     to the count of the run, and a later one sets the count to 1. At 3
     the run ends as failed: "Magos restarted this session 3 times
     within a minute each, and stopped it".
@@ -159,11 +167,17 @@ Servo.
     reply, the answer goes to the harness as a user message, in the form
     that Codex gets.
   - A resume that the harness refuses ends the session as failed.
-- **A harness that a signal ended**, which the Servo did not send, as at
-  a restart of the Mac, waits up to `quitWait` (5 s) for the stop of the
-  Servo. When the Servo stops in that time, the session emits nothing,
-  and its run resumes at the next start. Else the session ends as
-  failed, as before (#143).
+- **A harness that a signal stopped**, which the Servo did not send, as
+  at a restart or a logout of the Mac, waits up to `quitWait` (5 s) for
+  the stop of the Servo. Such a harness ended by the signal, or exited
+  with code 143 (128 + SIGTERM) or 0: measured in #14, at a SIGTERM
+  Claude Code 2.1.x exits with 143, and `codex app-server` with 0. The
+  Servo still holds the stdin of the harness open, so Codex ends with 0
+  only when something stopped it. When the Servo stops in that time,
+  the session emits nothing, and its run resumes at the next start.
+  Else the session ends as failed, as before (#143). A harness whose
+  end the Servo reads after its own stop began ends as at that stop,
+  whatever its exit.
 - **The stops of a process group.** The stop of a harness and the stop
   of an old harness share `groupStop` in `harness.go`. The run of a
   command keeps its own stop in `command.go`: SIGTERM at the end of its
@@ -205,9 +219,9 @@ Bad:
 - A tool call that a restart cut gets no result in the thread: the
   harness gives none for it after the resume.
 - Known limits:
-  - The old harness of a killed Servo runs until the next Servo stops
-    it, up to about 10 s, as launchd starts a killed Servo again within
-    10 s. Its steps in that time reach no thread: they are in the
+  - The old harness of a killed Servo ends after its turn, or when the
+    next start of the Servo stops its group, up to about 10 s later, as
+    launchd starts a killed Servo again within 10 s. Its steps in that time reach no thread: they are in the
     history of the harness session, and the message of a cut turn tells
     the agent to check what it did.
   - A kill between the start of a harness process and the write of its
@@ -232,6 +246,14 @@ Bad:
   - A send that Claude Code queued but did not read before its question
     counts as read at that question. When the Servo restarts before the
     answer, the send is lost.
+  - A later build whose schema makes a field of `Start`, `Question`,
+    `Reply` or an event body required can refuse the JSON in
+    `servo.db`. Then the Servo does not start until a migration of that
+    build rewrites it; ADR 0003 raises the protocol version for such a
+    change.
+  - A harness whose adapter ends the session drops its row before its
+    process stops. A kill of the Servo in those seconds leaves a
+    process that no start stops.
   - With a core on another computer (#21), three points need a new
     look: the delete of the queue at a welcome of another core, which
     deletes events with no ack; the resume that waits for the first
@@ -252,8 +274,9 @@ question and an event with no ack; both sessions end as done. In
 `TestTakenAndItsReplyGoTogether`, `TestFailedWriteStopsTheServo`,
 `TestNoWriteAfterAFailedWrite` and `TestWelcomeOfAnotherCoreDropsTheRuns`
 check the writes; `resume_test.go` checks the resume, the first message,
-the stop, the crash loop and a harness that a signal ended;
-`procstart_test.go` checks the start time and the stop of an old group;
+the stop, the crash loop and a harness that a signal stopped;
+`procstart_test.go` checks the start time, the stop of an old group,
+and that the start stops it before it empties the trees;
 `TestClaudeResumeArgs` and `TestCodexResumeRequests` check the command
 line and the requests of a resume; `TestClaudeCases` and
 `TestCodexCases` replay the recorded resumes of each harness; and

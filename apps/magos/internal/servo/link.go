@@ -324,11 +324,38 @@ func bySeq(e protocol.Event, seq int64) int { return cmp.Compare(e.Seq, seq) }
 // writer. It never waits for the core, so any goroutine can call it. A
 // session exists only after the first welcome, so the next number is known.
 // First fit cuts the texts of a body that does not fit in a message. When no
-// cut makes it fit, or the body does not encode, emit logs it, puts
+// cut makes it fit, or the body does not encode or decode, emit logs it, puts
 // Ended{failed} in its place, and reports false: the session ends. Else it
-// reports true.
+// reports true, also when number gives the event no number: for a session
+// that a welcome of another core dropped, and after a failed write.
 func (s *servo) emit(session uuid.UUID, body protocol.EventBody) bool {
 	return s.emitStep(session, body, 0)
+}
+
+// emitStep emits body as emit does, which is emitStep with step 0. A step
+// above 0 becomes the next step of the run in the same hold of s.mu, so the
+// row that goes with body holds it: the last event of a step gives the step
+// after it.
+func (s *servo) emitStep(sid uuid.UUID, body protocol.EventBody, step int) bool {
+	b, ok, err := fit(body)
+	switch {
+	case err != nil:
+		why := err.Error()
+		log.Printf("[WARN] dropped: session %v: %s", sid, why)
+		b = failed(why)
+	case !ok:
+		// fit encoded the same body with no error, so this encode has none.
+		raw, _ := protocol.Marshal(body)
+		log.Printf("[WARN] dropped: session %v: the %s of %d bytes does not fit in a message", sid, protocol.Name(body), len(raw))
+		b = failed(fmt.Sprintf("an event of %d bytes does not fit in a message", len(raw)))
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ses := s.sessions[sid]; ses != nil && step > 0 {
+		ses.run.state.Step = step
+	}
+	s.number(sid, b)
+	return ok
 }
 
 // number gives body the next number, stores it, puts it in the queue, and

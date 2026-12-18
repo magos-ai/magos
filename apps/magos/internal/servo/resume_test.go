@@ -106,9 +106,14 @@ func TestResumeOf(t *testing.T) {
 		{"a cut turn gives the message of a cut turn", runState{Own: true}, cutTurnWords, nil, 0},
 		{"a cut turn with a send gives the message, the line and the send", runState{Own: true, Texts: []keptText{send}},
 			cutTurnWords + "\n\n" + sentWords + "\n\nAlso the docs.", []uuid.UUID{send.ID}, 0},
-		{"an open question with no later send gives no text and its call", runState{Own: true, Asked: []askedEntry{open}}, "", nil, 1},
-		{"an open question and a later send give the line and the send", runState{Own: true, Asked: []askedEntry{open}, Texts: []keptText{send}},
+		{"an open question with no later send gives no text and its call",
+			runState{Own: true, Asking: true, Asked: []askedEntry{open}}, "", nil, 1},
+		{"an open question and a later send give the line and the send",
+			runState{Own: true, Asking: true, Asked: []askedEntry{open}, Texts: []keptText{send}},
 			sentWords + "\n\nAlso the docs.", []uuid.UUID{send.ID}, 1},
+		{"an open question that no turn waits for and a later send give the message of a cut turn",
+			runState{Own: true, Asked: []askedEntry{open}, Texts: []keptText{send}},
+			cutTurnWords + "\n\n" + sentWords + "\n\nAlso the docs.", []uuid.UUID{send.ID}, 1},
 		{"an idle run gives a send that no turn read", runState{Own: true, Idle: true, Texts: []keptText{send}},
 			sentWords + "\n\nAlso the docs.", []uuid.UUID{send.ID}, 0},
 		{"a call with each reply gives its answer after the texts",
@@ -129,7 +134,7 @@ func TestResumeOf(t *testing.T) {
 
 	t.Run("a call with 1 reply of 2 keeps that reply", func(t *testing.T) {
 		first, second := replied(entryOf("call-3", "Color?", "red", "blue"), 1), entryOf("call-3", "Greeting?", "hello (Recommended)", "hi")
-		re := resumeOf(runState{Own: true, Asked: []askedEntry{first, second}})
+		re := resumeOf(runState{Own: true, Asking: true, Asked: []askedEntry{first, second}})
 		assert.Empty(t, re.text)
 		require.Len(t, re.calls, 1)
 		call := re.calls[0]
@@ -238,6 +243,52 @@ func TestQuestionDropsWhatWentBeforeIt(t *testing.T) {
 	assert.Len(t, re.calls, 1, "the open calls of a resume after the second call")
 }
 
+// A Codex question ends its turn, so a send after it starts a turn that a
+// restart cuts: the resume gives the message of a cut turn, the send and the
+// open call, and counts as a quick resume. A question of Claude Code waits
+// inside its turn: the resume gives the send and the open call, and no
+// message of a cut turn.
+func TestTurnAfterAQuestionIsCut(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		harness string
+		after   []protocol.EventBody // the events between the question and the send
+		cut     bool
+	}{
+		{"a turn of Codex after its question", "codex", []protocol.EventBody{protocol.TurnEnded{}}, true},
+		{"a turn of Claude Code that asks", "claude", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, _ := connected(t, Config{})
+			m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: tc.harness, Prompt: "Ask me."}
+			ses, r := testRun(t, s, m)
+			r.own("h")
+			r.wrote(m.ID)
+			open := entryOf("call-1", "Color?", "red", "blue")
+			require.True(t, s.emit(m.Session, open.Question))
+			for _, b := range tc.after {
+				require.True(t, s.emit(m.Session, b))
+			}
+			send := protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: "Also the docs."}
+			s.forward(t.Context(), send)
+
+			re, end, ok := s.prepareResume(ses)
+			require.True(t, ok, "the resume goes on")
+			require.Nil(t, end, "the end of the run")
+			require.NotNil(t, re, "the resumption")
+			text, quick := sentWords+"\n\nAlso the docs.", 0
+			if tc.cut {
+				text, quick = cutTurnWords+"\n\n"+text, 1
+			}
+			assert.Equal(t, text, re.text, "the first message of the resume")
+			assert.Equal(t, []uuid.UUID{send.ID}, re.ids, "the ids of the texts of the resume")
+			require.Len(t, re.calls, 1, "the open calls of the resume")
+			assert.Equal(t, []uuid.UUID{open.Question.ID}, re.calls[0].ids, "the questions of the open call")
+			assert.Equal(t, quick, rowOf(t, s, m.Session).quick, "the quick resumes")
+		})
+	}
+}
+
 // restarted is a Servo that started on a data folder that a Servo used
 // before, with its connection after the welcome and the hello before it.
 type restarted struct {
@@ -313,12 +364,12 @@ func TestCutTurnGetsTheMessage(t *testing.T) {
 	assert.Equal(t, []string{"--resume", r.hid}, args[len(args)-2:])
 }
 
-// A run with an open question resumes with no message, and the reply to the
+// A run whose turn asks resumes with no message, and the reply to the
 // question reaches Claude Code as a user message.
 func TestOpenQuestionStaysOpen(t *testing.T) {
 	dir := t.TempDir()
 	open := entryOf("toolu_1", "Color?", "red", "blue")
-	r := savedRun(t, dir, runState{Own: true, Asked: []askedEntry{open}})
+	r := savedRun(t, dir, runState{Own: true, Asking: true, Asked: []askedEntry{open}})
 	harness := newHarness(t, dir, r.start.Session)
 	got := restart(t, dir, listen(t), fakeHarness(t, "claude", "chat"))
 	assert.Equal(t, []uuid.UUID{r.start.Session}, got.hello.Live, "the live sessions of the hello")
@@ -533,7 +584,10 @@ func TestIdleRunWaitsAfterARestart(t *testing.T) {
 
 // A harness that a signal ends, as at a restart of the Mac, waits for the
 // stop of the Servo: then it emits nothing, and its run resumes at the next
-// start. When the Servo does not stop, it ends as failed after the wait.
+// start. So does a harness that handles SIGTERM and exits with 143, as
+// Claude Code does, or with 0, as Codex does. When the Servo does not stop,
+// it ends as failed after the wait. An exit with another code at a SIGTERM
+// ends the session as failed at once.
 func TestHarnessEndedBySignalResumes(t *testing.T) {
 	// startTerm starts a session of the fake claude on got, and ends its
 	// harness with SIGTERM once its turn ended.
@@ -546,30 +600,71 @@ func TestHarnessEndedBySignalResumes(t *testing.T) {
 		ended(t, pid)
 		return m
 	}
-	t.Run("the Servo stops", func(t *testing.T) {
-		dir, f := t.TempDir(), listen(t)
-		got := restart(t, dir, f, fakeHarness(t, "claude", "chat"))
-		m := startTerm(t, got)
-		harness := newHarness(t, dir, m.Session)
-		got.stop()
+	for _, tc := range []struct {
+		name string
+		code string // the exit code of the fake at SIGTERM, and "" for the end by the signal
+	}{
+		{"the Servo stops", ""},
+		{"the Servo stops after an exit with 143", "143"},
+		{"the Servo stops after an exit with 0", "0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.code != "" {
+				t.Setenv("MAGOS_FAKE_TERM_CODE", tc.code)
+			}
+			dir, f := t.TempDir(), listen(t)
+			got := restart(t, dir, f, fakeHarness(t, "claude", "chat"))
+			m := startTerm(t, got)
+			harness := newHarness(t, dir, m.Session)
+			got.stop()
 
-		got = restart(t, dir, f, fakeHarness(t, "claude", "chat"))
-		assert.Equal(t, []uuid.UUID{m.Session}, got.hello.Live, "the live sessions of the hello")
-		require.NotNil(t, got.hello.Last, "last of the hello")
-		assert.EqualValues(t, 4, *got.hello.Last, "last of the hello")
-		args := harness().Args
-		assert.Equal(t, []string{"--resume", m.Session.String()}, args[len(args)-2:])
-		send := protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: "Go on."}
-		got.p.send(send)
-		got.p.bodies(5, m.Session, protocol.Taken{Command: send.ID}, claudeStarted, protocol.AgentText{Text: "echo: Go on."},
-			protocol.TurnEnded{})
-	})
+			got = restart(t, dir, f, fakeHarness(t, "claude", "chat"))
+			assert.Equal(t, []uuid.UUID{m.Session}, got.hello.Live, "the live sessions of the hello")
+			require.NotNil(t, got.hello.Last, "last of the hello")
+			assert.EqualValues(t, 4, *got.hello.Last, "last of the hello")
+			args := harness().Args
+			assert.Equal(t, []string{"--resume", m.Session.String()}, args[len(args)-2:])
+			send := protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: "Go on."}
+			got.p.send(send)
+			got.p.bodies(5, m.Session, protocol.Taken{Command: send.ID}, claudeStarted, protocol.AgentText{Text: "echo: Go on."},
+				protocol.TurnEnded{})
+		})
+	}
 	t.Run("the Servo runs on", func(t *testing.T) {
 		got := restart(t, t.TempDir(), listen(t), fakeHarness(t, "claude", "chat"),
 			func(s *servo) { s.signalWait = 100 * time.Millisecond })
 		m := startTerm(t, got)
 		got.p.bodies(5, m.Session, failed("claude ended with code -1"))
 	})
+	t.Run("an exit with 1 fails at once", func(t *testing.T) {
+		t.Setenv("MAGOS_FAKE_TERM_CODE", "1")
+		got := restart(t, t.TempDir(), listen(t), fakeHarness(t, "claude", "chat"),
+			func(s *servo) { s.signalWait = time.Hour })
+		m := startTerm(t, got)
+		got.p.bodies(5, m.Session, failed("claude ended with code 1"))
+	})
+}
+
+// A harness whose stdout closes after the Servo stopped ends as at that
+// stop, whatever its exit: it emits nothing, and its run stays for the next
+// start.
+func TestHarnessThatEndsAtTheStopOfTheServoResumes(t *testing.T) {
+	s, _, _ := connected(t, Config{})
+	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Hello."}
+	ses, r := testRun(t, s, m)
+	r.wrote(m.ID) // The row of the run goes to servo.db.
+	r.bin = "claude"
+	r.p = harnessProc{wait: func() error { return exitError(1) }, kill: func(syscall.Signal) error { return nil }}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	lastErr := make(chan string, 1)
+	lastErr <- ""
+	r.exited(ctx, ses, lastErr)
+	s.mu.Lock()
+	gone := ses.ended
+	s.mu.Unlock()
+	assert.False(t, gone, "the session ended")
+	rowOf(t, s, m.Session)
 }
 
 // A first welcome of another core drops the runs of servo.db: none of them

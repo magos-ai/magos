@@ -28,9 +28,6 @@ const (
 	// turn at which the run does not resume.
 	quickResume     = 60 * time.Second
 	maxQuickResumes = 3
-	// goneWait is the pause between two checks that the old group of a run
-	// is gone.
-	goneWait = 10 * time.Millisecond
 )
 
 // resumption is what the adapter of a harness gets at a resume, from the
@@ -95,15 +92,14 @@ func (s *servo) prepareResume(ses *session) (*resumption, protocol.EventBody, bo
 	}
 	rn := &ses.run
 	st := &rn.state
-	waits := st.hasOpen()
 	if st.Stopped {
-		if st.Idle && !waits {
+		if st.Idle && !st.hasOpen() {
 			return nil, protocol.Ended{Outcome: protocol.EndingDone}, true
 		}
 		return nil, protocol.Ended{Outcome: protocol.EndingCancelled, Text: "stopped"}, true
 	}
 	save := false
-	if !st.Idle && !waits {
+	if st.cut() {
 		// A cut turn: a crash loop has one.
 		now := time.Now().UnixMilli()
 		if now-rn.resume < quickResume.Milliseconds() {
@@ -138,8 +134,8 @@ func (s *servo) prepareResume(ses *session) (*resumption, protocol.EventBody, bo
 				// A signal of a forward waits already.
 			}
 		}
-		if rn.start.Harness == "claude" {
-			rn.hid, save = uuid.NewV7().String(), true
+		if hid := startHid(rn.start, uuid.NewV7()); hid != "" {
+			rn.hid, save = hid, true
 		}
 	}
 	if save {
@@ -175,7 +171,7 @@ func (s *servo) killOld(r run) {
 	log.Printf("[INFO] stop %s", what)
 	g := newGroupStop(func(sig syscall.Signal) error { return signalGroup(r.pid, sig) }, what, s.termWait)
 	defer g.timer.Stop()
-	tick := time.NewTicker(goneWait)
+	tick := time.NewTicker(s.goneWait)
 	defer tick.Stop()
 	// On macOS signal 0 fails for a group of a zombie alone: it runs no more.
 	for syscall.Kill(-r.pid, 0) == nil {
@@ -195,7 +191,7 @@ func (s *servo) killOld(r run) {
 }
 
 // resumeOf gives the resumption of the state st. Its first message starts
-// with cutTurnText when the session is not idle and has no open question.
+// with cutTurnText when the restart cut the turn, as st.cut says.
 // Then, after sentText, come the texts of the person that the harness can
 // lack: each text of st, and the answer of each call whose questions all have
 // their replies. The parts are joined with a blank line. A call with an open
@@ -216,7 +212,7 @@ func resumeOf(st runState) *resumption {
 		re.ids = append(re.ids, call.ids...)
 	}
 	var parts []string
-	if !st.Idle && !st.hasOpen() {
+	if st.cut() {
 		parts = append(parts, cutTurnText)
 	}
 	if len(texts) > 0 {

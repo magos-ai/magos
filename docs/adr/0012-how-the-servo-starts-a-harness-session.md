@@ -60,6 +60,8 @@
 - 2026-12-18 #14: Consequences. Was: "the session id of Magos is the session id of Claude Code, so #14 resumes a session with `--resume <id>`" and "the harness gets the end of its stdin and ends after its turn, and a process that it started can stay."
 - 2026-12-18 #14: Confirmation. Was: no test of a resume.
 - 2026-12-18 #14: Options considered. Two options added: `--session-id` at each start, and a harness that a signal ended that fails at once.
+- 2026-12-18 #14: Decision, *Every harness*. One bullet added: the next start of the Servo stops the group of each harness that a dead Servo left, and then resumes its run.
+- 2026-12-18 #14: Decision, *Codex*. One sentence added: a resume sends `thread/resume` in place of `thread/start`.
 
 ## Context
 
@@ -203,12 +205,13 @@ We will start each harness session this way.
   no stop ends the session as failed, with its code and the last line
   of its stderr. A process that a signal ended, which the Servo did not
   send, as at a restart of the Mac, first waits up to 5 s for the stop
-  of the Servo: when the Servo stops, the session emits nothing, and
-  its run resumes at the next start (ADR 0018). Once the stdout of the
-  harness closes, as at its end by a stop or by itself, its group gets
-  SIGTERM, when none went out, and SIGKILL 1 s after the SIGTERM, so
-  that its processes can clean up: no process that stays in the group
-  outlives its session.
+  of the Servo, and so does a process that exits with code 143 or 0, as
+  Claude Code and Codex do at a SIGTERM: when the Servo stops, the
+  session emits nothing, and its run resumes at the next start
+  (ADR 0018). Once the stdout of the harness closes, as at its end by a
+  stop or by itself, its group gets SIGTERM, when none went out, and
+  SIGKILL 1 s after the SIGTERM, so that its processes can clean up: no
+  process that stays in the group outlives its session.
 - When the Servo dies with no stop, the next start of the Servo stops
   the group of each harness that it left, by the record of its process
   id and its start time, and then resumes its run (ADR 0018).

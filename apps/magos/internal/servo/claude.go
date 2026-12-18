@@ -182,6 +182,11 @@ func (c *claudeHarness) inbox(r *harnessRun, msgs []protocol.Message) {
 				continue
 			}
 			if call.answer(m) {
+				if call.requestID == "" {
+					// The answer to a call before a restart is a user
+					// message, which starts a turn.
+					r.busy()
+				}
 				r.write(call.response())
 				r.wrote(call.ids...)
 				delete(c.calls, key)
@@ -240,4 +245,14 @@ func checkoutPlugins(dir string) map[string]bool {
 		}
 	}
 	return off
+}
+
+// startHid gives the harness id of a start of the run of m, with id as the
+// session id of Claude Code, which command gives as --session-id. Another
+// harness gets "": Codex gives its thread id later.
+func startHid(m protocol.Start, id uuid.UUID) string {
+	if m.Harness != "claude" {
+		return ""
+	}
+	return id.String()
 }

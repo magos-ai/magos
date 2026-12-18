@@ -247,6 +247,8 @@ The state of a run is what a resume needs:
   first `init` line, which gives `started`, Codex from the answer to
   `thread/start`, which gives the thread id;
 - whether the session is idle: it waits for the person after a turn;
+- whether the harness waits inside its turn for the answer to a
+  question: a `question` sets it, and a `turnEnded` clears it;
 - whether a stop was taken;
 - its open questions, as the `question` bodies that the Servo emitted,
   each with the reply that it took for it, if any: a call with two
@@ -331,7 +333,10 @@ that resumes a session that ended.
 3. Make a `session` for each run, from its state: not ended, idle or
    not, and its open questions. A forward that comes before the resume
    finds the session: a send waits in the inbox, a reply to an open
-   question is awaited, and a stop stops it.
+   question is awaited, and a stop stops it. Then empty the trees of
+   `extensions/sessions` and `extensions/inspect`, and make the folders
+   of the Servo: an old harness can write into its tree until step 2
+   stops it.
 4. Connect. The hello lists each run as live, and gives `last`.
 5. At the first welcome: the next number is
    `max(last, stored) + 1`. The queue past `stored` goes to the core,
@@ -398,8 +403,10 @@ the harness id, and the state:
 Else the first message of the resume, as a user message, has up to two
 parts, and no message goes when it has none:
 
-- **A cut turn:** the session is not idle and has no open question.
-  The message starts with: "Magos restarted this session, and your
+- **A cut turn:** the session is not idle, and its harness does not
+  wait inside its turn for the answer to an open question, as Claude
+  Code does. The count of quick resumes uses the same rule. The
+  message starts with: "Magos restarted this session, and your
   last turn was cut. Before you do a step again, check what you
   already did, such as a commit, a push, a pull request or a comment.
   Then go on with the task."
@@ -417,7 +424,8 @@ the answer to a question gets no message either, unless the person
 sent a text after the question: then the texts go at once, as a send
 goes today while a question is open. A Codex question ends its turn,
 so a Codex session with an open question and a turn that runs had a
-send after the question: its texts go.
+send after the question: that turn was cut, so the message of a cut
+turn comes first, and the texts after it.
 
 **An open question** stays open. The adapter gets the open questions of
 the state as calls that wait for their replies, with the replies that
@@ -447,12 +455,18 @@ processes. When the harness ends first, `runProcess` sees its end
 while the Servo still runs, and today the session ends as `failed`
 (`harness.go:135-142`), so it would not resume after the boot.
 
-So a harness process that a signal ended, which the Servo did not
-send, waits up to `quitWait` (5 s) for the stop of the Servo. When the
-Servo stops in that time, the session emits nothing, as at a stop of
-the Servo, and its run resumes at the next start. Else the session
-ends as `failed`, as today: the resume of a harness that dies while
-its Servo runs is #143.
+So a harness process that a signal can have stopped, which the Servo
+did not send, waits up to `quitWait` (5 s) for the stop of the Servo:
+a process that the signal ended, or that exited with code 143
+(128 + SIGTERM) or 0. Measured in #14: at a SIGTERM, Claude Code 2.1.x
+exits with 143, and `codex app-server` with 0; the Servo still holds
+the stdin of the harness open, so Codex ends with 0 only when
+something stopped it. When the Servo stops in that time, the session
+emits nothing, as at a stop of the Servo, and its run resumes at the
+next start. Else the session ends as `failed`, as today: the resume of
+a harness that dies while its Servo runs is #143. A harness whose end
+the Servo reads after its own stop began ends as at that stop,
+whatever its exit.
 
 ### The core
 
@@ -463,8 +477,8 @@ its Servo runs is #143.
   forward in the queue of the connection at once under `c.mu`. It
   hands them, in the order of the log, to a goroutine that puts each
   one with `put`, which waits for room. Until that goroutine ends, the
-  replay counts as not ended, so a new forward of a client waits in
-  `pending` and goes after the old ones, in order.
+  replay counts as not ended, so a new send, reply or stop of a client
+  waits in `pending` and goes after the old ones, in order.
 
 ### An event that does not decode
 
@@ -478,8 +492,8 @@ reaches the queue, on disk or in memory.
 
 ## Known limits
 
-- The old harness of a killed Servo runs until the next Servo kills
-  it, up to about 10 s. Its steps in that time do not reach the
+- The old harness of a killed Servo ends after its turn, or when the
+  next start of the Servo stops its group, up to about 10 s later. Its steps in that time do not reach the
   thread: they are in the history of the harness session, which the
   resumed session reads, and the message of a cut turn tells the agent
   to check what it did.

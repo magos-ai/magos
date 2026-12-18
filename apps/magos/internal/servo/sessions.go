@@ -137,7 +137,8 @@ func (s *servo) waitsForPerson(ses *session) bool {
 // number. A TurnEnded drops each text, and each answered question, that went
 // to the harness: the turn read them. A Question drops them too, before it
 // opens: the turn that asked read them, so a resume sends only the texts
-// after it. The caller holds s.mu.
+// after it. A Question marks the turn as asking, and a TurnEnded clears the
+// mark. The caller holds s.mu.
 func (ses *session) follow(body protocol.EventBody) {
 	st := &ses.run.state
 	switch b := body.(type) {
@@ -145,12 +146,12 @@ func (ses *session) follow(body protocol.EventBody) {
 	case protocol.Ended:
 		ses.ended, st.Idle = true, false
 	case protocol.TurnEnded:
-		st.Idle = true
+		st.Idle, st.Asking = true, false
 		st.dropWritten()
 	case protocol.Question:
 		st.dropWritten()
 		st.Asked = append(st.Asked, askedEntry{Question: b})
-		st.Idle = false
+		st.Idle, st.Asking = false, true
 	default:
 		st.Idle = false
 	}
@@ -210,15 +211,10 @@ func (s *servo) stopped(ctx context.Context, sid uuid.UUID) bool {
 	return true
 }
 
-// newRun gives the run that the start m makes: the prompt is its first text.
-// The session id of Claude Code is the id of the session, as --session-id
-// gives it; Codex gives its thread id later.
+// newRun gives the run that the start m makes: the prompt is its first text,
+// and the id of the session is the id of startHid.
 func newRun(m protocol.Start) run {
-	r := run{start: m, state: runState{Texts: []keptText{{ID: m.ID, Text: m.Prompt}}}}
-	if m.Harness == "claude" {
-		r.hid = m.Session.String()
-	}
-	return r
+	return run{start: m, hid: startHid(m, m.Session), state: runState{Texts: []keptText{{ID: m.ID, Text: m.Prompt}}}}
 }
 
 // failed is the end of a session that failed, with why.

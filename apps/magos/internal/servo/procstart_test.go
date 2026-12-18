@@ -2,7 +2,9 @@ package servo
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
@@ -14,13 +16,19 @@ import (
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
-// startSleep starts sleep 60 as the leader of a session of its own, as a
+// startSleep starts sleep 60 as startLeader does.
+func startSleep(t *testing.T) (*exec.Cmd, <-chan error) {
+	t.Helper()
+	return startLeader(t, "sleep", "60")
+}
+
+// startLeader starts argv as the leader of a session of its own, as a
 // harness is, and gives it with a channel that gets the error of its wait:
 // the test waits for it, as launchd waits for the harness of a killed Servo.
 // The process ends with the test.
-func startSleep(t *testing.T) (*exec.Cmd, <-chan error) {
+func startLeader(t *testing.T, argv ...string) (*exec.Cmd, <-chan error) {
 	t.Helper()
-	cmd := exec.Command("sleep", "60")
+	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	require.NoError(t, cmd.Start())
 	waited, done := make(chan error, 1), make(chan struct{})
@@ -46,13 +54,13 @@ func TestProcStart(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, since, again, "the start time at a second read")
 
-	// Linux counts the start in ticks of 10 ms: the second process starts
-	// in a later tick.
-	time.Sleep(20 * time.Millisecond)
-	second, _ := startSleep(t)
-	other, err := procStart(second.Process.Pid)
-	require.NoError(t, err)
-	assert.NotEqual(t, since, other, "the start times of two processes")
+	// Linux counts the start in ticks of 10 ms: a process that starts in a
+	// later tick has another start time.
+	require.Eventually(t, func() bool {
+		second, _ := startSleep(t)
+		other, otherErr := procStart(second.Process.Pid)
+		return otherErr == nil && other != since
+	}, waitLimit, 10*time.Millisecond, "the start times of two processes")
 
 	ended := exec.Command("true")
 	require.NoError(t, ended.Run())
@@ -94,6 +102,32 @@ func TestKillOldKillsOnlyItsProcess(t *testing.T) {
 	require.NoError(t, syscall.Kill(other.Process.Pid, 0), "a process with another start time lives")
 	assert.Empty(t, otherWaited, "a process with another start time ended")
 	assert.Equal(t, 1, logs.count("[INFO] stop the old harness "), "lines of a stop in the log")
+}
+
+// The start of the Servo stops the old harness of a run before it empties
+// the trees of the sessions: a harness that writes into its tree until it
+// stops leaves nothing there, and the resume can make the tree again.
+func TestStartStopsTheOldHarnessBeforeItEmptiesTheTrees(t *testing.T) {
+	dir := t.TempDir()
+	sid := uuid.NewV7()
+	trees := filepath.Join(dir, "extensions", "sessions")
+	file := filepath.Join(trees, sid.String(), "skill")
+	exe, err := os.Executable()
+	require.NoError(t, err)
+	t.Setenv("MAGOS_FAKE_CLAUDE", "scribble")
+	old, _ := startLeader(t, exe, file)
+	require.Eventually(t, func() bool { _, statErr := os.Stat(file); return statErr == nil }, waitLimit, 10*time.Millisecond,
+		"the old harness writes into its tree")
+	since, err := procStart(old.Process.Pid)
+	require.NoError(t, err)
+	putRuns(t, dir, run{start: protocol.Start{ID: uuid.NewV7(), Session: sid, Harness: "claude", Prompt: "Go."},
+		pid: old.Process.Pid, since: since})
+
+	newTestServo(t, Config{Dir: dir})
+	require.Error(t, syscall.Kill(-old.Process.Pid, 0), "the group of the old harness after the start")
+	entries, err := os.ReadDir(trees)
+	require.NoError(t, err)
+	assert.Empty(t, entries, "the trees of the sessions after the start")
 }
 
 // A group that stays after its SIGKILL holds killOld for termWait after the

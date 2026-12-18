@@ -58,8 +58,12 @@ type servo struct {
 	// process group of a harness.
 	termWait time.Duration
 	// signalWait is the longest wait for the stop of the Servo after a signal
-	// that the Servo did not send ended a harness process: quitWait.
+	// that the Servo did not send can have stopped a harness process:
+	// quitWait.
 	signalWait time.Duration
+	// goneWait is the pause between two checks that the old group of a run
+	// is gone: 10 ms.
+	goneWait time.Duration
 	// shell is the login shell, whose PATH usePath sets once, in pathOnce.
 	shell    string
 	pathOnce sync.Once
@@ -129,42 +133,17 @@ func Run(ctx context.Context, cfg Config) error {
 	return s.run(ctx)
 }
 
-// newServo reads the id of the Servo in <Dir>/id. The first start makes the
-// file, with a new id, and the folders files, logs, repos and sessions: the
-// copies of the files of the sessions, their harness logs, the clones of
-// the repositories, and the folders of the sessions with no repository. In
-// the folder extensions it makes sources, the mirrors of the sources of
-// skills and plugins, and sessions and inspect, the trees of the sessions
-// and of the inspections, which each start empties first: a Servo that was
-// killed left them. Each start removes the clones that did not end, in repos
-// and in sources. Last, it opens servo.db, and reads last, the id of the core,
-// the queue and the runs in it. It kills the harness that a killed Servo left
-// for each run, and makes a session of each run, which the first welcome
-// resumes. The Servo closes servo.db at the end of run.
+// newServo reads the id of the Servo in <Dir>/id, and the first start makes
+// the file, with a new id. Then it opens servo.db, and reads last, the id of
+// the core, the queue and the runs in it. It kills the harness that a killed
+// Servo left for each run, and makes a session of each run, which the first
+// welcome resumes. Only then does it make the folders, as makeDataFolders
+// says: an old harness can write into its tree until it stops. The Servo
+// closes servo.db at the end of run.
 func newServo(cfg Config) (*servo, error) {
 	id, err := readID(filepath.Join(cfg.Dir, "id"))
 	if err != nil {
 		return nil, err
-	}
-	for _, dir := range []string{"extensions/sessions", "extensions/inspect"} {
-		err = removeTree(filepath.Join(cfg.Dir, dir))
-		if err != nil {
-			// A tree that stays stops no start: each session and each
-			// inspection writes a new folder, named by its own id.
-			log.Printf("[WARN] empty the folder %s: %v", dir, err)
-		}
-	}
-	for _, dir := range []string{"files", "logs", "repos", "sessions", "extensions/sources", "extensions/sessions", "extensions/inspect"} {
-		err = os.MkdirAll(filepath.Join(cfg.Dir, dir), 0o700)
-		if err != nil {
-			return nil, fmt.Errorf("make the folder %s: %w", dir, err)
-		}
-	}
-	for _, dir := range []string{"repos", "extensions/sources"} {
-		err = removeClones(filepath.Join(cfg.Dir, dir))
-		if err != nil {
-			return nil, err
-		}
 	}
 	store, err := openServoStore(cfg.Dir)
 	if err != nil {
@@ -178,7 +157,7 @@ func newServo(cfg Config) (*servo, error) {
 	s := &servo{
 		store: store, last: sv.last, core: sv.core, queue: sv.queue,
 		cfg: cfg, id: id, uid: os.Getuid(), wake: make(chan struct{}, 1),
-		stopWait: 10 * time.Second, termWait: time.Second, signalWait: quitWait, listWait: time.Minute,
+		stopWait: 10 * time.Second, termWait: time.Second, signalWait: quitWait, goneWait: 10 * time.Millisecond, listWait: time.Minute,
 		shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh"), gitProtocols: "https",
 		mirrorLocks: map[string]chan struct{}{}, inspections: make(chan struct{}, maxInspections), treeEntries: maxTreeEntries,
 		sessions: map[uuid.UUID]*session{}, seen: map[uuid.UUID]bool{},
@@ -195,7 +174,39 @@ func newServo(cfg Config) (*servo, error) {
 		s.sessions[r.start.Session] = ses
 		s.loaded = append(s.loaded, ses)
 	}
+	if err = makeDataFolders(cfg.Dir); err != nil {
+		store.Close()
+		return nil, err
+	}
 	return s, nil
+}
+
+// makeDataFolders makes the folders files, logs, repos and sessions of dir: the
+// copies of the files of the sessions, their harness logs, the clones of the
+// repositories, and the folders of the sessions with no repository. In the
+// folder extensions it makes sources, the mirrors of the sources of skills
+// and plugins, and sessions and inspect, the trees of the sessions and of the
+// inspections, which each start empties first: a Servo that was killed left
+// them. It removes the clones that did not end, in repos and in sources.
+func makeDataFolders(dir string) error {
+	for _, sub := range []string{"extensions/sessions", "extensions/inspect"} {
+		if err := removeTree(filepath.Join(dir, sub)); err != nil {
+			// A tree that stays stops no start: each session and each
+			// inspection writes a new folder, named by its own id.
+			log.Printf("[WARN] empty the folder %s: %v", sub, err)
+		}
+	}
+	for _, sub := range []string{"files", "logs", "repos", "sessions", "extensions/sources", "extensions/sessions", "extensions/inspect"} {
+		if err := os.MkdirAll(filepath.Join(dir, sub), 0o700); err != nil {
+			return fmt.Errorf("make the folder %s: %w", sub, err)
+		}
+	}
+	for _, sub := range []string{"repos", "extensions/sources"} {
+		if err := removeClones(filepath.Join(dir, sub)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // readID reads the id in path, and makes the file with a new id when there
