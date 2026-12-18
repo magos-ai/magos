@@ -25,11 +25,12 @@
   and after a yes pins it at the commit it was taken from. A newer
   version upstream comes in only after the person sees its diff and
   says yes (#38).
-- Tools are MCP servers, CLIs on the computer, or the tools of a
-  harness itself. A connector is a tool with an account, its resources
-  and a level (PDR 0027). They are added at runtime, with no rebuild of
-  the app, and a person can write them inside Magos. An agent in Magos
-  writes skills with their scripts too (PDR 0027).
+- The tools that Magos adds are MCP servers. They are added at
+  runtime, with no rebuild of the app, and a person can write them
+  inside Magos. A tool can also be a CLI on the computer, as `gh`, or a
+  tool of the harness itself: Magos adds neither. A connector is a tool
+  with an account, its resources and a level (PDR 0027). An agent in
+  Magos writes skills with their scripts too (PDR 0027).
 - Magos's own contract is its versioned MCP tools: sessions, Servos, a
   question to the person, a dashboard card, a proposed task.
 - In M1, on Codex: craft, a set of Agent Skills for the flow of

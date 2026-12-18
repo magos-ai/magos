@@ -7,11 +7,12 @@
 ## Updates
 
 - 2026-12-18 #37: Decision and title. Was: the title "The development agent plans the steps, and Magos runs them", and no line for work other than development.
+- 2026-12-18 #37: Decision, the name of the agent, as PDR 0007 has it since #104. Was: "the development agent of a workspace, or the agent of one project".
 
 ## Decision
 
-- Development is the work of an agent: the development agent of a
-  workspace, or the agent of one project. The agent plans; harnesses
+- Development is the work of an agent: the main agent of a workspace,
+  or an agent of one of its projects (PDR 0024). The agent plans; harnesses
   are its hands, and each step of the plan runs in a harness session.
 - The agent spreads the steps over the harnesses and models that it is
   given: a cheap model for a simple step, as a component or a test;
@@ -38,7 +39,7 @@
   and cheap or local models, is checked there too (#22).
 - A plan is for any work, not only for development: each agent can
   plan the steps of its task in the same way, each step with its
-  skills, its harness and its model (PDR 0027). The plan comes first
+  harness, its model and its fallback (PDR 0027). The plan comes first
   for development (#41).
 
 ## Rests on
@@ -63,7 +64,7 @@ checks it before #41 starts (#58).
 
 ## Links
 
-PDR 0002, PDR 0004, PDR 0027, #22, #23, #41, #45, #56, #58
+PDR 0002, PDR 0004, PDR 0007, PDR 0024, PDR 0027, #22, #23, #41, #45, #56, #58
 
 ## Checked
 

@@ -90,7 +90,8 @@ The closest products, checked again on 2026-11-28:
 - Have a format of its own for skills and tools, or run code from a
   theme (PDR 0005), or run a skill itself (PDR 0004).
 - Know a service, a skill or a flow by name in its code: any process
-  is built from skills, tools and connectors (PDR 0027).
+  is built from skills, tools and connectors (PDR 0027). Until #37, the
+  core and the Servo still know the names of GitHub.
 - Hold a harness login, or start another person's harness (PDR 0004).
 - Let an agent see across workspaces (PDR 0003, PDR 0008). In M1 the
   wall is in Magos's data only, and the app says so (PDR 0003).
@@ -181,7 +182,7 @@ The closest products, checked again on 2026-11-28:
 ### Q-10 How does Magos see the events of a service, as a new issue, and read its state, as the checks of a pull request, with no code for that service?
 
 - Answers: person, when the routines of M2 are designed
-- Blocks: PDR 0010, the lines of M2 on a new issue within 2 minutes and on the checks in the merge question
+- Blocks: PDR 0010, PDR 0018, the lines of M2 on a new issue within 2 minutes, on the checks in the merge question and on a dashboard that refreshes after a merge or a new issue
 - Since: 2026-12-18: PDR 0027 keeps the code of Magos free of any service, and PDR 0010 has Magos poll GitHub itself
 
 ## Decisions
@@ -212,4 +213,4 @@ The closest products, checked again on 2026-11-28:
 - [0024 A project is a direction inside its workspace, with its own agents](pdr/0024-projects-and-agents.md) — accepted; revisit when: an agent needs to work in two projects, or the projects of one workspace no longer fit on the rail
 - [0025 An agent's talk splits into topics, by the agent's own rule](pdr/0025-topics.md) — accepted; revisit when: the model that routes topics is picked (#105, #101), or the person turns the automatic routing off in most agents
 - [0026 The window: the switcher and the projects on the rail, the agents of a project as tabs, the chat, and the agent's panel](pdr/0026-main-window.md) — accepted; revisit when: the native window is built (#103) and the owner walks it
-- [0027 Any process is built from skills, tools and connectors, and Magos knows none of them by name](pdr/0027-parts-of-a-process.md) — accepted; revisit when: a process needs a part that no skill, tool or plan holds, or Magos needs a service's events or state that no tool gives (Q-10)
+- [0027 Any process is built from skills, tools and connectors, and Magos's code names no service, skill or flow](pdr/0027-parts-of-a-process.md) — accepted; revisit when: a process needs a part that no skill, tool or plan holds, or Magos needs a service's events or state that no tool gives (Q-10)

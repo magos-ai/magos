@@ -1,4 +1,4 @@
-# 0027 Any process is built from skills, tools and connectors, and Magos knows none of them by name
+# 0027 Any process is built from skills, tools and connectors, and Magos's code names no service, skill or flow
 
 - Status: accepted
 - Level: project
@@ -8,7 +8,9 @@
 
 - The person can build any process in Magos, not only development and
   not only the flow of craft. Magos knows no service, no skill and no
-  flow by name: its code has none of them.
+  flow by name: its code has none of them. It names only the harnesses
+  that it drives, with their own tools, and its own MCP tools (PDR
+  0005).
 - Each part answers for one thing:
   - A **skill** says how: a process, its steps, its rules and its
     scripts. It is an Agent Skill, a folder with `SKILL.md` (PDR 0005).
@@ -20,13 +22,13 @@
   - A **connector** is a tool with an account, the resources granted to
     it and a level: reads, writes with consent, or writes by itself (PDR
     0007, PDR 0009). GitHub is one connector, as mail or a calendar is.
-  - An **agent** is a prompt, skills and connectors, in a workspace or a
-    project (PDR 0007, PDR 0024).
+  - An **agent** is a prompt, skills, tools and connectors, in a
+    workspace or a project (PDR 0007, PDR 0024).
   - A **harness** is where the model works, as Claude Code or Codex. A
     Servo starts it (PDR 0004).
   - A **plan** is the order of the steps of a task, each with its
     harness, its model and its fallback. An agent writes it, and Magos
-    runs it, for any work (PDR 0006). It is data.
+    runs it after one yes, for any work (PDR 0006). It is data.
 - An agent in Magos writes a skill with its scripts, for itself or for
   another agent, in the same format. Its scripts run in a harness
   session, as the scripts of any skill do (PDR 0004). A new skill, or a
@@ -47,9 +49,12 @@
   comment of the lint config does. The one part shaped for one service
   is the grant check of GitHub
   (`apps/magos/internal/core/workspaces.go:258`,
-  `apps/magos/internal/core/store_workspaces.go:142`) and the
+  `apps/magos/internal/core/store_workspaces.go:142`), the
   `owner/name` of `Dispatch.repository`
-  (`packages/protocol/schema.json:17`), which #37 makes general.
+  (`packages/protocol/schema.json:17`), and the checkouts of the Servo,
+  keyed by `owner/name` in lower case
+  (`apps/magos/internal/servo/folder.go:27-29`). #37 makes them
+  general.
 - An Agent Skill can hold executable code in `scripts/`, beside its
   `SKILL.md` (https://agentskills.io/specification).
 
@@ -70,8 +75,8 @@ a tool (Q-10).
 - A process as skills and the plan of an agent, with the scripts that
   Magos writes for a skill: chosen on 2026-12-18.
 - A format of Magos's own for a process, as a graph of steps with an
-  editor: dropped, because PDR 0005 keeps no format of Magos's own, and
-  it needs an engine and an editor.
+  editor: dropped, because PDR 0005 keeps no format of Magos's own for
+  skills and tools, and it needs an engine and an editor.
 - Skills only, with no plan: dropped, because the choice of a harness and
   a model for each step is what sets Magos apart (PDR 0006).
 

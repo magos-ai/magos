@@ -29,8 +29,9 @@
   in the settings of a tool (PDR 0013, #115).
 - A connector is a tool with an account, its resources and a level
   (PDR 0027). A resource is a path, and a grant of a path covers each
-  path below it, for any connector: Magos knows no form of the names of
-  a service.
+  path below it, for any connector: the core keeps no form of the names
+  of one service. How the core compares two paths, as in case, is in
+  ADR 0009.
 - In M1 the only connector is GitHub, and the person connects its
   resources in the app (#37): a GitHub owner, an organization or a
   user, which covers all of its repositories, or one repository. A
