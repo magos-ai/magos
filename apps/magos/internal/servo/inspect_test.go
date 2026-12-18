@@ -309,6 +309,30 @@ func TestInspectTakesTheLastReleaseThatHoldsTheFolder(t *testing.T) {
 	assert.Equal(t, new("refs/tags/v1.0.0"), got.Ref)
 }
 
+// A release whose folder is a file, or a tag of a version that names no
+// commit, is no release to take: the one below it is.
+func TestInspectSkipsAReleaseItCannotRead(t *testing.T) {
+	repo := gitRepo(t)
+	one := repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin, "skills/pdf/SKILL.md": demoSkill})
+	repo.tag("v1.0.0")
+	repo.git("rm", "-r", "-q", "skills/pdf")
+	repo.commit(map[string]string{"skills/pdf": "a file\n"})
+	repo.tag("v2.0.0")
+	repo.git("tag", "v3.0.0", repo.git("rev-parse", "HEAD^{tree}"))
+	got, _ := inspectOn(t, repo, protocol.Inspect{Path: new("skills/pdf")})
+	require.Nil(t, got.Error)
+	assert.Equal(t, &one, got.Commit)
+	assert.Equal(t, new("refs/tags/v1.0.0"), got.Ref)
+	root := gitRepo(t)
+	first := root.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin})
+	root.tag("v1.0.0")
+	root.git("tag", "v2.0.0", root.git("rev-parse", "HEAD^{tree}"))
+	got, _ = inspectOn(t, root, protocol.Inspect{})
+	require.Nil(t, got.Error)
+	assert.Equal(t, &first, got.Commit)
+	assert.Equal(t, new("refs/tags/v1.0.0"), got.Ref)
+}
+
 // A skill that came into a repository after its last release takes the
 // default branch.
 func TestInspectSkipsAReleaseWithoutTheFolder(t *testing.T) {
@@ -361,11 +385,14 @@ func TestInspectAhead(t *testing.T) {
 	repo := gitRepo(t)
 	a := repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin})
 	b := repo.commit(map[string]string{"a.txt": "a\n"})
+	repo.git("checkout", "-q", "-b", "side", a)
+	c := repo.commit(map[string]string{"c.txt": "c\n"})
+	repo.git("checkout", "-q", "main")
 	s := gitServo(t, repo.allowFile)
 	for _, tc := range []struct {
 		ref, from string
 		want      bool
-	}{{b, a, true}, {a, b, false}, {a, a, false}} {
+	}{{b, a, true}, {a, b, false}, {a, a, false}, {c, b, false}, {b, c, false}} {
 		got, err := s.inspection(t.Context(), protocol.Inspect{ID: uuid.NewV7(), Source: repo.url, Ref: &tc.ref, From: &tc.from})
 		require.NoError(t, err)
 		assert.Equal(t, &tc.want, got.Ahead, "%s from %s", tc.ref, tc.from)

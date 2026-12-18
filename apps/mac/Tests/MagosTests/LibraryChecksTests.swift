@@ -93,7 +93,9 @@ final class LibraryChecksTests {
     checks.check([item])
     let first = checks.running
     checks.check([item])
-    await Task.yield()
+    // The second answer waits for an inspection that the check must not
+    // send: a second one takes it, and the count fails in place of a hang.
+    core.answer(.done) { .answer(id: $0, commit: next) }
     core.answer(.done) { .answer(id: $0, commit: next) }
     await first?.value
     await checks.running?.value
@@ -107,6 +109,10 @@ final class LibraryChecksTests {
     let answer = await checks.read(source: item.source, path: nil, ref: "v1", from: nil)
     #expect(answer.error == "no Servo is connected")
     #expect(core.sent.first?.ref == "v1")
+    core.answer(.unavailable, reason: "the Servo failed") { .answer(id: $0, error: "no such ref") }
+    #expect(
+      await checks.read(source: item.source, path: nil, ref: "v9", from: nil).error == "no such ref"
+    )
     core.answer(.done) { .answer(id: $0, commit: next) }
     #expect(await checks.read(source: item.source, path: nil, ref: nil, from: nil).commit == next)
   }

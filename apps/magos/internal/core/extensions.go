@@ -145,9 +145,14 @@ func extensionOf(m protocol.AddExtension) (protocol.Extension, string) {
 	if m.Ref != nil && !strings.HasPrefix(*m.Ref, "refs/heads/") && !strings.HasPrefix(*m.Ref, "refs/tags/") {
 		return protocol.Extension{}, "the ref is not the full name of a branch or a tag"
 	}
-	kind, why := cleanLook(m.Kind, "kind")
-	if why != "" {
-		return protocol.Extension{}, why
+	// The rule of one name in a place counts on the kind of the Servo; an
+	// empty kind is none.
+	kind := m.Kind
+	if kind != nil && *kind == "" {
+		kind = nil
+	}
+	if kind != nil && *kind != "plugin" && *kind != "skill" {
+		return protocol.Extension{}, "the kind is not plugin or skill"
 	}
 	e := protocol.Extension{ID: m.ID, Source: m.Source, Commit: m.Commit, Name: name, Ref: m.Ref, Kind: kind}
 	if path != "" {

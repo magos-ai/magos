@@ -84,3 +84,29 @@ private let diff = """
   #expect(summary.files(in: "skills/x/") == ["run.sh", "skills/xy/a"])
   #expect(summary.files(in: nil) == ["skills/x/run.sh", "skills/xy/a"])
 }
+
+/// A diff as git gives it with its defaults, recorded: a quoted name of
+/// other letters, the lines of a file with CRLF, a change of mode, a rename
+/// and a name with " b/" in it.
+private let gitDiff =
+  "diff --git \"a/caf\\303\\251.sh\" \"b/caf\\303\\251.sh\"\n"
+  + "index 7898192..08ae698 100644\n--- \"a/caf\\303\\251.sh\"\n+++ \"b/caf\\303\\251.sh\"\n"
+  + "@@ -1 +1,2 @@\n a\n+y\n"
+  + "diff --git a/crlf b/crlf\nindex c30dea8..4d8526f 100644\n--- a/crlf\n+++ b/crlf\n"
+  + "@@ -1,2 +1,2 @@\n-a\r\n+c\r\n b\r\n"
+  + "diff --git a/mode.sh b/mode.sh\nold mode 100644\nnew mode 100755\n"
+  + "diff --git a/old.txt b/new.txt\nsimilarity index 100%\nrename from old.txt\n"
+  + "rename to new.txt\n"
+  + "diff --git a/x b/y.sh b/x b/y.sh\nindex b478595..0a1a246 100644\n--- a/x b/y.sh\t\n"
+  + "+++ b/x b/y.sh\t\n@@ -1 +1,2 @@\n s\n+t\n"
+
+@Test func theNamesAndTheLinesOfADiffOfGit() {
+  let summary = DiffSummary(gitDiff)
+  #expect(summary.files == ["café.sh", "crlf", "mode.sh", "new.txt", "x b/y.sh"])
+  #expect(summary.added == 3)
+  #expect(summary.removed == 1)
+  #expect(summary.lines.contains(DiffSummary.Line(kind: .added, text: "c")))
+  #expect(summary.lines.contains(DiffSummary.Line(kind: .note, text: "new mode 100755")))
+  #expect(summary.lines.contains(DiffSummary.Line(kind: .note, text: "rename from old.txt")))
+  #expect(!summary.lines.contains { $0.text.hasPrefix("index ") || $0.text.hasPrefix("+++ ") })
+}

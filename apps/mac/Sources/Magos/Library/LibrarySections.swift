@@ -51,8 +51,12 @@ struct LibrarySections: View {
           Spacer()
           Button("Add…") { workspaces.sheet = .add(owner) }
         }
-        ForEach(checkLines(own, failures: checks.failures, online: online), id: \.self) {
-          Text($0).contentFont(.caption1).foregroundStyle(.secondary)
+        // Two items of one name may fail with one error: by place, not text.
+        ForEach(
+          Array(checkLines(own, failures: checks.failures, online: online).enumerated()),
+          id: \.offset
+        ) {
+          Text($0.element).contentFont(.caption1).foregroundStyle(.secondary)
         }
       }
     }
@@ -201,9 +205,7 @@ private struct ItemRow: View {
     if let update {
       Button(update) { workspaces.sheet = .update(owner, item.id) }
     }
-    // The page of the repository: from the host and the path, so no name or
-    // password of the link goes to the browser.
-    if let source, source.isWeb, let page = URL(string: "https://\(source.host)/\(source.path)") {
+    if let page = source?.page {
       Button("Open the Link") { openURL(page) }
     }
     if own {

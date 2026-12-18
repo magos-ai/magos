@@ -66,3 +66,15 @@ private let sha = "3f9c2e1" + String(repeating: "a", count: 33)
   #expect(linkSource("  ") == "")
   #expect(linkSource("/") == "/")
 }
+
+/// The page of a link for Open the Link: its port stays, and no name or
+/// password of the link goes to the browser.
+@Test func theWebPageOfASource() {
+  #expect(
+    GitSource("https://me:secret@git.example:8443/team/plugin.git")?.page?.absoluteString
+      == "https://git.example:8443/team/plugin")
+  #expect(
+    GitSource("https://git.example/acme/craft.git")?.page?.absoluteString
+      == "https://git.example/acme/craft")
+  #expect(GitSource("git@git.example:acme/craft.git")?.page == nil)
+}

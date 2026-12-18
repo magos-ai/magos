@@ -68,6 +68,21 @@ func TestInspectGoesToTheLowestServo(t *testing.T) {
 	fx.c.wantResult(id, protocol.OutcomeDone, "")
 }
 
+// A Servo of a build from before inspections takes none: the next one
+// that can does.
+func TestInspectSkipsAServoThatCannotInspect(t *testing.T) {
+	fx := fetched(t)
+	// fx.v is older, and its Servo names no harnesses.
+	servo(t, fx.sock, fx.v, resume{})
+	sv, _ := servo(t, fx.sock, uuid.NewV7(), resume{harnesses: &[]string{"claude"}})
+	id := uuid.NewV7()
+	fx.c.send(protocol.Inspect{ID: id, Source: inspectSource})
+	got := sv.wantInspect()
+	sv.send(protocol.Inspected{ID: got.ID})
+	same(t, fx.c.answer(), protocol.Inspected{ID: id})
+	fx.c.wantResult(id, protocol.OutcomeDone, "")
+}
+
 func TestInspectError(t *testing.T) {
 	fx := fetched(t)
 	sv, _ := servo(t, fx.sock, fx.v, resume{harnesses: &[]string{"claude"}})

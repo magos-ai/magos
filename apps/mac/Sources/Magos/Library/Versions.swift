@@ -103,11 +103,38 @@ func twin(
   }
 }
 
+/// The item of the place that a link and a folder update: the same folder
+/// from the same repository, typed with or without its last ".git", so that
+/// the link of a browser updates an item added by its git link.
+func updated(by source: String, path: String?, in items: [Extension]) -> Extension? {
+  func bare(_ link: String) -> Substring {
+    link.hasSuffix(".git") ? link.dropLast(4) : Substring(link)
+  }
+  return items.first { bare($0.source) == bare(source) && ($0.path ?? "") == (path ?? "") }
+}
+
 /// "Work has craft at v2.14.0. Shop uses this one in its place.": the item
-/// of the workspace that a new item of the project takes the place of.
-func twinLine(_ twin: Extension, workspace: String, project: String) -> String {
-  let version = tagName(twin.ref) ?? "commit \(short(twin.commit))"
-  return "\(workspace) has \(twin.name) at \(version). \(project) uses this one in its place."
+/// of the workspace that a new item of the project takes the place of. The
+/// tag or the commit links to its page.
+func twinLine(_ twin: Extension, workspace: String, project: String, pages: VersionPages?)
+  -> AttributedString
+{
+  let version =
+    tagName(twin.ref).map { linked($0, pages?.tag($0)) }
+    ?? "commit " + linked(short(twin.commit), pages?.commit(twin.commit))
+  return AttributedString("\(workspace) has \(twin.name) at ") + version
+    + AttributedString(". \(project) uses this one in its place.")
+}
+
+/// Why the sheet of an update has nothing to update to: the place has this
+/// version, or it is not newer and the person named no ref that may go
+/// back. Nil when the update can go.
+func updateNotice(_ item: Extension, _ answer: Inspected, named: Bool, place: String) -> String? {
+  if answer.commit == item.commit {
+    return "\(place) has \(item.name) at this version."
+  }
+  return named || isNewer(answer, than: item)
+    ? nil : "This is not newer than the version in \(place)."
 }
 
 /// "Plugin" or "Skill", by the kind of an item.

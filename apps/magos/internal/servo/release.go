@@ -3,7 +3,7 @@ package servo
 import (
 	"cmp"
 	"context"
-	"errors"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -36,9 +36,10 @@ func compareTags(a, b string) int {
 	return cmp.Or(cmp.Compare(len(na), len(nb)), strings.Compare(a, b))
 }
 
-// lastRelease gives the greatest release tag of mirror whose tree holds
-// path, any for "", or "" for none. git's own order of versions puts
-// v1.9.0-rc1 and v1.9.0 above 1.10.0.
+// lastRelease gives the greatest release tag of mirror that names a commit
+// whose tree holds the folder path, the root for "", or "" for none. One
+// cat-file reads every tag. git's own order of versions puts v1.9.0-rc1 and
+// v1.9.0 above 1.10.0.
 func (s *servo) lastRelease(ctx context.Context, mirror, path string) (string, error) {
 	out, err := s.git.output(ctx, mirror, "for-each-ref", "--format=%(refname:strip=2)", "refs/tags")
 	if err != nil {
@@ -51,17 +52,27 @@ func (s *servo) lastRelease(ctx context.Context, mirror, path string) (string, e
 			tags = append(tags, tag)
 		}
 	}
+	if len(tags) == 0 {
+		return "", nil
+	}
 	slices.SortFunc(tags, func(a, b string) int { return compareTags(b, a) })
+	want, object := "tree", "refs/tags/%s^{commit}:"+path
+	if path == "" {
+		want, object = "commit", "refs/tags/%s^{commit}"
+	}
+	var in, answer strings.Builder
 	for _, tag := range tags {
-		if path == "" {
-			return tag, nil
-		}
-		err = s.git.run(ctx, mirror, gitIO{}, "cat-file", "-e", "--end-of-options", tag+":"+path)
-		if err == nil {
-			return tag, nil
-		}
-		if _, answered := errors.AsType[*gitError](err); !answered {
-			return "", err
+		fmt.Fprintf(&in, object+"\n", tag)
+	}
+	// Each line of the answer is "<id> <type> <size>", or "<object> missing"
+	// for a tag of no commit or a commit with no such path.
+	err = s.git.run(ctx, mirror, gitIO{in: strings.NewReader(in.String()), out: &answer}, "cat-file", "--batch-check")
+	if err != nil {
+		return "", err
+	}
+	for i, line := range strings.Split(strings.TrimSuffix(answer.String(), "\n"), "\n") {
+		if fields := strings.Fields(line); i < len(tags) && len(fields) == 3 && fields[1] == want {
+			return tags[i], nil
 		}
 	}
 	return "", nil

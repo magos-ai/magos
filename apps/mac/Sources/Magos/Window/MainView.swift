@@ -114,11 +114,9 @@ struct MainView: View {
           ContentsSheet(workspaces: workspaces, owner: owner, item: item)
         }
       case .update(let owner, let id):
-        if let item = workspaces.extensions(of: owner).first(where: { $0.id == id }),
-          let answer = checks.answers[id]
-        {
-          UpdateView(workspaces: workspaces, item: item, answer: answer, owner: owner, named: false)
-        }
+        RowUpdateSheet(
+          workspaces: workspaces, owner: owner,
+          item: workspaces.extensions(of: owner).first { $0.id == id }, answer: checks.answers[id])
       }
     }
     // The tray and a notification ask for a session, also before they open

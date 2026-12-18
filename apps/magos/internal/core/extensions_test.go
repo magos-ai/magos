@@ -140,7 +140,9 @@ func TestExtensionRefAndKindChecks(t *testing.T) {
 		require.Equal(t, "refused: the ref is not the full name of a branch or a tag", try(&r, nil), r)
 	}
 	require.Equal(t, "refused: the ref is not a branch, a tag or a commit", try(new("-x"), nil))
-	require.Equal(t, "refused: the kind is longer than 32 characters", try(nil, new(strings.Repeat("k", 33))))
+	for _, k := range []string{"Plugin", "plugins", strings.Repeat("k", 33)} {
+		require.Equal(t, "refused: the kind is not plugin or skill", try(nil, &k), k)
+	}
 	for _, r := range []string{"refs/heads/main", "refs/tags/v1.0.0"} {
 		require.Equal(t, "done", try(&r, new("skill")), r)
 	}
@@ -168,8 +170,20 @@ func TestExtensionNameClash(t *testing.T) {
 	require.Equal(t, "done", show(c.do(mk(fork, "skill"))))
 	require.Equal(t, "refused: Work has a skill named craft from h.example:b/craft: remove it first.",
 		show(c.do(mk("ssh://git@h.example:2222/c/craft.git", "skill"))))
-	require.Equal(t, "done", show(c.do(mk(first, "plugin"))), "an update of the same source and folder")
+	update := mk(first, "plugin")
+	require.Equal(t, "done", show(c.do(update)), "an update of the same source and folder")
 	require.Equal(t, "done", show(c.do(mk("https://h.example/d/craft.git", ""))), "an item of no kind")
+	other := mk(first, "plugin")
+	other.Path = new("plugins/craft")
+	require.Equal(t, "refused: Work has a plugin named craft from h.example/a/craft: remove it first.",
+		show(c.do(other)), "another folder of the same source")
+	home := uuid.NewV7()
+	require.Equal(t, "done", show(c.do(protocol.AddWorkspace{ID: home, Name: "Home"})))
+	elsewhere := mk(fork, "plugin")
+	elsewhere.Workspace = &home
+	require.Equal(t, "done", show(c.do(elsewhere)), "another place")
+	require.Equal(t, "done", show(c.do(protocol.RemoveExtension{ID: uuid.NewV7(), Extension: update.ID})))
+	require.Equal(t, "done", show(c.do(mk(fork, "plugin"))), "a removed item")
 }
 
 func TestWelcomeListsExtensions(t *testing.T) {

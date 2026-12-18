@@ -8,6 +8,8 @@
 - 2026-12-18 #94: Decision, *The library is in the core*. Was: "An item is a source (a git URL), a path in it, a full commit id and a name." and "`name` is only the label that the person saw: the Servo never makes a path or a flag from it, and reads the names from the tree."
 - 2026-12-18 #94: Decision, *The Servo fetches and inspects*. Was: "The Servo answers `inspected`: the commit, the kind (`plugin` or `skill`), the name and each part that Claude Code loads, the files, and with `from` the diff from the pinned commit."; an inspection with no ref read the head of the default branch, and a client that named no Servo got the one of the dispatch rule.
 - 2026-12-18 #94: Decision, *A dispatch records the items*. Was: "and leaves out an item of the workspace that has the source and the path of an item of the project."
+- 2026-12-18 #94: Decision, *The app looks for new versions*, and Options considered. Was: no part on the checks of the app.
+- 2026-12-18 #94: Confirmation. Was: "Tests in `apps/magos/internal/servo`: `git_test.go`, `tree_test.go`, `extensions_test.go` and `inspect_test.go` on a repository that a test makes", with no test of the app.
 
 ## Context
 
@@ -48,6 +50,23 @@ person's git credentials, and a core on a server (#21) has none.
 - A lone skill as a plugin that the Servo makes around it: dropped. Each
   skill would be called `<name>:<name>` (ADR 0012).
 - An import of what is on the computer: dropped by the owner.
+- An inspection with no ref reads the head of the default branch:
+  dropped on 2026-12-18 (#94). A repository that marks its versions by
+  tags keeps work between releases on that branch, and the person would
+  get it (PDR 0005).
+- An inspection that names no Servo takes the Servo of the dispatch
+  rule: dropped on 2026-12-18 (#94). That rule refuses when two Servos
+  are connected, and a read of a link needs only a Servo that can
+  inspect, as the list of a connector needs only one.
+- A dispatch leaves out an item of the workspace only by its source and
+  path: dropped on 2026-12-18 (#94). The Servo refuses a session with
+  two items of one kind and one name, so a fork of a plugin in a project
+  with the original in its workspace would stop each session: a kind and
+  a name count too, and the core refuses an add that would bring two.
+- The app shares one file of cases of the order of versions with the
+  Servo, as the fold does: dropped on 2026-12-18 (#94). The app only
+  offers or does not offer an update by the order; each side tests the
+  same cases in its own tests.
 
 ## Decision
 
@@ -57,7 +76,8 @@ We will keep a library in the core and let the Servo fetch it.
   the items of each workspace and each project. An item is a source (a
   git URL), a path in it, a full commit id, a name, and the ref and the
   kind that its inspection gave: the full name of the branch or the tag
-  that the Servo read, none for a commit, and `plugin` or `skill`. A
+  that the Servo read, none for a commit, and `plugin` or `skill`: the
+  core refuses another kind. A
   client sends `addExtension` and `removeExtension`, and the welcome
   lists the live items. The Servo never makes a path or a flag from
   `name`, and reads the names from the tree. With the kind, the name is
@@ -73,15 +93,17 @@ We will keep a library in the core and let the Servo fetch it.
   commit.
 - **The Servo fetches and inspects.** A client sends `inspect` to the
   core, which forwards it to a Servo, as a fetch goes; a client that
-  names no Servo gets the connected one of the lowest id (until #21). The
+  names no Servo gets the connected one of the lowest id that answers
+  `inspect` (until #21). The
   Servo answers `inspected`: the commit and the full name of the ref
   that it read, the kind (`plugin` or `skill`), the name and each part
   that Claude Code loads, the files, and with `from` the diff from the
   pinned commit and `ahead`, true when the new commit comes after it.
   With no ref, the Servo reads the last release: of the tags whose names
   are versions, `v` or none and then numbers joined by dots, the
-  greatest by its numbers whose tree holds the path; with none, the head
-  of the default branch. A full commit id that the mirror holds needs no
+  greatest by its numbers that names a commit whose tree holds the path
+  as a folder, read by one `git cat-file --batch-check`; with none, the
+  head of the default branch. A full commit id that the mirror holds needs no
   fetch. An inspection makes the checks of a start, so
   the person never adds an item that each session would refuse. The
   core keeps only the waiting request.

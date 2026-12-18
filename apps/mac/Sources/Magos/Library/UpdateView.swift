@@ -25,15 +25,7 @@ struct UpdateView: View {
   private var place: String { workspaces.name(of: owner) }
   private var refusal: String? { adding.flatMap { workspaces.refusals[$0] } }
   private var waiting: Bool { adding != nil && refusal == nil }
-  /// Why there is nothing to update to, when the person named no ref that
-  /// may go back.
-  private var notice: String? {
-    if answer.commit == item.commit {
-      return "\(place) has \(item.name) at this version."
-    }
-    return named || isNewer(answer, than: item)
-      ? nil : "This is not newer than the version in \(place)."
-  }
+  private var notice: String? { updateNotice(item, answer, named: named, place: place) }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -110,6 +102,29 @@ struct UpdateView: View {
   }
 }
 
+/// The sheet of an update from a row. It keeps the item and the answer
+/// that it opened on: the update replaces the item, and a later check may
+/// bring another answer, and neither changes or empties the sheet.
+struct RowUpdateSheet: View {
+  let workspaces: WorkspaceStore
+  let owner: GrantOwner
+  @State private var opened: (item: Extension, answer: Inspected)?
+
+  init(workspaces: WorkspaceStore, owner: GrantOwner, item: Extension?, answer: Inspected?) {
+    self.workspaces = workspaces
+    self.owner = owner
+    _opened = State(initialValue: item.flatMap { item in answer.map { (item, $0) } })
+  }
+
+  var body: some View {
+    if let opened {
+      UpdateView(
+        workspaces: workspaces, item: opened.item, answer: opened.answer, owner: owner,
+        named: false)
+    }
+  }
+}
+
 /// Changes: what runs differently, once the read of the pinned commit
 /// came, the counts of the diff, and its lines.
 private struct ChangesView: View {
@@ -139,6 +154,10 @@ private struct ChangesView: View {
       DiffView(lines: diff.lines)
       if answer.diffCut == true {
         Text("Magos shows only the first part of the diff.")
+          .contentFont(.callout).foregroundStyle(.secondary)
+      }
+      if answer.filesCut == true {
+        Text("Magos lists only the first part of the files: a changed file past them may run.")
           .contentFont(.callout).foregroundStyle(.secondary)
       }
     }

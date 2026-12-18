@@ -118,11 +118,12 @@ struct AddSheet: View {
       failure = "No Servo is connected."
       return
     }
-    let source = source
     let path = folderPath(folder)
     let named = named
-    let old = twin(
-      source: source, path: path, kind: nil, name: nil, in: workspaces.extensions(of: owner))
+    let old = updated(by: source, path: path, in: workspaces.extensions(of: owner))
+    // The link of the item, so that the read takes its copy, and the add
+    // takes its place.
+    let source = old?.source ?? source
     failure = nil
     reading = true
     Task {
@@ -153,14 +154,16 @@ private struct AddContents: View {
   private var waiting: Bool { adding != nil && refusal == nil }
 
   /// The line of the workspace's twin, on a project's page.
-  private var twinNote: String? {
+  private var twinNote: AttributedString? {
     guard case .project(let id) = owner,
       let parent = workspaces.workspaces.first(where: { $0.projects.contains { $0.id == id } }),
       let twin = twin(
         source: read.source, path: read.path, kind: read.answer.kind, name: read.answer.name,
         in: parent.extensions ?? [])
     else { return nil }
-    return twinLine(twin, workspace: parent.name, project: place)
+    return twinLine(
+      twin, workspace: parent.name, project: place,
+      pages: versionPages(of: twin.source, in: workspaces.connectors))
   }
 
   var body: some View {

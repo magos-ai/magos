@@ -9,6 +9,8 @@ struct GitSource: Equatable {
   let path: String
   /// An `https` link, which a browser opens.
   let isWeb: Bool
+  /// The port of an `https` link, nil for its default.
+  private let port: Int?
   /// The scp form, which a person reads as `host:path`.
   private let scp: Bool
 
@@ -20,6 +22,7 @@ struct GitSource: Equatable {
       self.host = host
       path = Self.trim(String(url.path().drop { $0 == "/" }))
       isWeb = url.scheme == "https"
+      port = isWeb ? url.port : nil
       scp = false
     } else {
       guard let at = source.firstIndex(of: "@"),
@@ -28,6 +31,7 @@ struct GitSource: Equatable {
       host = String(source[source.index(after: at)..<colon])
       path = Self.trim(String(source[source.index(after: colon)...]))
       isWeb = false
+      port = nil
       scp = true
     }
     if host.isEmpty || path.isEmpty {
@@ -41,6 +45,18 @@ struct GitSource: Equatable {
     let line = scp ? "\(host):\(path)" : "\(host)/\(path)"
     guard let folder, !folder.isEmpty else { return line }
     return "\(line) › \(folder)"
+  }
+
+  /// The page of the repository for a browser: an `https` link with its
+  /// port and with no name or password of the link; nil for another link.
+  var page: URL? {
+    guard isWeb else { return nil }
+    var parts = URLComponents()
+    parts.scheme = "https"
+    parts.host = host
+    parts.port = port
+    parts.path = "/" + path
+    return parts.url
   }
 
   private static func trim(_ path: String) -> String {
