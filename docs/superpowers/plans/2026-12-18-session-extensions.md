@@ -533,12 +533,12 @@ CREATE UNIQUE INDEX extensions_project ON extensions (project, source, path)
 ### Task 9: The docs and the check
 
 **Files:**
-- Create: `docs/adr/0016-how-a-session-gets-skills-and-plugins.md`
+- Create: `docs/adr/0017-how-a-session-gets-skills-and-plugins.md`
 - Modify: `docs/adr/0012-how-the-servo-starts-a-harness-session.md`, `docs/adr/0009-where-the-core-keeps-workspaces-projects-and-grants.md`, `docs/adr/0003-control-protocol-v1.md`, `docs/adr/0011-*.md`, `docs/adr/0015-what-keeps-another-user-out-of-the-core-and-the-servo.md`, `docs/ARCHITECTURE.md`
 
 - [ ] **Step 1: Load `craft:architecture`**, and read its `adrs.md`: a changed ADR gets an `## Updates` line `- 2026-12-18 #94: <section>. Was: "<old words>".`, and the old choice goes into *Options considered*.
 
-- [ ] **Step 2: Write ADR 0016** with the template, status `accepted`. It holds the part that is the same for each harness:
+- [ ] **Step 2: Write ADR 0017** with the template, status `accepted`. It holds the part that is the same for each harness:
   - the library in the core and its two commands;
   - an update as a new add;
   - the Servo fetches and inspects;
@@ -560,7 +560,7 @@ CREATE UNIQUE INDEX extensions_project ON extensions (project, source, path)
   - the `extensions` folder of the Servo's data;
   - the bird's-eye view: a Claude Code session gets the skills and plugins of its place;
   - the exception to 0600 in *The data folders*;
-  - the link of ADR 0016.
+  - the link of ADR 0017.
 
 - [ ] **Step 5: Run the check.** Run `PATH=$HOME/go/bin:$PATH make check`. Expected: it passes, with the lines that say what Linux skips, if any.
 

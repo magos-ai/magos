@@ -51,7 +51,7 @@ We will use these libraries in the module `apps/magos`, each added with
   peer sends again. A test that reads the log captures the standard log
   while its role runs.
 - `go.yaml.in/yaml/v3` reads the frontmatter of a `SKILL.md`, in the
-  inspection and at the start of a session (ADR 0016, #94). It was in the
+  inspection and at the start of a session (ADR 0017, #94). It was in the
   module graph already, so a direct require adds no new module.
 - `github.com/stretchr/testify` in the tests: `require` where a failure
   ends the test, `assert` for values.

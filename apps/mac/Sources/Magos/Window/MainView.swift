@@ -72,7 +72,8 @@ struct MainView: View {
     }
     .inspector(isPresented: $inspectorShown) {
       AgentInspector(
-        showsChat: agent != nil, sessions: sessions, path: $places[path: key]
+        showsChat: agent != nil, showsSettings: agent?.main == true, sessions: sessions,
+        path: $places[path: key]
       )
       .inspectorColumnWidth(min: 220, ideal: 260, max: 360)
       // In the inspector's part of the toolbar, which stays while it hides.
@@ -99,6 +100,11 @@ struct MainView: View {
       switch sheet {
       case .workspace: NewWorkspaceSheet(workspaces: workspaces)
       case .project(let id): NewProjectSheet(workspaces: workspaces, workspace: id)
+      case .connect(let owner): ConnectSheet(workspaces: workspaces, owner: owner)
+      case .edit(let owner, let id):
+        if let grant = workspaces.grants(of: owner).first(where: { $0.id == id }) {
+          ConnectSheet(workspaces: workspaces, owner: owner, editing: grant)
+        }
       }
     }
     // The tray and a notification ask for a session, also before they open
@@ -143,6 +149,12 @@ struct MainView: View {
         TaskPage(session: session)
       } else {
         Text("This task is gone.").foregroundStyle(.secondary)
+      }
+    case .settings:
+      if let workspace = places.shownWorkspace {
+        AgentSettingsPage(
+          workspace: workspace, project: places.shownProject, workspaces: workspaces
+        ) { places.openSettings(of: workspace) }
       }
     }
   }

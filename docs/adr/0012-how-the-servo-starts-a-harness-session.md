@@ -34,10 +34,23 @@
 - 2026-12-17 #11: Confirmation. Was: "Tests: `TestClaudeStartsIsolated`
   checks the command line, the folder and the environment;
   `TestClaudeCases` replays the recorded sessions;".
-
+- 2026-12-18 #37: Decision. Was: "A session with a repository runs in the
+  person's checkout, from the file `<servo data>/checkouts`: one line
+  `owner/name /absolute/path` a repository. The Servo reads the file at
+  each start. A repository with no line ends the session as failed,
+  with the line to add."
+- 2026-12-18 #37: Decision. Was: "Once, at its first harness process,
+  the Servo takes the `PATH`".
+- 2026-12-18 #37: Decision. Was: "the person listed the checkout in
+  `checkouts`, and the session runs with full access anyway."
+- 2026-12-18 #37: Consequences. Was: "two sessions of one repository
+  share the person's working tree until craft makes a worktree."
+- 2026-12-18 #37: Confirmation. Was: no test of the clone.
+- 2026-12-18 #37: Invariants. Was: "None. I-4 and I-5 hold as they are
+  written."
 - 2026-12-18 #94: Context. Was: "Each Servo reports what is on its computer, and Magos picks what a session gets (#94)."
 - 2026-12-18 #94: Decision, *Claude Code*. Was: "`--setting-sources project --strict-mcp-config`, `--settings {"autoMemoryEnabled":false}`," as the flags of the command line.
-- 2026-12-18 #94: Decision, *Every harness*. Was: "Once, at its first harness process, the Servo takes the `PATH` of the person's login shell".
+- 2026-12-18 #94: Decision, *Every harness*. Was: "Once, at its first harness process, clone or list command (#37), the Servo takes the `PATH` of the person's login shell".
 - 2026-12-18 #94: Decision, *Codex*. Was: "Which parts a session gets is #94's."
 - 2026-12-18 #94: Consequences. Was: "and a plugin that its settings turn on from the person's install." and "Until #94 a Claude Code session has no plugin and runs on the defaults of Claude Code,".
 - 2026-12-18 #94: Options considered. Two options added: `--strict-mcp-config`, and a plugin that the checkout's settings turn on left as it is.
@@ -58,7 +71,7 @@ skills, rules, hooks or MCP servers, and Magos gives it what it needs (PDR
 0005). On 2026-12-18 the owner decided in #94 that nothing installed on
 the computer reaches a session: Magos keeps a library of skills and
 plugins, and the Servo gives a session the items of its place (ADR
-0016). In the owner's 21 Claude Code sessions on this
+0017). In the owner's 21 Claude Code sessions on this
 repository, craft was in 20, other plugins of the person in 11, and MCP
 servers of the person in 7.
 
@@ -112,6 +125,11 @@ and its socket (ADR 0003).
 - The children of the login profile left running: dropped, as each one
   outlives the read for as long as it runs
   (`TestLoginPathEndsAChildOfTheProfile`).
+- A session of a repository in the person's own checkout, from the file
+  `checkouts` that the person writes, as #10 chose: dropped in #37, as
+  the person then keeps a folder for each repository on each computer,
+  and a session works in the person's own working tree. The person
+  names a repository, and the Servo clones it into its data.
 
 ## Decision
 
@@ -131,13 +149,24 @@ We will start each harness session this way.
   can end the session as failed.
 - A session with no repository runs in a new folder of its own,
   `<servo data>/sessions/<session id>`, mode 0700. It stays after the
-  session ends. A session with a repository runs in the person's
-  checkout, from the file `<servo data>/checkouts`: one line
-  `owner/name /absolute/path` a repository. The Servo reads the file at
-  each start. A repository with no line ends the session as failed,
-  with the line to add.
-- Once, at its first harness process or its first run of git (ADR
-  0016), whichever comes first, the Servo takes the `PATH` of the
+  session ends. A session with a repository runs in its clone,
+  `<servo data>/repos/<connector>/<path>` (#37). The first session of a
+  repository clones it with `git clone` from the address that the core
+  sends in `Start` (ADR 0009), into a folder `repos/.clone-<id>` that
+  the Servo then renames. So a stop or a failure leaves no half clone,
+  and two first sessions at once end in one clone; the Servo removes an
+  old `.clone-*` at its start. A later session of the repository uses
+  the clone as it is. The clone is disposable: when the person deletes
+  it, the next session clones again. A folder there with no `.git` ends
+  the session as failed, and so does a link on its path: a repository
+  can commit a link to the clone of another repository, which the grant
+  does not cover. git runs with `GIT_TERMINAL_PROMPT=0` and
+  `GIT_ALLOW_PROTOCOL=https`, and the person's credential helper of git
+  gives the login. A `Start` with a repository and no clone address,
+  from an older core, ends the session as failed.
+- Once, at its first harness process, clone, list command (#37) or run
+  of git for the library (ADR 0017), whichever comes first, the Servo
+  takes the `PATH` of the
   person's login shell, `$SHELL -l -c`, with a limit of 10 s, and sets
   it in its own environment. Only `PATH` comes from the login shell. The
   shell leads a session of processes of its own, with no terminal. The
@@ -224,8 +253,8 @@ We will start each harness session this way.
   trusted in the person's `~/.codex/config.toml`. The Servo sends no
   `cwd`, and in the walk of #11 two sessions in a git checkout wrote
   nothing there. When a release of Codex writes it, the Servo lets it:
-  the person listed the checkout in `checkouts`, and the session runs
-  with full access anyway.
+  the Servo clones only a repository that a grant covers, and the
+  session runs with full access anyway.
 - The harness log holds what Codex prints on stdout: the plan of the
   person, the host name, the installation id, the commands of the
   person's hooks and the names of their MCP servers.
@@ -261,8 +290,13 @@ Bad: the repository's own setup loads: its `CLAUDE.md`, its skills, its
 hooks and its `.mcp.json`. A new source of plugin in a Claude Code
 release ends sessions as failed, visibly, until the check knows it.
 Only the plan login is checked: a login through the API has no run yet.
-Two sessions of one repository share the person's working tree until
-craft makes a worktree. A child of the Bash tool, which runs in a
+Two sessions of one repository share one clone until
+craft makes a worktree. A clone of a private repository needs the
+person's credential helper of git, as `gh auth setup-git` writes; with
+none, it fails with "terminal prompts disabled". A grant of an owner
+covers each repository of it, also one made later, so the setup of a
+repository that the person never opened loads in a session with full
+access (ADR 0009). A child of the Bash tool, which runs in a
 process group of its own (#24), gets no signal from the Servo and can
 stay after its session, as a dev server that the agent starts. When the
 Servo dies with no stop, as at a panic or a SIGKILL, launchd kills the
@@ -282,7 +316,10 @@ comes from the login shell.
 
 ## Invariants
 
-None. I-4 and I-5 hold as they are written.
+I-4, amended: Magos never reads, stores or passes the login of a harness
+or of a tool, as `gh` or `git`. The clone and the list command of a
+connector run with the person's own login of git and of `gh`, which the
+Servo does not read. I-5 holds as it is written.
 
 ## Confirmation
 
@@ -292,6 +329,10 @@ command line, the folder and the environment; `TestClaudeCases` and
 the lines that a recording of Codex keeps;
 `TestRecordingsHoldNoPrivateText` checks the recordings;
 `TestLoginPath` and `TestHarnessEnv` check the environment;
-`claude_extensions_test.go` checks the flags of the items and the three
-cases of the `init` line;
-`TestSessionTakesNoDefaultFolder` checks the guard.
+`TestSessionTakesNoDefaultFolder` checks the guard; `TestCloneDir`,
+`TestCloneDirAtOnce`, `TestCloneDirRefuses`, `TestCloneStop`,
+`TestCloneUsesLoginPath`, `TestSessionDirClones`,
+`TestNewServoRemovesOldClones` and `TestStartWithNoCloneAddress` check
+the clone; `TestRunCommand` and `TestRunCommandEnd` check the run of a
+command in its own group; `claude_extensions_test.go` checks the flags
+of the items and the three cases of the `init` line.

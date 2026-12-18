@@ -158,10 +158,10 @@ linters:
       - linters: [gosec]
         path: ^internal/servo/(claude|files|folder|servo)\.go$
         text: "^G304:"
-      # The Servo starts the CLI of a harness, the login shell of the person
-      # and git, by their names (G204).
+      # The Servo starts the CLI of a harness, the login shell of the person,
+      # git and the list command of a connector, by their names (G204).
       - linters: [gosec]
-        path: ^internal/servo/(process|git)\.go$
+        path: ^internal/servo/(process|command|git)\.go$
         text: "^G204:"
       # A test of removeTree makes a folder 0555: G302 takes the mode of a
       # folder for the mode of a file, and a folder needs x.

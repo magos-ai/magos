@@ -94,6 +94,7 @@ type Welcome struct {
 	Overview   *Overview    `json:"overview,omitzero"`
 	Workspaces *[]Workspace `json:"workspaces,omitzero"`
 	Servos     *[]uuid.UUID `json:"servos,omitzero"`
+	Connectors *[]Connector `json:"connectors,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Welcome that misses a field that is not
@@ -238,6 +239,7 @@ type Dispatch struct {
 	Workspace  *uuid.UUID `json:"workspace,omitzero"`
 	Project    *uuid.UUID `json:"project,omitzero"`
 	Repository *string    `json:"repository,omitzero"`
+	Connector  *string    `json:"connector,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Dispatch that misses a field that is not
@@ -347,9 +349,11 @@ func (v Cancel) MarshalJSONTo(enc *jsontext.Encoder) error {
 }
 
 type Fetch struct {
-	ID      uuid.UUID  `json:"id"`
-	File    *uuid.UUID `json:"file,omitzero"`
-	Session *uuid.UUID `json:"session,omitzero"`
+	ID        uuid.UUID  `json:"id"`
+	File      *uuid.UUID `json:"file,omitzero"`
+	Session   *uuid.UUID `json:"session,omitzero"`
+	Connector *string    `json:"connector,omitzero"`
+	Command   *[]string  `json:"command,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Fetch that misses a field that is not
@@ -491,6 +495,34 @@ func (v RemoveGrant) MarshalJSONTo(enc *jsontext.Encoder) error {
 	}{"removeGrant", plain(v)})
 }
 
+type ChangeGrant struct {
+	ID    uuid.UUID `json:"id"`
+	Grant uuid.UUID `json:"grant"`
+	Hint  string    `json:"hint"`
+}
+
+// UnmarshalJSONFrom refuses a ChangeGrant that misses a field that is not
+// optional, or gives it as null.
+func (v *ChangeGrant) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "ChangeGrant", "id", "grant", "hint")
+	if err != nil {
+		return err
+	}
+	type plain ChangeGrant
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+func (ChangeGrant) isMessage() {}
+
+// MarshalJSONTo writes the tag of ChangeGrant first, and then its fields.
+func (v ChangeGrant) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain ChangeGrant
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"changeGrant", plain(v)})
+}
+
 type CommandResult struct {
 	ID      uuid.UUID  `json:"id"`
 	Outcome Outcome    `json:"outcome"`
@@ -526,6 +558,8 @@ type Start struct {
 	Harness    string       `json:"harness"`
 	Prompt     string       `json:"prompt"`
 	Repository *string      `json:"repository,omitzero"`
+	Connector  *string      `json:"connector,omitzero"`
+	Clone      *string      `json:"clone,omitzero"`
 	Extensions *[]Extension `json:"extensions,omitzero"`
 }
 
@@ -918,6 +952,7 @@ type Dispatched struct {
 	Project    *uuid.UUID   `json:"project,omitzero"`
 	Repository *string      `json:"repository,omitzero"`
 	Agent      *uuid.UUID   `json:"agent,omitzero"`
+	Connector  *string      `json:"connector,omitzero"`
 	Extensions *[]Extension `json:"extensions,omitzero"`
 }
 
@@ -1271,6 +1306,29 @@ func (v *Grant) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	return json.Unmarshal(val, (*plain)(v), options)
 }
 
+type Connector struct {
+	ID       string  `json:"id"`
+	Title    string  `json:"title"`
+	Resource *string `json:"resource,omitzero"`
+	Example  *string `json:"example,omitzero"`
+	Help     *string `json:"help,omitzero"`
+	Many     *string `json:"many,omitzero"`
+	One      *string `json:"one,omitzero"`
+	List     *bool   `json:"list,omitzero"`
+	Web      *string `json:"web,omitzero"`
+}
+
+// UnmarshalJSONFrom refuses a Connector that misses a field that is not
+// optional, or gives it as null.
+func (v *Connector) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Connector", "id", "title")
+	if err != nil {
+		return err
+	}
+	type plain Connector
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
 type Extension struct {
 	ID     uuid.UUID `json:"id"`
 	Source string    `json:"source"`
@@ -1579,6 +1637,10 @@ func unmarshalMessage(dec *jsontext.Decoder, v *Message) error {
 		*v = c
 	case "removeGrant":
 		var c RemoveGrant
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "changeGrant":
+		var c ChangeGrant
 		err = json.Unmarshal(val, &c, options)
 		*v = c
 	case "result":

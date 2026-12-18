@@ -83,6 +83,9 @@ func Run(ctx context.Context, cfg Config) error {
 	if cfg.TestStop != "" && !slices.Contains(testStops, cfg.TestStop) {
 		return fmt.Errorf("MAGOS_TEST_STOP is %q: give one of %s", cfg.TestStop, strings.Join(testStops, ", "))
 	}
+	if builtInErr != nil {
+		return builtInErr
+	}
 	sock := filepath.Join(cfg.Dir, "magos.sock")
 	if n := len(sock); n > maxSocketPath {
 		return fmt.Errorf("the socket path %s is %d bytes, and macOS allows %d: give a shorter data folder",

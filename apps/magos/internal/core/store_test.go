@@ -303,10 +303,10 @@ func TestWorkspacesInOrder(t *testing.T) {
 		s.insertWorkspace(protocol.AddWorkspace{ID: w1, Name: "W1"}),
 		s.insertProject(protocol.AddProject{ID: p2, Workspace: w1, Name: "P2"}),
 		s.insertProject(protocol.AddProject{ID: p1, Workspace: w1, Name: "P1"}),
-		s.insertGrant(protocol.Grant{ID: g1, Connector: "github", Resource: "a/b", Hint: "h1"}, &w1, nil),
-		s.insertGrant(protocol.Grant{ID: g2, Connector: "github", Resource: "c", Hint: "h2"}, nil, &p2),
-		s.insertGrant(protocol.Grant{ID: g3, Connector: "github", Resource: "gone", Hint: "h3"}, &w1, nil),
-		s.insertGrant(protocol.Grant{ID: g0, Connector: "github", Resource: "e", Hint: "h0"}, &w1, nil),
+		s.insertGrant(protocol.Grant{ID: g1, Connector: "acme-git", Resource: "a/b", Hint: "h1"}, &w1, nil),
+		s.insertGrant(protocol.Grant{ID: g2, Connector: "acme-git", Resource: "c", Hint: "h2"}, nil, &p2),
+		s.insertGrant(protocol.Grant{ID: g3, Connector: "acme-git", Resource: "gone", Hint: "h3"}, &w1, nil),
+		s.insertGrant(protocol.Grant{ID: g0, Connector: "acme-git", Resource: "e", Hint: "h0"}, &w1, nil),
 		s.removeGrant(g3),
 	} {
 		require.NoError(t, err)
@@ -318,11 +318,11 @@ func TestWorkspacesInOrder(t *testing.T) {
 			Extensions: &[]protocol.Extension{}},
 		{ID: w1, Name: "W1",
 			Grants: []protocol.Grant{
-				{ID: g1, Connector: "github", Resource: "a/b", Hint: "h1"},
-				{ID: g0, Connector: "github", Resource: "e", Hint: "h0"},
+				{ID: g1, Connector: "acme-git", Resource: "a/b", Hint: "h1"},
+				{ID: g0, Connector: "acme-git", Resource: "e", Hint: "h0"},
 			},
 			Projects: []protocol.Project{
-				{ID: p2, Name: "P2", Grants: []protocol.Grant{{ID: g2, Connector: "github", Resource: "c", Hint: "h2"}},
+				{ID: p2, Name: "P2", Grants: []protocol.Grant{{ID: g2, Connector: "acme-git", Resource: "c", Hint: "h2"}},
 					Agents: &[]protocol.Agent{*mainAgent(p2, "P2")}, Extensions: &[]protocol.Extension{}},
 				{ID: p1, Name: "P1", Grants: []protocol.Grant{}, Agents: &[]protocol.Agent{*mainAgent(p1, "P1")},
 					Extensions: &[]protocol.Extension{}},
@@ -402,11 +402,11 @@ func TestLiveGrantIsUnique(t *testing.T) {
 	w := uuid.NewV7()
 	require.NoError(t, s.insertWorkspace(protocol.AddWorkspace{ID: w, Name: "W"}))
 	first := uuid.NewV7()
-	require.NoError(t, s.insertGrant(protocol.Grant{ID: first, Connector: "github", Resource: "a", Hint: ""}, &w, nil))
-	require.Error(t, s.insertGrant(protocol.Grant{ID: uuid.NewV7(), Connector: "github", Resource: "a", Hint: ""}, &w, nil),
+	require.NoError(t, s.insertGrant(protocol.Grant{ID: first, Connector: "acme-git", Resource: "a", Hint: ""}, &w, nil))
+	require.Error(t, s.insertGrant(protocol.Grant{ID: uuid.NewV7(), Connector: "acme-git", Resource: "a", Hint: ""}, &w, nil),
 		"a second live grant must fail")
 	require.NoError(t, s.removeGrant(first))
-	require.NoError(t, s.insertGrant(protocol.Grant{ID: uuid.NewV7(), Connector: "github", Resource: "a", Hint: ""}, &w, nil))
+	require.NoError(t, s.insertGrant(protocol.Grant{ID: uuid.NewV7(), Connector: "acme-git", Resource: "a", Hint: ""}, &w, nil))
 }
 
 func TestVersionTwoKeepsItsWorkspaces(t *testing.T) {

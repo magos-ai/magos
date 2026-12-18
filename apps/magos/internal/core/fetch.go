@@ -2,6 +2,8 @@ package core
 
 import (
 	"log"
+	"maps"
+	"slices"
 	"uuid"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
@@ -18,44 +20,72 @@ type fetch struct {
 	inspect  bool // an inspection of a link: it ends at its inspected, no part
 }
 
-// startFetch runs the fetch of a client: it names a file or a session, and
-// the core forwards it to the Servo that holds it. The result comes after the
-// last part. A refused or an unavailable fetch gets its result at once.
+// startFetch runs the fetch of a client: it names a file, a session or a
+// connector. The core forwards a file or a session to the Servo that holds
+// it, and the list command of a connector to the Servo of the first id. The
+// result comes after the last part. A refused or an unavailable fetch gets
+// its result at once.
 func (c *core) startFetch(k *conn, m protocol.Fetch) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	refuse := func(why string) {
-		k.send(protocol.CommandResult{ID: m.ID, Outcome: protocol.OutcomeRefused, Reason: &why})
+	answer := func(o protocol.Outcome, why string) {
+		k.send(protocol.CommandResult{ID: m.ID, Outcome: o, Reason: &why})
+	}
+	named := 0
+	for _, set := range []bool{m.File != nil, m.Session != nil, m.Connector != nil} {
+		if set {
+			named++
+		}
 	}
 	var servo uuid.UUID
+	forward := protocol.Fetch{File: m.File, Session: m.Session}
 	switch {
-	case (m.File == nil) == (m.Session == nil):
-		refuse("a fetch names one file or one session")
+	case m.Command != nil:
+		answer(protocol.OutcomeRefused, "a client sends no command")
+		return
+	case named != 1:
+		answer(protocol.OutcomeRefused, "a fetch names one file, one session or one connector")
 		return
 	case m.File != nil:
 		v, ok := c.files[*m.File]
 		if !ok {
-			refuse("the log holds no such file")
+			answer(protocol.OutcomeRefused, "the log holds no such file")
 			return
 		}
 		servo = v
-	default:
+	case m.Session != nil:
 		s, ok := c.fold.Session(*m.Session)
 		if !ok {
-			refuse("the session does not exist")
+			answer(protocol.OutcomeRefused, "the session does not exist")
 			return
 		}
 		servo = s.Servo
+	default:
+		e, ok := builtIn.byID[*m.Connector]
+		switch {
+		case !ok:
+			answer(protocol.OutcomeRefused, "the core does not know the connector")
+			return
+		case e.List == nil:
+			answer(protocol.OutcomeRefused, "the connector gives no list")
+			return
+		case len(c.servos) == 0:
+			answer(protocol.OutcomeUnavailable, "no Servo is online")
+			return
+		}
+		// ponytail: the first Servo by id; the Servo of the app's computer
+		// first when a Servo runs elsewhere (#21).
+		servo = slices.MinFunc(slices.Collect(maps.Keys(c.servos)), uuid.UUID.Compare)
+		forward = protocol.Fetch{Command: new(slices.Clone(e.List))}
 	}
 	sc := c.servos[servo]
 	if sc == nil {
-		why := "the Servo is not connected"
-		k.send(protocol.CommandResult{ID: m.ID, Outcome: protocol.OutcomeUnavailable, Reason: &why})
+		answer(protocol.OutcomeUnavailable, "the Servo is not connected")
 		return
 	}
-	id := uuid.NewV7()
-	c.fetches[id] = &fetch{client: k, clientID: m.ID, servo: sc}
-	sc.send(protocol.Fetch{ID: id, File: m.File, Session: m.Session})
+	forward.ID = uuid.NewV7()
+	c.fetches[forward.ID] = &fetch{client: k, clientID: m.ID, servo: sc}
+	sc.send(forward)
 }
 
 // part passes a part of the Servo sc to the client of its fetch. A part with

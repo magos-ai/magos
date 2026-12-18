@@ -57,6 +57,14 @@ type servo struct {
 	// termWait is the wait between the SIGTERM and the SIGKILL of the
 	// process group of a harness.
 	termWait time.Duration
+	// shell is the login shell, whose PATH usePath sets once, in pathOnce.
+	shell    string
+	pathOnce sync.Once
+	// gitProtocols is GIT_ALLOW_PROTOCOL of a clone: "https"; the tests add
+	// file.
+	gitProtocols string
+	// listWait is the longest run of the list command of a connector: 60 s.
+	listWait time.Duration
 	// mirrorMu guards mirrorLocks: the lock of each source by its link, a
 	// channel of one place, which lockSource gives.
 	mirrorMu    sync.Mutex
@@ -104,38 +112,57 @@ func Run(ctx context.Context, cfg Config) error {
 }
 
 // newServo reads the id of the Servo in <Dir>/id. The first start makes the
-// file, with a new id, and the folders files, logs and sessions: the copies
-// of the files of the sessions, their harness logs, and the folders of the
-// sessions with no repository. In the folder extensions it makes sources,
-// the mirrors of the sources of skills and plugins, and sessions and
-// inspect, the trees of the sessions and of the inspections, which each
-// start empties first: a Servo that was killed left them.
+// file, with a new id, and the folders files, logs, repos and sessions: the
+// copies of the files of the sessions, their harness logs, the clones of
+// the repositories, and the folders of the sessions with no repository. Each
+// start removes the clones that did not end. In the folder extensions it
+// makes sources, the mirrors of the sources of skills and plugins, and
+// sessions and inspect, the trees of the sessions and of the inspections,
+// which each start empties first: a Servo that was killed left them.
 func newServo(cfg Config) (*servo, error) {
 	id, err := readID(filepath.Join(cfg.Dir, "id"))
 	if err != nil {
 		return nil, err
 	}
 	for _, dir := range []string{"extensions/sessions", "extensions/inspect"} {
-		if err := removeTree(filepath.Join(cfg.Dir, dir)); err != nil {
+		err = removeTree(filepath.Join(cfg.Dir, dir))
+		if err != nil {
 			// A tree that stays stops no start: each session and each
 			// inspection writes a new folder, named by its own id.
 			log.Printf("[WARN] empty the folder %s: %v", dir, err)
 		}
 	}
-	for _, dir := range []string{"files", "logs", "sessions", "extensions/sources", "extensions/sessions", "extensions/inspect"} {
-		if err := os.MkdirAll(filepath.Join(cfg.Dir, dir), 0o700); err != nil {
+	for _, dir := range []string{"files", "logs", "repos", "sessions", "extensions/sources", "extensions/sessions", "extensions/inspect"} {
+		err = os.MkdirAll(filepath.Join(cfg.Dir, dir), 0o700)
+		if err != nil {
 			return nil, fmt.Errorf("make the folder %s: %w", dir, err)
 		}
 	}
-	login := &loginEnv{shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh")}
-	return &servo{
+	// Not a glob: the data folder can hold the characters of a pattern.
+	repos := filepath.Join(cfg.Dir, "repos")
+	entries, err := os.ReadDir(repos)
+	if err != nil {
+		return nil, fmt.Errorf("find the clones that did not end: %w", err)
+	}
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), tempPrefix) {
+			continue
+		}
+		err = os.RemoveAll(filepath.Join(repos, e.Name()))
+		if err != nil {
+			return nil, fmt.Errorf("remove the clone %s that did not end: %w", e.Name(), err)
+		}
+	}
+	s := &servo{
 		cfg: cfg, id: id, uid: os.Getuid(), wake: make(chan struct{}, 1),
-		start:    &execStarter{login: login},
-		git:      &gitRunner{login: login, allow: "https:ssh", limit: 2 * time.Minute},
-		stopWait: 10 * time.Second, termWait: time.Second,
+		stopWait: 10 * time.Second, termWait: time.Second, listWait: time.Minute,
+		shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh"), gitProtocols: "https",
 		mirrorLocks: map[string]chan struct{}{}, inspections: make(chan struct{}, maxInspections), treeEntries: maxTreeEntries,
 		sessions: map[uuid.UUID]*session{}, seen: map[uuid.UUID]bool{},
-	}, nil
+	}
+	s.start = &execStarter{usePath: s.usePath}
+	s.git = &gitRunner{usePath: s.usePath, allow: "https:ssh", limit: 2 * time.Minute}
+	return s, nil
 }
 
 // readID reads the id in path, and makes the file with a new id when there

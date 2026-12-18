@@ -2,8 +2,9 @@ import Foundation
 import MagosProtocol
 import Observation
 
-/// The workspaces of the last welcome and the adds of new ones, and the
-/// lookups of the sessions of a workspace, an agent or a project.
+/// The workspaces of the last welcome and the adds of new ones, the grants of
+/// a workspace or a project and the lists of the connectors' resources, and
+/// the lookups of the sessions of a workspace, an agent or a project.
 @MainActor @Observable
 final class WorkspaceStore {
   /// The id of the first-run "Personal", the same in each copy of the app:
@@ -12,29 +13,50 @@ final class WorkspaceStore {
   static let personal = UUID(uuidString: "B3E9754C-587A-4215-BCB2-009203716C31")!
 
   private(set) var workspaces: [Workspace] = []
+  /// The connectors of the last welcome: a core from before #37 sends none.
+  private(set) var connectors: [Connector] = []
+  /// The list of the resources of each connector that gives one, by its id.
+  private(set) var resources: [String: ResourceList] = [:]
+  /// The grants whose remove waits for its result.
+  private(set) var removing: Set<UUID> = []
   /// The workspace or the project that an add made and opens, once: the
   /// window takes it and sets it back to nil.
   var selectRequest: UUID?
-  /// The reason of each refused add, by its id.
+  /// The reason of each refused add, by its id, and of each refused remove,
+  /// by the id of its grant.
   private(set) var refusals: [UUID: String] = [:]
   /// The open sheet. One value, so that two sheets are never asked at once.
   var sheet: Sheet?
-  /// The task of the last add: a test awaits it.
+  /// The task of the last add or remove: a test awaits it.
   private(set) var adding: Task<Void, Never>?
 
   private let send: @MainActor (Message, UUID) async -> CommandResult
+  private let fetch: @MainActor (Fetch) async -> (CommandResult, Data)
   /// The ids of the adds that wait for their result.
   private(set) var waiting: Set<UUID> = []
   /// The add that selects its workspace when it is made.
   private var selecting: UUID?
 
-  init(send: @escaping @MainActor (Message, UUID) async -> CommandResult) {
+  init(
+    send: @escaping @MainActor (Message, UUID) async -> CommandResult,
+    fetch: @escaping @MainActor (Fetch) async -> (CommandResult, Data) = {
+      (CommandResult(id: $0.id, outcome: .unavailable, reason: nil, session: nil), Data())
+    }
+  ) {
     self.send = send
+    self.fetch = fetch
   }
 
-  /// Takes the list of a welcome.
-  func replace(_ list: [Workspace]) {
+  /// Takes the lists of a welcome. An Edit sheet whose grant is gone
+  /// closes.
+  func replace(_ list: [Workspace], connectors: [Connector] = []) {
     workspaces = list
+    self.connectors = connectors
+    if case .edit(let owner, let grant) = sheet,
+      !grants(of: owner).contains(where: { $0.id == grant })
+    {
+      sheet = nil
+    }
     addPersonalIfNone()
   }
 
@@ -137,6 +159,125 @@ final class WorkspaceStore {
       selecting = nil
     }
     addPersonalIfNone()
+  }
+
+  /// Sends the grant of a resource of a connector to a workspace or a
+  /// project, with the resource trimmed and in lower case, and gives its id.
+  /// On its result the grant joins its owner; the next welcome gives its
+  /// stored form.
+  @discardableResult
+  func addGrant(to owner: GrantOwner, connector: String, resource: String, hint: String) -> UUID {
+    let id = UUID()
+    let grant = Grant(
+      id: id, connector: connector,
+      resource: resource.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+      hint: hint.trimmingCharacters(in: .whitespacesAndNewlines))
+    var add = AddGrant(
+      id: id, workspace: nil, project: nil, connector: connector, resource: grant.resource,
+      hint: grant.hint)
+    switch owner {
+    case .workspace(let workspace): add.workspace = workspace
+    case .project(let project): add.project = project
+    }
+    waiting.insert(id)
+    adding = Task {
+      finish(await send(.addGrant(add), id), id: id, kind: "grant") {
+        change(grantsOf: owner) { grants in
+          if !grants.contains(where: { $0.id == id }) {
+            grants.append(grant)
+          }
+        }
+      }
+    }
+    return id
+  }
+
+  /// Sends the remove of a grant of a workspace or a project. On its result
+  /// the grant leaves its owner; a refusal keeps it, with the reason.
+  func removeGrant(_ grant: UUID, from owner: GrantOwner) {
+    removing.insert(grant)
+    refusals[grant] = nil
+    let id = UUID()
+    adding = Task {
+      let result = await send(.removeGrant(RemoveGrant(id: id, grant: grant)), id)
+      removing.remove(grant)
+      switch result.outcome {
+      case .done, .alreadyDone:
+        change(grantsOf: owner) { $0.removeAll { $0.id == grant } }
+      default:
+        refusals[grant] = result.reason ?? "The core did not remove the grant."
+      }
+    }
+  }
+
+  /// Sends a new hint of a grant, trimmed, and gives the id of the command.
+  /// On its result the grant takes the hint; a refusal keeps the old one.
+  @discardableResult
+  func changeGrant(_ grant: UUID, of owner: GrantOwner, hint: String) -> UUID {
+    let id = UUID()
+    let hint = hint.trimmingCharacters(in: .whitespacesAndNewlines)
+    waiting.insert(id)
+    adding = Task {
+      let message = Message.changeGrant(ChangeGrant(id: id, grant: grant, hint: hint))
+      finish(await send(message, id), id: id, kind: "change") {
+        change(grantsOf: owner) { grants in
+          if let index = grants.firstIndex(where: { $0.id == grant }) {
+            grants[index].hint = hint
+          }
+        }
+      }
+    }
+    return id
+  }
+
+  /// The grants of a workspace or a project, or none when the list does not
+  /// hold it.
+  func grants(of owner: GrantOwner) -> [Grant] {
+    switch owner {
+    case .workspace(let id):
+      return workspaces.first { $0.id == id }?.grants ?? []
+    case .project(let id):
+      return workspaces.lazy.flatMap(\.projects).first { $0.id == id }?.grants ?? []
+    }
+  }
+
+  private func change(grantsOf owner: GrantOwner, _ change: (inout [Grant]) -> Void) {
+    for w in workspaces.indices {
+      switch owner {
+      case .workspace(let id) where workspaces[w].id == id:
+        change(&workspaces[w].grants)
+        return
+      case .project(let id):
+        if let p = workspaces[w].projects.firstIndex(where: { $0.id == id }) {
+          change(&workspaces[w].projects[p].grants)
+          return
+        }
+      default:
+        continue
+      }
+    }
+  }
+
+  /// Asks a Servo for the list of each connector that gives one, unless
+  /// that list is on its way. While it comes, the list keeps its last paths;
+  /// a failure keeps them too, with its reason.
+  func loadResources() async {
+    for connector in connectors
+    where connector.list == true && resources[connector.id]?.loading != true {
+      let id = connector.id
+      resources[id, default: ResourceList()].loading = true
+      let (result, data) = await fetch(
+        Fetch(id: UUID(), file: nil, session: nil, connector: id, command: nil))
+      var list = resources[id] ?? ResourceList()
+      list.loading = false
+      if result.outcome == .done {
+        list.paths = ResourceList.paths(in: data)
+        list.failure = nil
+      } else {
+        list.failure = result.reason ?? "the list did not come"
+      }
+      resources[id] = list
+    }
   }
 
   /// The workspace of a session, or "Other" when it has none or one that the
@@ -265,14 +406,23 @@ extension Project {
 }
 
 extension WorkspaceStore {
-  /// A sheet of the window: the one of a new workspace, or the one of a new
-  /// project in the workspace of this id.
+  /// A sheet of the window: the one of a new workspace, the one of a new
+  /// project in the workspace of this id, the one of a new grant, or the
+  /// one of a change of the grant of this id.
   enum Sheet: Hashable, Identifiable {
     case workspace
     case project(UUID)
+    case connect(GrantOwner)
+    case edit(GrantOwner, UUID)
 
     var id: Self { self }
   }
+}
+
+/// What a grant belongs to: a workspace or a project.
+enum GrantOwner: Hashable {
+  case workspace(UUID)
+  case project(UUID)
 }
 
 /// A place of the rail: a workspace, or "Other", which holds the sessions of

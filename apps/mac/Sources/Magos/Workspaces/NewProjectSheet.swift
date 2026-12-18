@@ -27,16 +27,12 @@ struct NewProjectSheet: View {
       HStack(spacing: 10) {
         AgentTileFace(name: trimmed, pair: pair)
         Text("New project in \(place?.name ?? "")")
-          .font(.system(size: 15, weight: .semibold))
-          .lineLimit(1)
+          .sheetTitle()
       }
       VStack(alignment: .leading, spacing: 6) {
         Text("Name").font(.caption).foregroundStyle(.secondary)
         TextField("For example, Shop", text: $name)
-          .textFieldStyle(.plain)
-          .padding(.horizontal, 8)
-          .frame(height: 30)
-          .background(.quaternary, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+          .sheetField()
           .onSubmit(create)
           .disabled(waiting)
         if let refusal {

@@ -8,7 +8,9 @@
 - 2026-12-02 #16: Consequences. Was: "The core folds its whole log at each start, and a client with no cursor reads the whole log. #16 measures when that gets slow."
 - 2026-12-03 #8: Decision. Was: "A client sends `dispatch`, `send`, `answer`, `cancel` and `fetch`, each with an id that the client makes. Each command gets one `result`, with one of these outcomes:", "`alreadyDone`: the log holds the id. A dispatch gets its session again." and "`done`: the core stored the entry of the command, with its id, or a fetch got its last part. It does not say that the Servo has the command.", before the commands of ADR 0009.
 - 2026-12-04 #10: Consequences. Was: "#13 keeps the socket of the live core out of a session in the checkout of Magos."
-- 2026-12-18 #94: Decision. Was: "and the commands of ADR 0009: `addWorkspace`, `addProject`, `addGrant` and `removeGrant`." and "`unavailable`: a fetch did not get all its bytes (below)."
+- 2026-12-18 #37: Decision, *The command ids and their outcomes*. Was: "`addWorkspace`, `addProject`, `addGrant` and `removeGrant`."
+- 2026-12-18 #37: Decision, *The parts*. Was: "A file or the harness log of a session goes by request. The client sends `fetch`, and the core forwards it to the Servo."
+- 2026-12-18 #94: Decision. Was: "and the commands of ADR 0009: `addWorkspace`, `addProject`, `addGrant`, `removeGrant` and `changeGrant`." and "`unavailable`: a fetch did not get all its bytes (below)."
 
 ## Context
 
@@ -110,20 +112,23 @@ v1.
   client that connects again gets each entry once, with no gap.
 - **The command ids and their outcomes.** A client sends `dispatch`,
   `send`, `answer`, `cancel`, `fetch` and `inspect`, and the commands
-  of ADR 0009 and ADR 0016: `addWorkspace`, `addProject`, `addGrant`, `removeGrant`, `addExtension`
-  and `removeExtension`. Each
+  of ADR 0009 and ADR 0017: `addWorkspace`, `addProject`, `addGrant`,
+  `removeGrant`, `changeGrant`, `addExtension` and `removeExtension`.
+  Each
   command has an id that the client makes. Each command gets one
   `result`, with one of these outcomes:
   - `alreadyDone`: the log holds the id. A dispatch gets its session
     again. For an add of ADR 0009, the table of its kind holds the id.
-    For `removeGrant`, the grant is removed already.
+    For `removeGrant`, the grant is removed already. For `changeGrant`,
+    the grant has that hint already.
   - `alreadyAnswered`: the question has an answer.
   - `refused`: the core cannot take the command now. It stores nothing,
     and the result gives the reason. So the same id can be done later.
   - `done`: the core stored the entry of the command, with its id, or
     a fetch got its last part. It does not say that the Servo has the
     command. For an add of ADR 0009, the core stored its row. For
-    `removeGrant`, the core removed the grant.
+    `removeGrant`, the core removed the grant. For `changeGrant`, the
+    core set the hint.
   - `unavailable`: a fetch did not get all its bytes (below). An
     `inspect` has it too, when no Servo can answer: none connected, or
     one whose hello has no `extensions`.
@@ -155,8 +160,16 @@ v1.
   this connection started. A session that the replay makes lost gets
   none.
 - **The parts.** A file or the harness log of a session goes by
-  request. The client sends `fetch`, and the core forwards it to the
-  Servo. The Servo sends the bytes in `part` messages, each with at
+  request, and so does the list of the paths of a connector (#37). The
+  client sends `fetch`, and the core forwards it to the Servo. A fetch
+  names one file, one session or one connector. For a connector, the
+  core forwards the list command of its entry (ADR 0009) in
+  `Fetch.command` to the Servo with the lowest id, and a client that
+  sends a command is refused. The Servo runs it in the folder of its
+  data, with the login `PATH` (ADR 0012), for at most 60 s, and sends
+  its stdout in one part; an output over 1 MiB, a missing binary or a
+  failed run gives a part with the reason, as the first line of its
+  stderr. The Servo sends the bytes in `part` messages, each with at
   most 1 MiB of data and the id of the fetch, and marks the last one. A
   part has no number, no ack and no place in the log. The core passes
   each part to the client, and keeps none. The result comes after the
@@ -168,7 +181,7 @@ v1.
   `addExtension`, `removeExtension`, `inspect` and `inspected` are new
   optional fields and kinds, which an older peer skips. The core sends
   items only to a Servo that names the harness in its hello, so no older
-  Servo reads them. The version stays 1 (ADR 0016).
+  Servo reads them. The version stays 1 (ADR 0017).
 - **I-3, amended.** The socket is the one file that the core and the
   Servo share. It is in the data folder of the core, and the Servo gets
   its path as an argument.

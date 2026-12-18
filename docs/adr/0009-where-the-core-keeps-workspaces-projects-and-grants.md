@@ -25,8 +25,17 @@
 - 2026-12-08 #112: Decision, *The list goes in the welcome*. Was: "its main agent, its projects with their agents,".
 - 2026-12-08 #112: Decision, *No live update*. Was: "appends a workspace that it adds from its own result, with the trimmed name, the two keys and its main agent (the id of the add, the trimmed name, and `main`), until the next welcome gives the stored form."
 - 2026-12-08 #112: Confirmation. Was: no test of the look of an agent.
+- 2026-12-18 #37: Decision, *The commands*. Was: "A client sends `addWorkspace`, `addProject`, `addGrant` and `removeGrant`", "a connector other than `github`;", "a resource that is not a GitHub `owner` or `owner/name`;" and "the removal of a grant that does not exist;".
+- 2026-12-18 #37: Decision, *The id of a row is the id of its command*. Was: no `changeGrant`.
+- 2026-12-18 #37: Decision, *GitHub names*. Was: "A GitHub resource is `owner`, an organization or a user, which covers all of its repositories, or `owner/name`, one repository. The core checks only the form of the name, by GitHub's characters, and never asks GitHub, so a dispatch needs no network."
+- 2026-12-18 #37: Decision, *The scope of a dispatch*. Was: "a repository that is not `owner/name`, also an empty one;" and "a repository that no live `github` grant of the project or of its workspace covers, also a repository with no workspace."
+- 2026-12-18 #37: Decision, *No live update*. Was: "A result gives no stored value: the core trims a name and a hint and writes a resource in lower case, and the app sees that form in the list of its next welcome."
+- 2026-12-18 #37: Decision, *The checkout folder is not in `grants`*. Was: "#37 and #10 keep the folder by Servo and repository, in a table of its own or in the data of the Servo."
+- 2026-12-18 #37: Consequences. Was: "A new connector needs new rules in the logic, not a new table."
+- 2026-12-18 #37: Confirmation. Was: no test of the connectors and the path rule.
+- 2026-12-18 #37: Invariants. Was: "None."
 - 2026-12-18 #94: Decision, *The tables*. Was: no table of items of a library.
-- 2026-12-18 #94: Decision, *The scope of a dispatch*. Was: "`Dispatched` records the workspace and the project, and the repository in lower case."
+- 2026-12-18 #94: Decision, *The scope of a dispatch*. Was: "`Dispatched` records the workspace and the project, the connector, and the repository in lower case."
 - 2026-12-18 #94: Decision, *The list goes in the welcome*. Was: "and the live grants of each, in the order of the adds."
 
 ## Context
@@ -89,6 +98,18 @@ them, and a project gets more agents in M2 (#108).
   move from places to agents in M2.
 - Agents as entries of the log: dropped for the reasons that dropped
   the places as entries.
+- GitHub names, as #8 chose: a grant of the connector `github` only, of
+  an `owner` or an `owner/name` by GitHub's characters, checked by rules
+  in the code. Dropped in #37 (PDR 0027): each new service would need
+  new rules in the code, so a path of any connector, with one case
+  rule, replaces it.
+- The folder of a repository by Servo and repository, in a table of the
+  core or in a file of the Servo that the person writes, as `checkouts`
+  of #10: dropped in #37, as the person names a repository, not a
+  folder, and the Servo clones it into its own data (ADR 0012).
+- The connectors in a table of `core.db`, or in a file of the data
+  folder that the person edits: dropped for now, as no screen adds a
+  connector yet, and a file built into the binary needs no migration.
 - No table for the items of a library, as #8 left it: dropped in #94, as
   the items of a place, their commits and their updates need the same
   checks, unique index and welcome list as a grant.
@@ -122,7 +143,7 @@ threads in the log.
   for each workspace and each project. A removed item stays as a row, so
   a late resend of its add does not bring it back. The commands
   `addExtension` and `removeExtension` follow the rules of the grants.
-  ADR 0016 has the rest.
+  ADR 0017 has the rest.
 - **The agents.** The migration `0004_agents.sql` adds `agents`. An
   agent has a name and is in a workspace or in a project: a check keeps
   exactly one of the two. An agent of a workspace is its main agent,
@@ -144,7 +165,8 @@ threads in the log.
   adds the harness session id that it needs, and a thread of several
   sessions comes with #41.
 - **The commands.** A client sends `addWorkspace`, `addProject`,
-  `addGrant` and `removeGrant`, each with an id that the client makes,
+  `addGrant`, `removeGrant` and `changeGrant`, which sets the hint of a
+  grant (#37), each with an id that the client makes,
   and each gets one `result`. They add to the commands of ADR 0003.
   They run under `c.mu`, one at a time with the other commands, but not
   through `run`, as they forward nothing to a Servo. The rules of the
@@ -154,11 +176,13 @@ threads in the log.
     100 characters;
   - a workspace or a project that does not exist;
   - a grant that names both a workspace and a project, or neither;
-  - a connector other than `github`;
-  - a resource that is not a GitHub `owner` or `owner/name`;
+  - a connector that the core does not know (*Connectors are data*,
+    below);
+  - a resource that is not a path (*The path rule*, below);
   - a hint longer than 1000 characters;
   - a live grant of the same resource on the same workspace or project;
   - the removal of a grant that does not exist;
+  - the change of a grant that does not exist or is removed;
   - an add of a workspace or a project whose id an agent has
     ("the id is in use").
 
@@ -183,8 +207,9 @@ threads in the log.
   The core does not use `INSERT OR IGNORE` here: it would also swallow
   a unique index, and give `alreadyDone` for a refusal. The id of
   `removeGrant` is its own, and the core does not store it: a grant
-  that is removed already gets `alreadyDone`. So a resend is safe with
-  no table of commands. The Mac app gives its first-run "Personal" one
+  that is removed already gets `alreadyDone`. The id of `changeGrant`
+  is its own too: a grant whose hint is that hint already gets
+  `alreadyDone`. So a resend is safe with no table of commands. The Mac app gives its first-run "Personal" one
   fixed id, so two copies of the app on one empty core make one
   workspace: the second add gets `alreadyDone`. This adds to the
   meaning of `alreadyDone` and `done` in ADR 0003.
@@ -192,32 +217,53 @@ threads in the log.
   row. So a late resend of its add finds the row, and does not give
   the access back. An add of the same resource with a new id makes a
   new row.
-- **GitHub names.** A GitHub resource is `owner`, an organization or a
-  user, which covers all of its repositories, or `owner/name`, one
-  repository. The core checks only the form of the name, by GitHub's
-  characters, and never asks GitHub, so a dispatch needs no network.
-  GitHub's names do not differ by case. So the core stores a resource,
-  and compares the repository of a dispatch, in lower case, and the
-  list shows it in lower case.
+- **The path rule.** A resource of each connector is a path: parts
+  between `/`, as `acme` or `acme/shop`. A grant of a path covers that
+  path and each path below it: `acme` covers `acme/shop`, and `acme/sh`
+  does not cover `acme/shop`. The core trims a path, and refuses one
+  that is empty, longer than 400 characters, or holds a `\`, white space
+  or a character that does not print, an empty part, or a part `.` or
+  `..`. It never asks the service, so a dispatch needs no network. One
+  case rule holds for each connector: the core stores a resource, and
+  compares the repository of a dispatch, in lower case, and the list
+  shows it in lower case.
+- **Connectors are data** (PDR 0027). The core embeds
+  `internal/core/connectors.json`: for each connector, its id, its
+  title, the texts of its form in a client (`resource`, `example`,
+  `help`, and the kinds `many` and `one`), the address of the web page
+  of a path, with `{path}`, for "Open in <title>" in a client, the
+  address that the Servo clones a repository from, with `{path}`, and
+  the command that lists
+  the paths that the person can reach. The core refuses to start with
+  a file that it cannot read, or with an address that is not `https://`
+  or has no `{path}`. The welcome gives each connector with no clone
+  address and no command, and `list` when it has a command (ADR 0008).
+  A new connector is an entry of the file: no Go or Swift code names a
+  service (I-10). The file holds one entry, `github`, whose command is
+  `gh api --paginate user/repos?per_page=100 --jq .[].full_name`, which
+  prints one `owner/name` a line.
 - **The scope of a dispatch.** `Dispatch` may name a workspace, a
   project and a repository. One function, `scope`, checks them: `check`
   calls it before it picks a Servo. It refuses:
   - a project that does not exist, or a project in another workspace
     than the workspace that the dispatch names;
   - a workspace that does not exist;
-  - a repository that is not `owner/name`, also an empty one;
-  - a repository that no live `github` grant of the project or of its
-    workspace covers, also a repository with no workspace.
+  - a connector that the core does not know, also with no repository;
+  - a repository with no connector, or with a connector that has no
+    clone address;
+  - a repository that is not a path;
+  - a repository that no live grant of its connector, of the project or
+    of its workspace, covers, also a repository with no workspace.
 
-  A dispatch with no repository runs, with a workspace or without one:
-  no grant is checked for it. A refused dispatch stores nothing, so the
+  A dispatch with no repository and no unknown connector runs, with a
+  workspace or without one: no grant is checked for it. A refused dispatch stores nothing, so the
   same id starts its session after the person adds the grant.
-  `Dispatched` records the workspace and the project, and the
-  repository in lower case. It records the items that the session gets
-  too: the live items of the project, then those of its workspace that
-  the project does not repeat, each with its commit, so `forwardOf` makes
-  `start` from the entry alone (ADR 0016). When the dispatch names only
-  the project,
+  `Dispatched` records the workspace and the project, the connector,
+  and the repository in lower case. It records the items that the
+  session gets too: the live items of the project, then those of its
+  workspace that the project does not repeat, each with its commit, so
+  `forwardOf` makes `start` from the entry alone (ADR 0017). When the
+  dispatch names only the project,
   `Dispatched` records the workspace of the project. `Dispatched` also
   records the agent: the main agent of the project, or of the workspace
   when the dispatch names no project. A dispatch with neither has no
@@ -243,15 +289,17 @@ threads in the log.
   with the trimmed name, the two keys and its main agent (the id of the
   add, the trimmed name, and `main`), and a project in the same way,
   with its main agent in the two keys of its look (#112), until the
-  next welcome gives the stored form. A result gives no stored value: the core trims a name
-  and a hint and writes a resource in lower case, and the app sees that
-  form in the list of its next welcome. A live update
+  next welcome gives the stored form. A result gives no stored value. So
+  the app trims a name and a hint, and writes a resource in lower case,
+  as the core does, and appends a grant that it adds, takes out a grant
+  that it removes, and sets the hint that it changes, each from its own
+  result (#37). A live update
   comes with the iPhone app (#26): the whole list to each client after
   each command, under `c.mu`.
-- **The checkout folder is not in `grants`.** An `owner` grant covers
-  many repositories, and each Servo has its own folder. #37 and #10
-  keep the folder by Servo and repository, in a table of its own or in
-  the data of the Servo.
+- **The folder of a repository is not in `grants`.** A grant of an
+  owner covers many repositories, and each Servo has its own folder.
+  The Servo clones a repository into `repos/<connector>/<path>` of its
+  data folder, from the address that `Start` gives it (ADR 0012).
 
 ## Consequences
 
@@ -265,7 +313,8 @@ Good:
   back.
 - One query of the store tells whether a grant covers the repository
   of a dispatch, with no network.
-- A new connector needs new rules in the logic, not a new table.
+- A new connector is an entry of `connectors.json`: no new rule in the
+  logic, and no new table.
 - Each session of a dispatch that names a place carries its agent from
   its first entry, so each client folds the same agent for it.
 
@@ -290,20 +339,27 @@ Bad:
 - In M1 the wall between workspaces is in Magos's data only (PDR 0003).
   The core checks the repository that a dispatch names, and does not
   keep the session out of another repository.
+- A grant of an owner covers each repository of it, also one made
+  later, and the Servo clones it. So that repository's `CLAUDE.md`,
+  skills and hooks load in a session with full access (ADR 0012).
 - The check of a grant is only as strong as the access to the socket.
   Each process of the person can connect as an app (ADR 0003, #13),
   add a grant, and then dispatch under it.
 
 ## Invariants
 
-None.
+I-10, added: no Go or Swift code names a service; a service is data, as
+`internal/core/connectors.json`.
 
 ## Confirmation
 
 `TestWorkspaceCommands`, `TestDispatchScope`,
 `TestDispatchAfterTheGrant`, `TestWorkspacesInTheWelcome`,
-`TestWorkspaceLook` and `TestAgentLook` in
-`apps/magos/internal/core/workspaces_test.go`;
+`TestWorkspaceLook`, `TestAgentLook` and `TestDispatchOfAConnector` in
+`apps/magos/internal/core/workspaces_test.go`; `TestConnectorsFile`,
+`TestLoadConnectorsRefuses`, `TestCleanPath` and `TestParents` in
+`apps/magos/internal/core/connectors_test.go`; the `Check:` grep of I-10
+in `docs/ARCHITECTURE.md`;
 `TestVersionOneKeepsItsLog`, `TestVersionTwoKeepsItsWorkspaces`,
 `TestVersionThreeGetsMainAgents`, `TestVersionFourKeepsAgentsWithNoLook`,
 `TestForeignKeysHold`,

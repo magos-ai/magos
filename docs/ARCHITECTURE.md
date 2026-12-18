@@ -25,10 +25,10 @@ its workspace covers (ADR 0009). The core also keeps a library of
 skills and plugins for each workspace and project, added from a git link
 and pinned at a commit; the Servo fetches and inspects a link, and a
 Claude Code session gets the items of its place and nothing of the
-person's own install (ADR 0016). The Servo runs Claude Code sessions,
+person's own install (ADR 0017). The Servo runs Claude Code sessions,
 isolated from the person's own setup, and Codex sessions, with the
 person's own setup of Codex, in a folder of their own or in the
-person's checkout of their repository (ADR 0012), and scripted sessions
+Servo's clone of their repository (ADR 0012), and scripted sessions
 for the tests. The Mac app
 holds `magos` as its helper, and at its start registers the core and
 the Servo as two LaunchAgents, so launchd runs them also when the app
@@ -56,7 +56,10 @@ and in the centre (ADR 0013).
     `jsonrpc.go` is the JSON-RPC of Codex; `questions.go` holds the rules
     of the questions of both;
     `process.go` starts a harness process with the login `PATH` and
-    reads its lines; `folder.go` gives the folder of a session; and
+    reads its lines; `command.go` runs a command in a process group of
+    its own; `folder.go` gives the folder of a session, and `clone.go`
+    clones its repository; `list.go` runs the list command of a
+    connector; and
     `script.go` is the scripted harness of the tests. In the core,
     `extensions.go` runs the commands of the library,
     `store_extensions.go` keeps its table, and `inspect.go` forwards an
@@ -64,9 +67,10 @@ and in the centre (ADR 0013).
     `extensions.go` keeps the mirrors and writes a tree, `tree.go` reads
     a tree, and `inspect.go` answers an inspection. The data folder of
     the Servo holds its `id`, the `files` and the harness `logs` of the
-    sessions, the folders of the sessions in `sessions`, the mirrors and
-    the trees of the library in `extensions`, and `checkouts`, which the
-    person writes: one line `owner/name /absolute/path` a repository.
+    sessions, the folders of the sessions in `sessions`, the clones of
+    the repositories in `repos/<connector>/<path>` (ADR 0012), and the
+    mirrors and the trees of the library in `extensions`. The core
+    embeds its connectors in `internal/core/connectors.json` (ADR 0009).
     `internal/protocol` holds the types of the control protocol:
     the program in `cmd/protocolgen` generates `protocol.go` from the
     schema (ADR 0004). Its other files are written by hand: `generate.go`
@@ -178,7 +182,7 @@ only code that touches `core.db`, in SQLite (ADR 0005).
   with no symbolic link. The files that magos makes in a data folder
   have the mode 0600, `core.db` too. The exception is `extensions` of
   the Servo: a file that git marks as executable gets 0700, and the
-  mirrors keep git's own modes (ADR 0015, ADR 0016). After each dial,
+  mirrors keep git's own modes (ADR 0015, ADR 0017). After each dial,
   the Servo reads
   the user of the process at the other end of the socket, and stops on
   another user.
@@ -217,11 +221,12 @@ only code that touches `core.db`, in SQLite (ADR 0005).
   the folder of the core. Its test: `TestTwoProcesses` in
   `apps/magos/main_test.go`.
   ADR: 0001, 0003.
-- **I-4.** Magos never reads, stores or passes the login of a harness.
+- **I-4.** Magos never reads, stores or passes the login of a harness
+  or of a tool, as `gh` or `git`.
   One exception: the core keeps the text of a thread as it is, on the
   Mac of its session, also a login that a session printed in it. Before
   that text leaves the Mac, the filter of #61 takes the logins out.
-  ADR: 0001, 0006.
+  ADR: 0001, 0006, 0012.
 - **I-5.** Each Servo starts the unmodified CLI of a harness, under the
   login of the person who owns that computer.
   ADR: 0001.
@@ -235,6 +240,10 @@ only code that touches `core.db`, in SQLite (ADR 0005).
 - **I-9.** A theme in this repository holds no script and no shader.
   Check: grep `<(Script|ShaderAsset|CodeFile|LibraryCodeFile|CodeComponent)` in `themes/`.
   ADR: 0007.
+- **I-10.** No Go or Swift code names a service; a service is data, as
+  `apps/magos/internal/core/connectors.json`.
+  Check: grep `[Gg]it[Hh]ub([^.]|$)` in `apps/magos` `apps/mac/Sources` except `apps/magos/internal/core/connectors.json` `apps/magos/internal/core/connectors_test.go` `apps/magos/internal/servo/testdata`.
+  ADR: 0009.
 
 ## Limits of decomposition
 
@@ -257,4 +266,5 @@ None yet: the code is too small to set them from its own sizes.
 - [0013 How the Mac app plays the agents' Rive characters](adr/0013-how-the-mac-app-plays-the-agents-rive-characters.md)
 - [0014 The Mac part of a pull request is checked on a Mac and signed off](adr/0014-where-the-mac-part-is-checked.md)
 - [0015 The core and the Servo take only a private data folder, and the Servo only a core of its own user](adr/0015-what-keeps-another-user-out-of-the-core-and-the-servo.md)
-- [0016 How a session gets the skills and plugins of Magos's library](adr/0016-how-a-session-gets-skills-and-plugins.md)
+- [0016 Which motion of the apps Rive draws](adr/0016-which-motion-of-the-apps-rive-draws.md)
+- [0017 How a session gets the skills and plugins of Magos's library](adr/0017-how-a-session-gets-skills-and-plugins.md)

@@ -21,9 +21,9 @@ const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 // gitRunner runs the git of the person, on the PATH of the login shell, with
 // the person's own config and credentials.
 type gitRunner struct {
-	login *loginEnv
-	allow string        // GIT_ALLOW_PROTOCOL: the transports that git may use, as "https:ssh"
-	limit time.Duration // the longest run of one git
+	usePath func()        // sets the PATH of the login shell once
+	allow   string        // GIT_ALLOW_PROTOCOL: the transports that git may use, as "https:ssh"
+	limit   time.Duration // the longest run of one git
 }
 
 // gitError is the answer of a git that ended by itself with an error, as for
@@ -52,7 +52,7 @@ func (g *gitRunner) run(ctx context.Context, gitDir string, std gitIO, args ...s
 	if std.read != nil {
 		return g.stream(ctx, gitDir, std, args...)
 	}
-	g.login.use()
+	g.usePath()
 	sub := args[0]
 	// No run reads the attributes of a tree of the source: git 2.43 to
 	// 2.45.2 read them from HEAD in a bare repository, and attr.tree of the

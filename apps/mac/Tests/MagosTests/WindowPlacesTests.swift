@@ -242,4 +242,23 @@ final class WindowPlacesTests {
     workspaces.replace([home])
     #expect(again.shown == .workspace(home.id))
   }
+
+  /// The settings page is a page of the agent's stack: Back leaves it, and
+  /// "Change in <workspace>" of a project opens the settings of the
+  /// workspace's main agent.
+  @Test func settingsPageStack() {
+    workspaces.replace([work, home])
+    places.choose(.workspace(work.id))
+    places.choose(.project(shop.id), in: work)
+    places[path: shopMain.id] = [.settings]
+    #expect(places[path: places.shownKey ?? UUID()] == [.settings])
+    places.back(for: shopMain.id)
+    #expect(places[path: shopMain.id] == [])
+
+    places[path: shopMain.id] = [.settings]
+    places.openSettings(of: work)
+    #expect(places.item(in: work) == .main)
+    #expect(places.shownKey == work.mainAgent.id)
+    #expect(places[path: work.mainAgent.id] == [.settings])
+  }
 }

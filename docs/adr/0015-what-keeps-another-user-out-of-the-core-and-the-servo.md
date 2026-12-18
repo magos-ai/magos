@@ -51,7 +51,7 @@ We will refuse each folder and each core that another user can reach:
 - The core gives `core.db`, `core.db-wal` and `core.db-shm` the mode
   0600 at each start: SQLite gives the -wal and -shm files the mode of
   `core.db`.
-- The folder `extensions` of the Servo's data (ADR 0016) has two
+- The folder `extensions` of the Servo's data (ADR 0017) has two
   modes that differ from 0600. A file that git marks as executable gets
   0700, so a script of a plugin runs. The mirrors under
   `extensions/sources` hold git's own objects, with the modes that git

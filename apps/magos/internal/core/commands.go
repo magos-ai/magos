@@ -134,7 +134,7 @@ func (c *core) check(m protocol.Message) (protocol.LogEntry, string, error) {
 		return protocol.LogEntry{At: now(), Servo: &v, Session: &s, Body: protocol.Dispatched{
 			Command: m.ID, Servo: v, Harness: m.Harness, Prompt: m.Prompt,
 			Workspace: d.Workspace, Project: d.Project, Repository: d.Repository, Agent: agent,
-			Extensions: items,
+			Connector: d.Connector, Extensions: items,
 		}}, "", nil
 	case protocol.Send:
 		e, why := c.toSession(m.Session, protocol.Sent{Command: m.ID, Text: m.Text})
@@ -249,13 +249,20 @@ func (c *core) forward(e protocol.LogEntry) {
 	}
 }
 
-// forwardOf gives the forward of the command that e records.
+// forwardOf gives the forward of the command that e records. The start of a
+// repository gets its clone address from the connectors of this core.
 func forwardOf(e protocol.LogEntry) protocol.Message {
 	s := *e.Session
 	switch b := e.Body.(type) {
 	case protocol.Dispatched:
-		return protocol.Start{ID: b.Command, Session: s, Harness: b.Harness, Prompt: b.Prompt, Repository: b.Repository,
+		m := protocol.Start{ID: b.Command, Session: s, Harness: b.Harness, Prompt: b.Prompt, Repository: b.Repository,
 			Extensions: b.Extensions}
+		if b.Repository != nil && b.Connector != nil {
+			if address, ok := builtIn.cloneAddress(*b.Connector, *b.Repository); ok {
+				m.Connector, m.Clone = b.Connector, &address
+			}
+		}
+		return m
 	case protocol.Sent:
 		return protocol.Send{ID: b.Command, Session: s, Text: b.Text}
 	case protocol.Answered:

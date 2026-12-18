@@ -204,11 +204,11 @@ func TestClaudeNotFound(t *testing.T) {
 		protocol.Ended{Outcome: protocol.EndingFailed, Text: "claude is not on the PATH of the login shell"})
 }
 
-func TestClaudeNoCheckout(t *testing.T) {
-	s, _, p := connected(t, Config{}, fakeHarness(t, "claude", "chat"))
+func TestStartWithNoCloneAddress(t *testing.T) {
+	_, _, p := connected(t, Config{}, fakeHarness(t, "claude", "chat"))
 	m := p.startHarness("claude", "Hello.", new("a/b"))
 	p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, protocol.Ended{Outcome: protocol.EndingFailed,
-		Text: "this Servo has no checkout of a/b: add the line `a/b /path/to/checkout` to `" + filepath.Join(s.cfg.Dir, "checkouts") + "`"})
+		Text: "the core sent no clone address: update the core"})
 }
 
 // When the Servo stops, the process of each session ends.

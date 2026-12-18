@@ -1,4 +1,4 @@
-# 0016 How a session gets the skills and plugins of Magos's library
+# 0017 How a session gets the skills and plugins of Magos's library
 
 - Status: accepted
 - Date: 2026-12-18

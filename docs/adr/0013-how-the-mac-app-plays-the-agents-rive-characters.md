@@ -9,6 +9,9 @@
 - 2026-12-07 #103: Decision, the values. Was: "The state comes from the sessions of the workspace, by the map of PDR 0023.", "The toolbar and the empty workspace set `hovered` and fire `poke` on a click; the card sets neither. A live `done` of a session in the shown workspace fires `nudge`; the finishes of one moment play one nudge." and "The app reads the slot of an agent from the manifest".
 - 2026-12-07 #103: Confirmation. Was: "The map of the states by `WorkspaceAgentTests`".
 - 2026-12-17 #124: Context. Was: "Since #103 the window plays it on the rail (32 pt), on the tabs of a project (18 pt) and in the centre (112 pt, until #15)."
+- 2026-12-18 #80: Consequences, the memory and the CPU while a character plays. Was: no word on them.
+- 2026-12-18 #80: Context. Was: "Since #103 the window plays it on the rail (48 pt), on the tabs of a project (18 pt) and in the centre (112 pt, until #15)."
+- 2026-12-18 #80: Consequences. Was: "walk the three places again".
 
 ## Context
 
@@ -18,7 +21,8 @@ state, motion only on a trigger, still at rest. Until #19 the Mac app
 drew a still SwiftUI flame in their place. #19 played the built-in theme
 `themes/flame/` first. Since #103 the window plays it on the rail
 (48 pt), on the tabs of a project (18 pt) and in the centre (112 pt,
-until #15). The character in a session's thread
+until #15), and since #112 the sheet of a new project plays a character
+for each shape (48 pt) and its preview. The character in a session's thread
 comes with #15, and themes from outside with #93.
 
 ## Options considered
@@ -106,11 +110,17 @@ Bad:
   `RiveRuntime.framework`: 27 MB in all. The app takes about 8 MB more
   memory: 35 MB of footprint against 27 MB for `main`, both release
   builds on the same data, with two characters shown (#19).
+- While characters play their loop, as under the pointer, a probe
+  outside the app held about 115 to 125 MB more, for one character at
+  48 pt as for ten, and took about 14 % of a core for one and 45 % for
+  ten, on an M4 Pro. Both fall back when the views pause. A view with
+  no pause at rest takes the 3 % above; paused at rest, each more
+  character takes about 0.3 MB and no CPU (#80, ADR 0016).
 - RiveRuntime has a scripting engine, and the app runs the committed
   `.riv` in it. I-9 keeps scripts out of a theme here, and #93 refuses
   a theme from outside with one. A move of the pin is also a read for
   security: read the release notes from the pinned version, walk the
-  three places again, and commit `Package.resolved`.
+  places of the characters again, and commit `Package.resolved`.
 - A trigger or a finish while a character loads, tens of milliseconds
   after the window opens or the workspace changes, plays nothing.
 - The first build fetches rive-ios and its framework from GitHub, so
