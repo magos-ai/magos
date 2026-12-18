@@ -38,6 +38,7 @@ struct LibrarySections: View {
       }
     } header: {
       Text(project == nil ? "Skills and plugins" : "Skills and plugins of \(name)")
+        .contentFont(weight: .semibold)
     } footer: {
       VStack(alignment: .leading, spacing: 6) {
         HStack {
@@ -46,12 +47,12 @@ struct LibrarySections: View {
               ? "Each session in \(name) gets these, and nothing that is installed on this Mac."
               : "A session in \(name) gets these, and what \(workspace.name) has."
           )
-          .font(.caption).foregroundStyle(.secondary)
+          .contentFont(.caption1).foregroundStyle(.secondary)
           Spacer()
           Button("Add…") { workspaces.sheet = .add(owner) }
         }
         ForEach(checkLines(own, failures: checks.failures, online: online), id: \.self) {
-          Text($0).font(.caption).foregroundStyle(.secondary)
+          Text($0).contentFont(.caption1).foregroundStyle(.secondary)
         }
       }
     }
@@ -69,11 +70,11 @@ struct LibrarySections: View {
           Empty(title: "\(workspace.name) has no skill or plugin.", text: nil)
         }
       } header: {
-        Text("Skills and plugins from \(workspace.name)")
+        Text("Skills and plugins from \(workspace.name)").contentFont(weight: .semibold)
       } footer: {
         HStack {
           Text("Each session in \(workspace.name) gets these.")
-            .font(.caption).foregroundStyle(.secondary)
+            .contentFont(.caption1).foregroundStyle(.secondary)
           Spacer()
           Button("Change in \(workspace.name) ›", action: openWorkspacePage)
             .buttonStyle(.link)
@@ -132,18 +133,18 @@ private struct ItemRow: View {
           }
           .accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 1) {
-          Text(item.name).fontWeight(.semibold).lineLimit(1)
+          Text(item.name).contentFont(weight: .semibold).lineLimit(1)
           Text(
             versionText(
               kind: item.kind, ref: item.ref, commit: item.commit, checked: checked,
               pages: versionPages(of: item.source, in: workspaces.connectors))
           )
-          .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+          .contentFont(.caption1).foregroundStyle(.secondary).lineLimit(1)
           Text(
             [source?.line(folder: item.path) ?? item.source, note].compactMap(\.self)
               .joined(separator: " · ")
           )
-          .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+          .contentFont(.caption1).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
         }
         Spacer()
         if own {
@@ -174,7 +175,7 @@ private struct ItemRow: View {
         .frame(width: 28)
       }
       if own, let refusal = workspaces.refusals[item.id] {
-        Text(refusal).font(.caption).foregroundStyle(.red)
+        Text(refusal).contentFont(.caption1).foregroundStyle(.red)
       }
     }
     .padding(.vertical, 4)
