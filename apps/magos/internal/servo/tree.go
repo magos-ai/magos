@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -104,6 +105,8 @@ func readPlugin(fsys fs.FS) (protocol.Inspected, error) {
 	if err = json.Unmarshal(data, &p.manifest); err != nil {
 		return protocol.Inspected{}, fmt.Errorf("parse %s: %w", manifestFile, err)
 	}
+	// A null value is an absent key.
+	maps.DeleteFunc(p.manifest, func(_ string, v json.RawMessage) bool { return string(bytes.TrimSpace(v)) == "null" })
 	name := p.str("name")
 	if nameErr := checkName(name); nameErr != nil {
 		return protocol.Inspected{}, nameErr
@@ -145,7 +148,10 @@ func readPlugin(fsys fs.FS) (protocol.Inspected, error) {
 			p.other = append(p.other, k)
 		}
 	}
-	out.Skills = list(skills, func(a, b protocol.Skill) int { return cmp.Compare(a.Name, b.Name) })
+	out.Skills = list(skills, func(a, b protocol.Skill) int {
+		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Description, b.Description),
+			slices.Compare(derefTools(a.Tools), derefTools(b.Tools)))
+	})
 	out.Commands = list(commands, cmp.Compare)
 	out.Agents = list(agents, cmp.Compare)
 	out.Hooks = list(hooks, func(a, b protocol.Hook) int {
@@ -159,6 +165,13 @@ func readPlugin(fsys fs.FS) (protocol.Inspected, error) {
 
 // handledKeys are the manifest keys that the reader lists as parts.
 var handledKeys = []string{"commands", "agents", "skills", "hooks", "mcpServers", "lspServers"}
+
+func derefTools(t *[]string) []string {
+	if t == nil {
+		return nil
+	}
+	return *t
+}
 
 func compareServers(a, b protocol.Server) int {
 	return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Run, b.Run))
@@ -204,7 +217,7 @@ func (p *plugin) paths(key, def string) (paths []string, inline json.RawMessage,
 
 // cleanPath makes a manifest path local to the tree, or refuses it.
 func cleanPath(v string) (string, error) {
-	c := strings.TrimPrefix(v, "./")
+	c := cmp.Or(strings.TrimPrefix(v, "./"), ".") // "./" names the root
 	if !filepath.IsLocal(c) {
 		return "", fmt.Errorf("the manifest path %q leaves the tree", v)
 	}
@@ -226,7 +239,7 @@ func (p *plugin) skills() ([]protocol.Skill, error) {
 			continue
 		}
 		entries, err := fs.ReadDir(p.fsys, d)
-		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrInvalid) {
+		if errors.Is(err, fs.ErrNotExist) {
 			continue // a missing path lists nothing
 		}
 		if err != nil {
@@ -263,8 +276,11 @@ func (p *plugin) markdown(key string) ([]string, error) {
 	var out []string
 	for _, v := range paths {
 		info, err := fs.Stat(p.fsys, v)
-		if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
 			continue // a missing path lists nothing
+		}
+		if err != nil {
+			return nil, fmt.Errorf("stat %s: %w", v, err)
 		}
 		if !info.IsDir() {
 			if strings.HasSuffix(v, ".md") {
@@ -286,16 +302,23 @@ func (p *plugin) markdown(key string) ([]string, error) {
 	return out, nil
 }
 
-// objects reads each JSON file of paths as an object, with its label for
-// errors. A missing file is skipped.
-func (p *plugin) objects(paths []string, inline json.RawMessage) ([]map[string]json.RawMessage, error) {
-	var out []map[string]json.RawMessage
+// source is a JSON object of the tree, with the path of its file, or the
+// manifest for an inline one, for the errors.
+type source struct {
+	label string
+	obj   map[string]json.RawMessage
+}
+
+// objects reads each JSON file of paths as an object. A missing file is
+// skipped.
+func (p *plugin) objects(paths []string, inline json.RawMessage) ([]source, error) {
+	var out []source
 	if inline != nil {
 		var m map[string]json.RawMessage
 		if err := json.Unmarshal(inline, &m); err != nil {
 			return nil, fmt.Errorf("parse %s: %w", manifestFile, err)
 		}
-		out = append(out, m)
+		out = append(out, source{manifestFile, m})
 	}
 	for _, v := range paths {
 		data, err := fs.ReadFile(p.fsys, v)
@@ -309,20 +332,21 @@ func (p *plugin) objects(paths []string, inline json.RawMessage) ([]map[string]j
 		if err := json.Unmarshal(data, &m); err != nil {
 			return nil, fmt.Errorf("parse %s: %w", v, err)
 		}
-		out = append(out, m)
+		out = append(out, source{v, m})
 	}
 	return out, nil
 }
 
-// unwrap returns the object under key when there is one, else m itself.
-func unwrap(m map[string]json.RawMessage, key, label string) (map[string]json.RawMessage, error) {
-	raw, ok := m[key]
+// unwrap returns the object under key when there is one, else the object
+// itself.
+func (s source) unwrap(key string) (map[string]json.RawMessage, error) {
+	raw, ok := s.obj[key]
 	if !ok {
-		return m, nil
+		return s.obj, nil
 	}
 	var inner map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &inner); err != nil {
-		return nil, fmt.Errorf("parse %s of %s: %w", key, label, err)
+		return nil, fmt.Errorf("parse %s of %s: %w", key, s.label, err)
 	}
 	return inner, nil
 }
@@ -347,14 +371,14 @@ func (p *plugin) hooks() ([]protocol.Hook, error) {
 	}
 	var out []protocol.Hook
 	for _, o := range objs {
-		events, err := unwrap(o, "hooks", "a hooks file")
+		events, err := o.unwrap("hooks")
 		if err != nil {
 			return nil, err
 		}
 		for event, raw := range events {
 			var groups []hookGroup
 			if err := json.Unmarshal(raw, &groups); err != nil {
-				return nil, fmt.Errorf("parse hooks of %s: %w", event, err)
+				return nil, fmt.Errorf("parse hooks of %s in %s: %w", event, o.label, err)
 			}
 			for _, g := range groups {
 				for _, h := range g.Hooks {
@@ -385,7 +409,7 @@ func (p *plugin) servers(key, def string) ([]protocol.Server, error) {
 		return nil, err
 	}
 	for _, o := range objs {
-		servers, err := unwrap(o, key, "a servers file")
+		servers, err := o.unwrap(key)
 		if err != nil {
 			return nil, err
 		}
@@ -396,7 +420,7 @@ func (p *plugin) servers(key, def string) ([]protocol.Server, error) {
 				URL     string   `json:"url"`
 			}
 			if err := json.Unmarshal(raw, &s); err != nil {
-				return nil, fmt.Errorf("parse server %s: %w", name, err)
+				return nil, fmt.Errorf("parse server %s in %s: %w", name, o.label, err)
 			}
 			run := s.URL
 			if s.Command != "" {
@@ -476,7 +500,7 @@ func listFiles(root string, limit int) (files []protocol.ExtensionFile, cut bool
 		if err != nil {
 			return fmt.Errorf("relative %s: %w", p, err)
 		}
-		f := protocol.ExtensionFile{Path: filepath.ToSlash(rel), Size: info.Size(), Executable: info.Mode()&0o111 != 0}
+		f := protocol.ExtensionFile{Path: filepath.ToSlash(rel), Size: info.Size(), Executable: info.Mode().IsRegular() && info.Mode()&0o111 != 0}
 		if d.Type()&fs.ModeSymlink != 0 {
 			target, err := os.Readlink(p)
 			if err != nil {

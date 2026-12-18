@@ -115,13 +115,60 @@ func TestReadTreeRefuses(t *testing.T) {
 }
 
 func TestReadTreeLinkOutside(t *testing.T) {
-	outside := writeTree(t, map[string]string{"x.md": "x"})
-	root := writeTree(t, map[string]string{".claude-plugin/plugin.json": `{"name":"a","commands":"./out"}`})
-	require.NoError(t, os.Symlink(outside, filepath.Join(root, "out")))
-	got, err := readTree(root)
-	if err == nil {
-		assert.Nil(t, got.Commands)
+	outside := writeTree(t, map[string]string{"x.md": "x", "one/SKILL.md": "---\nname: one\n---\n"})
+	for _, key := range []string{"commands", "skills", "agents"} {
+		root := writeTree(t, map[string]string{".claude-plugin/plugin.json": `{"name":"a","` + key + `":"./out"}`})
+		require.NoError(t, os.Symlink(outside, filepath.Join(root, "out")))
+		_, err := readTree(root)
+		require.Error(t, err, key)
+		assert.Contains(t, err.Error(), "out", key)
 	}
+	root := writeTree(t, map[string]string{".claude-plugin/plugin.json": `{"name":"a"}`})
+	require.NoError(t, os.Symlink(outside, filepath.Join(root, "skills")))
+	_, err := readTree(root)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "skills")
+}
+
+func TestReadTreeWrongShapes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"hooks file": {map[string]string{"hooks/hooks.json": `{"hooks":{"Start":"x"}}`}, "hooks/hooks.json"},
+		"mcp file":   {map[string]string{".mcp.json": `{"mcpServers":{"db":"x"}}`}, ".mcp.json"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tc.files[".claude-plugin/plugin.json"] = `{"name":"a"}`
+			_, err := readTree(writeTree(t, tc.files))
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.want)
+		})
+	}
+}
+
+func TestReadTreeRootPathAndNull(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		".claude-plugin/plugin.json": `{"name":"a","skills":"./","commands":null}`,
+		"one/SKILL.md":               "---\nname: one\n---\n",
+	})
+	got, err := readTree(root)
+	require.NoError(t, err)
+	require.NotNil(t, got.Skills)
+	assert.Equal(t, "one", (*got.Skills)[0].Name)
+	assert.Nil(t, got.Commands)
+	assert.Nil(t, got.Other)
+}
+
+func TestReadSkillsSameName(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		".claude-plugin/plugin.json": `{"name":"a"}`,
+		"skills/a/SKILL.md":          "---\nname: same\ndescription: one\n---\n",
+		"skills/b/SKILL.md":          "---\nname: same\ndescription: two\n---\n",
+	})
+	got, err := readTree(root)
+	require.NoError(t, err)
+	assert.Len(t, *got.Skills, 2)
 }
 
 func TestListFiles(t *testing.T) {
@@ -135,6 +182,7 @@ func TestListFiles(t *testing.T) {
 	link := "a"
 	assert.Equal(t, protocol.ExtensionFile{Path: "a", Size: 3}, files[0])
 	assert.Equal(t, link, *files[1].Link)
+	assert.False(t, files[1].Executable)
 	assert.Equal(t, "l", files[1].Path)
 	assert.Equal(t, protocol.ExtensionFile{Path: "x", Size: 2, Executable: true}, files[2])
 
