@@ -29,7 +29,7 @@ func TestConnectorsFile(t *testing.T) {
 	assert.Equal(t, "GitHub", c.Title)
 	require.NotNil(t, c.List)
 	assert.True(t, *c.List)
-	e, ok := cs.entry("github")
+	e, ok := cs.byID["github"]
 	require.True(t, ok)
 	assert.Equal(t, "https://github.com/{path}.git", e.Clone)
 

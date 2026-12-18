@@ -60,7 +60,7 @@ func (c *core) startFetch(k *conn, m protocol.Fetch) {
 		}
 		servo = s.Servo
 	default:
-		e, ok := builtIn.entry(*m.Connector)
+		e, ok := builtIn.byID[*m.Connector]
 		switch {
 		case !ok:
 			answer(protocol.OutcomeRefused, "the core does not know the connector")

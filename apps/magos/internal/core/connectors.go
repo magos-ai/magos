@@ -78,12 +78,6 @@ func loadConnectors(data []byte) (connectors, error) {
 	return cs, nil
 }
 
-// entry gives the connector of the id.
-func (cs connectors) entry(id string) (connectorEntry, bool) {
-	e, ok := cs.byID[id]
-	return e, ok
-}
-
 // cloneAddress gives the clone address of the path in the connector: each
 // part of the path escaped. It is false for an unknown connector and for one
 // with no clone address.

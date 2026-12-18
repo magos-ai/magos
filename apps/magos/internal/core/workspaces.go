@@ -128,7 +128,7 @@ func (c *core) scope(d protocol.Dispatch) (protocol.Dispatch, string, error) {
 	if d.Connector == nil {
 		return d, "a repository needs its connector", nil
 	}
-	e, ok := builtIn.entry(*d.Connector)
+	e, ok := builtIn.byID[*d.Connector]
 	switch {
 	case !ok:
 		return d, "the core does not know the connector", nil
@@ -252,7 +252,7 @@ func (c *core) addGrant(m protocol.AddGrant) (protocol.Outcome, string, error) {
 	if why != "" {
 		return refuse(why)
 	}
-	if _, ok := builtIn.entry(m.Connector); !ok {
+	if _, ok := builtIn.byID[m.Connector]; !ok {
 		// The reason does not echo the connector: a long one would make the
 		// result longer than MaxMessageBytes.
 		return refuse("the core does not know the connector")

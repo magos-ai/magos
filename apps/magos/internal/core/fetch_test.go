@@ -182,7 +182,7 @@ func TestFetchList(t *testing.T) {
 	id := uuid.NewV7()
 	fx.c.send(protocol.Fetch{ID: id, Connector: &gh})
 	got := sv.wantFetch()
-	e, _ := builtIn.entry(gh)
+	e := builtIn.byID[gh]
 	same(t, got, protocol.Fetch{ID: got.ID, Command: &e.List})
 	sv.send(protocol.Part{ID: got.ID, Data: []byte("Acme/Shop\n"), Last: true})
 	same(t, fx.c.answer(), protocol.Part{ID: id, Data: []byte("Acme/Shop\n"), Last: true})
