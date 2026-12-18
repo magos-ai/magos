@@ -15,8 +15,7 @@ import (
 // A session with no repository gets a folder of its own, which only the
 // person can open.
 func TestSessionDirOfItsOwn(t *testing.T) {
-	s, err := newServo(Config{Dir: t.TempDir()})
-	require.NoError(t, err)
+	s := newTestServo(t, Config{Dir: t.TempDir()})
 	for _, repo := range []*string{nil, new("")} {
 		sid := uuid.NewV7()
 		dir, err := s.sessionDir(t.Context(), sid, protocol.Start{Repository: repo})

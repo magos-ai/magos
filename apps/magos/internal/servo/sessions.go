@@ -42,11 +42,11 @@ var errStopped = errors.New("stopped")
 // forward takes a forward of the core: a start, a send, a reply or a stop. It
 // logs it, and skips an id that this process has seen. Else it changes the
 // session first, and then emits taken for it, so the taken and the new state
-// of the run go to servo.db in one transaction. Then it hands the forward
-// on: a start makes the session and runs its harness in a goroutine, a stop
-// stops the session, and a send or a reply goes to the session when the
-// session waits for it. The goroutine that reads calls forward, so forward
-// never waits for a session.
+// of the run go to servo.db in one transaction. Once the taken is stored, it
+// hands the forward on: a start runs the harness of its session in a
+// goroutine, a stop stops the session, and a send or a reply goes to the
+// session when the session waits for it. The goroutine that reads calls
+// forward, so forward never waits for a session.
 func (s *servo) forward(ctx context.Context, m protocol.Message) {
 	var kind string
 	var id, sid uuid.UUID
@@ -78,14 +78,18 @@ func (s *servo) forward(ctx context.Context, m protocol.Message) {
 		sctx, stop := context.WithCancelCause(ctx)
 		ses = &session{anytime: m.Harness != "script", run: newRun(m), got: make(chan struct{}, 1), stop: stop}
 		s.sessions[sid] = ses
-		s.number(sid, taken)
+		if !s.number(sid, taken) {
+			return
+		}
 		s.running.Go(func() {
 			defer stop(nil)
 			s.runHarness(sctx, ses, m)
 		})
 	case protocol.Stop:
 		ses.run.state.Stopped = true
-		s.number(sid, taken)
+		if !s.number(sid, taken) {
+			return
+		}
 		ses.stop(errStopped)
 	default:
 		if !ses.awaits(m) {
@@ -93,7 +97,6 @@ func (s *servo) forward(ctx context.Context, m protocol.Message) {
 			log.Printf("[INFO] %s %v changes nothing: the session %v does not wait for it", kind, id, sid)
 			return
 		}
-		ses.inbox = append(ses.inbox, m)
 		st := &ses.run.state
 		switch m := m.(type) {
 		case protocol.Send:
@@ -102,7 +105,10 @@ func (s *servo) forward(ctx context.Context, m protocol.Message) {
 		case protocol.Reply:
 			st.openEntry(m.Question).Reply = &m
 		}
-		s.number(sid, taken)
+		if !s.number(sid, taken) {
+			return
+		}
+		ses.inbox = append(ses.inbox, m)
 		select {
 		case ses.got <- struct{}{}:
 		default:

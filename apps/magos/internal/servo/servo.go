@@ -79,6 +79,9 @@ type servo struct {
 	mu sync.Mutex
 	// end ends the context of run with a cause: fail calls it.
 	end context.CancelCauseFunc
+	// failed is true once a write to servo.db failed: no write follows, so
+	// servo.db stays at its last commit while the Servo stops.
+	failed bool
 	// store is servo.db: each change of next, last, core, queue and the run
 	// of a session is in it first.
 	store *servoStore

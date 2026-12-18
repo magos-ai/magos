@@ -43,6 +43,16 @@ func shortDir(t *testing.T) string {
 	return dir
 }
 
+// newTestServo makes a Servo of cfg, and closes its servo.db when the test
+// ends: only run closes it, and many tests never run the Servo.
+func newTestServo(t *testing.T, cfg Config) *servo {
+	t.Helper()
+	s, err := newServo(cfg)
+	require.NoError(t, err)
+	t.Cleanup(func() { s.store.Close() })
+	return s
+}
+
 // startServo runs a Servo of cfg, in a new data folder when cfg has no Dir.
 // Each of sets changes the Servo before it runs. Its log goes to the output
 // of the test, unless the test captured the log first. stop ends its ctx: run must then return nil within waitLimit, with no
@@ -55,8 +65,7 @@ func startServo(t *testing.T, cfg Config, sets ...func(*servo)) (*servo, func())
 	if log.Writer() == os.Stderr {
 		captureLog(t)
 	}
-	s, err := newServo(cfg)
-	require.NoError(t, err)
+	s := newTestServo(t, cfg)
 	// Each end of a harness waits termWait: a short one keeps the tests fast.
 	s.termWait = 200 * time.Millisecond
 	for _, set := range sets {
@@ -406,8 +415,7 @@ func TestSocketPathTooLong(t *testing.T) {
 func TestVersionMismatchStops(t *testing.T) {
 	f := listen(t)
 	captureLog(t)
-	s, err := newServo(Config{Dir: t.TempDir(), Core: f.sock})
-	require.NoError(t, err)
+	s := newTestServo(t, Config{Dir: t.TempDir(), Core: f.sock})
 	ctx := t.Context()
 	done := make(chan error, 1)
 	go func() { done <- s.run(ctx) }()
@@ -427,8 +435,7 @@ func TestVersionMismatchStops(t *testing.T) {
 func TestCoreOfAnotherUserStops(t *testing.T) {
 	f := listen(t)
 	captureLog(t)
-	s, err := newServo(Config{Dir: t.TempDir(), Core: f.sock})
-	require.NoError(t, err)
+	s := newTestServo(t, Config{Dir: t.TempDir(), Core: f.sock})
 	// The fake core runs as this user, so the Servo waits for another one.
 	s.uid = os.Getuid() + 1
 	done := make(chan error, 1)
@@ -643,29 +650,95 @@ func TestTakenAndItsReplyGoTogether(t *testing.T) {
 // A write to servo.db that fails stops the Servo with its error, and the
 // event that it did not store never reaches the core.
 func TestFailedWriteStopsTheServo(t *testing.T) {
-	f := listen(t)
 	logs := captureLog(t)
-	s, err := newServo(Config{Dir: t.TempDir(), Core: f.sock})
-	require.NoError(t, err)
-	done := make(chan error, 1)
-	go func() { done <- s.run(t.Context()) }()
-	p, _ := f.accept()
-	p.welcome(s, 0)
+	s, p, done := failingServo(t, Config{})
 	s.mu.Lock()
-	err = s.store.Close()
+	err := s.store.Close()
 	s.mu.Unlock()
 	require.NoError(t, err)
 	s.emit(uuid.NewV7(), protocol.AgentText{Text: "a"})
-	select {
-	case err = <-done:
-		require.ErrorContains(t, err, "store event 1 in servo.db: ")
-	case <-time.After(waitLimit):
-		require.FailNow(t, "run still runs after a write failed", "limit %v", waitLimit)
-	}
+	require.ErrorContains(t, runError(t, done), "store event 1 in servo.db: ")
 	assert.Equal(t, 1, logs.count("[ERROR] store event 1 in servo.db: "), "error lines in the log")
 	require.NoError(t, p.conn.SetReadDeadline(time.Now().Add(waitLimit)))
 	m, err := p.r.Read()
 	require.ErrorIs(t, err, io.EOF, "the connection closes with no event, got %#v", m)
+}
+
+// After a write fails, servo.db stays at its last commit: a later event of
+// the session stores neither itself nor the state that the failed event left
+// in memory, and a forward whose taken failed does not reach its session.
+func TestNoWriteAfterAFailedWrite(t *testing.T) {
+	dir := t.TempDir()
+	s, _, done := failingServo(t, Config{Dir: dir})
+	sid := uuid.NewV7()
+	// A session with no harness, so nothing but the test takes its inbox.
+	ses := &session{anytime: true, run: newRun(protocol.Start{ID: uuid.NewV7(), Session: sid, Harness: "claude", Prompt: "Go."}),
+		got: make(chan struct{}, 1), stop: func(error) {}}
+	s.mu.Lock()
+	// A trigger refuses the write of the question only, as a disk that is
+	// full for one write would. The session took the question as open
+	// before the write.
+	_, err := s.store.db.Exec(`CREATE TRIGGER refuse BEFORE INSERT ON queue
+		WHEN instr(NEW.event, 'Which branch?') > 0 BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+	s.sessions[sid] = ses
+	first := s.number(sid, protocol.AgentText{Text: "first"})
+	asked := s.number(sid, protocol.Question{
+		ID: uuid.NewV7(), Header: "Pick", Text: "Which branch?", Form: protocol.FreeText{}, Attachments: []protocol.Attachment{},
+	})
+	later := s.number(sid, protocol.AgentText{Text: "later"})
+	s.mu.Unlock()
+	require.NoError(t, err)
+	assert.True(t, first, "the first event gets its number")
+	assert.False(t, asked, "the question gets no number")
+	assert.False(t, later, "the later event gets no number")
+	s.forward(t.Context(), protocol.Send{ID: uuid.NewV7(), Session: sid, Text: "Go on."})
+	s.mu.Lock()
+	inbox := len(ses.inbox)
+	s.mu.Unlock()
+	assert.Zero(t, inbox, "the inbox after a forward whose taken failed")
+	assert.Empty(t, ses.got, "the signal of the inbox after a forward whose taken failed")
+	require.ErrorContains(t, runError(t, done), "store event 2 in servo.db: ")
+
+	sv := loaded(t, openTestStore(t, dir))
+	assert.EqualValues(t, 1, sv.last, "last")
+	require.Len(t, sv.queue, 1, "the queue")
+	same(t, sv.queue[0].Body, protocol.AgentText{Text: "first"})
+	require.Len(t, sv.runs, 1, "the runs")
+	assert.Empty(t, sv.runs[0].state.Asked, "the questions of the run")
+	assert.Len(t, sv.runs[0].state.Texts, 1, "the texts of the run: the prompt only")
+}
+
+// failingServo runs a Servo of cfg, in a new data folder when cfg has no Dir,
+// on a new fake core, for a test in which run must return an error: done
+// gets it. It gives the connection after its welcome with stored 0.
+func failingServo(t *testing.T, cfg Config) (*servo, *peer, <-chan error) {
+	t.Helper()
+	f := listen(t)
+	cfg.Core = f.sock
+	if cfg.Dir == "" {
+		cfg.Dir = t.TempDir()
+	}
+	if log.Writer() == os.Stderr {
+		captureLog(t)
+	}
+	s := newTestServo(t, cfg)
+	done := make(chan error, 1)
+	go func() { done <- s.run(t.Context()) }()
+	p, _ := f.accept()
+	p.welcome(s, 0)
+	return s, p, done
+}
+
+// runError waits up to waitLimit for the error of run from done.
+func runError(t *testing.T, done <-chan error) error {
+	t.Helper()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(waitLimit):
+		require.FailNow(t, "run still runs after a write failed", "limit %v", waitLimit)
+		return nil
+	}
 }
 
 // A welcome of another core drops the runs and the queue, as that core knows

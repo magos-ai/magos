@@ -268,8 +268,7 @@ func TestInspectPrunesARef(t *testing.T) {
 // The fifth of five inspections at once waits for a place, and its wait ends
 // with its context.
 func TestInspectionWaitsPastTheLimit(t *testing.T) {
-	s, err := newServo(Config{Dir: t.TempDir()})
-	require.NoError(t, err)
+	s := newTestServo(t, Config{Dir: t.TempDir()})
 	// With no git transport, an inspection that runs fails at once.
 	s.git.allow = "none"
 	synctest.Test(t, func(t *testing.T) {

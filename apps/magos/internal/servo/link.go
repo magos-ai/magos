@@ -92,9 +92,12 @@ func (s *servo) run(ctx context.Context) error {
 
 // fail logs err, and ends run with it: a write to servo.db failed, so the
 // Servo stops, and its next start goes on from the last write that
-// committed. It never waits, so a caller can hold s.mu.
+// committed. No write follows it: the session state that the failed write
+// held is in memory only, and a later commit would store it. It never waits,
+// so a caller can hold s.mu, and the caller does.
 func (s *servo) fail(err error) {
 	log.Printf("[ERROR] %v", err)
+	s.failed = true
 	s.end(err)
 }
 
@@ -186,6 +189,9 @@ func (s *servo) serve(ctx context.Context, nc net.Conn) (bool, error) {
 func (s *servo) welcome(c *conn, w protocol.Welcome) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.failed {
+		return false
+	}
 	switch {
 	case s.core == uuid.Nil():
 		if err := s.store.welcomed(w.Core); err != nil {
@@ -295,8 +301,9 @@ func (s *servo) unsent(c *conn) (protocol.Event, bool) {
 // array go. The caller holds s.mu.
 func (s *servo) drop(seq int64) {
 	i, _ := slices.BinarySearchFunc(s.queue, seq+1, bySeq)
-	if i == 0 {
-		// The queue in memory is the queue of servo.db: none to drop there.
+	if i == 0 || s.failed {
+		// The queue in memory is the queue of servo.db, so none goes there
+		// either; and after a failed write servo.db stays at its last commit.
 		return
 	}
 	if err := s.store.dropTo(seq); err != nil {
@@ -344,31 +351,30 @@ func (s *servo) emit(session uuid.UUID, body protocol.EventBody) bool {
 // Ended it has ended, after a TurnEnded it is idle, and after a Question
 // that question is open. The event and the new row of the run go to
 // servo.db in one transaction, and an Ended deletes the row. When the write
-// fails, the event goes nowhere and the Servo stops. An event of a session
-// that a welcome of another core dropped gets no number. The caller holds
-// s.mu.
-func (s *servo) number(session uuid.UUID, body protocol.EventBody) {
+// fails, the event goes nowhere, no later event gets a number, and the Servo
+// stops. An event of a session that a welcome of another core dropped gets
+// no number. number reports whether the event got its number. The caller
+// holds s.mu.
+func (s *servo) number(session uuid.UUID, body protocol.EventBody) bool {
 	ses := s.sessions[session]
-	if ses != nil && ses.dropped {
-		return
+	if s.failed || ses != nil && ses.dropped {
+		return false
 	}
 	ev := protocol.Event{Seq: s.next, Session: session, At: time.Now().UnixMilli(), Body: body}
 	var r *run
 	if ses != nil && !ses.ended {
-		// ponytail: the session follows the event before the write, so at a
-		// failed write memory is one event ahead of servo.db until the Servo
-		// stops; a copy of the run would keep them equal.
 		ses.follow(body)
 		r = &ses.run
 	}
 	if err := s.store.numbered(ev, r); err != nil {
 		s.fail(err)
-		return
+		return false
 	}
 	s.last = s.next
 	s.next++
 	s.queue = append(s.queue, ev)
 	s.wakeWriter()
+	return true
 }
 
 // write writes m on c, and closes c when the write fails: a write that fails

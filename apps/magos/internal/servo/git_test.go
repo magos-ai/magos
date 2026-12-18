@@ -120,8 +120,7 @@ func (*testRepo) allowFile(s *servo) {
 // it.
 func gitServo(t *testing.T, sets ...func(*servo)) *servo {
 	t.Helper()
-	s, err := newServo(Config{Dir: t.TempDir()})
-	require.NoError(t, err)
+	s := newTestServo(t, Config{Dir: t.TempDir()})
 	loginOn(t, os.Getenv("PATH"))(s)
 	for _, set := range sets {
 		set(s)
