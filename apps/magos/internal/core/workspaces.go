@@ -2,7 +2,6 @@ package core
 
 import (
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -11,12 +10,8 @@ import (
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
-// githubPattern is a GitHub owner or owner/name, in ASCII. A managed user of
-// GitHub Enterprise has an underscore in its name, as octocat_acme.
-var githubPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,39}(/[A-Za-z0-9._-]{1,100})?$`)
-
 // manage runs a command that keeps workspaces, projects or grants: an add of
-// one of the three, or a remove of a grant. It reports false for a message
+// one of the three, or a remove or a change of a grant. It reports false for a message
 // that is none of them. Like command, it runs under c.mu and sends the client
 // one result.
 func (c *core) manage(k *conn, m protocol.Message) bool {
@@ -41,6 +36,9 @@ func (c *core) manage(k *conn, m protocol.Message) bool {
 	case protocol.RemoveGrant:
 		id = m.ID
 		outcome, reason, err = c.removeGrant(m)
+	case protocol.ChangeGrant:
+		id = m.ID
+		outcome, reason, err = c.changeGrant(m)
 	default:
 		return false
 	}
@@ -96,21 +94,10 @@ func cleanLook(s *string, what string) (*string, string) {
 	return &v, ""
 }
 
-// githubResource gives r in lower case, and whether it is a GitHub owner or
-// owner/name. It checks r before it lowers it: ToLower makes the Kelvin sign
-// an ASCII k.
-func githubResource(r string) (string, bool) {
-	if !githubPattern.MatchString(r) {
-		return r, false
-	}
-	r = strings.ToLower(r)
-	_, name, _ := strings.Cut(r, "/")
-	return r, name != "." && name != ".."
-}
-
-// scope checks the workspace, the project and the repository of a dispatch.
-// It gives d with its workspace (the project's, when it names a project) and
-// its repository in lower case, and the reason to refuse the dispatch, or "".
+// scope checks the workspace, the project, and the connector and the
+// repository of a dispatch. It gives d with its workspace (the project's, when
+// it names a project) and its repository in lower case, and the reason to
+// refuse the dispatch, or "".
 // The caller holds c.mu.
 func (c *core) scope(d protocol.Dispatch) (protocol.Dispatch, string, error) {
 	switch {
@@ -135,15 +122,27 @@ func (c *core) scope(d protocol.Dispatch) (protocol.Dispatch, string, error) {
 			return d, "the workspace does not exist", nil
 		}
 	}
+	// The log keeps a connector for good: it is one that the core knows.
+	if d.Connector != nil {
+		if _, ok := builtIn.byID[*d.Connector]; !ok {
+			return d, "the core does not know the connector", nil
+		}
+	}
 	if d.Repository == nil {
 		return d, "", nil
 	}
-	repository, ok := githubResource(*d.Repository)
-	if !ok || !strings.Contains(repository, "/") {
-		return d, "the repository is not owner/name", nil
+	if d.Connector == nil {
+		return d, "a repository needs its connector", nil
+	}
+	if builtIn.byID[*d.Connector].Clone == "" {
+		return d, "the connector has no clone address", nil
+	}
+	repository, why := cleanPath(*d.Repository)
+	if why != "" {
+		return d, "the repository is not a path: " + why, nil
 	}
 	if d.Workspace != nil {
-		covered, err := c.store.covers(*d.Workspace, d.Project, repository)
+		covered, err := c.store.covers(*d.Workspace, d.Project, *d.Connector, repository)
 		if err != nil {
 			return d, "", err
 		}
@@ -235,7 +234,7 @@ func (c *core) addProject(m protocol.AddProject) (protocol.Outcome, string, erro
 	return protocol.OutcomeDone, "", nil
 }
 
-// addGrant gives a workspace or a project access to a GitHub resource, unless
+// addGrant gives a workspace or a project access to a resource of a connector, unless
 // a grant has the id of m.
 func (c *core) addGrant(m protocol.AddGrant) (protocol.Outcome, string, error) {
 	found, _, err := c.store.grantState(m.ID)
@@ -255,14 +254,14 @@ func (c *core) addGrant(m protocol.AddGrant) (protocol.Outcome, string, error) {
 	if why != "" {
 		return refuse(why)
 	}
-	if m.Connector != "github" {
+	if _, ok := builtIn.byID[m.Connector]; !ok {
 		// The reason does not echo the connector: a long one would make the
 		// result longer than MaxMessageBytes.
 		return refuse("the core does not know the connector")
 	}
-	resource, ok := githubResource(m.Resource)
-	if !ok {
-		return refuse("the resource is not a GitHub owner or owner/name")
+	resource, why := cleanPath(m.Resource)
+	if why != "" {
+		return refuse("the resource is not a path: " + why)
 	}
 	hint, why := cleanText(m.Hint, 1000, "hint")
 	if why != "" {
@@ -314,6 +313,33 @@ func (c *core) removeGrant(m protocol.RemoveGrant) (protocol.Outcome, string, er
 	}
 	if err := c.store.removeGrant(m.Grant); err != nil {
 		return "", "", err
+	}
+	return protocol.OutcomeDone, "", nil
+}
+
+// changeGrant sets the hint of a grant. A grant whose hint is that hint
+// already, as at a resend, is already done.
+func (c *core) changeGrant(m protocol.ChangeGrant) (protocol.Outcome, string, error) {
+	found, removed, err := c.store.grantState(m.Grant)
+	if err != nil {
+		return "", "", err
+	}
+	switch {
+	case !found:
+		return refuse("the grant does not exist")
+	case removed:
+		return refuse("the grant is removed")
+	}
+	hint, why := cleanText(m.Hint, 1000, "hint")
+	if why != "" {
+		return refuse(why)
+	}
+	changed, err := c.store.changeHint(m.Grant, hint)
+	if err != nil {
+		return "", "", err
+	}
+	if !changed {
+		return protocol.OutcomeAlreadyDone, "", nil
 	}
 	return protocol.OutcomeDone, "", nil
 }

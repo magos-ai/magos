@@ -70,7 +70,7 @@ func (c *core) helloClient(k *conn, h protocol.Hello) (int64, chan struct{}, err
 		}
 		servos := slices.SortedFunc(maps.Keys(c.servos), uuid.UUID.Compare)
 		welcome.Overview, welcome.Stored, welcome.Workspaces, from = &o, last, &ws, last
-		welcome.Servos = &servos
+		welcome.Servos, welcome.Connectors = &servos, &builtIn.list
 	case cur != nil:
 		welcome.Reset = cur.Core != c.store.coreID() || cur.Seq > last
 		if !welcome.Reset {

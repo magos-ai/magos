@@ -31,6 +31,7 @@ final class CoreLink {
   private var welcomed = false
   private var registeredAgain = false
   private var pending = PendingCommands()
+  private var parts = FetchParts()
 
   init(store: SessionStore, workspaces: WorkspaceStore, agents: Agents) {
     self.store = store
@@ -47,6 +48,14 @@ final class CoreLink {
         Self.write(message, on: connection)
       }
     }
+  }
+
+  /// Sends a fetch, and gives its result and the data of its parts. While
+  /// the link is down, the fetch waits for the next welcome, as a command.
+  func fetch(_ fetch: Fetch) async -> (CommandResult, Data) {
+    parts.start(fetch.id)
+    let result = await send(.fetch(fetch), id: fetch.id)
+    return (result, parts.take(fetch.id))
   }
 
   /// The overview, the workspaces and the Servos online of a welcome, or nil
@@ -159,7 +168,8 @@ final class CoreLink {
         store.replace(overview, stored: welcome.stored, servos: servos)
         store.connection = "Connected to the core."
         store.linked = true
-        workspaces.replace(list)
+        workspaces.replace(list, connectors: welcome.connectors ?? [])
+        parts.restart()
         if let connection {
           for message in pending.messages {
             Self.write(message, on: connection)
@@ -167,6 +177,8 @@ final class CoreLink {
         }
       case .result(let result):
         pending.finish(result)
+      case .part(let part):
+        parts.add(part)
       case .versionMismatch(let mismatch):
         self.mismatch(
           "The core speaks protocol version \(mismatch.version), and the app \(Constants.version).")
@@ -253,6 +265,33 @@ final class CoreLink {
 private final class Reader: @unchecked Sendable {
   var cutter = LineCutter()
   var ready = false
+}
+
+/// The data of the parts of each fetch that waits, by its id.
+struct FetchParts {
+  private var data: [UUID: Data] = [:]
+
+  mutating func start(_ id: UUID) {
+    data[id] = Data()
+  }
+
+  /// Adds the data of a part of a fetch that waits. A part of another id
+  /// changes nothing.
+  mutating func add(_ part: Part) {
+    data[part.id]?.append(part.data)
+  }
+
+  /// A new connection sends each fetch that waits again, whole: its parts
+  /// start again.
+  mutating func restart() {
+    for id in data.keys {
+      data[id] = Data()
+    }
+  }
+
+  mutating func take(_ id: UUID) -> Data {
+    data.removeValue(forKey: id) ?? Data()
+  }
 }
 
 /// The commands that wait for their result, in the order of their sends, and

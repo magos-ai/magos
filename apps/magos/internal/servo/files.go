@@ -69,11 +69,15 @@ func (s *servo) writeFile(ctx context.Context, name string, size int64) (protoco
 }
 
 // fetch sends the bytes of the file or of the harness log that m names, in
-// parts of at most partBytes, on c: the connection that brought m, as the
-// core counts a part only from it. The last part has last, also for an empty
-// file and at an error, which it holds: the core waits for that part. When c
-// closes, fetch stops.
+// parts of at most partBytes, or the list of a command, on c: the connection
+// that brought m, as the core counts a part only from it. The last part has
+// last, also for an empty file and at an error, which it holds: the core
+// waits for that part. When c closes, fetch stops.
 func (s *servo) fetch(c *conn, m protocol.Fetch) {
+	if m.Command != nil {
+		s.list(c, m)
+		return
+	}
 	// A fetch that names neither, which the core never sends, finds no file.
 	path := ""
 	switch {

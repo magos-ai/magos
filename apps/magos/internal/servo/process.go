@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 	"uuid"
@@ -51,25 +50,14 @@ type starter interface {
 	start(dir string, argv []string, sid uuid.UUID) (harnessProc, error)
 }
 
-// execStarter starts a process through os/exec. At its first start it sets
-// PATH of this process to the PATH of the login shell.
+// execStarter starts a process through os/exec, after usePath.
 type execStarter struct {
-	shell string
-	once  sync.Once
+	usePath func() // sets the PATH of the login shell once
 }
 
 func (e *execStarter) start(dir string, argv []string, sid uuid.UUID) (harnessProc, error) {
 	bin := argv[0]
-	e.once.Do(func() {
-		path, err := loginPath(context.Background(), e.shell)
-		if err != nil {
-			log.Printf("[WARN] the login shell %s gives no PATH, so harnesses run on the PATH of the Servo: %v", e.shell, err)
-			return
-		}
-		if err := os.Setenv("PATH", path); err != nil {
-			log.Printf("[WARN] set the PATH of the login shell: %v", err)
-		}
-	})
+	e.usePath()
 	exe, err := exec.LookPath(bin)
 	if err != nil {
 		return harnessProc{}, fmt.Errorf("find %s: %w", bin, err)
@@ -99,30 +87,30 @@ func (e *execStarter) start(dir string, argv []string, sid uuid.UUID) (harnessPr
 	return p, nil
 }
 
+// usePath sets the PATH of this process to the PATH of the login shell, at
+// its first call: under launchd the PATH holds no folder of Homebrew. A
+// harness, git and the list command of a connector run on it.
+func (s *servo) usePath() {
+	s.pathOnce.Do(func() {
+		path, err := loginPath(context.Background(), s.shell)
+		if err != nil {
+			log.Printf("[WARN] the login shell %s gives no PATH, so commands run on the PATH of the Servo: %v", s.shell, err)
+			return
+		}
+		if err := os.Setenv("PATH", path); err != nil {
+			log.Printf("[WARN] set the PATH of the login shell: %v", err)
+		}
+	})
+}
+
 // loginPath gives the PATH that the login shell exports, within loginWait.
 // Its empty entries go, and each entry left must be absolute.
 func loginPath(ctx context.Context, shell string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, loginWait)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, shell, "-l", "-c", loginScript)
-	// The shell leads a session of its own, with no terminal, and the
-	// children of its profile are in its group: the end of ctx sends SIGTERM
-	// to them all, and the end of the read SIGKILL.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	cmd.Cancel = func() error { return signalGroup(cmd.Process.Pid, syscall.SIGTERM) }
-	// A child of the profile can hold stdout open after the shell ends: the
-	// wait for it ends after WaitDelay, and the output is whole.
-	cmd.WaitDelay = time.Second
-	out, err := cmd.Output()
-	// No grace before this SIGKILL: Output has waited for the shell, so a
-	// later signal could reach a new group with the same id.
-	if cmd.Process != nil {
-		if kerr := signalGroup(cmd.Process.Pid, syscall.SIGKILL); kerr != nil {
-			log.Printf("[WARN] end the children of the login shell %s: %v", shell, kerr)
-		}
-	}
-	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
-		return "", fmt.Errorf("run %s: %w", shell, err)
+	out, _, err := runCommand(ctx, "", []string{shell, "-l", "-c", loginScript}, nil)
+	if err != nil {
+		return "", err
 	}
 	_, rest, ok := strings.Cut(string(out), pathMark)
 	text, _, ok2 := strings.Cut(rest, pathMark)

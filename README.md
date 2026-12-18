@@ -37,7 +37,7 @@ piece by piece; an earlier private prototype is its reference.
   session in SQLite. It refuses a dispatch whose repository no grant
   covers.
 - The Servo runs Claude Code and Codex sessions, in a folder of the
-  session's own or in the person's checkout of its repository. A Claude
+  session's own or in its clone of the session's repository. A Claude
   Code session runs the person's own `claude`, with none of the
   person's plugins, skills or MCP servers. A Codex session runs the
   person's own `codex app-server`, with the person's own setup of Codex
@@ -50,6 +50,9 @@ piece by piece; an earlier private prototype is its reference.
   open agent are its tasks, in an inspector. The menu bar shows the
   running
   sessions, and each question of an agent gives a notification.
+- The settings page of a main agent connects repositories and
+  organizations to its workspace or project, with suggestions from the
+  person's own `gh`.
 - The app plays the agents' Rive characters of the built-in theme on
   the rail, the tabs and in the centre of the window, or shows the
   agents' initials by a setting. Themes that you install and remove
@@ -65,8 +68,6 @@ sessions at once and nothing lost after a reboot.
   Magos picks from what is on the computer.
 - A session shown as a chat thread, with the agent's character.
 - Runs that resume after a reboot or a crash.
-- Repositories and organizations connected to a workspace or a project
-  in the app.
 
 The issues are in the
 [M1 milestone](https://github.com/magos-ai/magos/milestone/1).

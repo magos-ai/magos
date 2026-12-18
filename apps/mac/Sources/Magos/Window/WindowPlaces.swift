@@ -142,6 +142,12 @@ final class WindowPlaces {
     tabs[project.id] = agent.id
   }
 
+  /// Opens the settings page of the main agent of a workspace.
+  func openSettings(of workspace: Workspace) {
+    choose(.main, in: workspace)
+    stacks[workspace.mainAgent.id] = [.settings]
+  }
+
   func back(for agent: UUID) {
     if stacks[agent]?.isEmpty == false {
       stacks[agent]?.removeLast()
@@ -201,6 +207,9 @@ final class WindowPlaces {
 /// A page over an agent's chat. Until #15 a task page is a stand-in.
 enum Page: Hashable {
   case task(UUID)
+  /// The settings of a main agent: the connections of its workspace or its
+  /// project.
+  case settings
 }
 
 extension FocusedValues {

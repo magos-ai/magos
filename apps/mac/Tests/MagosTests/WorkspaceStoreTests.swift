@@ -459,4 +459,229 @@ final class WorkspaceStoreTests {
     #expect(work.projects.count == pairs)
     #expect(work.freeKeys(manifest) == manifest.keys(pairs + 1))
   }
+
+  /// A grant goes in lower case and trimmed, and joins its workspace at its
+  /// result; the welcome after it keeps it.
+  @Test func addGrantAppendsOnDone() async {
+    let work = workspace("Work")
+    store.replace([work])
+    let id = store.addGrant(
+      to: .workspace(work.id), connector: "git", resource: " Acme/Shop ", hint: "  the shop ")
+    #expect(store.waiting.contains(id))
+    core.answer(.done)
+    await store.adding?.value
+    guard case .addGrant(let add) = core.sent.last else {
+      Issue.record("no addGrant was sent")
+      return
+    }
+    #expect(add.workspace == work.id)
+    #expect(add.project == nil)
+    #expect(add.resource == "acme/shop")
+    let grant = Grant(id: id, connector: "git", resource: "acme/shop", hint: "the shop")
+    #expect(store.workspaces.first?.grants == [grant])
+    #expect(!store.waiting.contains(id))
+    var stored = work
+    stored.grants = [grant]
+    store.replace([stored])
+    #expect(store.workspaces.first?.grants == [grant])
+  }
+
+  /// A refused grant keeps its reason and joins nothing.
+  @Test func addGrantRefusalStays() async {
+    let work = workspace("Work")
+    store.replace([work])
+    let id = store.addGrant(to: .workspace(work.id), connector: "git", resource: "a b", hint: "")
+    core.answer(.refused, reason: "the resource is not a path: it holds a space")
+    await store.adding?.value
+    #expect(store.refusals[id] == "the resource is not a path: it holds a space")
+    #expect(store.workspaces.first?.grants == [])
+  }
+
+  /// A grant that the core made before a restart is answered alreadyDone at
+  /// the resend: it joins its project once.
+  @Test func addGrantAlreadyDoneAfterResend() async {
+    let shop = project("Shop", agents: nil)
+    var work = workspace("Work")
+    work.projects = [shop]
+    store.replace([work])
+    let id = store.addGrant(
+      to: .project(shop.id), connector: "git", resource: "acme/shop", hint: "")
+    core.answer(.alreadyDone)
+    await store.adding?.value
+    #expect(store.workspaces.first?.projects.first?.grants.map(\.id) == [id])
+    guard case .addGrant(let add) = core.sent.last else {
+      Issue.record("no addGrant was sent")
+      return
+    }
+    #expect(add.project == shop.id)
+    #expect(add.workspace == nil)
+  }
+
+  /// The same repository on a workspace and on its project: the remove of
+  /// the project's grant leaves the workspace's.
+  @Test func removeGrantDropsRow() async {
+    let mine = Grant(id: UUID(), connector: "git", resource: "acme/shop", hint: "")
+    let above = Grant(id: UUID(), connector: "git", resource: "acme/shop", hint: "")
+    var shop = project("Shop", agents: nil)
+    shop.grants = [mine]
+    var work = workspace("Work")
+    work.grants = [above]
+    work.projects = [shop]
+    store.replace([work])
+    store.removeGrant(mine.id, from: .project(shop.id))
+    #expect(store.removing.contains(mine.id))
+    core.answer(.done)
+    await store.adding?.value
+    #expect(!store.removing.contains(mine.id))
+    #expect(store.workspaces.first?.projects.first?.grants == [])
+    #expect(store.workspaces.first?.grants == [above])
+  }
+
+  /// A refused remove keeps the row, with its reason.
+  @Test func removeGrantRefusalKeepsRow() async {
+    let grant = Grant(id: UUID(), connector: "git", resource: "acme", hint: "")
+    var work = workspace("Work")
+    work.grants = [grant]
+    store.replace([work])
+    store.removeGrant(grant.id, from: .workspace(work.id))
+    core.answer(.unavailable, reason: "the core went away")
+    await store.adding?.value
+    #expect(store.workspaces.first?.grants == [grant])
+    #expect(store.refusals[grant.id] == "the core went away")
+    store.removeGrant(grant.id, from: .workspace(work.id))
+    #expect(store.refusals[grant.id] == nil, "a new remove drops the old reason")
+    core.answer(.done)
+    await store.adding?.value
+    #expect(store.workspaces.first?.grants == [])
+  }
+
+  /// A new hint goes trimmed, and the grant takes it at its result.
+  @Test func changeGrantSetsHint() async {
+    let grant = Grant(id: UUID(), connector: "git", resource: "acme", hint: "old")
+    var work = workspace("Work")
+    work.grants = [grant]
+    store.replace([work])
+    let id = store.changeGrant(grant.id, of: .workspace(work.id), hint: "  the company ")
+    #expect(store.waiting.contains(id))
+    core.answer(.done)
+    await store.adding?.value
+    guard case .changeGrant(let change) = core.sent.last else {
+      Issue.record("no changeGrant was sent")
+      return
+    }
+    #expect(change == ChangeGrant(id: id, grant: grant.id, hint: "the company"))
+    #expect(store.workspaces.first?.grants.first?.hint == "the company")
+    #expect(!store.waiting.contains(id))
+  }
+
+  /// A refused change keeps the old hint, and gives its reason.
+  @Test func changeGrantRefusalKeepsHint() async {
+    let grant = Grant(id: UUID(), connector: "git", resource: "acme", hint: "old")
+    var work = workspace("Work")
+    work.grants = [grant]
+    store.replace([work])
+    let id = store.changeGrant(grant.id, of: .workspace(work.id), hint: "new")
+    core.answer(.refused, reason: "the grant is removed")
+    await store.adding?.value
+    #expect(store.workspaces.first?.grants == [grant])
+    #expect(store.refusals[id] == "the grant is removed")
+  }
+
+  /// A welcome with no grant of the open Edit sheet closes it; one that
+  /// still holds the grant keeps it open.
+  @Test func editSheetClosesWhenItsGrantGoes() {
+    let grant = Grant(id: UUID(), connector: "git", resource: "acme", hint: "")
+    var work = workspace("Work")
+    work.grants = [grant]
+    store.replace([work])
+    store.sheet = .edit(.workspace(work.id), grant.id)
+    store.replace([work])
+    #expect(store.sheet == .edit(.workspace(work.id), grant.id))
+    work.grants = []
+    store.replace([work])
+    #expect(store.sheet == nil)
+  }
+}
+
+/// The lists of the connectors' resources, from a fake fetch.
+@MainActor
+struct ResourceListLoadTests {
+  private let git = Connector(
+    id: "git", title: "Git", resource: nil, example: nil, help: nil, many: "all repositories",
+    one: "one repository", list: true, web: nil)
+  private let plain = Connector(
+    id: "plain", title: "Plain", resource: nil, example: nil, help: nil, many: nil, one: nil,
+    list: nil, web: nil)
+
+  private func store(_ answers: [(Outcome, String?, String)]) -> (WorkspaceStore, () -> [Fetch]) {
+    var left = answers
+    var asked: [Fetch] = []
+    let store = WorkspaceStore(
+      send: { CommandResult(id: $1, outcome: .done, reason: nil, session: nil) },
+      fetch: { fetch in
+        asked.append(fetch)
+        let (outcome, reason, data) = left.removeFirst()
+        return (
+          CommandResult(id: fetch.id, outcome: outcome, reason: reason, session: nil),
+          Data(data.utf8)
+        )
+      })
+    store.replace([workspace("Work")], connectors: [git, plain])
+    return (store, { asked })
+  }
+
+  /// Only a connector with a list is asked; its lines go in lower case,
+  /// trimmed, once each.
+  @Test func loadResources() async {
+    let (store, asked) = store([(.done, nil, "Acme/Shop\nacme/shop\n\n  ivan-k/x \n")])
+    await store.loadResources()
+    #expect(asked().map(\.connector) == ["git"])
+    #expect(store.resources["git"] == ResourceList(paths: ["acme/shop", "ivan-k/x"]))
+    #expect(store.resources["plain"] == nil)
+  }
+
+  /// A failed list keeps the paths of the last one, and gives its reason.
+  @Test func loadResourcesFailureKeepsPaths() async {
+    let reason = "To get started, please run:  tool auth login"
+    let (store, _) = store([(.done, nil, "acme/shop\n"), (.unavailable, reason, "")])
+    await store.loadResources()
+    await store.loadResources()
+    #expect(
+      store.resources["git"] == ResourceList(paths: ["acme/shop"], loading: false, failure: reason))
+  }
+
+  /// A load while the list is on its way asks for no second list.
+  @Test func loadResourcesOnceAtATime() async {
+    var asked = 0
+    var release: CheckedContinuation<Void, Never>?
+    let store = WorkspaceStore(
+      send: { CommandResult(id: $1, outcome: .done, reason: nil, session: nil) },
+      fetch: { fetch in
+        asked += 1
+        if asked == 1 {
+          await withCheckedContinuation { release = $0 }
+        }
+        return (
+          CommandResult(id: fetch.id, outcome: .done, reason: nil, session: nil),
+          Data("acme/shop\n".utf8)
+        )
+      })
+    store.replace([workspace("Work")], connectors: [git])
+    let first = Task { await store.loadResources() }
+    while release == nil {
+      await Task.yield()
+    }
+    await store.loadResources()
+    #expect(asked == 1)
+    release?.resume()
+    await first.value
+    #expect(store.resources["git"] == ResourceList(paths: ["acme/shop"]))
+  }
+
+  /// An account with no repository gives an empty list and no failure.
+  @Test func loadResourcesEmpty() async {
+    let (store, _) = store([(.done, nil, "")])
+    await store.loadResources()
+    #expect(store.resources["git"] == ResourceList())
+  }
 }
