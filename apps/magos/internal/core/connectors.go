@@ -37,6 +37,7 @@ type connectorEntry struct {
 	Help     *string  `json:"help"`     // the line under that field
 	Many     *string  `json:"many"`     // the kind of a resource that holds others
 	One      *string  `json:"one"`      // the kind of a resource that holds none
+	Web      *string  `json:"web"`      // the address of the page of a path, with {path}
 	Clone    string   `json:"clone"`    // the clone address, with {path}; "" for none
 	List     []string `json:"list"`     // the command that lists the resources; nil for none
 }
@@ -66,7 +67,7 @@ func loadConnectors(data []byte) (connectors, error) {
 		}
 		cs.byID[e.ID] = e
 		c := protocol.Connector{ID: e.ID, Title: e.Title, Resource: e.Resource, Example: e.Example,
-			Help: e.Help, Many: e.Many, One: e.One}
+			Help: e.Help, Many: e.Many, One: e.One, Web: e.Web}
 		if e.List != nil {
 			c.List = new(true)
 		}
@@ -99,6 +100,8 @@ func (e connectorEntry) validate() string {
 		return "the title is empty"
 	case e.Clone != "" && (!strings.HasPrefix(e.Clone, "https://") || !strings.Contains(e.Clone, "{path}")):
 		return "the clone address does not start with https:// or has no {path}"
+	case e.Web != nil && (!strings.HasPrefix(*e.Web, "https://") || !strings.Contains(*e.Web, "{path}")):
+		return "the web address does not start with https:// or has no {path}"
 	case e.List != nil && len(e.List) == 0:
 		return "the list command is empty"
 	}

@@ -98,7 +98,8 @@ struct AgentSettingsPage: View {
 
 /// A grant: the connector's icon, the resource, the connector and the kind,
 /// the hint, and Edit… and Disconnect for a grant of the page's own owner.
-/// Disconnect asks first.
+/// Disconnect asks first. Its context menu opens the page of the resource,
+/// and holds Edit… and Disconnect too.
 private struct GrantRow: View {
   let grant: Grant
   /// Nil for a grant of the workspace on a project's page: read only.
@@ -106,6 +107,7 @@ private struct GrantRow: View {
   let ownerName: String
   let workspaces: WorkspaceStore
   @State private var confirming = false
+  @Environment(\.openURL) private var openURL
 
   var body: some View {
     let connector = workspaces.connectors.first { $0.id == grant.connector }
@@ -158,6 +160,18 @@ private struct GrantRow: View {
       }
     }
     .padding(.vertical, 4)
+    .contextMenu {
+      if let connector, let page = connector.page(of: grant.resource) {
+        Button("Open in \(connector.title)") { openURL(page) }
+      }
+      if let owner {
+        Button("Edit…") { workspaces.sheet = .edit(owner, grant.id) }
+          .disabled(removing)
+        Divider()
+        Button("Disconnect…", role: .destructive) { confirming = true }
+          .disabled(removing)
+      }
+    }
   }
 }
 

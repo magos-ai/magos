@@ -1310,6 +1310,7 @@ type Connector struct {
 	Many     *string `json:"many,omitzero"`
 	One      *string `json:"one,omitzero"`
 	List     *bool   `json:"list,omitzero"`
+	Web      *string `json:"web,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Connector that misses a field that is not

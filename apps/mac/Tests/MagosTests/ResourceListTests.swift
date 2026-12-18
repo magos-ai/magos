@@ -6,7 +6,7 @@ import Testing
 
 private let git = Connector(
   id: "git", title: "Git", resource: nil, example: nil, help: nil, many: "all repositories",
-  one: "one repository", list: true)
+  one: "one repository", list: true, web: "https://git.example/{path}")
 private let list = ResourceList(paths: [
   "acme/shop", "acme/shop-admin", "ivan-k/dotfiles", "magos-ai/magos",
 ])
@@ -37,4 +37,16 @@ private let list = ResourceList(paths: [
 @Test func pathsOfAList() {
   #expect(ResourceList.paths(in: Data("B/x\r\n\nb/x\n a/y \n".utf8)) == ["b/x", "a/y"])
   #expect(ResourceList.paths(in: Data()) == [])
+}
+
+/// The page of a resource: each part of the path escaped into the web
+/// address; none for a connector with no address or one that is not https.
+@Test func pageOfAResource() {
+  #expect(git.page(of: "acme/shop") == URL(string: "https://git.example/acme/shop"))
+  #expect(git.page(of: "a#b/c?d") == URL(string: "https://git.example/a%23b/c%3Fd"))
+  var plain = git
+  plain.web = nil
+  #expect(plain.page(of: "acme") == nil)
+  plain.web = "file:///{path}"
+  #expect(plain.page(of: "acme") == nil)
 }

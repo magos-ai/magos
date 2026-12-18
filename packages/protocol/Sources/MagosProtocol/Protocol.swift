@@ -686,8 +686,9 @@ public struct Connector: Codable, Sendable, Equatable {
   public var many: String?
   public var one: String?
   public var list: Bool?
+  public var web: String?
 
-  public init(id: String, title: String, resource: String?, example: String?, help: String?, many: String?, one: String?, list: Bool?) {
+  public init(id: String, title: String, resource: String?, example: String?, help: String?, many: String?, one: String?, list: Bool?, web: String?) {
     self.id = id
     self.title = title
     self.resource = resource
@@ -696,6 +697,7 @@ public struct Connector: Codable, Sendable, Equatable {
     self.many = many
     self.one = one
     self.list = list
+    self.web = web
   }
 }
 

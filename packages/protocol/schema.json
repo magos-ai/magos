@@ -56,7 +56,7 @@
     "Project": {"id": "uuid", "name": "string", "grants": "[Grant]", "agents": "[Agent]?"},
     "Agent": {"id": "uuid", "name": "string", "main": "bool", "color": "string?", "detail": "string?"},
     "Grant": {"id": "uuid", "connector": "string", "resource": "string", "hint": "string"},
-    "Connector": {"id": "string", "title": "string", "resource": "string?", "example": "string?", "help": "string?", "many": "string?", "one": "string?", "list": "bool?"}
+    "Connector": {"id": "string", "title": "string", "resource": "string?", "example": "string?", "help": "string?", "many": "string?", "one": "string?", "list": "bool?", "web": "string?"}
   },
   "unions": {
     "Message": {"tag": "t", "cases": {

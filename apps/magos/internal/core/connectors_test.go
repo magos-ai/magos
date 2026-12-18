@@ -29,6 +29,8 @@ func TestConnectorsFile(t *testing.T) {
 	assert.Equal(t, "GitHub", c.Title)
 	require.NotNil(t, c.List)
 	assert.True(t, *c.List)
+	require.NotNil(t, c.Web)
+	assert.Equal(t, "https://github.com/{path}", *c.Web)
 	e, ok := cs.byID["github"]
 	require.True(t, ok)
 	assert.Equal(t, "https://github.com/{path}.git", e.Clone)
@@ -56,6 +58,8 @@ func TestLoadConnectorsRefuses(t *testing.T) {
 		{"a clone address that is not https", `[{"id":"a","title":"A","clone":"ssh://h/{path}.git"}]`},
 		{"a clone address with no path", `[{"id":"a","title":"A","clone":"https://h/x.git"}]`},
 		{"an empty list command", `[{"id":"a","title":"A","list":[]}]`},
+		{"a web address that is not https", `[{"id":"a","title":"A","web":"http://h/{path}"}]`},
+		{"a web address with no path", `[{"id":"a","title":"A","web":"https://h/"}]`},
 		{"a key in another case", `[{"id":"a","title":"A","Clone":"https://h/{path}.git"}]`},
 		{"a key twice", `[{"id":"a","title":"A","title":"B"}]`},
 	}
@@ -68,6 +72,7 @@ func TestLoadConnectorsRefuses(t *testing.T) {
 	cs, err := loadConnectors([]byte(`[{"id":"plain","title":"Plain"}]`))
 	require.NoError(t, err)
 	assert.Nil(t, cs.list[0].List, "a connector with no list command")
+	assert.Nil(t, cs.list[0].Web, "a connector with no web address")
 	_, ok := cs.cloneAddress("plain", "a")
 	assert.False(t, ok, "a connector with no clone address")
 }

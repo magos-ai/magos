@@ -47,3 +47,18 @@ struct ResourceList: Equatable {
     return (many, Array(paths.filter(fits).prefix(limit - many.count)))
   }
 }
+
+extension Connector {
+  /// The web page of a resource: each part of its path escaped into the
+  /// connector's `web`, or nil when it has none or one that is not https.
+  func page(of path: String) -> URL? {
+    let parts = path.split(separator: "/", omittingEmptySubsequences: false).map {
+      $0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+    }
+    guard let web,
+      let url = URL(string: web.replacing("{path}", with: parts.joined(separator: "/"))),
+      url.scheme == "https"
+    else { return nil }
+    return url
+  }
+}

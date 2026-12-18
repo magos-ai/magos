@@ -215,10 +215,13 @@ threads in the log.
 - **Connectors are data** (PDR 0027). The core embeds
   `internal/core/connectors.json`: for each connector, its id, its
   title, the texts of its form in a client (`resource`, `example`,
-  `help`, and the kinds `many` and `one`), the address that the Servo
-  clones a repository from, with `{path}`, and the command that lists
+  `help`, and the kinds `many` and `one`), the address of the web page
+  of a path, with `{path}`, for "Open in <title>" in a client, the
+  address that the Servo clones a repository from, with `{path}`, and
+  the command that lists
   the paths that the person can reach. The core refuses to start with
-  a file that it cannot read. The welcome gives each connector with no
+  a file that it cannot read, or with an address that is not `https://`
+  or has no `{path}`. The welcome gives each connector with no clone
   address and no command, and `list` when it has a command (ADR 0008).
   A new connector is an entry of the file: no Go or Swift code names a
   service (I-10). The file holds one entry, `github`, whose command is

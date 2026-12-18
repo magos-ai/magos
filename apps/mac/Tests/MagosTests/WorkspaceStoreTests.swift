@@ -603,10 +603,10 @@ final class WorkspaceStoreTests {
 struct ResourceListLoadTests {
   private let git = Connector(
     id: "git", title: "Git", resource: nil, example: nil, help: nil, many: "all repositories",
-    one: "one repository", list: true)
+    one: "one repository", list: true, web: nil)
   private let plain = Connector(
     id: "plain", title: "Plain", resource: nil, example: nil, help: nil, many: nil, one: nil,
-    list: nil)
+    list: nil, web: nil)
 
   private func store(_ answers: [(Outcome, String?, String)]) -> (WorkspaceStore, () -> [Fetch]) {
     var left = answers

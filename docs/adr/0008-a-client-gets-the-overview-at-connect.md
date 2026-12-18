@@ -90,7 +90,8 @@ ADR 0003: a client that does not ask gets what ADR 0003 says.
   core with none sends `[]`. So an app can tell an idle runner from no
   runner at connect. Like each new field, it is optional.
 - `Welcome.connectors` is the list of the connectors of the core
-  (ADR 0009), with the texts of their form and `list` when the core can
+  (ADR 0009), with the texts of their form, the address of the web page
+  of a path, and `list` when the core can
   fetch the paths of one (ADR 0003), and with no clone address and no
   command. The core sends it with the overview, as `Welcome.servos`. An
   app that gets none, from
