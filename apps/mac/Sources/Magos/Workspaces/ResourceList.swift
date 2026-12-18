@@ -50,10 +50,12 @@ struct ResourceList: Equatable {
 
 extension Connector {
   /// The web page of a resource: each part of its path escaped into the
-  /// connector's `web`, or nil when it has none or one that is not https.
+  /// connector's `web`, as the core escapes a clone address, or nil when it
+  /// has none or one that is not https.
   func page(of path: String) -> URL? {
+    let allowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: ";,"))
     let parts = path.split(separator: "/", omittingEmptySubsequences: false).map {
-      $0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+      $0.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
     }
     guard let web,
       let url = URL(string: web.replacing("{path}", with: parts.joined(separator: "/"))),

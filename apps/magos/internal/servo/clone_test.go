@@ -138,11 +138,7 @@ func TestCloneStop(t *testing.T) {
 	s.gitProtocols = "ext"
 	ready := filepath.Join(t.TempDir(), "ready")
 	ctx, cancel := context.WithCancel(t.Context())
-	go func() {
-		// The stop comes once git runs the transport.
-		assert.Eventually(t, func() bool { _, err := os.Stat(ready); return err == nil }, waitLimit, 10*time.Millisecond)
-		cancel()
-	}()
+	go cancelAtFile(ctx, cancel, ready)
 	start := time.Now()
 	_, err := s.cloneDir(ctx, "acme-git", "acme/slow", "ext::sh -c touch% "+ready+";% sleep% 30")
 	require.ErrorIs(t, err, context.Canceled)

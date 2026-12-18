@@ -44,6 +44,7 @@ private let list = ResourceList(paths: [
 @Test func pageOfAResource() {
   #expect(git.page(of: "acme/shop") == URL(string: "https://git.example/acme/shop"))
   #expect(git.page(of: "a#b/c?d") == URL(string: "https://git.example/a%23b/c%3Fd"))
+  #expect(git.page(of: "a;b,c") == URL(string: "https://git.example/a%3Bb%2Cc"))
   var plain = git
   plain.web = nil
   #expect(plain.page(of: "acme") == nil)

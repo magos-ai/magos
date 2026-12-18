@@ -160,6 +160,8 @@ private struct GrantRow: View {
       }
     }
     .padding(.vertical, 4)
+    // The empty middle of the row takes a right-click too.
+    .contentShape(.rect)
     .contextMenu {
       if !removing {
         actions(connector, page)

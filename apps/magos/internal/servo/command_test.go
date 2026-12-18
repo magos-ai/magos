@@ -36,12 +36,7 @@ func TestRunCommand(t *testing.T) {
 func TestRunCommandEnd(t *testing.T) {
 	dir := t.TempDir()
 	ctx, cancel := context.WithCancel(t.Context())
-	go func() {
-		// The stop comes once sleep runs.
-		assert.Eventually(t, func() bool { _, err := os.Stat(filepath.Join(dir, "ready")); return err == nil },
-			waitLimit, 10*time.Millisecond)
-		cancel()
-	}()
+	go cancelAtFile(ctx, cancel, filepath.Join(dir, "ready"))
 	start := time.Now()
 	out, _, err := runCommand(ctx, dir, []string{"sh", "-c", "sleep 30 & echo $!; touch ready; wait"}, nil)
 	require.Error(t, err)
@@ -50,6 +45,24 @@ func TestRunCommandEnd(t *testing.T) {
 	require.NoError(t, err, "the pid of sleep: %q", out)
 	require.Eventually(t, func() bool { return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) },
 		3*time.Second, 20*time.Millisecond, "sleep %d still runs", pid)
+}
+
+// cancelAtFile calls cancel once the file path exists. The end of ctx, as at
+// the end of the test, ends the wait.
+func cancelAtFile(ctx context.Context, cancel context.CancelFunc, path string) {
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		if _, err := os.Stat(path); err == nil {
+			cancel()
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
 }
 
 func TestLines(t *testing.T) {
