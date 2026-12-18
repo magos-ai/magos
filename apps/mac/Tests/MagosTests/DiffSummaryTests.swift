@@ -130,3 +130,11 @@ private let gitDiff =
       + "@@ -0,0 +1 @@\n+x\n")
   #expect(summary.files == ["\u{301}x.sh"])
 }
+
+/// The folder of an item goes from a name by its scalars too.
+@Test func aNameInAFolderThatStartsWithAMark() {
+  let summary = DiffSummary(
+    "diff --git \"a/plugins/p/\\314\\201run.sh\" \"b/plugins/p/\\314\\201run.sh\"\n"
+      + "@@ -1 +1 @@\n-x\n+y\n")
+  #expect(summary.files(in: "plugins/p") == ["\u{301}run.sh"])
+}

@@ -60,8 +60,13 @@ struct DiffSummary {
   /// files of an answer names them: the diff names them from the root.
   func files(in folder: String?) -> [String] {
     guard let folder, !folder.isEmpty else { return files }
-    let prefix = folder.hasSuffix("/") ? folder : folder + "/"
-    return files.map { $0.hasPrefix(prefix) ? String($0.dropFirst(prefix.count)) : $0 }
+    // By scalars: a name that starts with a combining mark joins it to the
+    // / of the folder in one Character.
+    let prefix = (folder.hasSuffix("/") ? folder : folder + "/").unicodeScalars
+    return files.map {
+      $0.unicodeScalars.starts(with: prefix)
+        ? String($0.unicodeScalars.dropFirst(prefix.count)) : $0
+    }
   }
 }
 
