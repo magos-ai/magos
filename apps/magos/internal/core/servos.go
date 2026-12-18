@@ -59,6 +59,8 @@ func (c *core) serveServo(ctx context.Context, k *conn, r *protocol.Reader, h pr
 			}
 		case protocol.Part:
 			c.part(sc, m)
+		case protocol.Inspected:
+			c.inspected(sc, m)
 		default:
 			log.Printf("[WARN] skipped: %s sent the message %s", k.who, protocol.Name(m))
 		}
