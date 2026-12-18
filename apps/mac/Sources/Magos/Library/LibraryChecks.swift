@@ -55,6 +55,14 @@ final class LibraryChecks {
       error: answer?.error ?? result.reason ?? "The Servo gave no answer.", ref: nil, ahead: nil)
   }
 
+  /// Reads the pinned commit of an item for Show Contents. A Servo names no
+  /// ref for a full commit id, so the answer keeps the ref of the item.
+  func contents(of item: Extension) async -> Inspected {
+    var answer = await read(source: item.source, path: item.path, ref: item.commit, from: nil)
+    answer.ref = answer.ref ?? item.ref
+    return answer
+  }
+
   private func check(_ item: Extension) async {
     let answer = await read(source: item.source, path: item.path, ref: nil, from: item.commit)
     checking.remove(item.id)

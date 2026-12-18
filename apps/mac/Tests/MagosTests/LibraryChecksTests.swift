@@ -110,6 +110,17 @@ final class LibraryChecksTests {
     core.answer(.done) { .answer(id: $0, commit: next) }
     #expect(await checks.read(source: item.source, path: nil, ref: nil, from: nil).commit == next)
   }
+
+  /// The contents read the pinned commit, and keep the release of the item:
+  /// a Servo names no ref for a full commit id.
+  @Test func theContentsKeepTheReleaseOfTheItem() async {
+    let pinned = Extension.item(source: item.source, path: "skills/x", commit: sha, ref: "v2.14.0")
+    core.answer(.done) { .answer(id: $0, commit: sha) }
+    #expect(await checks.contents(of: pinned).ref == "v2.14.0")
+    #expect(core.sent.first?.ref == sha)
+    #expect(core.sent.first?.from == nil)
+    #expect(core.sent.first?.path == "skills/x")
+  }
 }
 
 /// The lines under a group: each failed check by the order of the items,

@@ -47,7 +47,7 @@ struct ContentsSheet: View {
     .frame(minHeight: 300, idealHeight: 640)
     .presentationCornerRadius(18)
     .task {
-      answer = await checks.read(source: item.source, path: item.path, ref: item.commit, from: nil)
+      answer = await checks.contents(of: item)
     }
   }
 }
