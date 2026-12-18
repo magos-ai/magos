@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -33,8 +34,10 @@ var lenient = jsontext.AllowInvalidUTF8(true)
 // harness is the part of a session that differs from harness to harness.
 // runProcess calls it from one goroutine, so it needs no lock.
 type harness interface {
-	// command gives the binary of the session m, and then its arguments.
-	command(m protocol.Start) []string
+	// command gives the binary of the session m in the folder dir, and then
+	// its arguments, with the trees of its items. An error ends the session
+	// as failed.
+	command(m protocol.Start, dir string, items sessionItems) ([]string, error)
 	// begin writes the first lines of the session m.
 	begin(r *harnessRun, m protocol.Start)
 	// line handles a line of stdout. It reports false when the session
@@ -61,7 +64,9 @@ type harnessRun struct {
 }
 
 // runProcess runs the session m with the harness h until it ends: at a stop,
-// when the process ends, or when the Servo stops.
+// when the process ends, or when the Servo stops. A harness of
+// extensionHarnesses gets a new tree of each item of m, which goes at the
+// end; another harness starts with none.
 func (s *servo) runProcess(ctx context.Context, ses *session, m protocol.Start, h harness) {
 	sid := m.Session
 	dir, err := s.sessionDir(sid, m.Repository)
@@ -75,7 +80,18 @@ func (s *servo) runProcess(ctx context.Context, ses *session, m protocol.Start, 
 		return
 	}
 	defer logFile.Close()
-	argv := h.command(m)
+	items, ok := s.itemsOf(ctx, m)
+	if !ok {
+		return
+	}
+	// This runs after the wait of the process, so that no process of the
+	// session writes into the trees any more.
+	defer dropItems(sid, items)
+	argv, err := h.command(m, dir, items)
+	if err != nil {
+		s.emit(sid, failed(err.Error()))
+		return
+	}
 	bin := argv[0]
 	p, err := s.start.start(dir, argv, sid)
 	if err != nil {
@@ -146,6 +162,44 @@ func (s *servo) runProcess(ctx context.Context, ses *session, m protocol.Start, 
 			s.stopped(ctx, sid)
 			return
 		}
+	}
+}
+
+// itemsOf gives the trees of the items of m for a harness of
+// extensionHarnesses. Another harness gets none, and the log names the items
+// that it skips. It reports false when a tree failed: then it ended the
+// session as failed, or as stopped says at a stop.
+func (s *servo) itemsOf(ctx context.Context, m protocol.Start) (sessionItems, bool) {
+	if m.Extensions == nil || len(*m.Extensions) == 0 {
+		return sessionItems{}, true
+	}
+	exts := *m.Extensions
+	if !slices.Contains(extensionHarnesses, m.Harness) {
+		names := make([]string, 0, len(exts))
+		for _, e := range exts {
+			names = append(names, e.Name)
+		}
+		log.Printf("[WARN] session %v: %s skips the %d skills and plugins of its place: %s",
+			m.Session, m.Harness, len(exts), strings.Join(names, ", "))
+		return sessionItems{}, true
+	}
+	items, err := s.sessionTrees(ctx, m.Session, exts)
+	if err != nil {
+		if !s.stopped(ctx, m.Session) {
+			s.emit(m.Session, failed(err.Error()))
+		}
+		return sessionItems{}, false
+	}
+	return items, true
+}
+
+// dropItems removes the trees of items of the session sid, when it has any.
+func dropItems(sid uuid.UUID, items sessionItems) {
+	if items.dir == "" {
+		return
+	}
+	if err := removeTree(items.dir); err != nil {
+		log.Printf("[WARN] session %v: %v", sid, err)
 	}
 }
 

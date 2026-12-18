@@ -14,9 +14,81 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"uuid"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
+
+// extTree is the tree of an item of a session, in the folder dir, with the
+// kind, plugin or skill, and the name that its files give.
+type extTree struct {
+	item            protocol.Extension
+	dir, kind, name string
+}
+
+// sessionItems are the trees of the items of a session, in the folder dir of
+// the session: extensions/sessions/<sid>.
+type sessionItems struct {
+	dir   string
+	trees []extTree
+}
+
+// sessionTrees writes a new tree of each of items, in order, into
+// extensions/sessions/<sid>/<item id>, and reads its kind and its name. An
+// error names its item. Two plugins or two skills of one name are an error
+// too. Each error removes the folder of the session.
+func (s *servo) sessionTrees(ctx context.Context, sid uuid.UUID, items []protocol.Extension) (_ sessionItems, err error) {
+	got := sessionItems{dir: s.extensionsPath("sessions", sid.String())}
+	defer func() {
+		if err != nil {
+			// The error to give is the one of the items: a folder that
+			// stays goes at the next start of the Servo.
+			_ = removeTree(got.dir)
+		}
+	}()
+	names := map[string]bool{}
+	for _, item := range items {
+		var t extTree
+		if t, err = s.sessionTree(ctx, filepath.Join(got.dir, item.ID.String()), item); err != nil {
+			return sessionItems{}, fmt.Errorf("the extension %s: %w", item.Name, err)
+		}
+		key := t.kind + " " + t.name
+		if names[key] {
+			return sessionItems{}, fmt.Errorf("two %ss are named %s", t.kind, t.name)
+		}
+		names[key] = true
+		got.trees = append(got.trees, t)
+	}
+	return got, nil
+}
+
+// sessionTree writes a new tree of item into dir, after it removes what an
+// earlier run left there, and reads its kind and its name.
+func (s *servo) sessionTree(ctx context.Context, dir string, item protocol.Extension) (extTree, error) {
+	if err := removeTree(dir); err != nil {
+		return extTree{}, err
+	}
+	err := s.fetchTree(ctx, item, dir)
+	if err != nil {
+		return extTree{}, err
+	}
+	got, err := readTree(dir)
+	if err != nil {
+		return extTree{}, err
+	}
+	return extTree{item: item, dir: dir, kind: *got.Kind, name: *got.Name}, nil
+}
+
+// fetchTree writes the tree of item into the new folder dir, under the lock
+// of its source.
+func (s *servo) fetchTree(ctx context.Context, item protocol.Extension, dir string) error {
+	defer s.lockSource(item.Source)()
+	mirror, err := s.commitIn(ctx, item.Source, item.Commit)
+	if err != nil {
+		return err
+	}
+	return s.writeTree(ctx, mirror, item, dir)
+}
 
 // lockSource takes the lock of source, and gives the function that gives it
 // back. A caller holds it across all its runs of git on the mirror of
@@ -243,20 +315,23 @@ func checkLinks(root *os.Root, links []string) error {
 }
 
 // removeTree removes dir and all that it holds, also a folder in it that the
-// person cannot write, as a session can leave.
+// person cannot write, as a session can leave. A link at dir goes alone.
 func removeTree(dir string) error {
 	// The walk gives each folder write access before RemoveAll empties it,
 	// through an os.Root: a link that a session puts in place of a folder
-	// carries no chmod out of dir. RemoveAll names what it still cannot
+	// carries no chmod out of dir. os.OpenRoot follows a link at dir itself,
+	// so the walk runs only on a folder. RemoveAll names what it still cannot
 	// remove, so the errors of the walk go.
-	if root, err := os.OpenRoot(dir); err == nil {
-		_ = fs.WalkDir(root.FS(), ".", func(path string, d fs.DirEntry, err error) error {
-			if err == nil && d.IsDir() {
-				_ = root.Chmod(path, 0o700)
-			}
-			return nil
-		})
-		root.Close()
+	if info, statErr := os.Lstat(dir); statErr == nil && info.IsDir() {
+		if root, err := os.OpenRoot(dir); err == nil {
+			_ = fs.WalkDir(root.FS(), ".", func(path string, d fs.DirEntry, err error) error {
+				if err == nil && d.IsDir() {
+					_ = root.Chmod(path, 0o700)
+				}
+				return nil
+			})
+			root.Close()
+		}
 	}
 	if err := os.RemoveAll(dir); err != nil {
 		return fmt.Errorf("remove %s: %w", dir, err)

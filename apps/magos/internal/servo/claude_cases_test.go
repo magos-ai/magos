@@ -17,7 +17,7 @@ var claudeRecordings = harnessCases{
 	dir:     "testdata/claude",
 	cases:   claudeCases,
 	args: func(sid uuid.UUID) []string {
-		return append(slices.Clone(claudeArgs), "--session-id", sid.String())
+		return append(slices.Clone(claudeArgs), "--settings", claudeSettings(nil), "--session-id", sid.String())
 	},
 	model: []string{"--model", "haiku"},
 }

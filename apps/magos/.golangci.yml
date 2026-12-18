@@ -150,13 +150,13 @@ linters:
         path: ^internal/core/store(_workspaces|_agents|_extensions)?\.go$
         text: database/sql
       # The data folder comes from the flag --data, a setting of the program
-      # (G703), and the paths of the Servo are its data folder and a UUID
-      # (G304).
+      # (G703), and the paths of the Servo are its data folder and a UUID, or
+      # the folder of a session in its file checkouts (G304).
       - linters: [gosec]
         path: ^main\.go$
         text: "^G703:"
       - linters: [gosec]
-        path: ^internal/servo/(files|folder|servo)\.go$
+        path: ^internal/servo/(claude|files|folder|servo)\.go$
         text: "^G304:"
       # The Servo starts the CLI of a harness, the login shell of the person
       # and git, by their names (G204).

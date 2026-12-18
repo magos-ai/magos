@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -28,7 +29,7 @@ var childScripts = map[string][]string{"deaf": {trapping, ignoring}, "leaves": {
 // fakeClaudeMain runs the fake claude in mode, and gives its exit code.
 //   - chat answers each user message with init, "echo: <content>" and a
 //     result; "flood" gets 16 texts of 256 KiB first. An interrupt gets a
-//     result of error_during_execution.
+//     result of error_during_execution. Its init line is initLine.
 //   - deaf starts two children, as the tools of a harness: one writes the
 //     file termed at SIGTERM and then ends, and one ignores SIGTERM and
 //     holds stderr. It reads nothing and sleeps for an hour.
@@ -59,6 +60,7 @@ func fakeClaudeMain(mode string) int {
 		fmt.Fprint(os.Stderr, "first\nboom\n")
 		return 3
 	}
+	initText := initLine()
 	in := bufio.NewScanner(os.Stdin)
 	in.Buffer(nil, 16<<20)
 	for in.Scan() {
@@ -76,7 +78,7 @@ func fakeClaudeMain(mode string) int {
 		}
 		switch {
 		case m.Type == "user":
-			fmt.Println(`{"type":"system","subtype":"init","model":"fake"}`)
+			fmt.Println(initText)
 			if m.Message.Content == "flood" {
 				// More than the pipes hold, while the fake reads nothing.
 				flood, _ := json.Marshal(strings.Repeat("x", 256<<10))
@@ -92,6 +94,31 @@ func fakeClaudeMain(mode string) int {
 		}
 	}
 	return 0
+}
+
+// initLine gives the init line of chat: the plugin of each --plugin-dir, by
+// the name of its plugin.json, unless MAGOS_FAKE_DROP_PLUGINS is 1, and a
+// connector of the claude.ai account when MAGOS_FAKE_CONNECTOR is 1.
+func initLine() string {
+	plugins := []map[string]string{}
+	for i, arg := range os.Args[:len(os.Args)-1] {
+		if arg != "--plugin-dir" || os.Getenv("MAGOS_FAKE_DROP_PLUGINS") == "1" {
+			continue
+		}
+		dir := os.Args[i+1]
+		var manifest struct {
+			Name string `json:"name"`
+		}
+		b, _ := os.ReadFile(filepath.Join(dir, ".claude-plugin", "plugin.json")) // A missing name fails the check of the test.
+		_ = json.Unmarshal(b, &manifest)
+		plugins = append(plugins, map[string]string{"name": manifest.Name, "path": dir, "source": manifest.Name + "@inline"})
+	}
+	line := map[string]any{"type": "system", "subtype": "init", "model": "fake", "plugins": plugins, "mcp_servers": []any{}}
+	if os.Getenv("MAGOS_FAKE_CONNECTOR") == "1" {
+		line["mcp_servers"] = []map[string]string{{"name": "claude.ai Mail", "status": "pending", "source": "claudeai"}}
+	}
+	b, _ := json.Marshal(line) // A map of strings always marshals.
+	return string(b)
 }
 
 // startChildren starts /bin/sh with each script, with the stderr of the fake,

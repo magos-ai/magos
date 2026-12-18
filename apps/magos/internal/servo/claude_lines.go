@@ -22,6 +22,14 @@ type claudeLine struct {
 	Message         struct {
 		Content jsontext.Value `json:"content"`
 	} `json:"message"`
+	// Plugins and MCPServers are what an init line says the session loaded.
+	Plugins []struct {
+		Name string `json:"name"`
+	} `json:"plugins"`
+	MCPServers []struct {
+		Name   string `json:"name"`
+		Source string `json:"source"` // claudeai for a connector of the claude.ai account
+	} `json:"mcp_servers"`
 	RequestID string `json:"request_id"`
 	Request   struct {
 		Subtype   string         `json:"subtype"`

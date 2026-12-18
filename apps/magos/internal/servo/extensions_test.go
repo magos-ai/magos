@@ -167,6 +167,18 @@ func TestUntarRefuses(t *testing.T) {
 	}
 }
 
+// readOnlyFolder makes the folder dir with a file in it, and takes away its
+// write access, as a Go module cache has none.
+func readOnlyFolder(t *testing.T, dir string) {
+	t.Helper()
+	require.NoError(t, os.MkdirAll(dir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "f"), nil, 0o600))
+	require.NoError(t, os.Chmod(dir, 0o555))
+	// A removal that fails leaves dir, which the cleanup of t.TempDir cannot
+	// empty.
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+}
+
 // namesIn gives the names in the folder dir.
 func namesIn(t *testing.T, dir string) []string {
 	t.Helper()
@@ -214,6 +226,23 @@ func TestMirrorOnceForTwoCallers(t *testing.T) {
 	assert.Equal(t, mirrors[0], mirrors[1])
 }
 
+// A link in the place of a tree goes alone: the folder that it points to
+// keeps its files and its modes.
+func TestRemoveTreeOfALink(t *testing.T) {
+	target := t.TempDir()
+	ro := filepath.Join(target, "ro")
+	readOnlyFolder(t, ro)
+	link := filepath.Join(t.TempDir(), "link")
+	require.NoError(t, os.Symlink(target, link))
+	require.NoError(t, removeTree(link))
+	_, err := os.Lstat(link)
+	require.ErrorIs(t, err, fs.ErrNotExist)
+	info, err := os.Stat(ro)
+	require.NoError(t, err)
+	assert.Equal(t, fs.ModeDir|0o555, info.Mode())
+	assert.FileExists(t, filepath.Join(ro, "f"))
+}
+
 // A start removes the trees that a Servo that was killed left, also a folder
 // in them that the person cannot write, and keeps the mirrors.
 func TestSweepAtStart(t *testing.T) {
@@ -222,12 +251,7 @@ func TestSweepAtStart(t *testing.T) {
 	for _, p := range []string{"sessions/x/ro", "inspect/y", "sources/z"} {
 		require.NoError(t, os.MkdirAll(filepath.Join(ext, p), 0o700))
 	}
-	ro := filepath.Join(ext, "sessions", "x", "ro")
-	require.NoError(t, os.WriteFile(filepath.Join(ro, "f"), nil, 0o600))
-	require.NoError(t, os.Chmod(ro, 0o555))
-	// A sweep that fails leaves ro, which the cleanup of t.TempDir cannot
-	// empty.
-	t.Cleanup(func() { _ = os.Chmod(ro, 0o700) })
+	readOnlyFolder(t, filepath.Join(ext, "sessions", "x", "ro"))
 	_, err := newServo(Config{Dir: dir})
 	require.NoError(t, err)
 	assert.NoDirExists(t, filepath.Join(ext, "sessions", "x"))

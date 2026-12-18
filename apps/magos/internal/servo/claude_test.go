@@ -47,10 +47,19 @@ func fakeFile(t *testing.T, s *servo, sid uuid.UUID, name string) []byte {
 // fakeInfoOf waits for fake.json of the session sid, and reads it.
 func fakeInfoOf(t *testing.T, s *servo, sid uuid.UUID) fakeInfo {
 	t.Helper()
-	path := filepath.Join(s.cfg.Dir, "sessions", sid.String(), "fake.json")
+	return fakeInfoIn(t, filepath.Join(s.cfg.Dir, "sessions", sid.String()))
+}
+
+// fakeInfoIn waits for fake.json in the folder dir of a session, and reads
+// it.
+func fakeInfoIn(t *testing.T, dir string) fakeInfo {
+	t.Helper()
+	path := filepath.Join(dir, "fake.json")
 	require.Eventually(t, func() bool { _, err := os.Stat(path); return err == nil }, waitLimit, 10*time.Millisecond, "fake.json")
+	b, err := os.ReadFile(path)
+	require.NoError(t, err)
 	var info fakeInfo
-	require.NoError(t, json.Unmarshal(fakeFile(t, s, sid, "fake.json"), &info))
+	require.NoError(t, json.Unmarshal(b, &info))
 	return info
 }
 
@@ -80,7 +89,7 @@ func TestClaudeStartsIsolated(t *testing.T) {
 	m := p.startHarness("claude", "Hello.", nil)
 	p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, claudeStarted, protocol.AgentText{Text: "echo: Hello."}, protocol.TurnEnded{})
 	info := fakeInfoOf(t, s, m.Session)
-	assert.Equal(t, append(slices.Clone(claudeArgs), "--session-id", m.Session.String()), info.Args)
+	assert.Equal(t, append(slices.Clone(claudeArgs), "--settings", claudeSettings(nil), "--session-id", m.Session.String()), info.Args)
 	want, err := filepath.EvalSymlinks(filepath.Join(s.cfg.Dir, "sessions", m.Session.String()))
 	require.NoError(t, err)
 	got, err := filepath.EvalSymlinks(info.Dir)
