@@ -1,0 +1,165 @@
+import MagosProtocol
+import SwiftUI
+
+/// The settings page of a main agent: the connections of its workspace, or
+/// of its project and, read only, of the project's workspace.
+struct AgentSettingsPage: View {
+  let workspace: Workspace
+  /// Nil for the main agent of the workspace.
+  let project: Project?
+  let workspaces: WorkspaceStore
+  let openWorkspacePage: () -> Void
+
+  private var owner: GrantOwner {
+    project.map { .project($0.id) } ?? .workspace(workspace.id)
+  }
+  private var name: String { project?.name ?? workspace.name }
+
+  var body: some View {
+    Form {
+      Section {
+        ForEach(workspaces.grants(of: owner), id: \.id) { grant in
+          GrantRow(grant: grant, owner: owner, workspaces: workspaces)
+        }
+        if workspaces.grants(of: owner).isEmpty {
+          if project == nil {
+            Empty(
+              title: "Nothing is connected to \(name) yet.",
+              text: "Each agent of \(name) can work in what you connect here.")
+          } else {
+            Empty(
+              title: "Nothing is connected to \(name) itself.",
+              text: "\(name) still gets what \(workspace.name) has, below.")
+          }
+        }
+      } header: {
+        VStack(alignment: .leading, spacing: 18) {
+          head
+          Text(project == nil ? "Connected" : "Connected to \(name)")
+        }
+      } footer: {
+        HStack {
+          Text(
+            project == nil
+              ? "Each project of \(workspace.name) gets these."
+              : "The agents of \(name) use these first."
+          )
+          .font(.caption).foregroundStyle(.secondary)
+          Spacer()
+          // An older core names no connector: nothing to connect with.
+          if !workspaces.connectors.isEmpty {
+            Button("Connect…") { workspaces.sheet = .connect(owner) }
+          }
+        }
+      }
+      if project != nil {
+        Section {
+          ForEach(workspace.grants, id: \.id) { grant in
+            GrantRow(grant: grant, owner: nil, workspaces: workspaces)
+          }
+          if workspace.grants.isEmpty {
+            Empty(title: "\(workspace.name) has nothing connected.", text: nil)
+          }
+        } header: {
+          Text("From \(workspace.name)")
+        } footer: {
+          HStack {
+            Text("Each project of \(workspace.name) gets these.")
+              .font(.caption).foregroundStyle(.secondary)
+            Spacer()
+            Button("Change in \(workspace.name) ›", action: openWorkspacePage)
+              .buttonStyle(.link)
+          }
+        }
+      }
+    }
+    .formStyle(.grouped)
+    .task { await workspaces.loadResources() }
+  }
+
+  private var head: some View {
+    let agent = project?.allAgents.first ?? workspace.mainAgent
+    return HStack(spacing: 12) {
+      AgentFace(
+        name: agent.name, pair: workspace.pair(of: agent.id), state: .idle, size: 44,
+        flameOnly: project == nil)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(name).font(.title2.weight(.semibold)).foregroundStyle(.primary)
+        Text(
+          project == nil
+            ? "The main agent of the workspace \(workspace.name)"
+            : "The main agent of the project \(name), in \(workspace.name)"
+        )
+        .font(.caption).foregroundStyle(.secondary)
+      }
+    }
+  }
+}
+
+/// A grant: the connector's icon, the resource, the connector and the kind,
+/// the hint, and Disconnect for a grant of the page's own owner.
+private struct GrantRow: View {
+  let grant: Grant
+  /// Nil for a grant of the workspace on a project's page: read only.
+  let owner: GrantOwner?
+  let workspaces: WorkspaceStore
+
+  var body: some View {
+    let connector = workspaces.connectors.first { $0.id == grant.connector }
+    let kind = connector.flatMap {
+      workspaces.resources[$0.id]?.kind(of: grant.resource, in: $0)
+    }
+    let removing = workspaces.removing.contains(grant.id)
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(spacing: 10) {
+        Image(systemName: "chevron.left.chevron.right")
+          .frame(width: 28, height: 28)
+          .background(.background, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+          .overlay {
+            RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(.quaternary)
+          }
+          .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 1) {
+          Text(grant.resource).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+          Text(
+            [connector?.title ?? grant.connector, kind].compactMap(\.self).joined(separator: " · ")
+          )
+          .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+          if !grant.hint.isEmpty {
+            Text(grant.hint).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+          }
+        }
+        Spacer()
+        if let owner {
+          ProgressView().controlSize(.small).opacity(removing ? 1 : 0)
+            .accessibilityHidden(!removing)
+          Button("Disconnect") { workspaces.removeGrant(grant.id, from: owner) }
+            .disabled(removing)
+            .accessibilityLabel("Disconnect \(grant.resource)")
+        }
+      }
+      if owner != nil, let refusal = workspaces.refusals[grant.id] {
+        Text(refusal).font(.caption).foregroundStyle(.red)
+      }
+    }
+    .padding(.vertical, 4)
+  }
+}
+
+/// The text of a group with no grant.
+private struct Empty: View {
+  let title: String
+  let text: String?
+
+  var body: some View {
+    VStack(spacing: 4) {
+      Text(title).fontWeight(.semibold)
+      if let text {
+        Text(text).font(.caption).foregroundStyle(.secondary)
+      }
+    }
+    .multilineTextAlignment(.center)
+    .frame(maxWidth: .infinity)
+    .padding(.vertical, 14)
+  }
+}
