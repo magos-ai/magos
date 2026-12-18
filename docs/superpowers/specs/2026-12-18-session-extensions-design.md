@@ -149,6 +149,9 @@ named:
   account comes. A server of the local scope of `~/.claude.json` for the
   folder of the session, added for the check and removed after it,
   stayed out under `--setting-sources project`.
+- The `init` line names the source of each MCP server (`claudeai` for a
+  connector of the account) and of each plugin, so the Servo can see
+  what the session loaded.
 
 ## Intent
 
@@ -235,8 +238,12 @@ Claude Code sessions of the development of Magos itself, so that #13 and
   person's own credentials on the Servo, and Magos reads none of them.
 - The Servo runs as the person, under launchd (ADR 0012).
 - #37 is in progress on the same files: `workspaces.go`,
-  `store_workspaces.go` and `schema.json`. New code goes into files of
-  its own, so the two branches meet in few lines.
+  `store_workspaces.go`, `schema.json`, `forwardOf`, the map of the
+  fetches, and git on the Servo with the login `PATH`. New code goes
+  into files of its own, and the git runner of the Servo knows no
+  caller: the protocols that it lets in are a field of it. The branch
+  that merges second rebases on the runner of the first, and keeps
+  one.
 - A message is at most 16 MiB (ADR 0003).
 - The files of a data folder have the mode 0600 (ADR 0015). A tree
   keeps the executable bit of a script, and git writes its own objects:
@@ -439,8 +446,12 @@ with the connection. The Servo fetches the mirror, takes the commit of
 `HEAD` of the mirror (the default branch of the source), or
 `<ref>^{commit}` for a `ref`, writes its tree, and reads it:
 
+- the checks of a start, with the same writer of the tree: a link out
+  of the tree, a name of the wrong form, or a tree of neither kind is
+  an `inspected` with only `error`, so the person never adds an item
+  that each session would refuse.
 - `kind`: `plugin` when the tree has `.claude-plugin/plugin.json`;
-  `skill` when it has `SKILL.md`; else an `inspected` with only `error`.
+  `skill` when it has `SKILL.md`.
 - a plugin: its name, description and version from `plugin.json`; its
   skills, commands, agents, hooks, MCP servers and language servers from
   their default places and from each path or inline value that
@@ -483,6 +494,12 @@ and the error of git. The adapter of Claude Code:
 A session with no item has these flags too: the isolation does not
 depend on the items.
 
+The `init` line of the session is the proof. When a plugin that the
+Servo passed is not in its `plugins`, or one of its `mcp_servers` has
+the source `claudeai`, the Servo stops the session as failed, with the
+reason: a plugin that Claude Code did not load, or a Claude Code that
+does not know `disableClaudeAiConnectors`.
+
 ### Tests
 
 - Protocol: the samples and the refused lines of the new messages, the
@@ -504,7 +521,10 @@ depend on the items.
   its folder gone at the end and at the start of the Servo; a source
   with `ext::`, a local path and a leading `-`, and a ref with a leading
   `-`, refused; a commit that is not in the source, a fetch failure, and
-  a tree of neither kind, each ending the session as failed; the command
+  a tree of neither kind, each ending the session as failed; an
+  inspection of a tree that a start would refuse, an `error`; an `init`
+  line with no plugin that the Servo passed, and one with a server of
+  the source `claudeai`, each stopping the session as failed; the command
   line of Claude Code with a plugin and a skill, and with a plugin that
   the checkout's settings turn on, through the mock of `starter`.
 - `TestTwoProcesses` (I-3) lists the files of the Servo's folder: it
@@ -517,12 +537,14 @@ depend on the items.
 ## How we know it works
 
 - `make check` passes, and `make signoff` on the Mac.
-- By hand, once, on the owner's Mac: a test client inspects craft from
-  its public link at the tag of its last release, adds it at that
-  commit to the workspace of the project of Magos, and dispatches a
-  Claude Code session in the checkout of Magos. The `init` line of that
-  session lists `craft` and its skills, `craft:` skills run, and no
-  plugin, skill, MCP server or connector of the person's own setup is in
+- By hand, once, on the owner's Mac, with JSON lines into the socket of
+  the core (`magos.sock`), as a client: a `hello`, an `inspect` of craft
+  from its public link at the tag of its last release, an
+  `addExtension` at that commit to the workspace of the project of
+  Magos, and a `dispatch` of a Claude Code session in the checkout of
+  Magos. The `init` line of that session lists `craft` and its skills,
+  `craft:` skills run, and no plugin, skill, MCP server or connector of
+  the person's own setup is in
   it. Then #13 runs the Codex step of a craft review from that session.
 
 ## Docs
@@ -585,3 +607,10 @@ the owner's decisions above:
   the manifest that it does not read; it refuses nothing that it can
   show.
 - A link with a login is refused.
+- The Servo checks the `init` line of each session: a plugin of the
+  items that did not load, or a connector of the account, stops it.
+- The inspection makes the checks of a start, so an item that each
+  session would refuse cannot be added.
+- The git runner of the Servo knows no caller, for #37.
+- The hand check needs no client of its own: JSON lines into the socket
+  of the core.
