@@ -47,15 +47,19 @@ final class WorkspaceStore {
     self.fetch = fetch
   }
 
-  /// Takes the lists of a welcome. An Edit sheet whose grant is gone
-  /// closes.
+  /// Takes the lists of a welcome. A sheet of a grant or an item that is
+  /// gone closes.
   func replace(_ list: [Workspace], connectors: [Connector] = []) {
     workspaces = list
     self.connectors = connectors
-    if case .edit(let owner, let grant) = sheet,
-      !grants(of: owner).contains(where: { $0.id == grant })
-    {
+    switch sheet {
+    case .edit(let owner, let grant) where !grants(of: owner).contains(where: { $0.id == grant }):
       sheet = nil
+    case .contents(let owner, let item)
+    where !extensions(of: owner).contains(where: { $0.id == item }):
+      sheet = nil
+    default:
+      break  // No sheet, or one whose grant or item is still there.
     }
     addPersonalIfNone()
   }
@@ -267,6 +271,17 @@ final class WorkspaceStore {
     }
   }
 
+  /// The name of a workspace or a project, or "" when the list does not
+  /// hold it.
+  func name(of owner: GrantOwner) -> String {
+    switch owner {
+    case .workspace(let id):
+      return workspaces.first { $0.id == id }?.name ?? ""
+    case .project(let id):
+      return workspaces.lazy.flatMap(\.projects).first { $0.id == id }?.name ?? ""
+    }
+  }
+
   /// The skills and plugins of a workspace or a project, by name, or none
   /// when the list does not hold it. The core lists them in the order of
   /// their adds, and an update is an add: by name, a row never jumps.
@@ -356,13 +371,15 @@ final class WorkspaceStore {
 
 extension WorkspaceStore {
   /// A sheet of the window: the one of a new workspace, the one of a new
-  /// project in the workspace of this id, the one of a new grant, or the
-  /// one of a change of the grant of this id.
+  /// project in the workspace of this id, the one of a new grant, the one
+  /// of a change of the grant of this id, or the contents of the item of
+  /// this id.
   enum Sheet: Hashable, Identifiable {
     case workspace
     case project(UUID)
     case connect(GrantOwner)
     case edit(GrantOwner, UUID)
+    case contents(GrantOwner, UUID)
 
     var id: Self { self }
   }

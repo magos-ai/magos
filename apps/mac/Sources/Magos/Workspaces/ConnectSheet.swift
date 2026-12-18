@@ -25,14 +25,6 @@ struct ConnectSheet: View {
   }
 
   private var connector: Connector? { workspaces.connectors.first { $0.id == connectorID } }
-  private var name: String {
-    switch owner {
-    case .workspace(let id):
-      return workspaces.workspaces.first { $0.id == id }?.name ?? ""
-    case .project(let id):
-      return workspaces.workspaces.lazy.flatMap(\.projects).first { $0.id == id }?.name ?? ""
-    }
-  }
   private var list: ResourceList? { connector.flatMap { workspaces.resources[$0.id] } }
   private var trimmed: String { resource.trimmingCharacters(in: .whitespacesAndNewlines) }
   private var trimmedHint: String { hint.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -47,7 +39,8 @@ struct ConnectSheet: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
-      Text(editing.map { "Edit \($0.resource)" } ?? "Connect to \(name)").sheetTitle()
+      Text(editing.map { "Edit \($0.resource)" } ?? "Connect to \(workspaces.name(of: owner))")
+        .sheetTitle()
       VStack(alignment: .leading, spacing: 6) {
         Text("Connector").font(.caption).foregroundStyle(.secondary)
         if editing == nil, workspaces.connectors.count > 1 {

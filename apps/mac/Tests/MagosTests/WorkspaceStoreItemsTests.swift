@@ -115,6 +115,29 @@ final class WorkspaceStoreItemsTests {
     #expect(store.extensions(of: .workspace(w.id)).isEmpty)
   }
 
+  /// A sheet of an item closes when a welcome no longer holds the item.
+  @Test func theSheetOfAGoneItemCloses() {
+    let item = Extension.item(source: source, commit: sha)
+    var w = work([item])
+    store.replace([w])
+    store.sheet = .contents(.workspace(w.id), item.id)
+    store.replace([w])
+    #expect(store.sheet == .contents(.workspace(w.id), item.id))
+    w.extensions = []
+    store.replace([w])
+    #expect(store.sheet == nil)
+  }
+
+  /// The name of a workspace or a project, as the sheets name it.
+  @Test func anOwnerHasItsName() {
+    let shop = Project(id: UUID(), name: "Shop", grants: [], agents: nil, extensions: nil)
+    let w = work(projects: [shop])
+    store.replace([w])
+    #expect(store.name(of: .workspace(w.id)) == "Work")
+    #expect(store.name(of: .project(shop.id)) == "Shop")
+    #expect(store.name(of: .project(UUID())) == "")
+  }
+
   /// The core lists the items in the order of their adds, and an update is a
   /// new add: the page lists them by name, so a row never jumps.
   @Test func itemsComeByName() {

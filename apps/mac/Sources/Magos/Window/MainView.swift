@@ -113,6 +113,10 @@ struct MainView: View {
         if let grant = workspaces.grants(of: owner).first(where: { $0.id == id }) {
           ConnectSheet(workspaces: workspaces, owner: owner, editing: grant)
         }
+      case .contents(let owner, let id):
+        if let item = workspaces.extensions(of: owner).first(where: { $0.id == id }) {
+          ContentsSheet(workspaces: workspaces, owner: owner, item: item)
+        }
       }
     }
     // The tray and a notification ask for a session, also before they open
