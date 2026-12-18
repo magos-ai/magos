@@ -82,13 +82,17 @@ func TestClaudeGetsItsExtensions(t *testing.T) {
 // The plugins that the settings of the checkout turn on come from the
 // person's install, so the session turns them off.
 func TestClaudeTurnsOffTheCheckoutPlugins(t *testing.T) {
-	dir, checkout := t.TempDir(), t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "checkouts"), []byte("a/b "+checkout+"\n"), 0o600))
+	dir := t.TempDir()
+	// The clone is there already, so the start runs no git.
+	checkout := filepath.Join(dir, "repos", "acme-git", "a", "b")
+	require.NoError(t, os.MkdirAll(filepath.Join(checkout, ".git"), 0o700))
 	require.NoError(t, os.Mkdir(filepath.Join(checkout, ".claude"), 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(checkout, ".claude", "settings.json"),
 		[]byte(`{"enabledPlugins":{"b@m":true,"a@m":true,"c@m":false}}`), 0o600))
 	_, _, p := connected(t, Config{Dir: dir}, fakeHarness(t, "claude", "chat"))
-	m := p.startHarness("claude", "Hello.", new("a/b"))
+	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Hello.",
+		Repository: new("a/b"), Connector: new("acme-git"), Clone: new("https://example.com/a/b.git")}
+	p.send(m)
 	p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, claudeStarted, protocol.AgentText{Text: "echo: Hello."}, protocol.TurnEnded{})
 	args := fakeInfoIn(t, checkout).Args
 	i := slices.Index(args, "--settings")
