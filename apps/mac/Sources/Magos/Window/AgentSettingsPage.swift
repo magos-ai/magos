@@ -97,9 +97,9 @@ struct AgentSettingsPage: View {
 }
 
 /// A grant: the connector's icon, the resource, the connector and the kind,
-/// the hint, and Edit… and Disconnect for a grant of the page's own owner.
-/// Disconnect asks first. Its context menu opens the page of the resource,
-/// and holds Edit… and Disconnect too.
+/// the hint, and a ⋯ menu, also its context menu: Open in <connector>, and
+/// Edit… and Disconnect… for a grant of the page's own owner. Disconnect
+/// asks first.
 private struct GrantRow: View {
   let grant: Grant
   /// Nil for a grant of the workspace on a project's page: read only.
@@ -115,6 +115,7 @@ private struct GrantRow: View {
       workspaces.resources[$0.id]?.kind(of: grant.resource, in: $0)
     }
     let removing = workspaces.removing.contains(grant.id)
+    let page = connector?.page(of: grant.resource)
     VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 10) {
         Image(systemName: "chevron.left.chevron.right")
@@ -135,25 +136,24 @@ private struct GrantRow: View {
           }
         }
         Spacer()
-        if let owner {
-          ProgressView().controlSize(.small).opacity(removing ? 1 : 0)
-            .accessibilityHidden(!removing)
-          Button("Edit…") { workspaces.sheet = .edit(owner, grant.id) }
-            .disabled(removing)
-            .accessibilityLabel("Edit \(grant.resource)")
-          Button("Disconnect") { confirming = true }
-            .disabled(removing)
-            .accessibilityLabel("Disconnect \(grant.resource)")
-            .confirmationDialog(
-              "Disconnect \(grant.resource) from \(ownerName)?", isPresented: $confirming
-            ) {
-              Button("Disconnect", role: .destructive) {
-                workspaces.removeGrant(grant.id, from: owner)
-              }
-            } message: {
-              Text("The agents of \(ownerName) can no longer work in it.")
+        // The spinner takes the place of the menu, so the row keeps its width.
+        Group {
+          if removing {
+            ProgressView().controlSize(.small)
+          } else if page != nil || owner != nil {
+            Menu {
+              actions(connector, page)
+            } label: {
+              Image(systemName: "ellipsis").frame(width: 28, height: 28).contentShape(.rect)
             }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("Actions of \(grant.resource)")
+          }
         }
+        .frame(width: 28)
       }
       if owner != nil, let refusal = workspaces.refusals[grant.id] {
         Text(refusal).font(.caption).foregroundStyle(.red)
@@ -161,16 +161,32 @@ private struct GrantRow: View {
     }
     .padding(.vertical, 4)
     .contextMenu {
-      if let connector, let page = connector.page(of: grant.resource) {
-        Button("Open in \(connector.title)") { openURL(page) }
+      if !removing {
+        actions(connector, page)
       }
+    }
+    .confirmationDialog(
+      "Disconnect \(grant.resource) from \(ownerName)?", isPresented: $confirming
+    ) {
       if let owner {
-        Button("Edit…") { workspaces.sheet = .edit(owner, grant.id) }
-          .disabled(removing)
-        Divider()
-        Button("Disconnect…", role: .destructive) { confirming = true }
-          .disabled(removing)
+        Button("Disconnect", role: .destructive) {
+          workspaces.removeGrant(grant.id, from: owner)
+        }
       }
+    } message: {
+      Text("The agents of \(ownerName) can no longer work in it.")
+    }
+  }
+
+  /// The commands of the ⋯ menu and of the context menu.
+  @ViewBuilder private func actions(_ connector: Connector?, _ page: URL?) -> some View {
+    if let connector, let page {
+      Button("Open in \(connector.title)") { openURL(page) }
+    }
+    if let owner {
+      Button("Edit…") { workspaces.sheet = .edit(owner, grant.id) }
+      Divider()
+      Button("Disconnect…", role: .destructive) { confirming = true }
     }
   }
 }
