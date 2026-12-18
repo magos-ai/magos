@@ -42,6 +42,12 @@ const (
 // it.
 var treeReadBudget int64 = 32 << 20
 
+// opCost is the least part of treeReadBudget that one operation of the file
+// system takes, as a Stat, an entry of a folder or an open, in bytes: a Stat
+// through a chain of links costs tens of µs, so the budget allows about
+// 131,000 of them.
+const opCost = 256
+
 // metadataKeys are the manifest keys that load and run nothing.
 var metadataKeys = []string{
 	"name", "version", "description", "author", "homepage", "repository",
@@ -79,12 +85,14 @@ type treeFiles struct {
 	left int64 // the bytes left of treeReadBudget
 }
 
-// take counts n bytes of a read against the budget of the tree, after a
-// check of ctx: a stop ends the read between two reads.
+// take counts one operation of the file system that reads n bytes against
+// the budget of the tree, at least opCost, after a check of ctx: a stop ends
+// the read between two operations.
 func (t *treeFiles) take(ctx context.Context, n int64) error {
 	if ctx.Err() != nil {
 		return fmt.Errorf("read the tree: %w", context.Cause(ctx))
 	}
+	n = max(n, opCost)
 	if n > t.left {
 		return errors.New("the tree has more than 32 MiB to read")
 	}
@@ -273,7 +281,9 @@ func (p *plugin) skills(ctx context.Context) ([]protocol.Skill, error) {
 	}
 	var out []protocol.Skill
 	for _, d := range dirs {
-		err = p.take(ctx, int64(len(d)))
+		// Two operations: the Stat of its SKILL.md and the list of the
+		// folder.
+		err = p.take(ctx, int64(len(d))+opCost)
 		if err != nil {
 			return nil, err
 		}

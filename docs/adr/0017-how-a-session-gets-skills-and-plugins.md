@@ -154,7 +154,9 @@ We will keep a library in the core and let the Servo fetch it.
     refuses a `plugin.json`, a hooks file, an `.mcp.json` or an
     `.lsp.json` of more than 1 MiB before it reads it. The read of a
     tree takes at most 32 MiB in all, across its files, its paths and the
-    names of its folders: links in a tree can make it read one file many
+    names of its folders, and each operation of the file system, as a
+    `Stat`, an entry of a folder or an open, takes at least 256 bytes of
+    it: links in a tree can make it read one file or list one folder many
     times, each within its own cap. A stop ends the read.
     An inspection lists at most 10,000 files and 4 MiB of diff, and
     marks the cut.

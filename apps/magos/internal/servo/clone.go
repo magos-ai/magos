@@ -32,7 +32,7 @@ func (s *servo) cloneDir(ctx context.Context, connector, repository, address str
 		return "", fmt.Errorf("the connector %q is no folder name", connector)
 	}
 	for p := range strings.SplitSeq(repository, "/") {
-		if p == "" || p == "." || p == ".." || strings.EqualFold(p, ".git") {
+		if p == "" || p == "." || p == ".." || dotGit(p) {
 			return "", fmt.Errorf("the repository %q is no path of folders", repository)
 		}
 	}

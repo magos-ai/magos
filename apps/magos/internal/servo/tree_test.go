@@ -191,6 +191,12 @@ func TestReadTreeBudget(t *testing.T) {
 		return `["./` + strings.Join(names, `","./`) + `"]`
 	}
 	pad := strings.Repeat(" ", 10<<10)
+	// folders lists 50 links to the folder f of 50 folders with no SKILL.md
+	// as skills: few bytes, and a Stat for each folder of each link.
+	folders := map[string]string{manifestFile: `{"name":"a","skills":` + listed(numbered(50, "a%d")) + `}`}
+	for _, name := range numbered(50, "f/e%d/x") {
+		folders[name] = ""
+	}
 	for _, tc := range []struct {
 		name string
 		root string
@@ -203,6 +209,7 @@ func TestReadTreeBudget(t *testing.T) {
 			manifestFile:   `{"name":"a"}`,
 			"one/SKILL.md": "---\nname: one\ndescription: d" + pad + "\n---\n",
 		}, "../one", numbered(20, "skills/s%d"))},
+		{"a folder of folders with no skill by many links", linkTree(t, folders, "f", numbered(50, "a%d"))},
 		{"a folder of commands by many links", linkTree(t, map[string]string{
 			manifestFile: `{"name":"a","commands":` + listed(numbered(600, "c%d")) + `}`,
 			"one/" + strings.Repeat("c", 200) + ".md": "x",

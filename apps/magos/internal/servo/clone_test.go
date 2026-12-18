@@ -110,6 +110,8 @@ func TestCloneDirRefuses(t *testing.T) {
 		{"a connector up", "..", "acme/shop", address, `the connector ".." is no folder name`},
 		{"a part up", "acme-git", "acme/..", address, `the repository "acme/.." is no path of folders`},
 		{"a part .git", "acme-git", "acme/.git", address, `the repository "acme/.git" is no path of folders`},
+		{"a part .git with a code point that HFS+ drops", "acme-git", "acme/.g\u200cit", address,
+			`the repository "acme/.g\u200cit" is no path of folders`},
 		{"an empty part", "acme-git", "acme//shop", address, `the repository "acme//shop" is no path of folders`},
 		{"a folder with no clone", "acme-git", "acme/half", address,
 			"the folder " + filepath.Join(repos, "acme-git", "acme", "half") + " is not a clone"},
