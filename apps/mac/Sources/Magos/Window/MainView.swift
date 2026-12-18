@@ -99,6 +99,8 @@ struct MainView: View {
       switch sheet {
       case .workspace: NewWorkspaceSheet(workspaces: workspaces)
       case .project(let id): NewProjectSheet(workspaces: workspaces, workspace: id)
+      // The sheet of a grant comes with the settings page.
+      case .connect: EmptyView()
       }
     }
     // The tray and a notification ask for a session, also before they open

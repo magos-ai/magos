@@ -16,7 +16,7 @@ import Testing
   func welcome(_ overview: Overview?, _ workspaces: [Workspace]?, _ servos: [UUID]?) -> Welcome {
     Welcome(
       version: 1, core: UUID(), stored: 0, reset: false, overview: overview, workspaces: workspaces,
-      servos: servos)
+      servos: servos, connectors: nil)
   }
   #expect(CoreLink.lists(of: welcome(nil, list, servos)) == nil)
   #expect(CoreLink.lists(of: welcome(overview, nil, servos)) == nil)
@@ -90,4 +90,23 @@ import Testing
   #expect(pending.failures == 2)
   pending.welcomed()
   #expect(pending.failures == 0)
+}
+
+/// The parts of a fetch join in their order; a new connection sends the
+/// fetch again whole, so its parts start again.
+@Test func fetchPartsJoin() {
+  let (a, b) = (UUID(), UUID())
+  var parts = FetchParts()
+  parts.start(a)
+  parts.add(Part(id: a, data: Data("ab".utf8), last: false, error: nil))
+  parts.add(Part(id: b, data: Data("x".utf8), last: true, error: nil))
+  parts.add(Part(id: a, data: Data("c".utf8), last: true, error: nil))
+  #expect(parts.take(a) == Data("abc".utf8))
+  #expect(parts.take(b) == Data())
+
+  parts.start(a)
+  parts.add(Part(id: a, data: Data("old".utf8), last: false, error: nil))
+  parts.restart()
+  parts.add(Part(id: a, data: Data("new".utf8), last: true, error: nil))
+  #expect(parts.take(a) == Data("new".utf8))
 }

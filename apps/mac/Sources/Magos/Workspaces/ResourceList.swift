@@ -1,0 +1,49 @@
+import Foundation
+import MagosProtocol
+
+/// The list of the resources that a connector gives, as paths, and its
+/// state: whether a new list is on its way, and why the last one failed.
+struct ResourceList: Equatable {
+  var paths: [String] = []
+  var loading = false
+  var failure: String?
+
+  /// The paths of the stdout of a list command: each line trimmed and in
+  /// lower case, the empty ones out, each path once.
+  static func paths(in data: Data) -> [String] {
+    var seen = Set<String>()
+    return String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)
+      .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+      .filter { !$0.isEmpty && seen.insert($0).inserted }
+  }
+
+  /// The kind of a resource: the connector's `many` for a path above a
+  /// listed one, its `one` for a listed path, and nil for a path that the
+  /// list does not know.
+  func kind(of resource: String, in connector: Connector) -> String? {
+    if paths.contains(where: { $0.hasPrefix(resource + "/") }) {
+      return connector.many
+    }
+    return paths.contains(resource) ? connector.one : nil
+  }
+
+  /// The suggestions for the text of the resource field: the paths above
+  /// the listed ones, then the listed paths, each with the text in it, at
+  /// most `limit` together, the paths above first.
+  func suggestions(for text: String, limit: Int = 8) -> (many: [String], one: [String]) {
+    let text = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    let fits = { (path: String) in text.isEmpty || path.contains(text) }
+    var seen = Set<String>()
+    var above: [String] = []
+    for path in paths {
+      for slash in path.indices where path[slash] == "/" {
+        let parent = String(path[..<slash])
+        if seen.insert(parent).inserted {
+          above.append(parent)
+        }
+      }
+    }
+    let many = Array(above.filter(fits).prefix(limit))
+    return (many, Array(paths.filter(fits).prefix(limit - many.count)))
+  }
+}
