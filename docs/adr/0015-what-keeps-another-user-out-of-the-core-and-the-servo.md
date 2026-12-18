@@ -3,6 +3,10 @@
 - Status: accepted
 - Date: 2026-12-17
 
+## Updates
+
+- 2026-12-18 #94: Decision. Was: "The core gives `core.db`, `core.db-wal` and `core.db-shm` the mode 0600 at each start" as the only rule of file modes.
+
 ## Context
 
 `magos serve` and `magos servo` made their data folder with the mode
@@ -47,6 +51,12 @@ We will refuse each folder and each core that another user can reach:
 - The core gives `core.db`, `core.db-wal` and `core.db-shm` the mode
   0600 at each start: SQLite gives the -wal and -shm files the mode of
   `core.db`.
+- The folder `extensions` of the Servo's data (ADR 0016) has two
+  modes that differ from 0600. A file that git marks as executable gets
+  0700, so a script of a plugin runs. The mirrors under
+  `extensions/sources` hold git's own objects, with the modes that git
+  gives them. Both are inside the folder that only the person can open.
+  A folder of a tree gets 0700, and a file that is not executable 0600.
 - After each dial, the Servo reads the user of the process at the other
   end of the socket: `LOCAL_PEERCRED` on darwin, through
   `golang.org/x/sys/unix`, added with `go get golang.org/x/sys@latest`,

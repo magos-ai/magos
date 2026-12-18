@@ -501,6 +501,16 @@ the source `claudeai`, the Servo stops the session as failed, with the
 reason: a plugin that Claude Code did not load, or a Claude Code that
 does not know `disableClaudeAiConnectors`.
 
+Change of the build: the check has three cases, in this order. A plugin
+that the Servo passed is missing (`Claude Code did not load the plugin
+<name>`). A plugin whose source ends in neither `@inline` nor
+`@builtin`, so it comes from the computer (`Claude Code gave the session
+the plugin <name> of this computer: update Claude Code`). A server with
+the source `claudeai`. A probe of Claude Code 2.1.352 with the flags of
+Magos in an empty folder listed only the plugins of Claude Code itself,
+each `<name>@builtin`, no claude.ai server, and no plugin of the account
+or of the person's install.
+
 ### Tests
 
 - Protocol: the samples and the refused lines of the new messages, the

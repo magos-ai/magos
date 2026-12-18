@@ -14,6 +14,8 @@
 - 2026-12-18 #94: Decision, Claude Code. Was: "Each Servo reports what is on its computer, and Magos gives a session what it picks from that; in M1 the pick is what is on in the person's own settings of Claude Code on that computer (#94). When Magos gets a library of its own (#38), the skills of the computer stay a source (#10)."
 - 2026-12-18 #94: Decision, Codex. Was: "In M1, on Codex: craft, a set of Agent Skills for the flow of development, reaches a session as the person's own install." and "Every Codex session on that computer gets craft, and Magos does not pin it until #38. The other ways are in #5 (#11)."
 - 2026-12-18 #94: Decision, the link of a skill. Was: "says yes (#38)."
+- 2026-12-18 #94: Rests on. Was: "Claude Code drops the person's own setup for one session with `--setting-sources project --strict-mcp-config` and `--settings {\"autoMemoryEnabled\":false}` (ADR 0012)."
+- 2026-12-18 #94: Checked. Was: "under `--setting-sources project --strict-mcp-config`, a plugin of `--plugin-dir` loads with its skills and its hooks, and `--strict-mcp-config` drops the MCP servers of that plugin."
 
 ## Decision
 
@@ -71,8 +73,9 @@
   harness of Magos; Magos manages each harness, and its skills and
   plugins come from a link.
 - Claude Code drops the person's own setup for one session with
-  `--setting-sources project --strict-mcp-config` and
-  `--settings {"autoMemoryEnabled":false}` (ADR 0012).
+  `--setting-sources project` and `--settings` that turn off the
+  auto-memory, the connectors of the claude.ai account and the plugins
+  that the checkout's settings turn on (ADR 0012).
 - No standard format covers a set of animated characters with the words
   around them, so a theme needs a format of Magos's own.
 - Codex loads a plugin only when it is installed in `CODEX_HOME`. Its
@@ -105,6 +108,9 @@ drives takes neither Agent Skills nor MCP servers.
 - The Servo gives the plugins that the person's own settings turn on,
   through `--settings`: dropped on 2026-12-18, for the same reason
   (#94).
+- `--strict-mcp-config` to keep the connectors of the claude.ai account
+  out of a session: dropped on 2026-12-18, as it also drops the MCP
+  servers of a plugin of the library (ADR 0012, #94).
 - An import of what is installed on the computer into the library:
   dropped on 2026-12-18, as the owner chose the link (#94).
 
@@ -123,6 +129,8 @@ ADR 0007, ADR 0012, PDR 0004, PDR 0023, PDR 0027, #5, #10, #11, #18, #19, #38, #
   filter plugin capabilities", so *Revisit when* has not come.
   `TestCodexCases` shows the check.
 - 2026-12-18 #94: on Claude Code 2.1.352, under
-  `--setting-sources project --strict-mcp-config`, a plugin of
-  `--plugin-dir` loads with its skills and its hooks, and
-  `--strict-mcp-config` drops the MCP servers of that plugin.
+  `--setting-sources project`, a plugin of `--plugin-dir` loads with its
+  skills and its hooks. `--strict-mcp-config` drops the MCP servers of
+  that plugin, so ADR 0012 gives `disableClaudeAiConnectors` in
+  `--settings` instead: the servers of the plugin load, and no
+  connector of the claude.ai account does.
