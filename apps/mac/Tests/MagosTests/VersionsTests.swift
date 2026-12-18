@@ -120,3 +120,14 @@ private func text(_ s: AttributedString) -> String { String(s.characters) }
     text(updateLine(from: release, to: newBranch))
       == "From the release v2.14.0, commit 3f9c2e1, to commit 9e1f3b2 of main")
 }
+
+/// On a project's page, the line of the workspace's item that the new one
+/// takes the place of.
+@Test func theLineOfTheWorkspacesTwin() {
+  #expect(
+    twinLine(.item(commit: sha, ref: "refs/tags/v2.14.0"), workspace: "Work", project: "Shop")
+      == "Work has craft at v2.14.0. Shop uses this one in its place.")
+  #expect(
+    twinLine(.item(commit: sha, ref: "refs/heads/main"), workspace: "Work", project: "Shop")
+      == "Work has craft at commit 3f9c2e1. Shop uses this one in its place.")
+}

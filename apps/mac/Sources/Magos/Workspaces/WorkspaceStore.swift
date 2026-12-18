@@ -373,13 +373,14 @@ final class WorkspaceStore {
 extension WorkspaceStore {
   /// A sheet of the window: the one of a new workspace, the one of a new
   /// project in the workspace of this id, the one of a new grant, the one
-  /// of a change of the grant of this id, or the contents or the update of
-  /// the item of this id.
+  /// of a change of the grant of this id, the one of a new skill or plugin,
+  /// or the contents or the update of the item of this id.
   enum Sheet: Hashable, Identifiable {
     case workspace
     case project(UUID)
     case connect(GrantOwner)
     case edit(GrantOwner, UUID)
+    case add(GrantOwner)
     case contents(GrantOwner, UUID)
     case update(GrantOwner, UUID)
 

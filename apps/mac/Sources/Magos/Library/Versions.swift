@@ -103,6 +103,13 @@ func twin(
   }
 }
 
+/// "Work has craft at v2.14.0. Shop uses this one in its place.": the item
+/// of the workspace that a new item of the project takes the place of.
+func twinLine(_ twin: Extension, workspace: String, project: String) -> String {
+  let version = tagName(twin.ref) ?? "commit \(short(twin.commit))"
+  return "\(workspace) has \(twin.name) at \(version). \(project) uses this one in its place."
+}
+
 /// "Plugin" or "Skill", by the kind of an item.
 func kindLabel(_ kind: String?) -> String {
   guard let kind, !kind.isEmpty else { return "Plugin" }

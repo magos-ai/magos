@@ -113,6 +113,7 @@ struct MainView: View {
         if let grant = workspaces.grants(of: owner).first(where: { $0.id == id }) {
           ConnectSheet(workspaces: workspaces, owner: owner, editing: grant)
         }
+      case .add(let owner): AddSheet(workspaces: workspaces, sessions: store, owner: owner)
       case .contents(let owner, let id):
         if let item = workspaces.extensions(of: owner).first(where: { $0.id == id }) {
           ContentsSheet(workspaces: workspaces, owner: owner, item: item)

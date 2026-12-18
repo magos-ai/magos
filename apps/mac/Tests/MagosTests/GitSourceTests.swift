@@ -46,3 +46,12 @@ private let sha = "3f9c2e1" + String(repeating: "a", count: 33)
     list: nil, web: "https://h.example/{path}", webCommit: nil, webTag: nil)
   #expect(plain.page(plain.webTag, path: "acme/x", ["tag": "v1"]) == nil)
 }
+
+/// The folder as the core takes it: no space and no slash at its ends, and
+/// nil for the root.
+@Test func theFolderOfAField() {
+  #expect(folderPath(" skills/x/ ") == "skills/x")
+  #expect(folderPath("/skills/x") == "skills/x")
+  #expect(folderPath("") == nil)
+  #expect(folderPath(" / ") == nil)
+}

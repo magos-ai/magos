@@ -70,3 +70,11 @@ func versionPages(of source: String, in connectors: [Connector]) -> VersionPages
   return connectors.first { $0.page(of: git.path)?.host() == git.host }
     .map { VersionPages(connector: $0, path: git.path) }
 }
+
+/// The folder of a field as the core takes it: no space and no slash at its
+/// ends, as a path pasted from a shell has one, and nil for the root.
+func folderPath(_ text: String) -> String? {
+  let path = text.trimmingCharacters(in: .whitespaces).trimmingCharacters(
+    in: CharacterSet(charactersIn: "/"))
+  return path.isEmpty ? nil : path
+}
