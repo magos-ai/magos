@@ -8,6 +8,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// withConnectors makes the connectors of the JSON list the core's for the
+// test. No test of the package runs in parallel.
+func withConnectors(t *testing.T, list string) {
+	t.Helper()
+	cs, err := loadConnectors([]byte(list))
+	require.NoError(t, err)
+	old := builtIn
+	builtIn = cs
+	t.Cleanup(func() { builtIn = old })
+}
+
 func TestConnectorsFile(t *testing.T) {
 	require.NoError(t, builtInErr)
 	cs, err := loadConnectors(connectorsFile)

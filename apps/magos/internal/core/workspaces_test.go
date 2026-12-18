@@ -186,7 +186,7 @@ type grantRow struct {
 }
 
 func (g grantRow) add(l layout, id uuid.UUID) protocol.AddGrant {
-	a := protocol.AddGrant{ID: id, Connector: "github", Resource: g.resource}
+	a := protocol.AddGrant{ID: id, Connector: builtIn.list[0].ID, Resource: g.resource}
 	if g.name[0] == 'W' {
 		a.Workspace = l.ref(g.name)
 	} else {
@@ -197,15 +197,27 @@ func (g grantRow) add(l layout, id uuid.UUID) protocol.AddGrant {
 
 func TestDispatchScope(t *testing.T) {
 	const (
-		repo     = "magos-ai/magos"
-		noGrant  = "refused: no grant of the project or of its workspace covers "
-		notOwner = "refused: the repository is not owner/name"
+		repo    = "magos-ai/magos"
+		noGrant = "refused: no grant of the project or of its workspace covers "
+		notPath = "refused: the repository is not a path: "
 	)
+	gh := builtIn.list[0].ID
+	// of gives the connector of a dispatch of the repository r.
+	of := func(r *string) *string {
+		if r == nil {
+			return nil
+		}
+		return &gh
+	}
 	p00 := func(r *string) func(layout) protocol.Dispatch {
-		return func(l layout) protocol.Dispatch { return protocol.Dispatch{Project: l.ref("P00"), Repository: r} }
+		return func(l layout) protocol.Dispatch {
+			return protocol.Dispatch{Project: l.ref("P00"), Repository: r, Connector: of(r)}
+		}
 	}
 	w0 := func(r *string) func(layout) protocol.Dispatch {
-		return func(l layout) protocol.Dispatch { return protocol.Dispatch{Workspace: l.ref("W0"), Repository: r} }
+		return func(l layout) protocol.Dispatch {
+			return protocol.Dispatch{Workspace: l.ref("W0"), Repository: r, Connector: of(r)}
+		}
 	}
 	for _, row := range []struct {
 		name     string
@@ -219,11 +231,11 @@ func TestDispatchScope(t *testing.T) {
 		{"repository on the project", []grantRow{{"P00", repo, false}}, p00(new(repo)), "W0", ""},
 		{"owner on the project", []grantRow{{"P00", "magos-ai", false}}, p00(new(repo)), "W0", ""},
 		{"other case", []grantRow{{"W0", "magos-ai", false}}, p00(new("Magos-AI/Magos")), "W0", ""},
-		{"managed user", []grantRow{{"W0", "octocat_acme", false}}, p00(new("octocat_acme/tools")), "W0", ""},
 		{"workspace only", []grantRow{{"W0", "magos-ai", false}}, w0(new(repo)), "W0", ""},
 		{"workspace and project", []grantRow{{"W0", "magos-ai", false}}, func(l layout) protocol.Dispatch {
-			return protocol.Dispatch{Workspace: l.ref("W0"), Project: l.ref("P00"), Repository: new(repo)}
+			return protocol.Dispatch{Workspace: l.ref("W0"), Project: l.ref("P00"), Repository: new(repo), Connector: &gh}
 		}, "W0", ""},
+		{"deep path", []grantRow{{"W0", "acme", false}}, p00(new("acme/group/proj")), "W0", ""},
 		{"workspace, no repository", nil, w0(nil), "W0", ""},
 		{"no repository", nil, p00(nil), "W0", ""},
 		{"nothing", nil, func(layout) protocol.Dispatch { return protocol.Dispatch{} }, "", ""},
@@ -233,13 +245,18 @@ func TestDispatchScope(t *testing.T) {
 		{"removed grant", []grantRow{{"W0", "magos-ai", true}}, p00(new(repo)), "", noGrant + repo},
 		{"no grant", nil, p00(new(repo)), "", noGrant + repo},
 		{"other owner", []grantRow{{"W0", "magos-ai", false}}, p00(new("other/magos")), "", noGrant + "other/magos"},
+		{"sibling name", []grantRow{{"W0", "acme/b", false}}, p00(new("acme/bc")), "", noGrant + "acme/bc"},
 		{"no workspace", []grantRow{{"W0", "magos-ai", false}}, func(layout) protocol.Dispatch {
-			return protocol.Dispatch{Repository: new(repo)}
+			return protocol.Dispatch{Repository: new(repo), Connector: &gh}
 		}, "", noGrant + repo},
-		{"empty repository", []grantRow{{"W0", "magos-ai", false}}, p00(new("")), "", notOwner},
-		{"owner as repository", []grantRow{{"W0", "magos-ai", false}}, p00(new("magos-ai")), "", notOwner},
-		{"dot name", []grantRow{{"W0", "magos-ai", false}}, p00(new("magos-ai/..")), "", notOwner},
-		{"Kelvin sign", []grantRow{{"W0", "kit", false}}, p00(new("Kit/x")), "", notOwner},
+		{"empty repository", []grantRow{{"W0", "magos-ai", false}}, p00(new("")), "", notPath + "it is empty"},
+		{"dot name", []grantRow{{"W0", "magos-ai", false}}, p00(new("magos-ai/..")), "", notPath + "a part is . or .."},
+		{"no connector", []grantRow{{"W0", "magos-ai", false}}, func(l layout) protocol.Dispatch {
+			return protocol.Dispatch{Project: l.ref("P00"), Repository: new(repo)}
+		}, "", "refused: a repository needs its connector"},
+		{"unknown connector", []grantRow{{"W0", "magos-ai", false}}, func(l layout) protocol.Dispatch {
+			return protocol.Dispatch{Project: l.ref("P00"), Repository: new(repo), Connector: new("gitlab")}
+		}, "", "refused: the core does not know the connector"},
 		{"project of the other workspace", nil, func(l layout) protocol.Dispatch {
 			return protocol.Dispatch{Workspace: l.ref("W0"), Project: &l.p[1][0]}
 		}, "", "refused: the project is in another workspace"},
@@ -279,17 +296,21 @@ func TestDispatchScope(t *testing.T) {
 			}
 			require.Equal(t, protocol.OutcomeDone, r.Outcome, "the outcome of the result")
 			require.NotNil(t, r.Session, "the session of the result")
-			// The core keeps the name of a repository in lower case.
-			var wantRepo *string
+			// The core keeps the name of a repository in lower case, and sends
+			// the Servo its clone address.
+			var wantRepo, clone *string
 			if d.Repository != nil {
 				wantRepo = new(strings.ToLower(*d.Repository))
+				address, _ := builtIn.cloneAddress(gh, *wantRepo)
+				clone = &address
 			}
-			same(t, sv.next(), protocol.Start{ID: d.ID, Session: *r.Session, Harness: "script", Prompt: "[]", Repository: wantRepo})
+			same(t, sv.next(), protocol.Start{ID: d.ID, Session: *r.Session, Harness: "script", Prompt: "[]",
+				Repository: wantRepo, Connector: d.Connector, Clone: clone})
 
 			es := finalLog(t, dir, stop)
 			require.Equal(t, "ServoConnected Dispatched", kinds(es), "log, want one dispatched")
 			want := protocol.Dispatched{Command: d.ID, Servo: v, Harness: "script", Prompt: "[]",
-				Project: d.Project, Workspace: d.Workspace, Repository: wantRepo}
+				Project: d.Project, Workspace: d.Workspace, Repository: wantRepo, Connector: d.Connector}
 			if row.wantW != "" {
 				want.Workspace = l.ref(row.wantW)
 			}
@@ -313,15 +334,39 @@ func TestDispatchAfterTheGrant(t *testing.T) {
 	sv, _ := servo(t, sock, v, resume{})
 
 	repo := "magos-ai/magos"
-	d := protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "[]", Project: &l.p[0][0], Repository: &repo}
+	gh := builtIn.list[0].ID
+	d := protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "[]", Project: &l.p[0][0], Repository: &repo,
+		Connector: &gh}
 	require.Equal(t, "refused: no grant of the project or of its workspace covers "+repo, show(c.do(d)), "with no grant")
-	grant := protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Connector: "github", Resource: "magos-ai"}
+	grant := protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Connector: gh, Resource: "magos-ai"}
 	require.Equal(t, "done", show(c.do(grant)), "grant")
 	r := c.do(d)
 	require.Equal(t, protocol.OutcomeDone, r.Outcome, "the outcome after the grant")
 	require.NotNil(t, r.Session, "the session after the grant")
-	same(t, sv.next(), protocol.Start{ID: d.ID, Session: *r.Session, Harness: "script", Prompt: "[]", Repository: &repo})
+	clone, _ := builtIn.cloneAddress(gh, repo)
+	same(t, sv.next(), protocol.Start{ID: d.ID, Session: *r.Session, Harness: "script", Prompt: "[]", Repository: &repo,
+		Connector: &gh, Clone: &clone})
 	require.Equal(t, "ServoConnected Dispatched", kinds(finalLog(t, dir, stop)), "log, want one dispatched")
+}
+
+func TestDispatchOfAConnector(t *testing.T) {
+	withConnectors(t, `[{"id":"plain","title":"Plain"},{"id":"git","title":"Git","clone":"https://example.com/{path}.git"}]`)
+	sock := startCore(t, Config{Dir: shortDir(t)})
+	c, _ := client(t, sock, nil)
+	l := newLayout(t, c)
+	servo(t, sock, uuid.NewV7(), resume{})
+	grant := protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Connector: "plain", Resource: "acme"}
+	require.Equal(t, "done", show(c.do(grant)), "grant")
+	for _, row := range []struct{ name, connector, want string }{
+		{"no clone address", "plain", "refused: the connector has no clone address"},
+		{"other connector", "git", "refused: no grant of the project or of its workspace covers acme/shop"},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			d := protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "[]", Workspace: &l.w[0],
+				Repository: new("acme/shop"), Connector: &row.connector}
+			require.Equal(t, row.want, show(c.do(d)))
+		})
+	}
 }
 
 func TestWorkspacesInTheWelcome(t *testing.T) {
