@@ -64,6 +64,9 @@ type servo struct {
 	// inspections has a place for each inspection that runs: one past its
 	// size waits.
 	inspections chan struct{}
+	// treeEntries is the most entries of a tree, folders too: maxTreeEntries,
+	// lower in the tests.
+	treeEntries int
 
 	mu sync.Mutex
 	// next is the number of the next event: 0 until the first welcome, which
@@ -130,7 +133,7 @@ func newServo(cfg Config) (*servo, error) {
 		start:    &execStarter{login: login},
 		git:      &gitRunner{login: login, allow: "https:ssh", limit: 2 * time.Minute},
 		stopWait: 10 * time.Second, termWait: time.Second,
-		mirrorLocks: map[string]chan struct{}{}, inspections: make(chan struct{}, maxInspections),
+		mirrorLocks: map[string]chan struct{}{}, inspections: make(chan struct{}, maxInspections), treeEntries: maxTreeEntries,
 		sessions: map[uuid.UUID]*session{}, seen: map[uuid.UUID]bool{},
 	}, nil
 }

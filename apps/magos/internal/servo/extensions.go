@@ -2,7 +2,6 @@ package servo
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -29,9 +28,20 @@ const (
 	modeSubmodule = "160000"
 )
 
-// maxLink is the longest target of a link in a tree, in bytes: PATH_MAX of
-// Linux, which no link can pass.
-const maxLink = 4096
+// The limits of a tree from a source of anybody. Past maxEntry,
+// maxTreeEntries or maxTreeBytes, the Servo refuses the tree and ends git
+// before it writes a file: a few KB of a pack can hold trees that share
+// subtrees, with 10^10 paths.
+const (
+	// maxLink is the longest target of a link, in bytes: PATH_MAX of Linux,
+	// which no link can pass.
+	maxLink = 4096
+	// maxEntry is the longest entry of ls-tree, in bytes: a path as long as
+	// maxLink, after its mode, type, id and size.
+	maxEntry       = maxLink + 128
+	maxTreeEntries = 100000  // the most entries of a tree, folders too
+	maxTreeBytes   = 1 << 30 // the most bytes of all the blobs of a tree: 1 GiB
+)
 
 // extTree is the tree of an item of a session, in the folder dir, with the
 // kind, plugin or skill, and the name that its files give.
@@ -228,10 +238,16 @@ func (s *servo) writeTree(ctx context.Context, mirror string, item protocol.Exte
 // fillTree writes the tree of mirror into the empty folder dir: the blobs of
 // git byte for byte, from ls-tree and cat-file. Git archive would apply the
 // attributes of the tree and of the person, as export-subst, export-ignore,
-// eol and filters, and git 2.39 has no way to turn them off.
+// eol and filters, and git 2.39 has no way to turn them off. The whole list
+// passes listTree before a file is written.
 func (s *servo) fillTree(ctx context.Context, mirror, tree, dir string) error {
-	var list bytes.Buffer
-	err := s.git.run(ctx, mirror, gitIO{out: &list}, "ls-tree", "-r", "-t", "-z", "--end-of-options", tree)
+	var entries []treeEntry
+	list := func(r io.Reader) error {
+		var err error
+		entries, err = listTree(r, s.treeEntries)
+		return err
+	}
+	err := s.git.run(ctx, mirror, gitIO{read: list}, "ls-tree", "-r", "-t", "-z", "--long", "--end-of-options", tree)
 	if err != nil {
 		return err
 	}
@@ -240,7 +256,7 @@ func (s *servo) fillTree(ctx context.Context, mirror, tree, dir string) error {
 		return fmt.Errorf("open the tree %s: %w", dir, err)
 	}
 	defer root.Close()
-	blobs, err := makeFolders(root, list.String())
+	blobs, err := makeFolders(root, entries)
 	if err != nil || len(blobs) == 0 {
 		return err
 	}
@@ -248,69 +264,98 @@ func (s *servo) fillTree(ctx context.Context, mirror, tree, dir string) error {
 	for _, b := range blobs {
 		ids.WriteString(b.id + "\n")
 	}
-	pr, pw := io.Pipe()
-	done := make(chan error, 1)
-	go func() {
-		werr := writeBlobs(root, blobs, pr)
-		// After an error, a write of git fails at once, and git ends.
-		pr.CloseWithError(werr)
-		done <- werr
-	}()
-	runErr := s.git.run(ctx, mirror, gitIO{in: strings.NewReader(ids.String()), out: pw}, "cat-file", "--batch")
-	// With no error, writeBlobs has read each blob.
-	pw.CloseWithError(runErr)
-	err = <-done
-	// An error of writeBlobs that is not the one of git came first: git
-	// failed only as writeBlobs stopped its read.
-	if runErr != nil && (err == nil || errors.Is(err, runErr)) {
-		err = runErr
-	}
-	return err
+	write := func(r io.Reader) error { return writeBlobs(root, blobs, r) }
+	return s.git.run(ctx, mirror, gitIO{in: strings.NewReader(ids.String()), read: write}, "cat-file", "--batch")
 }
 
-// treeEntry is a file or a link of a tree: its mode, its blob and its path.
+// treeEntry is an entry of a tree: its mode, its object and its path.
 type treeEntry struct {
 	mode, id, name string
 }
 
-// makeFolders makes in root each folder of list, the output of ls-tree -r
-// -t -z, 0700, and a submodule as an empty folder, as git archive does. It
-// gives the files and the links of list in order. An entry goes only into a
-// folder that list made before it, never through a link. A name out of root
-// and an entry of another mode are errors.
-func makeFolders(root *os.Root, list string) ([]treeEntry, error) {
+// listTree reads r, the output of ls-tree -r -t -z --long, as it comes, and
+// gives its entries in order, each checked as readEntry does. More than
+// maxEntries entries, or more than maxTreeBytes in all of its blobs, is an
+// error at once.
+func listTree(r io.Reader, maxEntries int) ([]treeEntry, error) {
+	br := bufio.NewReaderSize(r, maxEntry)
 	dirs := map[string]bool{".": true}
-	var blobs []treeEntry
-	for line := range strings.SplitSeq(strings.TrimSuffix(list, "\x00"), "\x00") {
-		if line == "" {
-			continue // the list of an empty tree
-		}
-		meta, name, ok := strings.Cut(line, "\t")
-		f := strings.Fields(meta)
-		if !ok || len(f) != 3 {
-			return nil, fmt.Errorf("read the entry %q of the tree", line)
-		}
-		clean := filepath.Clean(name)
+	var entries []treeEntry
+	var size int64
+	for {
+		line, err := br.ReadSlice(0)
 		switch {
-		case !filepath.IsLocal(clean):
-			return nil, fmt.Errorf("the name %s leaves the tree", name)
-		case !dirs[filepath.Dir(clean)]:
-			return nil, fmt.Errorf("%s is in no folder of the tree", clean)
+		case errors.Is(err, io.EOF) && len(line) == 0:
+			return entries, nil
+		case errors.Is(err, bufio.ErrBufferFull):
+			return nil, fmt.Errorf("an entry of the tree is longer than %d bytes", maxEntry)
+		case err != nil:
+			return nil, fmt.Errorf("read the list of the tree: %w", err)
+		case len(entries) == maxEntries:
+			return nil, fmt.Errorf("the tree has more than %d entries", maxEntries)
 		}
-		var err error
-		switch f[0] {
-		case modeFolder:
-			dirs[clean] = true
-			err = root.Mkdir(clean, 0o700)
-		case modeSubmodule:
-			err = root.Mkdir(clean, 0o700)
-		case modeFile, modeExec, modeLink:
-			blobs = append(blobs, treeEntry{mode: f[0], id: f[2], name: clean})
-		default:
-			return nil, fmt.Errorf("%s is no file, folder or link", clean)
-		}
+		e, n, err := readEntry(string(line[:len(line)-1]), dirs)
 		if err != nil {
-			return nil, fmt.Errorf("write %s: %w", clean, err)
+			return nil, err
+		}
+		if n > maxTreeBytes-size {
+			return nil, errors.New("the tree has more than 1 GiB of files")
+		}
+		size += n
+		entries = append(entries, e)
+	}
+}
+
+// readEntry reads line, an entry of ls-tree -r -t -z --long, and gives it
+// and the size of its blob, 0 for a folder. A folder goes into dirs, the
+// folders of the entries before it. An entry goes only into a folder of
+// dirs, never through a link. A name out of the tree, a .git in it and an
+// entry of another mode are errors.
+func readEntry(line string, dirs map[string]bool) (treeEntry, int64, error) {
+	meta, name, ok := strings.Cut(line, "\t")
+	f := strings.Fields(meta)
+	if !ok || len(f) != 4 {
+		return treeEntry{}, 0, fmt.Errorf("read the entry %q of the tree", line)
+	}
+	e := treeEntry{mode: f[0], id: f[2], name: filepath.Clean(name)}
+	switch {
+	case !filepath.IsLocal(e.name):
+		return treeEntry{}, 0, fmt.Errorf("the name %s leaves the tree", name)
+	case slices.ContainsFunc(strings.Split(e.name, "/"), dotGit):
+		return treeEntry{}, 0, fmt.Errorf("the tree holds .git at %s", e.name)
+	case !dirs[filepath.Dir(e.name)]:
+		return treeEntry{}, 0, fmt.Errorf("%s is in no folder of the tree", e.name)
+	}
+	switch e.mode {
+	case modeFolder:
+		dirs[e.name] = true
+	case modeSubmodule:
+		// an empty folder, as git archive writes it
+	case modeFile, modeExec, modeLink:
+		size, err := strconv.ParseInt(f[3], 10, 64)
+		if err != nil || size < 0 {
+			return treeEntry{}, 0, fmt.Errorf("read the entry %q of the tree", line)
+		}
+		return e, size, nil
+	default:
+		return treeEntry{}, 0, fmt.Errorf("%s is no file, folder or link", e.name)
+	}
+	return e, 0, nil
+}
+
+// makeFolders makes in root each folder of entries, 0700, and a submodule
+// as an empty folder, as git archive does, and gives the files and the
+// links of entries in order.
+func makeFolders(root *os.Root, entries []treeEntry) ([]treeEntry, error) {
+	var blobs []treeEntry
+	for _, e := range entries {
+		switch e.mode {
+		case modeFolder, modeSubmodule:
+			if err := root.Mkdir(e.name, 0o700); err != nil {
+				return nil, fmt.Errorf("write %s: %w", e.name, err)
+			}
+		default:
+			blobs = append(blobs, e)
 		}
 	}
 	return blobs, nil
@@ -388,6 +433,20 @@ func linkStays(name, target string) bool {
 	}
 	return !filepath.IsAbs(target) && !slices.Contains(parts[up:], "..") &&
 		filepath.IsLocal(filepath.Join(filepath.Dir(name), target))
+}
+
+// dotGit reports whether part is .git to the file system of a Mac: in any
+// case, and with no code point that HFS+ drops, as is_hfs_dotgit of git lists
+// them.
+func dotGit(part string) bool {
+	part = strings.Map(func(r rune) rune {
+		switch {
+		case r >= '\u200c' && r <= '\u200f', r >= '\u202a' && r <= '\u202e', r >= '\u206a' && r <= '\u206f', r == '\ufeff':
+			return -1
+		}
+		return r
+	}, part)
+	return strings.EqualFold(part, ".git")
 }
 
 // checkLinks gives an error for each of links that leaves root as the kernel

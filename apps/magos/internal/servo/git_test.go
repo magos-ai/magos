@@ -56,12 +56,34 @@ func gitRepo(t *testing.T) *testRepo {
 // white space at its ends.
 func (r *testRepo) git(args ...string) string {
 	r.t.Helper()
+	return r.gitIn("", args...)
+}
+
+// gitIn runs git as git does, with in as its stdin.
+func (r *testRepo) gitIn(in string, args ...string) string {
+	r.t.Helper()
 	args = append([]string{"-c", "commit.gpgsign=false", "-c", "user.name=Test", "-c", "user.email=test@example.com"}, args...)
 	cmd := exec.Command("git", args...)
 	cmd.Dir = r.dir
+	cmd.Stdin = strings.NewReader(in)
 	out, err := cmd.CombinedOutput()
 	require.NoError(r.t, err, "git %v: %s", args, out)
 	return strings.TrimSpace(string(out))
+}
+
+// mktree writes a tree of lines, each "<mode> <type> <id>\t<name>", and
+// gives its id. Git mktree checks no name, as a source need not.
+func (r *testRepo) mktree(lines ...string) string {
+	r.t.Helper()
+	return r.gitIn(strings.Join(lines, "\n")+"\n", "mktree")
+}
+
+// commitTree commits tree on main, and gives the id of the commit.
+func (r *testRepo) commitTree(tree string) string {
+	r.t.Helper()
+	commit := r.git("commit-tree", "-m", "a commit", tree)
+	r.git("update-ref", "refs/heads/main", commit)
+	return commit
 }
 
 // commit writes files, by their paths in the repository, and commits them,

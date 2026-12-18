@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -152,6 +154,80 @@ func TestTreeRefuses(t *testing.T) {
 	}
 }
 
+// A tree that holds .git, in any case or with a code point that HFS+ drops,
+// is refused, and leaves no tree: a .git/config can name a command that
+// each git in that folder runs.
+func TestTreeRefusesDotGit(t *testing.T) {
+	for _, tc := range []struct{ name, path string }{
+		{"a .git at the root", ".git"},
+		{"a .GIT in a folder", "a/.GIT"},
+		{"a .git with a code point that HFS+ drops", ".g\u200cit"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := gitRepo(t)
+			blob := repo.gitIn("[core]\n\tbare = false\n", "hash-object", "-w", "--stdin")
+			tree := repo.mktree("100644 blob " + blob + "\tconfig")
+			for _, part := range slices.Backward(strings.Split(tc.path, "/")) {
+				tree = repo.mktree("040000 tree " + tree + "\t" + part)
+			}
+			dir, err := repo.treeOf(gitServo(t, repo.allowFile), repo.commitTree(tree), "")
+			require.ErrorContains(t, err, "the tree holds .git at "+tc.path)
+			assert.NoDirExists(t, dir)
+		})
+	}
+}
+
+// bomb commits on main a tree of depth levels of width folders, which all
+// share one tree, over width copies of blob: width^depth files from depth
+// trees. It gives the id of the commit.
+func (r *testRepo) bomb(blob string, width, depth int) string {
+	r.t.Helper()
+	id := r.gitIn(blob, "hash-object", "-w", "--stdin")
+	entry := "100644 blob %s\tf%d"
+	for range depth {
+		lines := make([]string, width)
+		for i := range lines {
+			lines[i] = fmt.Sprintf(entry, id, i)
+		}
+		id = r.mktree(lines...)
+		entry = "040000 tree %s\td%d"
+	}
+	return r.commitTree(id)
+}
+
+// A tree past its count of entries or its size of files is refused, and
+// leaves no tree; a tree at its limits is written.
+func TestTreeLimits(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		blob         string
+		width, depth int
+		entries      int // the limit of entries of the Servo, 0 for its own
+		want         string
+	}{
+		{"more entries than the limit", "x\n", 10, 3, 1109, "the tree has more than 1109 entries"},
+		{"more bytes than the limit", strings.Repeat("x", 1<<20), 33, 2, 0, "the tree has more than 1 GiB of files"},
+		{"a tree at its limits", "x\n", 10, 3, 1110, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := gitRepo(t)
+			commit := repo.bomb(tc.blob, tc.width, tc.depth)
+			s := gitServo(t, repo.allowFile)
+			if tc.entries != 0 {
+				s.treeEntries = tc.entries
+			}
+			dir, err := repo.treeOf(s, commit, "")
+			if tc.want == "" {
+				require.NoError(t, err)
+				assert.FileExists(t, filepath.Join(dir, "d9", "d9", "f9"))
+				return
+			}
+			require.ErrorContains(t, err, tc.want)
+			assert.NoDirExists(t, dir)
+		})
+	}
+}
+
 // A person's config that takes a bare repository only by --git-dir stops no
 // run of git in a mirror.
 func TestTreeWithExplicitBareRepositories(t *testing.T) {
@@ -167,7 +243,8 @@ func TestTreeWithExplicitBareRepositories(t *testing.T) {
 
 // A tree that git does not write is refused too: a name out of the tree,
 // an entry under a link, as a link that a link before it would carry out of
-// the tree, and an entry of another mode.
+// the tree, an entry of another mode, and an entry too long to hold in
+// memory as it comes.
 func TestFillRefuses(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -186,6 +263,7 @@ func TestFillRefuses(t *testing.T) {
 		{"an entry of another mode", []treeEntry{{"100600", "x", "h"}}, "h is no file, folder or link"},
 		{"two files of one name", []treeEntry{{modeFile, "x", "f"}, {modeFile, "x", "f"}}, "write f"},
 		{"a link that is too long", []treeEntry{{modeLink, strings.Repeat("a", maxLink+1), "l"}}, "the link l is longer than 4096 bytes"},
+		{"an entry that is too long", []treeEntry{{modeFile, "x", strings.Repeat("a", maxEntry)}}, "an entry of the tree is longer than"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// The list of ls-tree and the blobs of cat-file --batch, as git
@@ -193,13 +271,12 @@ func TestFillRefuses(t *testing.T) {
 			var list, blobs strings.Builder
 			for i, e := range tc.entries {
 				id := fmt.Sprintf("%040x", i)
-				kind := "blob"
-				if e.mode == modeFolder {
-					kind = "tree"
-				} else {
+				kind, size := "tree", "-"
+				if e.mode != modeFolder {
+					kind, size = "blob", strconv.Itoa(len(e.id))
 					fmt.Fprintf(&blobs, "%s blob %d\n%s\n", id, len(e.id), e.id)
 				}
-				fmt.Fprintf(&list, "%s %s %s\t%s\x00", e.mode, kind, id, e.name)
+				fmt.Fprintf(&list, "%s %s %s %7s\t%s\x00", e.mode, kind, id, size, e.name)
 			}
 			parent := t.TempDir()
 			dir := filepath.Join(parent, "tree")
@@ -207,7 +284,11 @@ func TestFillRefuses(t *testing.T) {
 			root, err := os.OpenRoot(dir)
 			require.NoError(t, err)
 			defer root.Close()
-			got, err := makeFolders(root, list.String())
+			entries, err := listTree(strings.NewReader(list.String()), maxTreeEntries)
+			var got []treeEntry
+			if err == nil {
+				got, err = makeFolders(root, entries)
+			}
 			if err == nil {
 				err = writeBlobs(root, got, strings.NewReader(blobs.String()))
 			}

@@ -37,16 +37,21 @@ func (e *gitError) Error() string { return "git " + e.sub + ": " + e.line }
 
 // gitIO holds the streams of a run of git.
 type gitIO struct {
-	in  io.Reader // the stdin of git, nil for none
-	out io.Writer // the stdout of git, nil for none
+	in   io.Reader             // the stdin of git, nil for none
+	out  io.Writer             // the stdout of git, nil for none
+	read func(io.Reader) error // reads the stdout of git as it comes, in place of out; nil for none
 }
 
 // run runs git with args in the repository gitDir, or in none when it is
 // empty, with the streams std. Git runs in a session of its own, with no
 // terminal and no prompt, and its group ends at the end of ctx or after
 // limit. When git ends by itself with an error, the error is a *gitError;
-// else it names the limit or the cancel that ended git.
+// else it names the limit or the cancel that ended git. With std.read, the
+// run is the one of stream.
 func (g *gitRunner) run(ctx context.Context, gitDir string, std gitIO, args ...string) error {
+	if std.read != nil {
+		return g.stream(ctx, gitDir, std, args...)
+	}
 	g.login.use()
 	sub := args[0]
 	// No run reads the attributes of a tree of the source: git 2.43 to
@@ -104,4 +109,28 @@ func (g *gitRunner) output(ctx context.Context, gitDir string, args ...string) (
 	var out strings.Builder
 	err := g.run(ctx, gitDir, gitIO{out: &out}, args...)
 	return strings.TrimSpace(out.String()), err
+}
+
+// stream runs git as run does, with std.in as its stdin, and std.read reads
+// its stdout as it comes. An error of read ends git, and is the error to
+// give.
+func (g *gitRunner) stream(ctx context.Context, gitDir string, std gitIO, args ...string) error {
+	pr, pw := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		err := std.read(pr)
+		// After an error, a write of git fails at once, and git ends.
+		pr.CloseWithError(err)
+		done <- err
+	}()
+	runErr := g.run(ctx, gitDir, gitIO{in: std.in, out: pw}, args...)
+	// With no error, read has had all of the stdout of git.
+	pw.CloseWithError(runErr)
+	err := <-done
+	// An error of read that is not the one of git came first: git failed
+	// only as read stopped.
+	if runErr != nil && (err == nil || errors.Is(err, runErr)) {
+		err = runErr
+	}
+	return err
 }

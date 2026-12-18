@@ -440,6 +440,18 @@ a session runs with full access, and a file of a tree that it changed
 must not reach the next session. The tree holds no `.git`. A plugin that
 writes into its own folder writes again in each session.
 
+Change of the build: the Servo writes the tree from `git ls-tree -r -t
+-z --long` and `git cat-file --batch`, not from `git archive`: `git
+archive` applies `.gitattributes`, as `export-subst`, `export-ignore`,
+`eol` and filters, and git 2.39 cannot turn that off. It reads the list
+of `ls-tree` as it comes, and checks all of it before it writes a file.
+It refuses a tree with a path part that is `.git` in any case, also
+after the code points that HFS+ drops are removed (`the tree holds .git
+at <path>`), a tree of more than 100,000 entries (`the tree has more
+than 100000 entries`) and a tree of more than 1 GiB of files (`the tree
+has more than 1 GiB of files`), and ends git as soon as a limit is
+passed.
+
 ### The Servo: the inspection
 
 An `inspect` runs in a goroutine of its own, as a fetch does, and ends
