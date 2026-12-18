@@ -463,7 +463,7 @@ repository`), and the Servo does too (`the tree holds .git at <path>`). It reads
 with no alias expanded past one level, refuses a repeated key in it
 (`SKILL.md repeats the key <key>`), and refuses a manifest of more than
 1 MiB (`<path> is larger than 1 MiB`) and a read of a tree past 32 MiB in
-all, with at least 256 bytes for each operation of the file system (`the
+all, with at least 256 bytes for each step of the reader (`the
 tree has more than 32 MiB to read`). An error
 text that goes to the core is at most 4,096 bytes, cut with `…`, and
 quotes at most 64 characters of a name of the tree.
