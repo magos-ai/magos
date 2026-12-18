@@ -67,7 +67,6 @@ struct MainView: View {
       WorkspaceRail(
         workspaces: workspaces, store: store, agents: agents, places: places, nudges: tileNudges
       )
-      .padding(8)
       .ignoresSafeArea(edges: .top)
     }
     .inspector(isPresented: $inspectorShown) {

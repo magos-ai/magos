@@ -110,18 +110,14 @@ struct NewProjectSheet: View {
           Button {
             self.look = PairKeys(detail: shape, color: look.color)
           } label: {
-            // As the rail: the flame alone at its size, and a grey plate when
-            // picked.
+            // As the rail: the flame alone at its size, and the plate of the
+            // open tile when picked.
             AgentFace(
               name: "", pair: manifest.pair(PairKeys(detail: shape, color: look.color)),
-              state: .idle, size: 48, flameOnly: true
+              state: .idle, size: 60, flameOnly: true
             )
-            .frame(width: 56, height: 56)
-            .background {
-              if picked {
-                RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.quaternary)
-              }
-            }
+            .frame(width: 60, height: 60)
+            .background { TilePlate(open: picked) }
             .contentShape(Rectangle())
           }
           .buttonStyle(.plain)

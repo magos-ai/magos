@@ -1,8 +1,8 @@
 import MagosProtocol
 import SwiftUI
 
-/// The rail of the window: a glass column from the top of the window, which
-/// holds the window buttons, the switcher of workspaces, the main agent of
+/// The rail of the window: a flat grey column from the top to the bottom of
+/// the window, as Grok's, which holds the window buttons, the switcher of workspaces, the main agent of
 /// the open workspace, a tile for each of its projects, and at the foot the
 /// runners button. Nothing of another workspace shows on it.
 struct WorkspaceRail: View {
@@ -13,8 +13,6 @@ struct WorkspaceRail: View {
   /// Each change nudges the face of a tile once.
   let nudges: [RailItem: Int]
 
-  @Environment(\.colorScheme) private var scheme
-
   var body: some View {
     VStack(spacing: 0) {
       // Before the first welcome, and while the first add waits, there is
@@ -22,26 +20,26 @@ struct WorkspaceRail: View {
       if store.loaded, let shown = places.shown {
         WorkspaceSwitcher(workspaces: workspaces, store: store, places: places, shown: shown)
         if let workspace = places.shownWorkspace {
-          hairline.padding(.top, 8).padding(.bottom, 4)
+          hairline.padding(.top, 20).padding(.bottom, 4)
           tiles(of: workspace)
         }
       }
       Spacer(minLength: 8)
       RunnersButton(store: store, agents: agents)
     }
-    // Under the window buttons, which stand inside the rail.
-    .padding(.top, 44)
+    // Under the window buttons, which stand inside the rail, 19.5 below
+    // them.
+    .padding(.top, 52)
     .padding(.bottom, 8)
-    .frame(width: 82)
+    // The window buttons get 19 on their left and 10.5 on their right. A
+    // wider rail runs under Back, which AppKit puts at about 97.
+    .frame(width: 90)
     .frame(maxHeight: .infinity)
-    // Plain glass takes the colour of the chat under it, and on white it
-    // fades into it (1.03:1). A tint lifts it as the Dock: grey in light,
-    // 1.40:1, and lighter in dark, 1.80:1.
-    .glassEffect(
-      .regular.tint(scheme == .dark ? .white.opacity(0.08) : .black.opacity(0.14)),
-      in: .rect(cornerRadius: 18)
-    )
-    .shadow(color: .black.opacity(0.18), radius: 12, y: 3)
+    // About #F5F5F5 on the white chat; the hairline parts them.
+    .background(.primary.opacity(0.04))
+    .overlay(alignment: .trailing) {
+      Rectangle().fill(.separator).frame(width: 1)
+    }
     .accessibilityElement(children: .contain)
   }
 
@@ -211,8 +209,8 @@ private struct NewProjectTile: View {
   }
 }
 
-/// A tile of the rail: a row 56 tall with the face of an agent, and the pill
-/// of the open tile at the rail's edge.
+/// A tile of the rail: a row 60 tall, the rail's width, with the face of an
+/// agent, and the plate of the open tile behind it.
 private struct RailTile: View {
   let name: String
   let pair: CharacterPair?
@@ -250,12 +248,9 @@ private struct RailTile: View {
       .cornerBadge(
         count: badge ? count : 0, waits: badge && waits, offset: .zero
       )
-      .frame(width: 82, height: 56)
-      .overlay(alignment: .leading) {
-        UnevenRoundedRectangle(bottomTrailingRadius: 3, topTrailingRadius: 3)
-          .fill(.primary)
-          .frame(width: 4, height: open ? 24 : hovering ? 8 : 0)
-      }
+      .frame(maxWidth: .infinity)
+      .frame(height: 60)
+      .background { TilePlate(open: open, hovering: hovering) }
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
