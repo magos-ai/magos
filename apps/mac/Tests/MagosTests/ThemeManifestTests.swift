@@ -56,14 +56,18 @@ private func checkNeighbours(_ pairs: [CharacterPair], crown: String) {
     manifest.mainPair(color: "indigo")
       == CharacterPair(detail: "crown", color: "#5B5FE8", onColor: "#FFFFFF"))
   #expect(manifest.mainPair(color: "green")?.onColor == "#FFFFFF")
-  #expect(madeUp.mainPair(color: "amber")?.onColor == "#1E2030")
+  #expect(madeUp.mainPair(color: "amber")?.onColor == "#62420E")
 }
 
-/// The glyph of a workspace is dark on the light colours and on the grey of
-/// no colour, where white is under 3:1.
-@Test func glyphsAreDarkOnLightColours() {
-  for key in ["amber", "orange", "green", "teal", nil, "unknown"] {
-    #expect(WorkspaceLook.onHex(key) == "#1E2030")
+/// The glyph of a workspace takes a dark tone of the light colours and of
+/// the grey of no colour, where white is under 3:1.
+@Test func glyphsTakeADarkToneOfLightColours() {
+  let tones: [String?: String] = [
+    "amber": "#62420E", "orange": "#663113", "green": "#134824", "teal": "#084A42",
+    nil: "#4E4E51", "unknown": "#4E4E51",
+  ]
+  for (key, tone) in tones {
+    #expect(WorkspaceLook.onHex(key) == tone)
   }
   #expect(WorkspaceLook.onHex("indigo") == "#FFFFFF")
   #expect(WorkspaceLook.hex("indigo") == "#5B5FE8")
