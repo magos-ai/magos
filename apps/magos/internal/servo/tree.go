@@ -496,10 +496,7 @@ func listFiles(root string, limit int) (files []protocol.ExtensionFile, cut bool
 		if err != nil {
 			return fmt.Errorf("stat %s: %w", p, err)
 		}
-		rel, err := filepath.Rel(root, p)
-		if err != nil {
-			return fmt.Errorf("relative %s: %w", p, err)
-		}
+		rel, _ := filepath.Rel(root, p) // p is under root
 		f := protocol.ExtensionFile{Path: filepath.ToSlash(rel), Size: info.Size(), Executable: info.Mode().IsRegular() && info.Mode()&0o111 != 0}
 		if d.Type()&fs.ModeSymlink != 0 {
 			target, err := os.Readlink(p)

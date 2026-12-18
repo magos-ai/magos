@@ -61,12 +61,9 @@ func (s *servo) sessionTrees(ctx context.Context, sid uuid.UUID, items []protoco
 	return got, nil
 }
 
-// sessionTree writes a new tree of item into dir, after it removes what an
-// earlier run left there, and reads its kind and its name.
+// sessionTree writes a new tree of item into the new folder dir, and reads
+// its kind and its name.
 func (s *servo) sessionTree(ctx context.Context, dir string, item protocol.Extension) (extTree, error) {
-	if err := removeTree(dir); err != nil {
-		return extTree{}, err
-	}
 	err := s.fetchTree(ctx, item, dir)
 	if err != nil {
 		return extTree{}, err

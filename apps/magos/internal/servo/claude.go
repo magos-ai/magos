@@ -176,29 +176,23 @@ func (*claudeHarness) interrupt(r *harnessRun) {
 }
 
 // claudeSettings gives the --settings of a session: no auto-memory, no
-// connector of the claude.ai account, and each plugin of off turned off.
-func claudeSettings(off []string) string {
+// connector of the claude.ai account, and the plugins of off, each false.
+func claudeSettings(off map[string]bool) string {
 	settings := struct {
 		AutoMemoryEnabled         bool            `json:"autoMemoryEnabled"`
 		DisableClaudeAiConnectors bool            `json:"disableClaudeAiConnectors"`
 		EnabledPlugins            map[string]bool `json:"enabledPlugins,omitempty"`
-	}{DisableClaudeAiConnectors: true}
-	for _, p := range off {
-		if settings.EnabledPlugins == nil {
-			settings.EnabledPlugins = map[string]bool{}
-		}
-		settings.EnabledPlugins[p] = false
-	}
+	}{DisableClaudeAiConnectors: true, EnabledPlugins: off}
 	// Deterministic sorts the keys of the map. A struct of bools and a map of
 	// valid strings always marshals.
 	b, _ := json.Marshal(settings, json.Deterministic(true))
 	return string(b)
 }
 
-// checkoutPlugins gives the sorted plugins that .claude/settings.json of the
-// checkout in dir turns on. With no file, or a file that is not such JSON, it
-// gives none: Claude Code turns on nothing from it either.
-func checkoutPlugins(dir string) []string {
+// checkoutPlugins gives each plugin that .claude/settings.json of the
+// checkout in dir turns on, as false: the setting that turns it off.
+// With no file, or a file that is not such JSON, it gives none: Claude Code turns on nothing from it either.
+func checkoutPlugins(dir string) map[string]bool {
 	b, err := os.ReadFile(filepath.Join(dir, ".claude", "settings.json"))
 	if err != nil {
 		return nil
@@ -209,12 +203,11 @@ func checkoutPlugins(dir string) []string {
 	if json.Unmarshal(b, &settings) != nil {
 		return nil
 	}
-	var on []string
+	off := map[string]bool{}
 	for name, enabled := range settings.EnabledPlugins {
 		if enabled {
-			on = append(on, name)
+			off[name] = false
 		}
 	}
-	slices.Sort(on)
-	return on
+	return off
 }

@@ -23,13 +23,6 @@ func writeTree(t *testing.T, files map[string]string) string {
 	return root
 }
 
-func strs(v *[]string) []string {
-	if v == nil {
-		return nil
-	}
-	return *v
-}
-
 func TestReadPluginDefaults(t *testing.T) {
 	root := writeTree(t, map[string]string{
 		".claude-plugin/plugin.json": `{"name":"demo","version":"1.2.0","description":"d","author":{"name":"x"}}`,
@@ -47,8 +40,8 @@ func TestReadPluginDefaults(t *testing.T) {
 	assert.Equal(t, "1.2.0", *got.Version)
 	assert.Equal(t, "d", *got.Description)
 	assert.Equal(t, []protocol.Skill{{Name: "one", Description: "first", Tools: &[]string{"Read", "Bash(git add:*)"}}}, *got.Skills)
-	assert.Equal(t, []string{"go"}, strs(got.Commands))
-	assert.Equal(t, []string{"helper"}, strs(got.Agents))
+	assert.Equal(t, []string{"go"}, derefTools(got.Commands))
+	assert.Equal(t, []string{"helper"}, derefTools(got.Agents))
 	assert.Equal(t, []protocol.Hook{{Event: "SessionStart", Type: "command", Run: "echo hi"}}, *got.Hooks)
 	assert.Equal(t, []protocol.Server{{Name: "db", Run: "node server.js"}}, *got.Servers)
 	assert.Equal(t, []protocol.Server{{Name: "go", Run: "gopls"}}, *got.Lsp)
@@ -67,12 +60,12 @@ func TestReadPluginManifestPaths(t *testing.T) {
 	})
 	got, err := readTree(root)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"run"}, strs(got.Commands))
+	assert.Equal(t, []string{"run"}, derefTools(got.Commands))
 	require.NotNil(t, got.Skills)
 	assert.Equal(t, "two", (*got.Skills)[0].Name)
 	assert.Equal(t, []protocol.Hook{{Event: "PreToolUse", Type: "http", Run: "https://h"}}, *got.Hooks)
 	assert.Equal(t, []protocol.Server{{Name: "api", Run: "https://m"}}, *got.Servers)
-	assert.Equal(t, []string{"agents", "outputStyles", "userConfig"}, strs(got.Other))
+	assert.Equal(t, []string{"agents", "outputStyles", "userConfig"}, derefTools(got.Other))
 }
 
 func TestReadSkill(t *testing.T) {

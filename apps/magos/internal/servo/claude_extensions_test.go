@@ -46,8 +46,7 @@ func startItems(harness string, items ...protocol.Extension) protocol.Start {
 
 // A session gets the tree of its plugin by --plugin-dir, and its skill by a
 // link in the folder of --add-dir. Each tree is new: what the session wrote
-// into its trees goes at its end, and a tree that an earlier run left goes
-// before the new one.
+// into its trees goes at its end.
 func TestClaudeGetsItsExtensions(t *testing.T) {
 	plugins, skills := gitRepo(t), gitRepo(t)
 	plugin := plugins.item(plugins.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin}), "", "demo")
@@ -74,9 +73,6 @@ func TestClaudeGetsItsExtensions(t *testing.T) {
 
 	next := startItems("claude", plugin, skill)
 	left := filepath.Join(s.extensionsPath("sessions", next.Session.String()), plugin.ID.String())
-	require.NoError(t, os.MkdirAll(left, 0o700))
-	require.NoError(t, os.WriteFile(filepath.Join(left, "extra"), nil, 0o600))
-	readOnlyFolder(t, filepath.Join(left, "cache"))
 	p.send(next)
 	p.bodies(7, next.Session, protocol.Taken{Command: next.ID}, claudeStarted, protocol.AgentText{Text: "echo: Hello."}, protocol.TurnEnded{})
 	assert.NoFileExists(t, filepath.Join(left, "extra"))
