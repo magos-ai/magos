@@ -1,0 +1,11 @@
+[{
+  "id": "github",
+  "title": "GitHub",
+  "resource": "Organization, user or repository",
+  "example": "acme, or acme/shop",
+  "help": "An organization or a user covers all of its repositories.",
+  "many": "all repositories",
+  "one": "one repository",
+  "clone": "https://github.com/{path}.git",
+  "list": ["gh", "api", "--paginate", "user/repos?per_page=100", "--jq", ".[].full_name"]
+}]

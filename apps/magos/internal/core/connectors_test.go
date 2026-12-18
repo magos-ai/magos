@@ -1,0 +1,102 @@
+package core
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestConnectorsFile(t *testing.T) {
+	require.NoError(t, builtInErr)
+	cs, err := loadConnectors(connectorsFile)
+	require.NoError(t, err)
+	require.Len(t, cs.list, 1)
+	c := cs.list[0]
+	assert.Equal(t, "github", c.ID)
+	assert.Equal(t, "GitHub", c.Title)
+	require.NotNil(t, c.List)
+	assert.True(t, *c.List)
+	e, ok := cs.entry("github")
+	require.True(t, ok)
+	assert.Equal(t, "https://github.com/{path}.git", e.Clone)
+
+	address, ok := cs.cloneAddress("github", "acme/shop")
+	require.True(t, ok)
+	assert.Equal(t, "https://github.com/acme/shop.git", address)
+	address, ok = cs.cloneAddress("github", "a b/c#d")
+	require.True(t, ok)
+	assert.Equal(t, "https://github.com/a%20b/c%23d.git", address)
+	_, ok = cs.cloneAddress("gitlab", "acme/shop")
+	assert.False(t, ok, "an unknown connector")
+}
+
+func TestLoadConnectorsRefuses(t *testing.T) {
+	cases := []struct{ name, list string }{
+		{"not a list", `{}`},
+		{"an unknown field", `[{"id":"a","title":"A","color":"red"}]`},
+		{"an id with a capital", `[{"id":"Git","title":"A"}]`},
+		{"an id with a dot", `[{"id":"a.b","title":"A"}]`},
+		{"an empty id", `[{"id":"","title":"A"}]`},
+		{"an id of 41 characters", `[{"id":"` + strings.Repeat("a", 41) + `","title":"A"}]`},
+		{"an empty title", `[{"id":"a","title":" "}]`},
+		{"a repeated id", `[{"id":"a","title":"A"},{"id":"a","title":"B"}]`},
+		{"a clone address that is not https", `[{"id":"a","title":"A","clone":"ssh://h/{path}.git"}]`},
+		{"a clone address with no path", `[{"id":"a","title":"A","clone":"https://h/x.git"}]`},
+		{"an empty list command", `[{"id":"a","title":"A","list":[]}]`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := loadConnectors([]byte(tc.list))
+			require.Error(t, err)
+		})
+	}
+	cs, err := loadConnectors([]byte(`[{"id":"plain","title":"Plain"}]`))
+	require.NoError(t, err)
+	assert.Nil(t, cs.list[0].List, "a connector with no list command")
+	_, ok := cs.cloneAddress("plain", "a")
+	assert.False(t, ok, "a connector with no clone address")
+}
+
+func TestCleanPath(t *testing.T) {
+	const (
+		empty = "it is empty"
+		part  = "a part is empty"
+		dots  = "a part is . or .."
+		char  = "it holds a \\, a space or a character that does not print"
+		long  = "it is longer than 400 characters"
+	)
+	cases := []struct{ name, in, want, why string }{
+		{"trims and lowers", " Acme/Shop ", "acme/shop", ""},
+		{"a path of three parts", "gitlab-group/sub/proj", "gitlab-group/sub/proj", ""},
+		{"one part", "acme", "acme", ""},
+		{"empty", "  ", "", empty},
+		{"a double slash", "a//b", "", part},
+		{"a slash first", "/a", "", part},
+		{"a slash last", "a/", "", part},
+		{"two dots", "a/..", "", dots},
+		{"one dot", "./a", "", dots},
+		{"a space", "a b", "", char},
+		{"a backslash", `a\b`, "", char},
+		{"a zero width space", "a\u200bb", "", char},
+		{"a bidi override", "a\u202eb", "", char},
+		{"a tab", "a\tb", "", char},
+		{"401 characters", strings.Repeat("a", 401), "", long},
+		{"400 characters", strings.Repeat("я", 400), strings.Repeat("я", 400), ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, why := cleanPath(tc.in)
+			assert.Equal(t, tc.why, why)
+			if tc.why == "" {
+				assert.Equal(t, tc.want, got)
+			}
+		})
+	}
+}
+
+func TestParents(t *testing.T) {
+	assert.Equal(t, []string{"a"}, parents("a"))
+	assert.Equal(t, []string{"a", "a/b", "a/b/c"}, parents("a/b/c"))
+}

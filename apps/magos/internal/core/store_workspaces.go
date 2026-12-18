@@ -132,18 +132,23 @@ func (s *store) removeGrant(id uuid.UUID) error {
 	return nil
 }
 
-// covers tells whether a github grant that is not removed, of the workspace
-// or of the project, has the resource repository, owner/name, or its owner.
-// A nil project binds NULL, which matches no row.
-func (s *store) covers(workspace uuid.UUID, project *uuid.UUID, repository string) (bool, error) {
-	owner, _, _ := strings.Cut(repository, "/")
+// covers tells whether a grant of the connector that is not removed, of the
+// workspace or of the project, has the path or a path above it. A nil project
+// binds NULL, which matches no row.
+func (s *store) covers(workspace uuid.UUID, project *uuid.UUID, connector, path string) (bool, error) {
+	above := parents(path)
+	args := make([]any, 0, 3+len(above))
+	args = append(args, connector, workspace.String(), nullable(project))
+	for _, p := range above {
+		args = append(args, p)
+	}
 	var ok bool
 	err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM grants
-		WHERE NOT removed AND connector = 'github'
-		AND (workspace = ? OR project = ?) AND resource IN (?, ?))`,
-		workspace.String(), nullable(project), owner, repository).Scan(&ok)
+		WHERE NOT removed AND connector = ?
+		AND (workspace = ? OR project = ?) AND resource IN (?`+strings.Repeat(", ?", len(above)-1)+`))`,
+		args...).Scan(&ok)
 	if err != nil {
-		return false, fmt.Errorf("find a grant of %s: %w", repository, err)
+		return false, fmt.Errorf("find a grant of %s: %w", path, err)
 	}
 	return ok, nil
 }

@@ -143,7 +143,7 @@ func (c *core) scope(d protocol.Dispatch) (protocol.Dispatch, string, error) {
 		return d, "the repository is not owner/name", nil
 	}
 	if d.Workspace != nil {
-		covered, err := c.store.covers(*d.Workspace, d.Project, repository)
+		covered, err := c.store.covers(*d.Workspace, d.Project, "github", repository)
 		if err != nil {
 			return d, "", err
 		}
@@ -235,7 +235,7 @@ func (c *core) addProject(m protocol.AddProject) (protocol.Outcome, string, erro
 	return protocol.OutcomeDone, "", nil
 }
 
-// addGrant gives a workspace or a project access to a GitHub resource, unless
+// addGrant gives a workspace or a project access to a resource of a connector, unless
 // a grant has the id of m.
 func (c *core) addGrant(m protocol.AddGrant) (protocol.Outcome, string, error) {
 	found, _, err := c.store.grantState(m.ID)
@@ -255,14 +255,14 @@ func (c *core) addGrant(m protocol.AddGrant) (protocol.Outcome, string, error) {
 	if why != "" {
 		return refuse(why)
 	}
-	if m.Connector != "github" {
+	if _, ok := builtIn.entry(m.Connector); !ok {
 		// The reason does not echo the connector: a long one would make the
 		// result longer than MaxMessageBytes.
 		return refuse("the core does not know the connector")
 	}
-	resource, ok := githubResource(m.Resource)
-	if !ok {
-		return refuse("the resource is not a GitHub owner or owner/name")
+	resource, why := cleanPath(m.Resource)
+	if why != "" {
+		return refuse("the resource is not a path: " + why)
 	}
 	hint, why := cleanText(m.Hint, 1000, "hint")
 	if why != "" {

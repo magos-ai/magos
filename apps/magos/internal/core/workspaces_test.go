@@ -68,36 +68,41 @@ func TestWorkspaceCommands(t *testing.T) {
 	expect(protocol.AddProject{ID: w, Workspace: l.w[0], Name: "x"}, "refused: the id is in use")
 	expect(protocol.AddWorkspace{ID: proj.ID, Name: "x"}, "refused: the id is in use")
 
+	gh := builtIn.list[0].ID
 	g := uuid.NewV7()
-	grant := protocol.AddGrant{ID: g, Workspace: &l.w[0], Connector: "github", Resource: "Magos-AI"}
+	grant := protocol.AddGrant{ID: g, Workspace: &l.w[0], Connector: gh, Resource: "Magos-AI"}
 	expect(grant, "done")
 	expect(grant, "alreadyDone")
 	const already = "refused: the workspace or the project has a grant of this resource already"
-	expect(protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Connector: "github", Resource: "magos-ai"}, already)
-	expect(protocol.AddGrant{ID: uuid.NewV7(), Project: &l.p[0][0], Connector: "github", Resource: "magos-ai"}, "done")
-	expect(protocol.AddGrant{ID: uuid.NewV7(), Project: &l.p[0][0], Connector: "github", Resource: "Magos-AI"}, already)
-	expect(protocol.AddGrant{ID: uuid.NewV7(), Project: &l.p[0][1], Connector: "github",
-		Resource: strings.Repeat("a", 39) + "/" + strings.Repeat("b", 100)}, "done")
-	// A managed user of GitHub Enterprise has an underscore in its name.
-	expect(protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[1], Connector: "github", Resource: "Octocat_Acme/tools"}, "done")
+	expect(protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Connector: gh, Resource: "magos-ai"}, already)
+	expect(protocol.AddGrant{ID: uuid.NewV7(), Project: &l.p[0][0], Connector: gh, Resource: "magos-ai"}, "done")
+	expect(protocol.AddGrant{ID: uuid.NewV7(), Project: &l.p[0][0], Connector: gh, Resource: " Magos-AI "}, already)
+	for _, r := range []string{strings.Repeat("a", 199) + "/" + strings.Repeat("b", 200), "Octocat_Acme/tools",
+		"group/sub/proj", "Kit"} {
+		expect(protocol.AddGrant{ID: uuid.NewV7(), Project: &l.p[0][1], Connector: gh, Resource: r}, "done")
+	}
 
 	one := "refused: a grant names one workspace or one project"
-	expect(protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Project: &l.p[0][0], Connector: "github", Resource: "a"}, one)
-	expect(protocol.AddGrant{ID: uuid.NewV7(), Connector: "github", Resource: "a"}, one)
+	expect(protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Project: &l.p[0][0], Connector: gh, Resource: "a"}, one)
+	expect(protocol.AddGrant{ID: uuid.NewV7(), Connector: gh, Resource: "a"}, one)
 	unknown := uuid.NewV7()
-	expect(protocol.AddGrant{ID: uuid.NewV7(), Workspace: &unknown, Connector: "github", Resource: "a"},
+	expect(protocol.AddGrant{ID: uuid.NewV7(), Workspace: &unknown, Connector: gh, Resource: "a"},
 		"refused: the workspace does not exist")
-	expect(protocol.AddGrant{ID: uuid.NewV7(), Project: &unknown, Connector: "github", Resource: "a"},
+	expect(protocol.AddGrant{ID: uuid.NewV7(), Project: &unknown, Connector: gh, Resource: "a"},
 		"refused: the project does not exist")
 	expect(protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Connector: "gitlab", Resource: "a"},
 		"refused: the core does not know the connector")
-	expect(protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Connector: "github", Resource: "a",
+	expect(protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Connector: gh, Resource: "a",
 		Hint: strings.Repeat("я", 1001)}, "refused: the hint is longer than 1000 characters")
-	// "Kit" is "Kit" with the Kelvin sign, which ToLower makes the ASCII k.
-	for _, r := range []string{"", "magos-ai/", "/magos", "a/b/c", "magos ai", "magos-ai/..", "a/.",
-		strings.Repeat("a", 40), "a/" + strings.Repeat("b", 101), "Kit"} {
-		expect(protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Connector: "github", Resource: r},
-			"refused: the resource is not a GitHub owner or owner/name")
+	for r, why := range map[string]string{
+		"":                       "it is empty",
+		"magos-ai/":              "a part is empty",
+		"magos-ai/..":            "a part is . or ..",
+		"magos ai":               "it holds a \\, a space or a character that does not print",
+		strings.Repeat("a", 401): "it is longer than 400 characters",
+	} {
+		expect(protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Connector: gh, Resource: r},
+			"refused: the resource is not a path: "+why)
 	}
 
 	expect(protocol.RemoveGrant{ID: uuid.NewV7(), Grant: g}, "done")
@@ -105,7 +110,7 @@ func TestWorkspaceCommands(t *testing.T) {
 	expect(protocol.RemoveGrant{ID: uuid.NewV7(), Grant: uuid.NewV7()}, "refused: the grant does not exist")
 	expect(grant, "alreadyDone")
 	g2 := uuid.NewV7()
-	expect(protocol.AddGrant{ID: g2, Workspace: &l.w[0], Connector: "github", Resource: "MAGOS-AI", Hint: "  h  "}, "done")
+	expect(protocol.AddGrant{ID: g2, Workspace: &l.w[0], Connector: gh, Resource: "MAGOS-AI", Hint: "  h  "}, "done")
 
 	stop()
 	st, err := openStore(dir)
@@ -329,25 +334,27 @@ func TestWorkspacesInTheWelcome(t *testing.T) {
 	require.Nil(t, w.Workspaces, "with a cursor")
 
 	l := newLayout(t, c)
+	gh := builtIn.list[0].ID
 	g0, g1, gx := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
 	for _, a := range []protocol.AddGrant{
-		{ID: g0, Workspace: &l.w[0], Connector: "github", Resource: "magos-ai"},
-		{ID: g1, Project: &l.p[0][0], Connector: "github", Resource: "magos-ai/magos"},
-		{ID: gx, Workspace: &l.w[1], Connector: "github", Resource: "magos-ai"},
+		{ID: g0, Workspace: &l.w[0], Connector: gh, Resource: "magos-ai"},
+		{ID: g1, Project: &l.p[0][0], Connector: gh, Resource: "magos-ai/magos"},
+		{ID: gx, Workspace: &l.w[1], Connector: gh, Resource: "magos-ai"},
 	} {
 		require.Equal(t, "done", show(c.do(a)), "grant")
 	}
 	require.Equal(t, "done", show(c.do(protocol.RemoveGrant{ID: uuid.NewV7(), Grant: gx})), "remove")
 
 	_, w = overviewClient(t, sock, nil)
+	same(t, w.Connectors, &builtIn.list)
 	none := []protocol.Grant{}
 	// Each place has the main agent that its add made.
 	agents := func(p uuid.UUID) *[]protocol.Agent { return &[]protocol.Agent{*mainAgent(p, "p")} }
 	same(t, w.Workspaces, &[]protocol.Workspace{
 		{ID: l.w[0], Name: "w",
-			Grants: []protocol.Grant{{ID: g0, Connector: "github", Resource: "magos-ai"}},
+			Grants: []protocol.Grant{{ID: g0, Connector: gh, Resource: "magos-ai"}},
 			Projects: []protocol.Project{
-				{ID: l.p[0][0], Name: "p", Grants: []protocol.Grant{{ID: g1, Connector: "github", Resource: "magos-ai/magos"}},
+				{ID: l.p[0][0], Name: "p", Grants: []protocol.Grant{{ID: g1, Connector: gh, Resource: "magos-ai/magos"}},
 					Agents: agents(l.p[0][0])},
 				{ID: l.p[0][1], Name: "p", Grants: none, Agents: agents(l.p[0][1])},
 			},
