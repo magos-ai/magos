@@ -44,6 +44,8 @@ piece by piece; an earlier private prototype is its reference.
   a git link at a pinned commit. A Codex session runs the
   person's own `codex app-server`, with the person's own setup of Codex
   and its memories off. No app starts one yet: the thread comes next.
+- The Servo keeps its runs in SQLite and resumes each one after a
+  restart, a reboot or a crash.
 - The Mac app holds `magos` and registers the core and the Servo as
   two LaunchAgents, so launchd keeps them running.
 - The app's window has three levels: a switcher of workspaces on top
@@ -69,7 +71,6 @@ sessions at once and nothing lost after a reboot.
 - The screens that add a skill or a plugin to a workspace or a project
   from its link, and the skills and plugins of a Codex session.
 - A session shown as a chat thread, with the agent's character.
-- Runs that resume after a reboot or a crash.
 
 The issues are in the
 [M1 milestone](https://github.com/magos-ai/magos/milestone/1).

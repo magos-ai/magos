@@ -185,8 +185,9 @@ func newServo(cfg Config) (*servo, error) {
 	}
 	s.start = &execStarter{usePath: s.usePath}
 	s.git = &gitRunner{usePath: s.usePath, allow: "https:ssh", limit: 2 * time.Minute}
-	// ponytail: each old harness that runs adds termWait to the start; kill
-	// them at once when a Servo holds many runs.
+	// ponytail: each old harness that runs adds up to 2 × termWait to the
+	// start, termWait to the SIGKILL and termWait after it; kill them at
+	// once when a Servo holds many runs.
 	for _, r := range sv.runs {
 		s.killOld(r)
 		// The first welcome gives the session its stop.

@@ -14,6 +14,7 @@
 - 2026-12-18 #14: Decision, *The numbers and the acks*. Was: "The Servo numbers its events from the `stored` of the first welcome of its process."
 - 2026-12-18 #14: Consequences. Was: "The queue of the Servo is in memory. A stop of the Servo loses the events that have no ack, and its live sessions are lost (#14)."
 - 2026-12-18 #14: Confirmation. Was: "The core stops at the four points of `MAGOS_TEST_STOP` and by SIGKILL twice, and the Servo stops by SIGKILL once."
+- 2026-12-18 #14: Options considered. One option added: the numbers from the `stored` of the first welcome alone.
 
 ## Context
 
@@ -50,6 +51,10 @@ local working slice in M1, on 2026-11-28.
   as an item is kept and listed in the welcome, which a fetch is not.
 - The socket in a third folder, outside the data folders of the core
   and of the Servo: it is still a file that both open.
+- The Servo numbers its events from the `stored` of the first welcome
+  of its process alone: dropped in #14. A Servo that restarts with
+  events in `servo.db` that the core has not stored would give their
+  numbers again to new events (ADR 0018).
 
 ## Decision
 
@@ -164,8 +169,8 @@ v1.
   gets `sessionLost`. After that, the core sends the forwards that wait
   for the sessions in the hello's `live`, and for the sessions that
   this connection started. They go in turns, as the queue of the
-  connection has room, and a new forward of a client goes after them
-  (#14). A session that the replay makes lost gets none.
+  connection has room, and a new send, reply or stop of a client goes
+  after them (#14). A session that the replay makes lost gets none.
 - **The parts.** A file or the harness log of a session goes by
   request, and so does the list of the paths of a connector (#37). The
   client sends `fetch`, and the core forwards it to the Servo. A fetch
@@ -240,6 +245,6 @@ Servo as two processes. The core stops five times at the four points
 of `MAGOS_TEST_STOP` and three times by SIGKILL, and the Servo stops
 twice by SIGKILL. The test checks the log, the outcomes of the
 commands, the overviews of three clients, and the files in the folder
-of each role (I-3). `make check-magos` runs it on Linux and on macOS. The Go test
-and the Swift test of the fold read the case that it records,
-`packages/protocol/cases/two-processes.json`.
+of each role (I-3). `make check-magos` runs it on Linux and on macOS.
+The Go test and the Swift test of the fold read the case that it
+records, `packages/protocol/cases/two-processes.json`.

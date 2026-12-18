@@ -59,6 +59,7 @@
 - 2026-12-18 #14: Decision, *Claude Code*. Was: "and `--session-id <session id>`."
 - 2026-12-18 #14: Consequences. Was: "the session id of Magos is the session id of Claude Code, so #14 resumes a session with `--resume <id>`" and "the harness gets the end of its stdin and ends after its turn, and a process that it started can stay."
 - 2026-12-18 #14: Confirmation. Was: no test of a resume.
+- 2026-12-18 #14: Options considered. Two options added: `--session-id` at each start, and a harness that a signal ended that fails at once.
 
 ## Context
 
@@ -134,6 +135,15 @@ and its socket (ADR 0003).
   the person then keeps a folder for each repository on each computer,
   and a session works in the person's own working tree. The person
   names a repository, and the Servo clones it into its data.
+- `--session-id <session id>` at each start of Claude Code, as #10
+  chose: dropped in #14 for a resume. Claude Code refuses a
+  `--session-id` that is in use, so a resume reads the session again
+  with `--resume`, and a run that starts again before Claude Code made
+  its session gets a new id (ADR 0018).
+- A harness that a signal ended, which the Servo did not send, ends its
+  session as failed at once: dropped in #14. At a restart or a logout
+  of the Mac, the system can stop the harness before the Servo, and the
+  session would not resume after the boot (ADR 0018).
 
 ## Decision
 
@@ -319,9 +329,9 @@ process group of its own (#24), gets no signal from the Servo and can
 stay after its session, as a dev server that the agent starts. When the
 Servo dies with no stop, as at a panic or a SIGKILL, launchd kills the
 process group of the Servo, and the harness is not in it: the harness
-gets the end of its stdin, and runs until the next start of the Servo
-stops its group (ADR 0018). A process that it started in a group of its
-own can stay. With
+gets the end of its stdin, and ends after its turn, or when the next
+start of the Servo stops its group, whichever comes first (ADR 0018). A
+process that it started in a group of its own can stay. With
 `bypassPermissions` a session can do what the person can: the guard of
 `MAGOS_SESSION` stops a mistake, not a session that wants to reach the
 core (#24). A `claude` that only a shell alias reaches is not found. A

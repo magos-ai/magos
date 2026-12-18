@@ -171,7 +171,7 @@ Servo.
 - **The core** keeps its resume rules. A resumed session is live in the
   hello, so the core does not mark it `lost`. The forwards that waited
   for a Servo go in turns, as the queue of the connection has room
-  (`drain`), and a new forward of a client goes after them.
+  (`drain`), and a new send, reply or stop of a client goes after them.
 - **An event that does not decode.** `protocol.MarshalBody` encodes a
   body and decodes it again. `fit` of the Servo and the store of the
   core both call it. A body that does not decode ends its session as
@@ -256,6 +256,7 @@ the stop, the crash loop and a harness that a signal ended;
 `procstart_test.go` checks the start time and the stop of an old group;
 `TestClaudeResumeArgs` and `TestCodexResumeRequests` check the command
 line and the requests of a resume; `TestClaudeCases` and
-`TestCodexCases` replay the recorded resumes of each harness; and `TestEventThatDoesNotDecodeEndsItsSession` checks the decode. In
+`TestCodexCases` replay the recorded resumes of each harness; and
+`TestEventThatDoesNotDecodeEndsItsSession` checks the decode. In
 `internal/core`, `TestManyWaitingForwardsReachTheServo` checks the
 forwards in turns.
