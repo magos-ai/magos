@@ -163,9 +163,14 @@ linters:
       - linters: [gosec]
         path: ^internal/servo/(process|git)\.go$
         text: "^G204:"
-      # untar joins the target of a link to the folder of the link only to
-      # check that the link stays in the tree, and writes through an os.Root
-      # (G305).
+      # A test of removeTree makes a folder 0555: G302 takes the mode of a
+      # folder for the mode of a file, and a folder needs x.
+      - linters: [gosec]
+        path: ^internal/servo/extensions_test\.go$
+        text: "^G302:"
+      # linkStays joins the target of a link to the folder of the link only
+      # to check that the link stays in the tree, and untar writes through an
+      # os.Root (G305).
       - linters: [gosec]
         path: ^internal/servo/extensions\.go$
         text: "^G305:"

@@ -11,6 +11,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
@@ -103,16 +105,25 @@ func (s *servo) hasCommit(ctx context.Context, mirror, id string) (bool, error) 
 // the whole commit with no Path, into the new folder dir, as its root. Each
 // error removes dir. The caller holds lockSource of the source of mirror.
 func (s *servo) writeTree(ctx context.Context, mirror string, item protocol.Extension, dir string) error {
+	tree := item.Commit
+	if item.Path != nil && *item.Path != "" {
+		tree += ":" + *item.Path
+		// Only the answer of git says that the folder is missing: a stop of
+		// cat-file gives its own error.
+		kind, err := s.git.output(ctx, mirror, "cat-file", "-t", "--end-of-options", tree)
+		_, answered := errors.AsType[*gitError](err)
+		switch {
+		case answered || (err == nil && kind != "tree"):
+			return fmt.Errorf("the commit has no folder %s", *item.Path)
+		case err != nil:
+			return err
+		}
+	}
 	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
 		return fmt.Errorf("make the folder of the tree %s: %w", dir, err)
 	}
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return fmt.Errorf("make the tree %s: %w", dir, err)
-	}
-	tree, path := item.Commit, ""
-	if item.Path != nil && *item.Path != "" {
-		path = *item.Path
-		tree += ":" + path
 	}
 	pr, pw := io.Pipe()
 	done := make(chan error, 1)
@@ -134,9 +145,6 @@ func (s *servo) writeTree(ctx context.Context, mirror string, item protocol.Exte
 	// only as untar stopped its read.
 	if runErr != nil && (err == nil || errors.Is(err, runErr)) {
 		err = runErr
-		if path != "" {
-			err = fmt.Errorf("the commit has no folder %s", path)
-		}
 	}
 	if err != nil {
 		// The error to give is the one of the tree: a part of a tree that
@@ -159,11 +167,12 @@ func untar(r io.Reader, dir string) error {
 	}
 	defer root.Close()
 	dirs := map[string]bool{".": true}
+	var links []string
 	tr := tar.NewReader(r)
 	for {
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {
-			return nil
+			return checkLinks(root, links)
 		}
 		if err != nil {
 			return fmt.Errorf("read the archive: %w", err)
@@ -193,9 +202,10 @@ func untar(r io.Reader, dir string) error {
 				err = errors.Join(err, f.Close())
 			}
 		case tar.TypeSymlink:
-			if filepath.IsAbs(h.Linkname) || !filepath.IsLocal(filepath.Join(filepath.Dir(name), h.Linkname)) {
+			if !linkStays(name, h.Linkname) {
 				return fmt.Errorf("the link %s leaves the tree", name)
 			}
+			links = append(links, name)
 			err = root.Symlink(h.Linkname, name)
 		default:
 			return fmt.Errorf("%s is no file, folder or link", name)
@@ -204,4 +214,52 @@ func untar(r io.Reader, dir string) error {
 			return fmt.Errorf("write %s: %w", name, err)
 		}
 	}
+}
+
+// linkStays reports whether the link name with target stays in the tree by
+// the text of target: target is relative, goes up with .. only at its start,
+// and not above the tree. A .. after another part could leave the tree
+// through a link in that part.
+func linkStays(name, target string) bool {
+	parts := strings.Split(target, "/")
+	up := 0
+	for up < len(parts) && parts[up] == ".." {
+		up++
+	}
+	return !filepath.IsAbs(target) && !slices.Contains(parts[up:], "..") &&
+		filepath.IsLocal(filepath.Join(filepath.Dir(name), target))
+}
+
+// checkLinks gives an error for each of links that leaves root as the kernel
+// resolves it, now that each target is in place: os.Root refuses such a path.
+// A link to nothing is no error.
+func checkLinks(root *os.Root, links []string) error {
+	for _, l := range links {
+		if _, err := root.Stat(l); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("the link %s leaves the tree", l)
+		}
+	}
+	return nil
+}
+
+// removeTree removes dir and all that it holds, also a folder in it that the
+// person cannot write, as a session can leave.
+func removeTree(dir string) error {
+	// The walk gives each folder write access before RemoveAll empties it,
+	// through an os.Root: a link that a session puts in place of a folder
+	// carries no chmod out of dir. RemoveAll names what it still cannot
+	// remove, so the errors of the walk go.
+	if root, err := os.OpenRoot(dir); err == nil {
+		_ = fs.WalkDir(root.FS(), ".", func(path string, d fs.DirEntry, err error) error {
+			if err == nil && d.IsDir() {
+				_ = root.Chmod(path, 0o700)
+			}
+			return nil
+		})
+		root.Close()
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		return fmt.Errorf("remove %s: %w", dir, err)
+	}
+	return nil
 }

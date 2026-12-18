@@ -11,6 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
 // testRepo is a git repository of a test.
@@ -23,7 +25,8 @@ type testRepo struct {
 
 // gitRepo makes a new repository with the branch main, and skips the test
 // when git is not on the PATH. From then on, git in the test reads no config
-// of the person, nor does the git of a Servo of the test.
+// of the person, nor does the git of a Servo of the test. Nor does it act on
+// the repository of a git hook that runs the tests.
 func gitRepo(t *testing.T) *testRepo {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -34,6 +37,11 @@ func gitRepo(t *testing.T) *testRepo {
 	t.Setenv("GIT_CONFIG_GLOBAL", global)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_COUNT", "0")
+	for _, name := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_CONFIG_PARAMETERS"} {
+		// t.Setenv gives the value back when the test ends.
+		t.Setenv(name, "")
+		require.NoError(t, os.Unsetenv(name))
+	}
 	dir := t.TempDir()
 	r := &testRepo{t: t, dir: dir, url: "file://" + dir}
 	r.git("init", "-q", "-b", "main")
@@ -118,10 +126,20 @@ func TestGitRefusesProtocols(t *testing.T) {
 }
 
 // A run of git ends at its limit, with a git that waits on a silent server
-// too, and the error names the limit.
+// too, and the error names the limit: also for the tree of a folder, which
+// the limit does not make a missing folder.
 func TestGitLimit(t *testing.T) {
 	repo := gitRepo(t)
-	repo.commit(map[string]string{"README.md": "# demo\n"})
+	commit := repo.commit(map[string]string{"plugin/a.txt": "a\n"})
+	t.Run("the tree of a folder", func(t *testing.T) {
+		s := gitServo(t, repo.allowFile)
+		m, err := s.commitIn(t.Context(), repo.url, commit)
+		require.NoError(t, err)
+		s.git.limit = time.Nanosecond
+		item := protocol.Extension{Source: repo.url, Commit: commit, Path: new("plugin")}
+		err = s.writeTree(t.Context(), m, item, filepath.Join(t.TempDir(), "tree"))
+		require.ErrorContains(t, err, "git ran longer than 1ns")
+	})
 	for _, tc := range []struct {
 		name, source, allow string
 		limit               time.Duration

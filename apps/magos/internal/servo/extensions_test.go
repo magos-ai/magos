@@ -75,16 +75,15 @@ func TestTreeOfACommit(t *testing.T) {
 	assert.Equal(t, "#!/bin/sh\necho two\n", string(b))
 }
 
-// A link out of the tree, an id of an object that is no commit, a commit that
-// the source lacks and a path that is no folder each fail, and leave no tree.
+// A link out of the tree, also through a link before it, an id of an object
+// that is no commit, a commit that the source lacks and a path that is no
+// folder each fail, and leave no tree.
 func TestTreeRefuses(t *testing.T) {
 	repo := gitRepo(t)
 	base := repo.commit(map[string]string{"plugin/a.txt": "a\n", "README.md": "# demo\n"})
 	tree := repo.git("rev-parse", "HEAD^{tree}")
-	evil := repo.commit(map[string]string{"evil": "link:../../outside"})
 	s := gitServo(t, repo.allowFile)
 	for _, tc := range []struct{ name, commit, path, want string }{
-		{"a link out of the tree", evil, "", "the link evil leaves the tree"},
 		{"an id of a tree", tree, "", tree + " is not a commit"},
 		{"a commit that the source lacks", strings.Repeat("ab", 20), "", "the source has no commit"},
 		{"a missing path", base, "missing", "the commit has no folder missing"},
@@ -96,6 +95,38 @@ func TestTreeRefuses(t *testing.T) {
 			assert.NoDirExists(t, dir)
 		})
 	}
+	// Each link has a repository of its own: a tree stops at its first bad
+	// link.
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{"a link out of the tree", map[string]string{"evil": "link:../../outside"}, "the link evil leaves the tree"},
+		{"a link through a link", map[string]string{"a/l": "link:..", "x": "link:a/l/.."}, "the link x leaves the tree"},
+		{"a link through two links", map[string]string{"a/l": "link:..", "c/m": "link:../a/l", "y": "link:c/m/.."}, "the link y leaves the tree"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := gitRepo(t)
+			commit := repo.commit(tc.files)
+			dir, err := repo.treeOf(gitServo(t, repo.allowFile), commit, "")
+			require.ErrorContains(t, err, tc.want)
+			assert.NoDirExists(t, dir)
+		})
+	}
+}
+
+// A person's config that takes a bare repository only by --git-dir stops no
+// run of git in a mirror.
+func TestTreeWithExplicitBareRepositories(t *testing.T) {
+	repo := gitRepo(t)
+	commit := repo.commit(map[string]string{"plugin/a.txt": "a\n"})
+	global := filepath.Join(t.TempDir(), "gitconfig")
+	require.NoError(t, os.WriteFile(global, []byte("[safe]\n\tbareRepository = explicit\n"), 0o600))
+	t.Setenv("GIT_CONFIG_GLOBAL", global)
+	dir, err := repo.treeOf(gitServo(t, repo.allowFile), commit, "plugin")
+	require.NoError(t, err)
+	assert.FileExists(t, filepath.Join(dir, "a.txt"))
 }
 
 // An archive that git does not write is refused too: a name out of the
@@ -183,14 +214,20 @@ func TestMirrorOnceForTwoCallers(t *testing.T) {
 	assert.Equal(t, mirrors[0], mirrors[1])
 }
 
-// A start removes the trees that a Servo that was killed left, and keeps the
-// mirrors.
+// A start removes the trees that a Servo that was killed left, also a folder
+// in them that the person cannot write, and keeps the mirrors.
 func TestSweepAtStart(t *testing.T) {
 	dir := t.TempDir()
 	ext := filepath.Join(dir, "extensions")
-	for _, p := range []string{"sessions/x", "inspect/y", "sources/z"} {
+	for _, p := range []string{"sessions/x/ro", "inspect/y", "sources/z"} {
 		require.NoError(t, os.MkdirAll(filepath.Join(ext, p), 0o700))
 	}
+	ro := filepath.Join(ext, "sessions", "x", "ro")
+	require.NoError(t, os.WriteFile(filepath.Join(ro, "f"), nil, 0o600))
+	require.NoError(t, os.Chmod(ro, 0o555))
+	// A sweep that fails leaves ro, which the cleanup of t.TempDir cannot
+	// empty.
+	t.Cleanup(func() { _ = os.Chmod(ro, 0o700) })
 	_, err := newServo(Config{Dir: dir})
 	require.NoError(t, err)
 	assert.NoDirExists(t, filepath.Join(ext, "sessions", "x"))

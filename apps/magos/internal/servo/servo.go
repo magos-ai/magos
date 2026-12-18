@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -109,8 +110,10 @@ func newServo(cfg Config) (*servo, error) {
 		return nil, err
 	}
 	for _, dir := range []string{"extensions/sessions", "extensions/inspect"} {
-		if err := os.RemoveAll(filepath.Join(cfg.Dir, dir)); err != nil {
-			return nil, fmt.Errorf("empty the folder %s: %w", dir, err)
+		if err := removeTree(filepath.Join(cfg.Dir, dir)); err != nil {
+			// A tree that stays stops no start: each session and each
+			// inspection writes a new folder, named by its own id.
+			log.Printf("[WARN] empty the folder %s: %v", dir, err)
 		}
 	}
 	for _, dir := range []string{"files", "logs", "sessions", "extensions/sources", "extensions/sessions", "extensions/inspect"} {
