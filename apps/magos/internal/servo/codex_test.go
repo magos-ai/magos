@@ -2,7 +2,9 @@ package servo
 
 import (
 	"encoding/json/jsontext"
+	json "encoding/json/v2"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 	"uuid"
@@ -32,6 +34,80 @@ func TestCodexStarts(t *testing.T) {
 	p.stopSession(5, m.Session)
 	p.bodies(6, m.Session, protocol.Ended{Outcome: protocol.EndingDone})
 	gone(t, info.Pid)
+}
+
+// A resume of a thread with no turn writes thread/resume in place of
+// thread/start, then hooks/list as a start does, and then the turn/start of
+// the first message, which gives the prompt.
+func TestCodexResumeRequests(t *testing.T) {
+	s, _, p := connected(t, Config{}, fakeHarness(t, "codex", "chat"))
+	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "codex", Prompt: "Hello."}
+	st := runState{Own: true, Texts: []keptText{{ID: m.ID, Text: m.Prompt, Wrote: true}}}
+	runResumed(t, s, newCodexHarness(), run{start: m, hid: "t", state: st})
+	p.bodies(1, m.Session, codexStarted, protocol.AgentText{Text: "echo: " + cutTurnWords + "\n\n" + sentWords + "\n\nHello."},
+		protocol.TurnEnded{})
+	var methods []string
+	var resume map[string]any
+	for line := range strings.Lines(string(fakeFile(t, s, m.Session, "requests.jsonl"))) {
+		var req struct {
+			Method string         `json:"method"`
+			Params map[string]any `json:"params"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(line), &req))
+		methods = append(methods, req.Method)
+		if req.Method == "thread/resume" {
+			resume = req.Params
+		}
+	}
+	assert.Equal(t, []string{"initialize", "initialized", "thread/resume", "hooks/list", "turn/start"}, methods)
+	assert.Equal(t, map[string]any{
+		"threadId": "t", "approvalPolicy": "never", "sandbox": "danger-full-access",
+		"developerInstructions": codexInstructions, "excludeTurns": true,
+	}, resume)
+	row := rowOf(t, s, m.Session)
+	assert.Equal(t, "t", row.hid)
+	assert.Empty(t, row.state.Texts, "the prompt left at the end of the turn")
+}
+
+// A thread/resume that Codex refuses ends the session as failed.
+func TestCodexResumeRefusedFails(t *testing.T) {
+	s, _, p := connected(t, Config{}, fakeHarness(t, "codex", "chat"))
+	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "codex", Prompt: "Hello."}
+	runResumed(t, s, newCodexHarness(), run{start: m, hid: "gone", state: runState{Own: true, Idle: true}})
+	p.bodies(1, m.Session, failed("no rollout found for thread id gone"))
+}
+
+// The prompt and a send that wait for the hooks of the thread are written
+// only with their turn/start: then servo.db marks them. The answer of
+// thread/start gives the thread, which the run owns from then on.
+func TestCodexWroteAtTurnStart(t *testing.T) {
+	s, _, _ := connected(t, Config{})
+	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "codex", Prompt: "Hello."}
+	ses, r := testRun(t, s, m)
+	c := newCodexHarness()
+	_, err := c.command(t.TempDir(), sessionItems{}, "", nil)
+	require.NoError(t, err)
+	c.begin(r, m, nil)
+	require.True(t, c.line(r, []byte(`{"id":1,"result":{}}`)))
+	require.True(t, c.line(r, []byte(`{"id":2,"result":{"thread":{"id":"t"},"model":"fake"}}`)))
+	row := rowOf(t, s, m.Session)
+	assert.True(t, row.state.Own, "the run owns the thread")
+	assert.Equal(t, "t", row.hid)
+	send := protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: "Also this."}
+	s.forward(t.Context(), send)
+	c.inbox(r, s.take(ses))
+	assert.Equal(t, []keptText{{ID: m.ID, Text: "Hello."}, {ID: send.ID, Text: "Also this."}}, stateOf(s, ses).Texts,
+		"the texts before their turn/start")
+	require.True(t, c.line(r, []byte(`{"id":3,"result":{"data":[]}}`)))
+	assert.Equal(t, []keptText{{ID: m.ID, Text: "Hello.", Wrote: true}, {ID: send.ID, Text: "Also this.", Wrote: true}},
+		rowOf(t, s, m.Session).state.Texts, "the texts after their turn/start")
+	var starts int
+	for range len(r.in) {
+		if strings.Contains(string(<-r.in), `"method":"turn/start"`) {
+			starts++
+		}
+	}
+	assert.Equal(t, 2, starts, "the turn/starts of the prompt and the send")
 }
 
 // A process that does not end at the end of stdin is killed after the wait.
@@ -65,11 +141,7 @@ func TestServoStopEndsCodex(t *testing.T) {
 func TestCodexAnswerIsWork(t *testing.T) {
 	s, _, _ := connected(t, Config{Script: true})
 	sid := uuid.NewV7()
-	ses := &session{anytime: true, got: make(chan struct{}, 1), stop: func(error) {}}
-	s.mu.Lock()
-	s.sessions[sid] = ses
-	s.mu.Unlock()
-	r := &harnessRun{s: s, sid: sid, in: make(chan []byte, 4)}
+	ses, r := testRun(t, s, protocol.Start{ID: uuid.NewV7(), Session: sid, Harness: "codex"})
 	c := newCodexHarness()
 	c.thread, c.ready = "m", true
 	asked, err := parseItem(jsontext.Value(`{"type":"agentMessage","id":"call_1","questions":[{"title":"Which?","options":["a","b"]}]}`))

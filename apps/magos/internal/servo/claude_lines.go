@@ -177,9 +177,14 @@ func newAskCall(l claudeLine) (*askCall, []protocol.Question, error) {
 	return c, evs, nil
 }
 
-// response gives the control_response line that answers c: its input, with
-// the answers by question, and the note of each reply with options.
+// response gives the line that answers c. A call of a process before a
+// restart, with no request id, gets a user message with answerText. Else it
+// is the control_response with the input of c, the answers by question, and
+// the note of each reply with options.
 func (c *askCall) response() ([]byte, error) {
+	if c.requestID == "" {
+		return userLine(answerText(c.questionCall))
+	}
 	answers := map[string]string{}
 	notes := map[string]map[string]string{}
 	for i, q := range c.questions {

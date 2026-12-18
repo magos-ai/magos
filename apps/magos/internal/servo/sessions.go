@@ -178,10 +178,10 @@ func (s *servo) runHarness(ctx context.Context, ses *session, m protocol.Start) 
 	sid := m.Session
 	switch {
 	case m.Harness == "claude":
-		s.runProcess(ctx, ses, m, &claudeHarness{calls: map[string]*askCall{}})
+		s.runProcess(ctx, ses, &claudeHarness{calls: map[string]*askCall{}}, nil)
 		return
 	case m.Harness == "codex":
-		s.runProcess(ctx, ses, m, newCodexHarness())
+		s.runProcess(ctx, ses, newCodexHarness(), nil)
 		return
 	case !s.cfg.Script || m.Harness != "script":
 		s.emit(sid, failed(fmt.Sprintf("this Servo has no harness %q", m.Harness)))

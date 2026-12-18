@@ -34,12 +34,13 @@ var lenient = jsontext.AllowInvalidUTF8(true)
 // harness is the part of a session that differs from harness to harness.
 // runProcess calls it from one goroutine, so it needs no lock.
 type harness interface {
-	// command gives the binary of the session m in the folder dir, and then
-	// its arguments, with the trees of its items. An error ends the session
-	// as failed.
-	command(m protocol.Start, dir string, items sessionItems) ([]string, error)
-	// begin writes the first lines of the session m.
-	begin(r *harnessRun, m protocol.Start)
+	// command gives the binary of a session in the folder dir, and then its
+	// arguments, with the trees of its items. hid is the session of the
+	// harness, and re is nil at a start. An error ends the session as
+	// failed.
+	command(dir string, items sessionItems, hid string, re *resumption) ([]string, error)
+	// begin writes the first lines of the session m, or of its resume re.
+	begin(r *harnessRun, m protocol.Start, re *resumption)
 	// line handles a line of stdout. It reports false when the session
 	// ended: an event did not fit, or the harness emitted failed(why).
 	line(r *harnessRun, b []byte) bool
@@ -63,11 +64,15 @@ type harnessRun struct {
 	in chan []byte
 }
 
-// runProcess runs the session m with the harness h until it ends: at a stop,
-// when the process ends, or when the Servo stops. A harness of
-// extensionHarnesses gets a new tree of each item of m, which goes at the
-// end; another harness starts with none.
-func (s *servo) runProcess(ctx context.Context, ses *session, m protocol.Start, h harness) {
+// runProcess runs the session ses with the harness h until it ends: at a
+// stop, when the process ends, or when the Servo stops. re is nil at a start,
+// and else the resume of the harness session of the run. A harness of
+// extensionHarnesses gets a new tree of each item of the start, which goes
+// at the end; another harness starts with none.
+func (s *servo) runProcess(ctx context.Context, ses *session, h harness, re *resumption) {
+	s.mu.Lock()
+	m, hid := ses.run.start, ses.run.hid
+	s.mu.Unlock()
 	sid := m.Session
 	dir, err := s.sessionDir(ctx, sid, m)
 	if err != nil {
@@ -89,7 +94,7 @@ func (s *servo) runProcess(ctx context.Context, ses *session, m protocol.Start, 
 	// This runs after the wait of the process, so that no process of the
 	// session writes into the trees any more.
 	defer dropItems(sid, items)
-	argv, err := h.command(m, dir, items)
+	argv, err := h.command(dir, items, hid, re)
 	if err != nil {
 		s.emit(sid, failed(err.Error()))
 		return
@@ -129,7 +134,7 @@ func (s *servo) runProcess(ctx context.Context, ses *session, m protocol.Start, 
 
 	r := &harnessRun{s: s, sid: sid, bin: bin, p: p, h: h, in: make(chan []byte, inLines)}
 	go r.writer()
-	h.begin(r, m)
+	h.begin(r, m, re)
 	for {
 		select {
 		case l, ok := <-lines:
@@ -218,6 +223,55 @@ func (r *harnessRun) busy() {
 	if ses := r.s.sessions[r.sid]; ses != nil {
 		// The next event saves the row of the run.
 		ses.run.state.Idle = false
+	}
+}
+
+// wrote marks the texts and the questions of ids as written to the harness:
+// the first TurnEnded after it drops them from the state.
+func (r *harnessRun) wrote(ids ...uuid.UUID) {
+	r.change(func(rn *run) bool {
+		changed := false
+		for i := range rn.state.Texts {
+			if t := &rn.state.Texts[i]; !t.Wrote && slices.Contains(ids, t.ID) {
+				t.Wrote, changed = true, true
+			}
+		}
+		for i := range rn.state.Asked {
+			if e := &rn.state.Asked[i]; !e.Wrote && slices.Contains(ids, e.Question.ID) {
+				e.Wrote, changed = true, true
+			}
+		}
+		return changed
+	})
+}
+
+// own keeps hid as the session of the harness, which the harness has now: a
+// restart resumes it.
+func (r *harnessRun) own(hid string) {
+	r.change(func(rn *run) bool {
+		if rn.state.Own && rn.hid == hid {
+			return false
+		}
+		rn.hid, rn.state.Own = hid, true
+		return true
+	})
+}
+
+// change changes the run of the session of r with f, and saves its row when
+// f reports a change. It changes nothing after a failed write, as servo.db
+// stays at its last commit then, nor for a session that ended, whose row is
+// gone: a welcome of another core ends the sessions that it drops too. A
+// save that fails stops the Servo.
+func (r *harnessRun) change(f func(*run) bool) {
+	s := r.s
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ses := s.sessions[r.sid]
+	if s.failed || ses == nil || ses.ended || !f(&ses.run) {
+		return
+	}
+	if err := s.store.saveRun(ses.run); err != nil {
+		s.fail(err)
 	}
 }
 

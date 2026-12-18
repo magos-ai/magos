@@ -39,6 +39,8 @@ var childScripts = map[string][]string{"deaf": {trapping, ignoring}, "leaves": {
 //   - tidy starts a child that writes the file termed 50 ms after SIGTERM,
 //     and ends at its first line of stdin.
 //   - exit3 writes two lines to stderr and exits with 3.
+//   - lost writes that it finds no session of its --resume to stderr, as
+//     Claude Code does, and exits with 1.
 func fakeClaudeMain(mode string) int {
 	scripts := childScripts[mode]
 	children := startChildren(scripts...)
@@ -59,6 +61,9 @@ func fakeClaudeMain(mode string) int {
 	case "exit3":
 		fmt.Fprint(os.Stderr, "first\nboom\n")
 		return 3
+	case "lost":
+		fmt.Fprintf(os.Stderr, "No conversation found with session ID: %s\n", os.Args[len(os.Args)-1])
+		return 1
 	}
 	initText := initLine()
 	in := bufio.NewScanner(os.Stdin)

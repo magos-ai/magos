@@ -29,8 +29,8 @@ type codexTurn struct {
 	} `json:"error"`
 }
 
-// codexThread is the part of the response of thread/start that the adapter
-// reads.
+// codexThread is the part of the response of thread/start and of
+// thread/resume that the adapter reads.
 type codexThread struct {
 	Thread struct {
 		ID string `json:"id"`
@@ -169,18 +169,4 @@ func askedOf(it codexItem) []askedQuestion {
 		qs = append(qs, aq)
 	}
 	return qs
-}
-
-// answerText gives the user message that answers c: for each question a line
-// "<title>: <answer>", and after it "Note: <note>" when it has a note.
-func answerText(c *questionCall) string {
-	var lines []string
-	for i, q := range c.questions {
-		answer, note := c.answerOf(i)
-		lines = append(lines, q.Text+": "+answer)
-		if note != "" {
-			lines = append(lines, "Note: "+note)
-		}
-	}
-	return strings.Join(lines, "\n")
 }
