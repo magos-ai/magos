@@ -65,3 +65,22 @@ private let diff = """
   #expect(summary.files.isEmpty)
   #expect(summary.lines.isEmpty)
 }
+
+/// The diff names a file from the root of the repository, and the list of
+/// files from the folder of the item.
+@Test func theFilesOfADiffInAFolder() {
+  let summary = DiffSummary(
+    """
+    diff --git a/skills/x/run.sh b/skills/x/run.sh
+    @@ -1 +1 @@
+    -a
+    +b
+    diff --git a/skills/xy/a b/skills/xy/a
+    @@ -1 +1 @@
+    -a
+    +b
+    """)
+  #expect(summary.files(in: "skills/x") == ["run.sh", "skills/xy/a"])
+  #expect(summary.files(in: "skills/x/") == ["run.sh", "skills/xy/a"])
+  #expect(summary.files(in: nil) == ["skills/x/run.sh", "skills/xy/a"])
+}

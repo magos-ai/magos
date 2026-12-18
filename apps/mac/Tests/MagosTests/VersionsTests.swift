@@ -103,3 +103,20 @@ private func text(_ s: AttributedString) -> String { String(s.characters) }
     twin(source: "https://h.example/a/craft.git", path: "skills/x", kind: nil, name: "x", in: items)
       == nil)
 }
+
+/// The line of an update: a comma after a release, none after a branch.
+@Test func theLineOfAnUpdate() {
+  let release = Extension.item(commit: sha, ref: "refs/tags/v2.14.0")
+  let branch = Extension.item(commit: sha, ref: "refs/heads/main")
+  let newRelease = Inspected.answer(commit: next, ref: "refs/tags/v2.15.0")
+  let newBranch = Inspected.answer(commit: next, ref: "refs/heads/main")
+  #expect(
+    text(updateLine(from: release, to: newRelease))
+      == "From the release v2.14.0, commit 3f9c2e1, to the release v2.15.0, commit 9e1f3b2")
+  #expect(
+    text(updateLine(from: branch, to: newBranch))
+      == "From commit 3f9c2e1 of main to commit 9e1f3b2 of main")
+  #expect(
+    text(updateLine(from: release, to: newBranch))
+      == "From the release v2.14.0, commit 3f9c2e1, to commit 9e1f3b2 of main")
+}

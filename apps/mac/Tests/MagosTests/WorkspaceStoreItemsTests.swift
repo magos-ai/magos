@@ -126,6 +126,9 @@ final class WorkspaceStoreItemsTests {
     w.extensions = []
     store.replace([w])
     #expect(store.sheet == nil)
+    store.sheet = .update(.workspace(w.id), item.id)
+    store.replace([w])
+    #expect(store.sheet == nil)
   }
 
   /// The name of a workspace or a project, as the sheets name it.

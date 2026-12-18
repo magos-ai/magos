@@ -56,7 +56,8 @@ final class WorkspaceStore {
     case .edit(let owner, let grant) where !grants(of: owner).contains(where: { $0.id == grant }):
       sheet = nil
     case .contents(let owner, let item)
-    where !extensions(of: owner).contains(where: { $0.id == item }):
+    where !extensions(of: owner).contains(where: { $0.id == item }),
+      .update(let owner, let item) where !extensions(of: owner).contains(where: { $0.id == item }):
       sheet = nil
     default:
       break  // No sheet, or one whose grant or item is still there.
@@ -372,14 +373,15 @@ final class WorkspaceStore {
 extension WorkspaceStore {
   /// A sheet of the window: the one of a new workspace, the one of a new
   /// project in the workspace of this id, the one of a new grant, the one
-  /// of a change of the grant of this id, or the contents of the item of
-  /// this id.
+  /// of a change of the grant of this id, or the contents or the update of
+  /// the item of this id.
   enum Sheet: Hashable, Identifiable {
     case workspace
     case project(UUID)
     case connect(GrantOwner)
     case edit(GrantOwner, UUID)
     case contents(GrantOwner, UUID)
+    case update(GrantOwner, UUID)
 
     var id: Self { self }
   }

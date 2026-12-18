@@ -42,6 +42,14 @@ struct DiffSummary {
       }
     }
   }
+
+  /// The files of the diff from the folder of an item, as the list of
+  /// files of an answer names them: the diff names them from the root.
+  func files(in folder: String?) -> [String] {
+    guard let folder, !folder.isEmpty else { return files }
+    let prefix = folder.hasSuffix("/") ? folder : folder + "/"
+    return files.map { $0.hasPrefix(prefix) ? String($0.dropFirst(prefix.count)) : $0 }
+  }
 }
 
 /// "4 files · 7 lines added · 2 removed".

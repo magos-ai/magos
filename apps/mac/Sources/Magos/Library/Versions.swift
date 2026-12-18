@@ -57,6 +57,17 @@ func releaseText(ref: String?, commit: String, pages: VersionPages? = nil) -> At
   return text
 }
 
+/// "From the release v2.14.0, commit a63cac4, to the release v2.15.0,
+/// commit 9e1f3b2", or "From commit a63cac4 of main to commit 9e1f3b2 of
+/// main": a comma closes a release, as it holds one.
+func updateLine(from item: Extension, to answer: Inspected, pages: VersionPages? = nil)
+  -> AttributedString
+{
+  let from = releaseText(ref: item.ref, commit: item.commit, pages: pages)
+  let to = releaseText(ref: answer.ref, commit: answer.commit ?? "", pages: pages)
+  return "From " + from + (tagName(item.ref) != nil ? ", to " : " to ") + to
+}
+
 /// Whether the answer is newer than the item: by the version when both are
 /// on a release, as a project may tag its releases on release branches;
 /// else when the Servo says that its commit comes after the item's.
