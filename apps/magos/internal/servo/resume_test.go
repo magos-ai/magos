@@ -199,6 +199,33 @@ func TestTextLeavesAtTheEndOfTheTurnThatGotIt(t *testing.T) {
 	assert.Empty(t, stateOf(s, ses).Asked, "the answer left at the end of the turn after it")
 }
 
+// A question drops the texts that went to the harness before it, as the turn
+// that asked read them: a resume gives its call and no text. A send after
+// the question stays, and goes at the resume after the line.
+func TestQuestionDropsTheTextsThatWent(t *testing.T) {
+	s, _, _ := connected(t, Config{})
+	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Hello."}
+	ses, r := testRun(t, s, m)
+	c := &claudeHarness{calls: map[string]*askCall{}}
+	_, err := c.command(t.TempDir(), sessionItems{}, m.Session.String(), nil)
+	require.NoError(t, err)
+	c.begin(r, m, nil)
+	require.True(t, c.line(r, []byte(askRequest)))
+	st := stateOf(s, ses)
+	assert.Empty(t, st.Texts, "the turn that asked read the prompt")
+	re := resumeOf(st)
+	assert.Empty(t, re.text, "the first message of a resume")
+	assert.Len(t, re.calls, 1, "the open calls of a resume")
+
+	send := protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: "Also the docs."}
+	s.forward(t.Context(), send)
+	c.inbox(r, s.take(ses))
+	re = resumeOf(stateOf(s, ses))
+	assert.Equal(t, sentWords+"\n\nAlso the docs.", re.text, "the first message of a resume")
+	assert.Equal(t, []uuid.UUID{send.ID}, re.ids, "the ids of the texts of a resume")
+	assert.Len(t, re.calls, 1, "the open calls of a resume")
+}
+
 // restarted is a Servo that started on a data folder that a Servo used
 // before, with its connection after the welcome and the hello before it.
 type restarted struct {

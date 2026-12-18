@@ -626,8 +626,8 @@ func TestFirstStartMakesTheStore(t *testing.T) {
 func TestTakenAndItsReplyGoTogether(t *testing.T) {
 	dir := t.TempDir()
 	_, _, p := connected(t, Config{Dir: dir, Script: true})
-	// No turn ends after the reply, so the run keeps the prompt and the
-	// reply: the script marks them as taken, and a turnEnded would drop them.
+	// No turn ends after the reply, so the run keeps the reply: a turnEnded
+	// would drop it. The question dropped the prompt, which the script read.
 	m := p.start(Step{Step: "question", Text: "Which?"}, Step{Step: "question", Text: "And then?"})
 	p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, scriptStarted)
 	q := body[protocol.Question](p, 3, m.Session)
@@ -643,7 +643,7 @@ func TestTakenAndItsReplyGoTogether(t *testing.T) {
 	r := sv.runs[0]
 	assert.Equal(t, m, r.start, "the start of the run")
 	assert.Empty(t, r.hid, "the script has no harness id")
-	assert.Equal(t, []keptText{{ID: m.ID, Text: m.Prompt, Wrote: true}}, r.state.Texts, "the prompt is a text of the run")
+	assert.Empty(t, r.state.Texts, "the texts of the run after the question")
 	require.NotEmpty(t, r.state.Asked, "the questions of the run")
 	same(t, r.state.Asked[0].Question, q)
 	same(t, r.state.Asked[0].Reply, reply)

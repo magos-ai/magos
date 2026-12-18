@@ -265,7 +265,10 @@ The state of a run is what a resume needs:
   `turnEnded` that comes after a send but before its write does not
   take it. The recordings of the repository show both: a send during a
   Bash call of Claude Code and a send during a command of Codex give no
-  new `started`;
+  new `started`. A `question` takes each text that the Servo wrote
+  before it too, as the turn that asked read it: a question of Claude
+  Code comes in the middle of its turn, and else a resume sends the
+  prompt again, and the model asks again;
 - for the script of the tests, the number of the next step.
 
 The core holds these texts too, but its forwards are done once their

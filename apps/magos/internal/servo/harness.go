@@ -281,7 +281,8 @@ func (r *harnessRun) busy() {
 }
 
 // wrote marks the texts and the questions of ids as written to the harness:
-// the first TurnEnded after it drops them from the state.
+// the first TurnEnded after it drops them from the state, and the first
+// Question drops the texts.
 func (r *harnessRun) wrote(ids ...uuid.UUID) {
 	r.change(func(rn *run) bool {
 		changed := false
