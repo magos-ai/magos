@@ -172,3 +172,52 @@ func TestFetchFileOfAQuestion(t *testing.T) {
 	c.send(protocol.Fetch{ID: uuid.NewV7(), File: &f})
 	sv.wantFetch()
 }
+
+func TestFetchList(t *testing.T) {
+	fx := fetched(t)
+	gh := builtIn.list[0].ID
+	servo(t, fx.sock, uuid.NewV7(), resume{})
+	// The list goes to the Servo of the first id: fx.v is older.
+	sv, _ := servo(t, fx.sock, fx.v, resume{})
+	id := uuid.NewV7()
+	fx.c.send(protocol.Fetch{ID: id, Connector: &gh})
+	got := sv.wantFetch()
+	e, _ := builtIn.entry(gh)
+	same(t, got, protocol.Fetch{ID: got.ID, Command: &e.List})
+	sv.send(protocol.Part{ID: got.ID, Data: []byte("Acme/Shop\n"), Last: true})
+	same(t, fx.c.answer(), protocol.Part{ID: id, Data: []byte("Acme/Shop\n"), Last: true})
+	same(t, fx.c.answer(), protocol.CommandResult{ID: id, Outcome: protocol.OutcomeDone})
+}
+
+func TestFetchListRefused(t *testing.T) {
+	withConnectors(t, `[{"id":"plain","title":"Plain"},{"id":"git","title":"Git","list":["git","ls"]}]`)
+	sock := startCore(t, Config{Dir: shortDir(t)})
+	c, _ := client(t, sock, nil)
+	ask := func(m protocol.Fetch) string {
+		t.Helper()
+		c.send(m)
+		r, ok := c.answer().(protocol.CommandResult)
+		require.True(t, ok, "the answer is not a result")
+		require.Equal(t, m.ID, r.ID, "the id of the result")
+		return show(r)
+	}
+	one := "refused: a fetch names one file, one session or one connector"
+	for _, row := range []struct {
+		name string
+		m    protocol.Fetch
+		want string
+	}{
+		{"a command of a client", protocol.Fetch{Connector: new("git"), Command: &[]string{"sh"}}, "refused: a client sends no command"},
+		{"a command alone", protocol.Fetch{Command: &[]string{"sh"}}, "refused: a client sends no command"},
+		{"a file and a connector", protocol.Fetch{File: new(uuid.NewV7()), Connector: new("git")}, one},
+		{"a session and a connector", protocol.Fetch{Session: new(uuid.NewV7()), Connector: new("git")}, one},
+		{"an unknown connector", protocol.Fetch{Connector: new("gitlab")}, "refused: the core does not know the connector"},
+		{"a connector with no list", protocol.Fetch{Connector: new("plain")}, "refused: the connector gives no list"},
+		{"no Servo", protocol.Fetch{Connector: new("git")}, "unavailable: no Servo is online"},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			row.m.ID = uuid.NewV7()
+			require.Equal(t, row.want, ask(row.m))
+		})
+	}
+}
