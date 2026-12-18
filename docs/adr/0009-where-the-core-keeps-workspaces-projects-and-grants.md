@@ -89,6 +89,9 @@ them, and a project gets more agents in M2 (#108).
   move from places to agents in M2.
 - Agents as entries of the log: dropped for the reasons that dropped
   the places as entries.
+- No table for the items of a library, as #8 left it: dropped in #94, as
+  the items of a place, their commits and their updates need the same
+  checks, unique index and welcome list as a grant.
 
 ## Decision
 
@@ -213,7 +216,8 @@ threads in the log.
   repository in lower case. It records the items that the session gets
   too: the live items of the project, then those of its workspace that
   the project does not repeat, each with its commit, so `forwardOf` makes
-  `start` from the entry alone (ADR 0016). When the dispatch names only the project,
+  `start` from the entry alone (ADR 0016). When the dispatch names only
+  the project,
   `Dispatched` records the workspace of the project. `Dispatched` also
   records the agent: the main agent of the project, or of the workspace
   when the dispatch names no project. A dispatch with neither has no
@@ -227,7 +231,8 @@ threads in the log.
   (ADR 0008) gets `Welcome.workspaces`: each workspace with its
   colour, its glyph, its main agent, its projects with their agents and
   the colour and the detail of each,
-  and the live grants and the live items of each, in the order of the adds. A core with none sends `[]`. A client that does not
+  and the live grants and the live items of each, in the order of the
+  adds. A core with none sends `[]`. A client that does not
   ask for the overview gets no list. This adds to the welcome of ADR
   0008.
 - **No live update.** A second client sees a change at its next

@@ -71,8 +71,8 @@ We will keep a library in the core and let the Servo fetch it.
   session gets a new tree of each item, `sessions/<session>/<item id>`,
   written from `git archive` by the standard library, at the same path at
   each start of the session. The Servo removes the folder of the session
-  when it ends, and at its own start removes what `sessions/` and
-  `inspect/` hold. Trees are removed with a function that gives the user
+  when it ends, and at its own start removes what `extensions/sessions/`
+  and `extensions/inspect/` hold. Trees are removed with a function that gives the user
   write access to each folder first, as a session can leave a folder
   with the mode 0555. A removal that fails at the start of the Servo logs
   a `[WARN]`, and the Servo goes on.

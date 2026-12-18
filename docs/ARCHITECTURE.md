@@ -21,11 +21,11 @@ projects, the main agent of each, and the grants, which a client makes
 through commands. Each session of a dispatch that names a place
 belongs to the main agent of that place. The
 core refuses a dispatch whose repository no grant of its project or of
-its workspace covers (ADR 0009). The core also keeps a library of skills and plugins for each workspace
-and project, added from a git link and pinned at a commit; the Servo
-fetches and inspects a link, and a Claude Code session gets the items of
-its place and nothing of the person's own install (ADR 0016). The Servo
-runs Claude Code sessions,
+its workspace covers (ADR 0009). The core also keeps a library of
+skills and plugins for each workspace and project, added from a git link
+and pinned at a commit; the Servo fetches and inspects a link, and a
+Claude Code session gets the items of its place and nothing of the
+person's own install (ADR 0016). The Servo runs Claude Code sessions,
 isolated from the person's own setup, and Codex sessions, with the
 person's own setup of Codex, in a folder of their own or in the
 person's checkout of their repository (ADR 0012), and scripted sessions
@@ -58,12 +58,12 @@ and in the centre (ADR 0013).
     `process.go` starts a harness process with the login `PATH` and
     reads its lines; `folder.go` gives the folder of a session; and
     `script.go` is the scripted harness of the tests. In the core,
-    `extensions.go` runs the commands of the library, `store_extensions.go`
-    keeps its table, and `inspect.go` forwards an inspection to a Servo.
-    In the Servo, `git.go` runs git, `extensions.go` keeps the mirrors
-    and the trees of a session, `tree.go` writes and reads a tree, and
-    `inspect.go` answers an inspection. The data folder of
-    the Servo holds its `id`, the `files` and the harness `logs` of the
+    `extensions.go` runs the commands of the library,
+    `store_extensions.go` keeps its table, and `inspect.go` forwards an
+    inspection to a Servo. In the Servo, `git.go` runs git,
+    `extensions.go` keeps the mirrors and the trees of a session,
+    `tree.go` writes and reads a tree, and `inspect.go` answers an
+    inspection. The data folder of the Servo holds its `id`, the `files` and the harness `logs` of the
     sessions, the folders of the sessions in `sessions`, the mirrors and
     the trees of the library in `extensions`, and
     `checkouts`, which the person writes: one line
@@ -176,9 +176,10 @@ only code that touches `core.db`, in SQLite (ADR 0005).
   belong to the user or to root, and no other user may write it, but
   for a folder with the sticky bit, as `/tmp`. The role uses the path
   with no symbolic link. The files that magos makes in a data folder
-  have the mode 0600, `core.db` too. The exception is `extensions` of the
-  Servo: a file that git marks as executable gets 0700, and the
-  mirrors keep git's own modes (ADR 0015, ADR 0016). After each dial, the Servo reads
+  have the mode 0600, `core.db` too. The exception is `extensions` of
+  the Servo: a file that git marks as executable gets 0700, and the
+  mirrors keep git's own modes (ADR 0015, ADR 0016). After each dial,
+  the Servo reads
   the user of the process at the other end of the socket, and stops on
   another user.
 - **The log** (ADR 0011). The core and the Servo log through the

@@ -41,6 +41,8 @@ local working slice in M1, on 2026-11-28.
   each entry again.
 - The contract only, with no core and no Servo that use it: I-3 stays
   unchecked, and M1 cannot close.
+- Commands for the library of #94 as one more kind of `fetch`: dropped,
+  as an item is kept and listed in the welcome, which a fetch is not.
 - The socket in a third folder, outside the data folders of the core
   and of the Servo: it is still a file that both open.
 
@@ -107,8 +109,8 @@ v1.
   client each entry after its cursor, and then each new entry. So a
   client that connects again gets each entry once, with no gap.
 - **The command ids and their outcomes.** A client sends `dispatch`,
-  `send`, `answer`, `cancel` and `fetch`, `inspect`, and the commands of ADR 0009 and ADR 0016:
-  `addWorkspace`, `addProject`, `addGrant`, `removeGrant`, `addExtension`
+  `send`, `answer`, `cancel`, `fetch` and `inspect`, and the commands
+  of ADR 0009 and ADR 0016: `addWorkspace`, `addProject`, `addGrant`, `removeGrant`, `addExtension`
   and `removeExtension`. Each
   command has an id that the client makes. Each command gets one
   `result`, with one of these outcomes:
