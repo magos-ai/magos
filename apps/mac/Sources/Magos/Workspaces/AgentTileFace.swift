@@ -17,6 +17,13 @@ struct AgentTileFace: View {
   @AppStorage(AgentIcons.key) private var icons = AgentIcons.characters
   @Environment(\.colorScheme) private var scheme
 
+  /// Where the count of a tile stands from the face's corner: 4 from the
+  /// corner of a plate of initials, which stands 10 in from the face's corner,
+  /// and at the face's corner for a flame.
+  static func badgeOffset(flameOnly: Bool, icons: AgentIcons) -> CGSize {
+    icons == .initials && !flameOnly ? CGSize(width: -6, height: 6) : .zero
+  }
+
   var body: some View {
     AgentFace(
       name: name, pair: pair, state: state, size: 60, flameOnly: flameOnly, hovered: hovered,

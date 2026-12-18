@@ -228,6 +228,7 @@ private struct RailTile: View {
 
   @State private var hovering = false
   @State private var poke = 0
+  @AppStorage(AgentIcons.key) private var icons = AgentIcons.characters
 
   /// A session waits with no question: its turn ended.
   private var waits: Bool { status.state == .waiting && count == 0 }
@@ -247,7 +248,8 @@ private struct RailTile: View {
         poke: poke, nudge: nudge
       )
       .cornerBadge(
-        count: badge ? count : 0, waits: badge && waits, offset: .zero
+        count: badge ? count : 0, waits: badge && waits,
+        offset: AgentTileFace.badgeOffset(flameOnly: main, icons: icons)
       )
       .frame(maxWidth: .infinity)
       .frame(height: 60)
