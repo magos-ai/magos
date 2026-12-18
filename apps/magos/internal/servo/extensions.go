@@ -111,7 +111,7 @@ func (s *servo) sessionTree(ctx context.Context, dir string, item protocol.Exten
 	if err != nil {
 		return extTree{}, err
 	}
-	got, err := readTree(dir)
+	got, err := readTree(ctx, dir)
 	if err != nil {
 		return extTree{}, err
 	}

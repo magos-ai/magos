@@ -126,7 +126,7 @@ We will keep a library in the core and let the Servo fetch it.
     case, also after the code points that HFS+ drops are removed, as
     git's `is_hfs_dotgit` lists them: a `.git/config` can name a
     command that each git in that folder runs. The core and the Servo
-    refuse the path of an item with a `.git` part in any case too. The
+    refuse the path of an item with such a `.git` part too. The
     Servo also refuses a tree with a folder that git takes for a bare
     repository, the root too: a `HEAD` that is not a folder, with
     `objects` and `refs` of any kind or with `commondir`, names in any
@@ -152,7 +152,10 @@ We will keep a library in the core and let the Servo fetch it.
     decode expands each alias. A repeated key is refused, and an alias at
     a field gives the value that it names, one level only. The Servo
     refuses a `plugin.json`, a hooks file, an `.mcp.json` or an
-    `.lsp.json` of more than 1 MiB before it reads it.
+    `.lsp.json` of more than 1 MiB before it reads it. The read of a
+    tree takes at most 32 MiB in all, across its files, its paths and the
+    names of its folders: links in a tree can make it read one file many
+    times, each within its own cap. A stop ends the read.
     An inspection lists at most 10,000 files and 4 MiB of diff, and
     marks the cut.
   - An error text that goes to the core, the `error` of `inspected` and

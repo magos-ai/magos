@@ -1,6 +1,7 @@
 package servo
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -35,7 +36,7 @@ func TestReadPluginDefaults(t *testing.T) {
 		".mcp.json":                  `{"mcpServers":{"db":{"command":"node","args":["server.js"]}}}`,
 		".lsp.json":                  `{"go":{"command":"gopls"}}`,
 	})
-	got, err := readTree(root)
+	got, err := readTree(t.Context(), root)
 	require.NoError(t, err)
 	assert.Equal(t, "plugin", *got.Kind)
 	assert.Equal(t, "demo", *got.Name)
@@ -60,7 +61,7 @@ func TestReadPluginManifestPaths(t *testing.T) {
 		"servers.json":            `{"api":{"url":"https://m"}}`,
 		"commands/ignored-ok.txt": "x",
 	})
-	got, err := readTree(root)
+	got, err := readTree(t.Context(), root)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"run"}, derefTools(got.Commands))
 	require.NotNil(t, got.Skills)
@@ -74,7 +75,7 @@ func TestReadSkill(t *testing.T) {
 	root := writeTree(t, map[string]string{
 		"SKILL.md": "---\nname: sketch\ndescription: >\n  draws a\n  thing\nallowed-tools:\n  - Read\n  - Write\n---\nbody\n",
 	})
-	got, err := readTree(root)
+	got, err := readTree(t.Context(), root)
 	require.NoError(t, err)
 	assert.Equal(t, "skill", *got.Kind)
 	assert.Equal(t, "sketch", *got.Name)
@@ -113,7 +114,7 @@ func TestReadTreeRefuses(t *testing.T) {
 		"big lsp":      {map[string]string{manifestFile: named, ".lsp.json": "{}" + big}, ".lsp.json is larger than 1 MiB"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := readTree(writeTree(t, tc.files))
+			_, err := readTree(t.Context(), writeTree(t, tc.files))
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tc.want)
 		})
@@ -123,7 +124,7 @@ func TestReadTreeRefuses(t *testing.T) {
 // A SKILL.md gives its frontmatter from its first 64 KiB: a longer body
 // stops nothing.
 func TestReadSkillWithALongBody(t *testing.T) {
-	got, err := readTree(writeTree(t, map[string]string{"SKILL.md": "---\nname: long\n---\n" + strings.Repeat("body\n", 1<<18)}))
+	got, err := readTree(t.Context(), writeTree(t, map[string]string{"SKILL.md": "---\nname: long\n---\n" + strings.Repeat("body\n", 1<<18)}))
 	require.NoError(t, err)
 	assert.Equal(t, "long", *got.Name)
 }
@@ -132,7 +133,7 @@ func TestReadSkillWithALongBody(t *testing.T) {
 // past its size ends at once: a repeated key is refused in a short error, and
 // an alias gives the value that it names, one level only.
 func TestReadSkillYAMLBombs(t *testing.T) {
-	_, err := readTree(writeTree(t, map[string]string{"SKILL.md": "---\nname: a\n" + strings.Repeat("x: 1\n", 2000) + "---\n"}))
+	_, err := readTree(t.Context(), writeTree(t, map[string]string{"SKILL.md": "---\nname: a\n" + strings.Repeat("x: 1\n", 2000) + "---\n"}))
 	require.EqualError(t, err, "SKILL.md repeats the key x")
 
 	var bomb strings.Builder
@@ -141,13 +142,86 @@ func TestReadSkillYAMLBombs(t *testing.T) {
 		fmt.Fprintf(&bomb, "a%d: &a%d [%s*a%d]\n", i, i, strings.Repeat(fmt.Sprintf("*a%d, ", i-1), 9), i-1)
 	}
 	bomb.WriteString("allowed-tools: *a9\n---\n")
-	got, err := readTree(writeTree(t, map[string]string{"SKILL.md": bomb.String()}))
+	got, err := readTree(t.Context(), writeTree(t, map[string]string{"SKILL.md": bomb.String()}))
 	require.NoError(t, err)
 	assert.Equal(t, []protocol.Skill{{Name: "bomb"}}, *got.Skills)
 
-	got, err = readTree(writeTree(t, map[string]string{"SKILL.md": "---\nname: &n sketch\ntools: &t [Read, Write]\nallowed-tools: *t\n---\n"}))
+	aliased := "---\nname: &n sketch\ntools: &t [Read, Write]\nallowed-tools: *t\n---\n"
+	got, err = readTree(t.Context(), writeTree(t, map[string]string{"SKILL.md": aliased}))
 	require.NoError(t, err)
 	assert.Equal(t, []protocol.Skill{{Name: "sketch", Tools: &[]string{"Read", "Write"}}}, *got.Skills)
+}
+
+// lowBudget sets treeReadBudget to n for the test.
+func lowBudget(t *testing.T, n int64) {
+	t.Helper()
+	old := treeReadBudget
+	treeReadBudget = n
+	t.Cleanup(func() { treeReadBudget = old })
+}
+
+// numbered gives n names, each with its number in format.
+func numbered(n int, format string) []string {
+	names := make([]string, n)
+	for i := range names {
+		names[i] = fmt.Sprintf(format, i)
+	}
+	return names
+}
+
+// linkTree writes files, and a link to target at each path of links.
+func linkTree(t *testing.T, files map[string]string, target string, links []string) string {
+	t.Helper()
+	root := writeTree(t, files)
+	for _, l := range links {
+		link := filepath.Join(root, l)
+		require.NoError(t, os.MkdirAll(filepath.Dir(link), 0o700))
+		require.NoError(t, os.Symlink(target, link))
+	}
+	return root
+}
+
+// The read of a tree takes at most treeReadBudget bytes in all, across its
+// files and the names of its folders: links make it read one file many
+// times, each within its own cap.
+func TestReadTreeBudget(t *testing.T) {
+	lowBudget(t, 100<<10)
+	// listed gives the JSON list of the paths of names.
+	listed := func(names []string) string {
+		return `["./` + strings.Join(names, `","./`) + `"]`
+	}
+	pad := strings.Repeat(" ", 10<<10)
+	for _, tc := range []struct {
+		name string
+		root string
+	}{
+		{"a hooks file by many links", linkTree(t, map[string]string{
+			manifestFile: `{"name":"a","hooks":` + listed(numbered(20, "h%d.json")) + `}`,
+			"one.json":   `{"hooks":{}}` + pad,
+		}, "one.json", numbered(20, "h%d.json"))},
+		{"a SKILL.md by many links", linkTree(t, map[string]string{
+			manifestFile:   `{"name":"a"}`,
+			"one/SKILL.md": "---\nname: one\ndescription: d" + pad + "\n---\n",
+		}, "../one", numbered(20, "skills/s%d"))},
+		{"a folder of commands by many links", linkTree(t, map[string]string{
+			manifestFile: `{"name":"a","commands":` + listed(numbered(600, "c%d")) + `}`,
+			"one/" + strings.Repeat("c", 200) + ".md": "x",
+			"one/" + strings.Repeat("d", 200) + ".md": "x",
+		}, "one", numbered(600, "c%d"))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := readTree(t.Context(), tc.root)
+			require.ErrorContains(t, err, "the tree has more than 32 MiB to read")
+		})
+	}
+}
+
+// A stop ends the read of a tree.
+func TestReadTreeEndsWithItsContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := readTree(ctx, writeTree(t, map[string]string{"SKILL.md": demoSkill}))
+	require.ErrorIs(t, err, context.Canceled)
 }
 
 func TestReadTreeLinkOutside(t *testing.T) {
@@ -155,13 +229,13 @@ func TestReadTreeLinkOutside(t *testing.T) {
 	for _, key := range []string{"commands", "skills", "agents"} {
 		root := writeTree(t, map[string]string{".claude-plugin/plugin.json": `{"name":"a","` + key + `":"./out"}`})
 		require.NoError(t, os.Symlink(outside, filepath.Join(root, "out")))
-		_, err := readTree(root)
+		_, err := readTree(t.Context(), root)
 		require.Error(t, err, key)
 		assert.Contains(t, err.Error(), "out", key)
 	}
 	root := writeTree(t, map[string]string{".claude-plugin/plugin.json": `{"name":"a"}`})
 	require.NoError(t, os.Symlink(outside, filepath.Join(root, "skills")))
-	_, err := readTree(root)
+	_, err := readTree(t.Context(), root)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "skills")
 }
@@ -176,7 +250,7 @@ func TestReadTreeWrongShapes(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			tc.files[".claude-plugin/plugin.json"] = `{"name":"a"}`
-			_, err := readTree(writeTree(t, tc.files))
+			_, err := readTree(t.Context(), writeTree(t, tc.files))
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tc.want)
 		})
@@ -188,7 +262,7 @@ func TestReadTreeRootPathAndNull(t *testing.T) {
 		".claude-plugin/plugin.json": `{"name":"a","skills":"./","commands":null}`,
 		"one/SKILL.md":               "---\nname: one\n---\n",
 	})
-	got, err := readTree(root)
+	got, err := readTree(t.Context(), root)
 	require.NoError(t, err)
 	require.NotNil(t, got.Skills)
 	assert.Equal(t, "one", (*got.Skills)[0].Name)
@@ -202,7 +276,7 @@ func TestReadSkillsSameName(t *testing.T) {
 		"skills/a/SKILL.md":          "---\nname: same\ndescription: one\n---\n",
 		"skills/b/SKILL.md":          "---\nname: same\ndescription: two\n---\n",
 	})
-	got, err := readTree(root)
+	got, err := readTree(t.Context(), root)
 	require.NoError(t, err)
 	assert.Len(t, *got.Skills, 2)
 }

@@ -3,6 +3,7 @@ package servo
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"errors"
@@ -35,6 +36,12 @@ const (
 	maxManifest = 1 << 20
 )
 
+// treeReadBudget is the most bytes that the read of a tree takes in all, from
+// its files and the names of its folders: 32 MiB. Links in a tree can make
+// the read take one file many times. A variable, so that a test can lower
+// it.
+var treeReadBudget int64 = 32 << 20
+
 // metadataKeys are the manifest keys that load and run nothing.
 var metadataKeys = []string{
 	"name", "version", "description", "author", "homepage", "repository",
@@ -46,25 +53,47 @@ var handledKeys = []string{"commands", "agents", "skills", "hooks", "mcpServers"
 
 // readTree lists the parts of the plugin or the lone skill in the tree at
 // root. The tree is untrusted: it is read through an os.Root, so that no path
-// or link leaves it. It leaves ID, Commit, Files and Diff unset.
-func readTree(root string) (protocol.Inspected, error) {
+// or link leaves it, and the read takes at most treeReadBudget bytes. The end
+// of ctx ends it between two reads. It leaves ID, Commit, Files and Diff
+// unset.
+func readTree(ctx context.Context, root string) (protocol.Inspected, error) {
 	rt, err := os.OpenRoot(root)
 	if err != nil {
 		return protocol.Inspected{}, fmt.Errorf("open tree %s: %w", root, err)
 	}
 	defer rt.Close()
-	fsys := rt.FS()
-	if _, err := fs.Stat(fsys, manifestFile); err == nil {
-		return readPlugin(fsys)
+	t := &treeFiles{fsys: rt.FS(), left: treeReadBudget}
+	if _, err := fs.Stat(t.fsys, manifestFile); err == nil {
+		return readPlugin(ctx, t)
 	}
-	if _, err := fs.Stat(fsys, skillFile); err == nil {
-		return readLoneSkill(fsys)
+	if _, err := fs.Stat(t.fsys, skillFile); err == nil {
+		return readLoneSkill(ctx, t)
 	}
 	return protocol.Inspected{}, errors.New("the tree has neither .claude-plugin/plugin.json nor SKILL.md")
 }
 
-func readLoneSkill(fsys fs.FS) (protocol.Inspected, error) {
-	sk, err := readSkill(fsys, skillFile, "")
+// treeFiles is the files of a tree that a read takes, and the bytes that it
+// can still take.
+type treeFiles struct {
+	fsys fs.FS
+	left int64 // the bytes left of treeReadBudget
+}
+
+// take counts n bytes of a read against the budget of the tree, after a
+// check of ctx: a stop ends the read between two reads.
+func (t *treeFiles) take(ctx context.Context, n int64) error {
+	if ctx.Err() != nil {
+		return fmt.Errorf("read the tree: %w", context.Cause(ctx))
+	}
+	if n > t.left {
+		return errors.New("the tree has more than 32 MiB to read")
+	}
+	t.left -= n
+	return nil
+}
+
+func readLoneSkill(ctx context.Context, t *treeFiles) (protocol.Inspected, error) {
+	sk, err := t.readSkill(ctx, skillFile, "")
 	if err != nil {
 		return protocol.Inspected{}, err
 	}
@@ -101,17 +130,17 @@ func list[T any](v []T, c func(a, b T) int) *[]T {
 
 // plugin holds the state of the read of one plugin.
 type plugin struct {
-	fsys     fs.FS
+	*treeFiles
 	manifest map[string]jsontext.Value
 	other    []string
 }
 
-func readPlugin(fsys fs.FS) (protocol.Inspected, error) {
-	data, err := readManifest(fsys, manifestFile)
+func readPlugin(ctx context.Context, t *treeFiles) (protocol.Inspected, error) {
+	data, err := t.readJSON(ctx, manifestFile)
 	if err != nil {
 		return protocol.Inspected{}, err
 	}
-	p := &plugin{fsys: fsys}
+	p := &plugin{treeFiles: t}
 	if err = json.Unmarshal(data, &p.manifest); err != nil {
 		return protocol.Inspected{}, fmt.Errorf("parse %s: %w", manifestFile, err)
 	}
@@ -129,27 +158,27 @@ func readPlugin(fsys fs.FS) (protocol.Inspected, error) {
 		out.Description = &v
 	}
 
-	skills, err := p.skills()
+	skills, err := p.skills(ctx)
 	if err != nil {
 		return out, err
 	}
-	commands, err := p.markdown("commands")
+	commands, err := p.markdown(ctx, "commands")
 	if err != nil {
 		return out, err
 	}
-	agents, err := p.markdown("agents")
+	agents, err := p.markdown(ctx, "agents")
 	if err != nil {
 		return out, err
 	}
-	hooks, err := p.hooks()
+	hooks, err := p.hooks(ctx)
 	if err != nil {
 		return out, err
 	}
-	servers, err := p.servers("mcpServers", ".mcp.json")
+	servers, err := p.servers(ctx, "mcpServers", ".mcp.json")
 	if err != nil {
 		return out, err
 	}
-	lsp, err := p.servers("lspServers", ".lsp.json")
+	lsp, err := p.servers(ctx, "lspServers", ".lsp.json")
 	if err != nil {
 		return out, err
 	}
@@ -235,15 +264,20 @@ func cleanPath(v string) (string, error) {
 	return path.Clean(filepath.ToSlash(c)), nil
 }
 
-// skills reads the skill folders, or the folders of skill folders.
-func (p *plugin) skills() ([]protocol.Skill, error) {
+// skills reads the skill folders, or the folders of skill folders. Each
+// path and each name of a folder counts against the budget of the tree.
+func (p *plugin) skills(ctx context.Context) ([]protocol.Skill, error) {
 	dirs, _, err := p.paths("skills", "skills")
 	if err != nil {
 		return nil, err
 	}
 	var out []protocol.Skill
 	for _, d := range dirs {
-		if sk, ok, err := p.skillAt(d); err != nil {
+		err = p.take(ctx, int64(len(d)))
+		if err != nil {
+			return nil, err
+		}
+		if sk, ok, err := p.skillAt(ctx, d); err != nil {
 			return nil, err
 		} else if ok {
 			out = append(out, sk)
@@ -257,7 +291,12 @@ func (p *plugin) skills() ([]protocol.Skill, error) {
 			return nil, fmt.Errorf("read %s: %w", shortName(d), err)
 		}
 		for _, e := range entries {
-			if sk, ok, err := p.skillAt(path.Join(d, e.Name())); err != nil {
+			dir := path.Join(d, e.Name())
+			err = p.take(ctx, int64(len(dir)))
+			if err != nil {
+				return nil, err
+			}
+			if sk, ok, err := p.skillAt(ctx, dir); err != nil {
 				return nil, err
 			} else if ok {
 				out = append(out, sk)
@@ -267,25 +306,30 @@ func (p *plugin) skills() ([]protocol.Skill, error) {
 	return out, nil
 }
 
-func (p *plugin) skillAt(dir string) (protocol.Skill, bool, error) {
+func (p *plugin) skillAt(ctx context.Context, dir string) (protocol.Skill, bool, error) {
 	file := path.Join(dir, skillFile)
 	if _, err := fs.Stat(p.fsys, file); errors.Is(err, fs.ErrNotExist) {
 		return protocol.Skill{}, false, nil // no skill here
 	} else if err != nil {
 		return protocol.Skill{}, false, fmt.Errorf("stat %s: %w", shortName(file), err)
 	}
-	sk, err := readSkill(p.fsys, file, path.Base(dir))
+	sk, err := p.readSkill(ctx, file, path.Base(dir))
 	return sk, err == nil, err
 }
 
-// markdown reads the .md files of key, as names under their folder.
-func (p *plugin) markdown(key string) ([]string, error) {
+// markdown reads the .md files of key, as names under their folder. Each
+// path and each name of a folder counts against the budget of the tree.
+func (p *plugin) markdown(ctx context.Context, key string) ([]string, error) {
 	paths, _, err := p.paths(key, key)
 	if err != nil {
 		return nil, err
 	}
 	var out []string
 	for _, v := range paths {
+		err = p.take(ctx, int64(len(v)))
+		if err != nil {
+			return nil, err
+		}
 		info, err := fs.Stat(p.fsys, v)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue // a missing path lists nothing
@@ -300,6 +344,9 @@ func (p *plugin) markdown(key string) ([]string, error) {
 			continue
 		}
 		err = fs.WalkDir(p.fsys, v, func(f string, d fs.DirEntry, err error) error {
+			if err == nil {
+				err = p.take(ctx, int64(len(f)))
+			}
 			if err == nil && !d.IsDir() && strings.HasSuffix(f, ".md") {
 				rel, _ := filepath.Rel(v, f) // f is under v
 				out = append(out, strings.TrimSuffix(filepath.ToSlash(rel), ".md"))
@@ -322,7 +369,7 @@ type source struct {
 
 // objects reads each JSON file of paths as an object. A missing file is
 // skipped.
-func (p *plugin) objects(paths []string, inline jsontext.Value) ([]source, error) {
+func (p *plugin) objects(ctx context.Context, paths []string, inline jsontext.Value) ([]source, error) {
 	var out []source
 	if inline != nil {
 		var m map[string]jsontext.Value
@@ -332,7 +379,7 @@ func (p *plugin) objects(paths []string, inline jsontext.Value) ([]source, error
 		out = append(out, source{manifestFile, m})
 	}
 	for _, v := range paths {
-		data, err := readManifest(p.fsys, v)
+		data, err := p.readJSON(ctx, v)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue // a missing path lists nothing
 		}
@@ -371,12 +418,12 @@ type hookGroup struct {
 	} `json:"hooks"`
 }
 
-func (p *plugin) hooks() ([]protocol.Hook, error) {
+func (p *plugin) hooks(ctx context.Context) ([]protocol.Hook, error) {
 	paths, inline, err := p.paths("hooks", "hooks/hooks.json")
 	if err != nil {
 		return nil, err
 	}
-	objs, err := p.objects(paths, inline)
+	objs, err := p.objects(ctx, paths, inline)
 	if err != nil {
 		return nil, err
 	}
@@ -401,7 +448,7 @@ func (p *plugin) hooks() ([]protocol.Hook, error) {
 	return out, nil
 }
 
-func (p *plugin) servers(key, def string) ([]protocol.Server, error) {
+func (p *plugin) servers(ctx context.Context, key, def string) ([]protocol.Server, error) {
 	paths, inline, err := p.paths(key, def)
 	if err != nil {
 		return nil, err
@@ -415,7 +462,7 @@ func (p *plugin) servers(key, def string) ([]protocol.Server, error) {
 			out = append(out, protocol.Server{Name: v, Run: v}) // a bare path names a server
 		}
 	}
-	objs, err := p.objects(files, inline)
+	objs, err := p.objects(ctx, files, inline)
 	if err != nil {
 		return nil, err
 	}
@@ -444,13 +491,21 @@ func (p *plugin) servers(key, def string) ([]protocol.Server, error) {
 }
 
 // readSkill reads the frontmatter of the SKILL.md at file, from its first
-// maxFrontmatter bytes. A skill with no name takes fallback.
-func readSkill(fsys fs.FS, file, fallback string) (protocol.Skill, error) {
-	f, err := fsys.Open(file)
+// maxFrontmatter bytes, which count against the budget of the tree. A skill
+// with no name takes fallback.
+func (t *treeFiles) readSkill(ctx context.Context, file, fallback string) (protocol.Skill, error) {
+	f, err := t.fsys.Open(file)
 	if err != nil {
 		return protocol.Skill{}, fmt.Errorf("read %s: %w", shortName(file), err)
 	}
-	data, err := io.ReadAll(io.LimitReader(f, maxFrontmatter+1))
+	var data []byte
+	info, err := f.Stat()
+	if err == nil {
+		err = t.take(ctx, min(info.Size(), maxFrontmatter+1))
+	}
+	if err == nil {
+		data, err = io.ReadAll(io.LimitReader(f, maxFrontmatter+1))
+	}
 	err = errors.Join(err, f.Close())
 	if err != nil {
 		return protocol.Skill{}, fmt.Errorf("read %s: %w", shortName(file), err)
@@ -570,18 +625,27 @@ func frontmatter(text string) (string, bool, bool) {
 	return block, true, closed
 }
 
-// readManifest reads the JSON file name of fsys, which is at most
-// maxManifest bytes: its size comes before the read. An error names the
-// file, and a missing file gives fs.ErrNotExist.
-func readManifest(fsys fs.FS, name string) ([]byte, error) {
-	info, err := fs.Stat(fsys, name)
+// readJSON reads the JSON file name of the tree, which is at most
+// maxManifest bytes: its size comes before the read. Its path and its bytes
+// count against the budget of the tree. An error names the file, and a
+// missing file gives fs.ErrNotExist.
+func (t *treeFiles) readJSON(ctx context.Context, name string) ([]byte, error) {
+	err := t.take(ctx, int64(len(name)))
+	if err != nil {
+		return nil, err
+	}
+	info, err := fs.Stat(t.fsys, name)
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", shortName(name), err)
 	}
 	if info.Size() > maxManifest {
 		return nil, fmt.Errorf("%s is larger than 1 MiB", shortName(name))
 	}
-	data, err := fs.ReadFile(fsys, name)
+	err = t.take(ctx, info.Size())
+	if err != nil {
+		return nil, err
+	}
+	data, err := fs.ReadFile(t.fsys, name)
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", shortName(name), err)
 	}

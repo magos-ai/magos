@@ -55,17 +55,31 @@ func checkSource(s string) string {
 }
 
 // checkTreePath gives the path of a folder inside a repository, "" for none,
-// and the reason to refuse it, or "". A .git part, in any case, names no
-// folder of the repository: the Servo refuses it too.
+// and the reason to refuse it, or "". A .git part names no folder of the
+// repository: the Servo refuses it too.
 func checkTreePath(p *string) (string, string) {
 	if p == nil || *p == "" {
 		return "", ""
 	}
-	dotGit := func(part string) bool { return strings.EqualFold(part, ".git") }
 	if !fs.ValidPath(*p) || *p == "." || strings.ContainsFunc(*p, isControl) || slices.ContainsFunc(strings.Split(*p, "/"), dotGit) {
 		return "", "the path is not a folder inside the repository"
 	}
 	return *p, ""
+}
+
+// dotGit reports whether part is .git to the file system of a Mac: in any
+// case, and with no code point that HFS+ drops, as is_hfs_dotgit of git lists
+// them. It is a copy of the check of the Servo, which the core does not
+// import.
+func dotGit(part string) bool {
+	part = strings.Map(func(r rune) rune {
+		switch {
+		case r >= '\u200c' && r <= '\u200f', r >= '\u202a' && r <= '\u202e', r >= '\u206a' && r <= '\u206f', r == '\ufeff':
+			return -1
+		}
+		return r
+	}, part)
+	return strings.EqualFold(part, ".git")
 }
 
 // addExtension pins a skill or a plugin to a workspace or a project, unless

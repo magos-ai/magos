@@ -84,7 +84,7 @@ func (s *servo) inspection(ctx context.Context, m protocol.Inspect) (protocol.In
 	if err != nil {
 		return protocol.Inspected{}, err
 	}
-	got, err := readTree(dir)
+	got, err := readTree(ctx, dir)
 	if err != nil {
 		return protocol.Inspected{}, err
 	}

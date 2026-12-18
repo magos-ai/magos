@@ -456,13 +456,14 @@ path longer than 1024 bytes`), a tree of more than 16 MiB of paths
 for a bare repository, the root too: a `HEAD` that is not a folder, with
 `objects` and `refs` or with `commondir`, in any case (`the tree holds a
 git repository at <path>`). It ends git as soon as a limit is passed.
-The core refuses the path of an item with a `.git` part (`the path is
-not a folder inside the repository`), and the Servo does too (`the tree
-holds .git at <path>`). It reads a `SKILL.md` frontmatter from its first
+The core refuses the path of an item with a `.git` part, in any case and
+with the code points that HFS+ drops (`the path is not a folder inside the
+repository`), and the Servo does too (`the tree holds .git at <path>`). It reads a `SKILL.md` frontmatter from its first
 64 KiB (`SKILL.md has no frontmatter in its first 64 KiB`), as YAML nodes,
 with no alias expanded past one level, refuses a repeated key in it
 (`SKILL.md repeats the key <key>`), and refuses a manifest of more than
-1 MiB (`<path> is larger than 1 MiB`). An error
+1 MiB (`<path> is larger than 1 MiB`) and a read of a tree past 32 MiB in
+all (`the tree has more than 32 MiB to read`). An error
 text that goes to the core is at most 4,096 bytes, cut with `…`, and
 quotes at most 64 characters of a name of the tree.
 
