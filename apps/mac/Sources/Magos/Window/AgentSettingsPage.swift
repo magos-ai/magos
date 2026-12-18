@@ -176,7 +176,7 @@ private struct GrantRow: View {
         }
       }
     } message: {
-      Text("The agents of \(ownerName) can no longer work in it.")
+      Text("The agents of \(ownerName) lose the access that it gives.")
     }
   }
 
@@ -186,7 +186,10 @@ private struct GrantRow: View {
       Button("Open in \(connector.title)") { openURL(page) }
     }
     if let owner {
-      Button("Edit…") { workspaces.sheet = .edit(owner, grant.id) }
+      // An older core names no connector, and has no changeGrant.
+      if !workspaces.connectors.isEmpty {
+        Button("Edit…") { workspaces.sheet = .edit(owner, grant.id) }
+      }
       Divider()
       Button("Disconnect…", role: .destructive) { confirming = true }
     }

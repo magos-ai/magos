@@ -34,6 +34,7 @@ func TestConnectorsFile(t *testing.T) {
 	e, ok := cs.byID["github"]
 	require.True(t, ok)
 	assert.Equal(t, "https://github.com/{path}.git", e.Clone)
+	assert.Equal(t, []string{"gh", "api", "--paginate", "user/repos?per_page=100", "--jq", ".[].full_name"}, e.List)
 
 	address, ok := cs.cloneAddress("github", "acme/shop")
 	require.True(t, ok)

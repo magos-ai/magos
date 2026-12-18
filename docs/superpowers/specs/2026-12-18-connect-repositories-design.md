@@ -94,7 +94,7 @@ repository.
 - No removal of a clone at Disconnect: a clone is data of the Servo.
 - No connector that the person adds at runtime (PDR 0005, #38): M1
   offers the entries of the core's file.
-- No edit of a grant's hint: Disconnect, then Connect.
+- No edit of a grant's hint: Disconnect, then Connect. Changed in the walk: Ivan asked for Edit…, which `changeGrant` gives.
 - No account in a grant (my call): each Servo clones and lists with the
   login of its own `git` and `gh`. Two accounts of one service in a
   workspace (PDR 0009) need an account in the grant and a way to pick it

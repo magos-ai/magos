@@ -182,3 +182,18 @@ func TestNewServoRemovesOldClones(t *testing.T) {
 	assert.NoDirExists(t, old)
 	assert.DirExists(t, filepath.Join(dir, "repos"))
 }
+
+// A data folder whose name holds the characters of a pattern starts, and
+// removes no clone of another folder.
+func TestNewServoKeepsOtherClones(t *testing.T) {
+	parent := t.TempDir()
+	other := filepath.Join(parent, "dz", "repos", ".clone-x")
+	require.NoError(t, os.MkdirAll(other, 0o700))
+	for _, name := range []string{"d?", "d[x"} {
+		dir := filepath.Join(parent, name)
+		require.NoError(t, os.Mkdir(dir, 0o700))
+		_, err := newServo(Config{Dir: dir})
+		require.NoError(t, err, name)
+	}
+	assert.DirExists(t, other)
+}

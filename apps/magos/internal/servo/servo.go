@@ -114,14 +114,19 @@ func newServo(cfg Config) (*servo, error) {
 			return nil, fmt.Errorf("make the folder %s: %w", dir, err)
 		}
 	}
-	temps, err := filepath.Glob(filepath.Join(cfg.Dir, "repos", tempPrefix+"*"))
+	// Not a glob: the data folder can hold the characters of a pattern.
+	repos := filepath.Join(cfg.Dir, "repos")
+	entries, err := os.ReadDir(repos)
 	if err != nil {
 		return nil, fmt.Errorf("find the clones that did not end: %w", err)
 	}
-	for _, t := range temps {
-		err = os.RemoveAll(t)
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), tempPrefix) {
+			continue
+		}
+		err = os.RemoveAll(filepath.Join(repos, e.Name()))
 		if err != nil {
-			return nil, fmt.Errorf("remove the clone %s that did not end: %w", t, err)
+			return nil, fmt.Errorf("remove the clone %s that did not end: %w", e.Name(), err)
 		}
 	}
 	s := &servo{

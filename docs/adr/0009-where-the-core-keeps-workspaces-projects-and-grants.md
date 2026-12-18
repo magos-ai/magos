@@ -233,8 +233,9 @@ threads in the log.
   - a project that does not exist, or a project in another workspace
     than the workspace that the dispatch names;
   - a workspace that does not exist;
-  - a repository with no connector, or with a connector that the core
-    does not know, or that has no clone address;
+  - a connector that the core does not know, also with no repository;
+  - a repository with no connector, or with a connector that has no
+    clone address;
   - a repository that is not a path;
   - a repository that no live grant of its connector, of the project or
     of its workspace, covers, also a repository with no workspace.

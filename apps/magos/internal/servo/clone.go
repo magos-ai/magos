@@ -84,21 +84,22 @@ func (s *servo) cloneDir(ctx context.Context, connector, repository, address str
 
 // cloned reports whether rel of root, the folder dir, holds .git. A folder
 // there with no .git is an error: the Servo clones into no folder that it
-// did not make, and it may hold the clones of other repositories.
+// did not make, and it may hold the clones of other repositories. The folder
+// comes first: a clone moves in whole, so a folder that a clone of another
+// session moves in between the two checks holds .git.
 func cloned(root *os.Root, rel, dir string) (bool, error) {
-	_, err := root.Stat(rel + "/.git")
-	if err == nil {
-		return true, nil
-	}
-	if !errors.Is(err, fs.ErrNotExist) {
-		return false, fmt.Errorf("check the clone %s: %w", dir, err)
-	}
-	_, err = root.Stat(rel)
-	switch {
-	case err == nil:
-		return false, fmt.Errorf("the folder %s is not a clone", dir)
-	case errors.Is(err, fs.ErrNotExist):
+	_, err := root.Stat(rel)
+	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
-	return false, fmt.Errorf("check the clone %s: %w", dir, err)
+	if err == nil {
+		_, err = root.Stat(rel + "/.git")
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, fmt.Errorf("the folder %s is not a clone", dir)
+		}
+	}
+	if err != nil {
+		return false, fmt.Errorf("check the clone %s: %w", dir, err)
+	}
+	return true, nil
 }

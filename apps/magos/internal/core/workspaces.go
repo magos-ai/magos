@@ -122,17 +122,19 @@ func (c *core) scope(d protocol.Dispatch) (protocol.Dispatch, string, error) {
 			return d, "the workspace does not exist", nil
 		}
 	}
+	// The log keeps a connector for good: it is one that the core knows.
+	if d.Connector != nil {
+		if _, ok := builtIn.byID[*d.Connector]; !ok {
+			return d, "the core does not know the connector", nil
+		}
+	}
 	if d.Repository == nil {
 		return d, "", nil
 	}
 	if d.Connector == nil {
 		return d, "a repository needs its connector", nil
 	}
-	e, ok := builtIn.byID[*d.Connector]
-	switch {
-	case !ok:
-		return d, "the core does not know the connector", nil
-	case e.Clone == "":
+	if builtIn.byID[*d.Connector].Clone == "" {
 		return d, "the connector has no clone address", nil
 	}
 	repository, why := cleanPath(*d.Repository)

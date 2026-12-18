@@ -548,6 +548,11 @@ final class WorkspaceStoreTests {
     await store.adding?.value
     #expect(store.workspaces.first?.grants == [grant])
     #expect(store.refusals[grant.id] == "the core went away")
+    store.removeGrant(grant.id, from: .workspace(work.id))
+    #expect(store.refusals[grant.id] == nil, "a new remove drops the old reason")
+    core.answer(.done)
+    await store.adding?.value
+    #expect(store.workspaces.first?.grants == [])
   }
 
   /// A new hint goes trimmed, and the grant takes it at its result.

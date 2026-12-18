@@ -367,13 +367,18 @@ func TestDispatchOfAConnector(t *testing.T) {
 	servo(t, sock, uuid.NewV7(), resume{})
 	grant := protocol.AddGrant{ID: uuid.NewV7(), Workspace: &l.w[0], Connector: "plain", Resource: "acme"}
 	require.Equal(t, "done", show(c.do(grant)), "grant")
-	for _, row := range []struct{ name, connector, want string }{
-		{"no clone address", "plain", "refused: the connector has no clone address"},
-		{"other connector", "git", "refused: no grant of the project or of its workspace covers acme/shop"},
+	for _, row := range []struct {
+		name, connector string
+		repository      *string
+		want            string
+	}{
+		{"no clone address", "plain", new("acme/shop"), "refused: the connector has no clone address"},
+		{"other connector", "git", new("acme/shop"), "refused: no grant of the project or of its workspace covers acme/shop"},
+		{"an unknown connector with no repository", "no-such", nil, "refused: the core does not know the connector"},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			d := protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "[]", Workspace: &l.w[0],
-				Repository: new("acme/shop"), Connector: &row.connector}
+				Repository: row.repository, Connector: &row.connector}
 			require.Equal(t, row.want, show(c.do(d)))
 		})
 	}
