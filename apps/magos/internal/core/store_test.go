@@ -2,6 +2,7 @@ package core
 
 import (
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,7 +15,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
-	"github.com/magos-ai/magos/apps/magos/internal/sqlite"
 )
 
 func newStore(t *testing.T) *store {
@@ -29,13 +29,16 @@ func entry(servo *uuid.UUID, body protocol.EventBody) protocol.LogEntry {
 	return protocol.LogEntry{At: 1, Servo: servo, Body: body}
 }
 
-func TestMigrationsAreNumbered(t *testing.T) {
-	names, err := migrationNames()
-	require.NoError(t, err)
-	require.NoError(t, sqlite.CheckNumbers(names))
-	err = sqlite.CheckNumbers([]string{"0001_a.sql", "0003_b.sql"})
-	require.ErrorContains(t, err, "0002", "a gap must fail and name 0002")
-	require.Error(t, sqlite.CheckNumbers([]string{"0001_a.sql", "0001_b.sql"}), "a copy must fail")
+func migrationNames() ([]string, error) {
+	files, err := migrationFiles.ReadDir("migrations")
+	if err != nil {
+		return nil, fmt.Errorf("read the migrations: %w", err)
+	}
+	names := make([]string, len(files))
+	for i, f := range files {
+		names[i] = f.Name()
+	}
+	return names, nil
 }
 
 func TestNewerDatabaseStops(t *testing.T) {

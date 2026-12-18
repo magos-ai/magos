@@ -76,18 +76,6 @@ func (s *store) Close() error {
 
 func (s *store) coreID() uuid.UUID { return s.id }
 
-func migrationNames() ([]string, error) {
-	files, err := migrationFiles.ReadDir("migrations")
-	if err != nil {
-		return nil, fmt.Errorf("read the migrations: %w", err)
-	}
-	names := make([]string, len(files))
-	for i, f := range files {
-		names[i] = f.Name()
-	}
-	return names, nil
-}
-
 func nullable(id *uuid.UUID) any {
 	if id == nil {
 		return nil

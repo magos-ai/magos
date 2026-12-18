@@ -157,13 +157,7 @@ func (s *servo) runProcess(ctx context.Context, ses *session, h harness, re *res
 				wait = s.stopWait
 			}
 			r.end(lines, lastErr, wait)
-			if stopped && done {
-				s.emit(sid, protocol.Ended{Outcome: protocol.EndingDone})
-				return
-			}
-			// When the Servo stops, the session ends with the process, and
-			// #14 resumes it.
-			s.stopped(ctx, sid)
+			s.endAtStop(ctx, sid, done)
 			return
 		}
 	}
@@ -203,13 +197,20 @@ func (s *servo) waitForStop(ctx context.Context, ses *session) bool {
 		return false
 	case <-ctx.Done():
 	}
-	sid := ses.run.start.Session
-	if errors.Is(context.Cause(ctx), errStopped) && s.waitsForPerson(ses) {
-		s.emit(sid, protocol.Ended{Outcome: protocol.EndingDone})
-		return true
-	}
-	s.stopped(ctx, sid)
+	s.endAtStop(ctx, ses.run.start.Session, s.waitsForPerson(ses))
 	return true
+}
+
+// endAtStop ends the session sid after the end of ctx: done at a stop of the
+// session when it waited for the person, else as stopped says.
+func (s *servo) endAtStop(ctx context.Context, sid uuid.UUID, waited bool) {
+	if waited && errors.Is(context.Cause(ctx), errStopped) {
+		s.emit(sid, protocol.Ended{Outcome: protocol.EndingDone})
+		return
+	}
+	// When the Servo stops, the session ends with the process, and #14
+	// resumes it.
+	s.stopped(ctx, sid)
 }
 
 // itemsOf gives the trees of the items of m for a harness of
@@ -284,18 +285,7 @@ func (r *harnessRun) busy() {
 // the first TurnEnded or Question after it drops them from the state.
 func (r *harnessRun) wrote(ids ...uuid.UUID) {
 	r.change(func(rn *run) bool {
-		changed := false
-		for i := range rn.state.Texts {
-			if t := &rn.state.Texts[i]; !t.Wrote && slices.Contains(ids, t.ID) {
-				t.Wrote, changed = true, true
-			}
-		}
-		for i := range rn.state.Asked {
-			if e := &rn.state.Asked[i]; !e.Wrote && slices.Contains(ids, e.Question.ID) {
-				e.Wrote, changed = true, true
-			}
-		}
-		return changed
+		return rn.state.markWrote(func(id uuid.UUID) bool { return slices.Contains(ids, id) }, false)
 	})
 }
 

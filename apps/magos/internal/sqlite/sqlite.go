@@ -48,9 +48,9 @@ func Open(path string, migrations fs.FS) (*sql.DB, error) {
 	return db, nil
 }
 
-// CheckNumbers checks that the names are NNNN_name.sql, and that their
+// checkNumbers checks that the names are NNNN_name.sql, and that their
 // numbers run from 0001 with no gap and no copy.
-func CheckNumbers(names []string) error {
+func checkNumbers(names []string) error {
 	names = slices.Sorted(slices.Values(names))
 	for i, name := range names {
 		num, _, _ := strings.Cut(name, "_")
@@ -74,7 +74,7 @@ func migrate(db *sql.DB, base string, migrations fs.FS) error {
 	for i, f := range files {
 		names[i] = f.Name()
 	}
-	err = CheckNumbers(names)
+	err = checkNumbers(names)
 	if err != nil {
 		return err
 	}

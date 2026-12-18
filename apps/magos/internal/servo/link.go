@@ -328,30 +328,7 @@ func bySeq(e protocol.Event, seq int64) int { return cmp.Compare(e.Seq, seq) }
 // Ended{failed} in its place, and reports false: the session ends. Else it
 // reports true.
 func (s *servo) emit(session uuid.UUID, body protocol.EventBody) bool {
-	b, ok := fitted(session, body)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.number(session, b)
-	return ok
-}
-
-// fitted gives body as fit cuts it, and reports whether it fit. A body that
-// does not fit or does not encode is logged, and gives Ended{failed} of the
-// session in its place.
-func fitted(session uuid.UUID, body protocol.EventBody) (protocol.EventBody, bool) {
-	b, ok, err := fit(body)
-	switch {
-	case err != nil:
-		why := err.Error()
-		log.Printf("[WARN] dropped: session %v: %s", session, why)
-		b = failed(why)
-	case !ok:
-		// fit encoded the same body with no error, so this encode has none.
-		raw, _ := protocol.Marshal(body)
-		log.Printf("[WARN] dropped: session %v: the %s of %d bytes does not fit in a message", session, protocol.Name(body), len(raw))
-		b = failed(fmt.Sprintf("an event of %d bytes does not fit in a message", len(raw)))
-	}
-	return b, ok
+	return s.emitStep(session, body, 0)
 }
 
 // number gives body the next number, stores it, puts it in the queue, and

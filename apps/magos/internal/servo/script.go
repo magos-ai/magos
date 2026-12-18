@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"log"
 	"os"
 	"slices"
 	"uuid"
@@ -158,11 +159,23 @@ func (s *servo) events(ctx context.Context, st Step, n int, last []protocol.Atta
 	return []protocol.EventBody{protocol.Ended{Outcome: cmp.Or(st.Outcome, protocol.EndingDone), Text: st.Text}}, nil
 }
 
-// emitStep emits body as emit does. A step above 0 becomes the next step of
-// the run in the same hold of s.mu, so the row that goes with body holds it:
-// the last event of a step gives the step after it.
+// emitStep emits body as emit does, which is emitStep with step 0. A step
+// above 0 becomes the next step of the run in the same hold of s.mu, so the
+// row that goes with body holds it: the last event of a step gives the step
+// after it.
 func (s *servo) emitStep(sid uuid.UUID, body protocol.EventBody, step int) bool {
-	b, ok := fitted(sid, body)
+	b, ok, err := fit(body)
+	switch {
+	case err != nil:
+		why := err.Error()
+		log.Printf("[WARN] dropped: session %v: %s", sid, why)
+		b = failed(why)
+	case !ok:
+		// fit encoded the same body with no error, so this encode has none.
+		raw, _ := protocol.Marshal(body)
+		log.Printf("[WARN] dropped: session %v: the %s of %d bytes does not fit in a message", sid, protocol.Name(body), len(raw))
+		b = failed(fmt.Sprintf("an event of %d bytes does not fit in a message", len(raw)))
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if ses := s.sessions[sid]; ses != nil && step > 0 {
@@ -209,18 +222,7 @@ func took(r *harnessRun, ses *session, kind string) bool {
 			return false
 		}
 		ses.inbox = nil
-		changed := false
-		for i := range st.Texts {
-			if t := &st.Texts[i]; !t.Wrote {
-				t.Wrote, changed = true, true
-			}
-		}
-		for i := range st.Asked {
-			if e := &st.Asked[i]; e.Reply != nil && !e.Wrote {
-				e.Wrote, changed = true, true
-			}
-		}
-		return changed
+		return st.markWrote(func(uuid.UUID) bool { return true }, true)
 	})
 	return came
 }

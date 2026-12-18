@@ -60,6 +60,24 @@ func (st *runState) hasOpen() bool {
 	return slices.ContainsFunc(st.Asked, func(e askedEntry) bool { return e.Reply == nil })
 }
 
+// markWrote marks as written each text and each question whose id match
+// takes, and reports whether it marked any. With answered, a question counts
+// only when it has a reply.
+func (st *runState) markWrote(match func(uuid.UUID) bool, answered bool) bool {
+	changed := false
+	for i := range st.Texts {
+		if t := &st.Texts[i]; !t.Wrote && match(t.ID) {
+			t.Wrote, changed = true, true
+		}
+	}
+	for i := range st.Asked {
+		if e := &st.Asked[i]; !e.Wrote && (!answered || e.Reply != nil) && match(e.Question.ID) {
+			e.Wrote, changed = true, true
+		}
+	}
+	return changed
+}
+
 // dropWritten drops each text, and each answered question, that went to the
 // harness.
 func (st *runState) dropWritten() {
