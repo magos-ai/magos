@@ -6,6 +6,7 @@
 
 ## Updates
 
+- 2026-12-18 #94: Decision, Rests on and Options considered. Was: "The pictures, the controls, the rail, the tabs, the toolbar, the panel, the sheets, the tray and the Settings window keep the size of macOS; a symbol inside a line of text scales with it."
 - 2026-12-18 #137: Decision, Rests on, Options considered and Links. Was: "The same pane picks the appearance of the app: Auto, which follows macOS, Light or Dark." and "View holds the panel;".
 - 2026-12-18 #136: Decision, Rests on, Revisit when and Options considered. Was: "The rail: a floating glass column from the top of the window, tinted as the Dock so that it stands off the chat, which holds the window buttons.", "A flame and "+" stand bare, as the icons in the Dock; initials stand on a plate of the agent's colour.", "The pill at the rail's edge marks the open tile.", "An agent shows as its character's flame, or as its initials by the setting Agent icons in Settings (⌘,)." and "The native window is built (#103) and the owner walks it."
 - 2026-12-17 #124: Decision. Was: "The rail: a floating glass column from the top of the window, which holds the window buttons.", "Under them, the switcher of workspaces: a pull-down with the workspaces, a check on the open one, and New Workspace….", "Under it, the main agent of the workspace on a round plate, then a tile for each project of the workspace, on a square plate, with the count of what waits for the person, and "+", which makes a project (#112).", and "No ★ marks a main agent, on the rail, on the tabs or in text: its shape and its first place say it."
@@ -66,8 +67,9 @@ or Dark; and the text size, a slider of five steps, 13, 15, 18, 22 and
 text of the content scales, as in Messages and Mail: the centre, the
 pages of a tab and the chat. The pictures, the controls, the rail, the
 tabs, the toolbar, the panel, the sheets, the tray and the Settings
-window keep the size of macOS; a symbol inside a line of text scales
-with it. The main agent of a workspace is
+window keep the size of macOS, but the text that a sheet shows to read
+scales: the contents of a skill or a plugin, and the changes of an
+update with its diff. A symbol inside a line of text scales with it. The main agent of a workspace is
 its flame in the workspace's colour in both (PDR 0023).
 
 The window opens a workspace on its main agent. A switch back to a
@@ -153,6 +155,10 @@ page #115.
   text size, of the content's text only, as Messages and Mail, and
   apart from the chat of #15. On macOS 27 `dynamicTypeSize` does not
   change the size of text, and Dynamic Type is not a feature of macOS.
+- The owner's choice on 2026-12-18, in the walk of #94: the text to
+  read in a sheet scales, as the contents of a skill and a diff of a
+  thousand lines are read as the content is; the title of the sheet,
+  its fields, its buttons and the dialogs of macOS do not.
 - The owner's choices on 2026-12-06, in the brainstorm of #104: three
   levels, a workspace, its projects and the agents of a project; the
   switcher of workspaces on top of the rail, and the projects on the
@@ -183,6 +189,9 @@ The chat of #15 is built, and the owner walks the window with it.
 - A zoom of the whole window, as Slack's and Chrome's: dropped on
   2026-12-18 (#137) for the text of the content, as Messages and Mail.
   The toolbar and the window buttons keep their size in any case.
+- Each sheet at the size of macOS, its text to read too: dropped on
+  2026-12-18 (#94) for the contents of a skill or a plugin and the diff
+  of an update, which the person reads as the content.
 - ⌘1–9 for the workspaces: dropped on 2026-12-07 (#103), for the
   projects, which the person switches more often. The workspaces took
   ⌃⌘1–9.

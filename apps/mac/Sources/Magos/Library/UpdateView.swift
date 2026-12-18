@@ -121,7 +121,8 @@ private struct ChangesView: View {
     let diff = DiffSummary(answer.diff ?? "")
     VStack(alignment: .leading, spacing: 12) {
       if let old, let error = old.error {
-        Text("Could not compare what runs: \(error).").font(.callout).foregroundStyle(.secondary)
+        Text("Could not compare what runs: \(error).").contentFont(.callout).foregroundStyle(
+          .secondary)
       } else if let old {
         let changes = runChanges(old: old, new: answer, changed: diff.files(in: folder))
         if !changes.isEmpty {
@@ -130,15 +131,15 @@ private struct ChangesView: View {
       } else {
         HStack(spacing: 6) {
           ProgressView().controlSize(.small)
-          Text("Comparing what runs…")
+          Text("Comparing what runs…").contentFont(.callout)
         }
-        .font(.callout).foregroundStyle(.secondary)
+        .foregroundStyle(.secondary)
       }
-      Text(summaryText(diff)).font(.callout).foregroundStyle(.secondary)
+      Text(summaryText(diff)).contentFont(.callout).foregroundStyle(.secondary)
       DiffView(lines: diff.lines)
       if answer.diffCut == true {
         Text("Magos shows only the first part of the diff.")
-          .font(.callout).foregroundStyle(.secondary)
+          .contentFont(.callout).foregroundStyle(.secondary)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)

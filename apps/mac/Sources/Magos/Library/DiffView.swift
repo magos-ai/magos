@@ -14,7 +14,7 @@ struct DiffView: View {
         DiffLine(line: lines[i], first: i == 0)
       }
     }
-    .font(.system(size: 11, design: .monospaced))
+    .contentFont(.subheadline, monospaced: true)
     .textSelection(.enabled)
     .clipShape(.rect(cornerRadius: 8))
     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.primary.opacity(0.14), lineWidth: 0.5))
