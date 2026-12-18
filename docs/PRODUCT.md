@@ -89,6 +89,8 @@ The closest products, checked again on 2026-11-28:
   notifications cover that work.
 - Have a format of its own for skills and tools, or run code from a
   theme (PDR 0005), or run a skill itself (PDR 0004).
+- Know a service, a skill or a flow by name in its code: any process
+  is built from skills, tools and connectors (PDR 0027).
 - Hold a harness login, or start another person's harness (PDR 0004).
 - Let an agent see across workspaces (PDR 0003, PDR 0008). In M1 the
   wall is in Magos's data only, and the app says so (PDR 0003).
@@ -176,6 +178,12 @@ The closest products, checked again on 2026-11-28:
 - Blocks: PDR 0008, Home (M4)
 - Since: 2026-12-06: the owner doubts that a model routes a message well among many similar projects of all the workspaces, while a message written inside the workspace that the person picked works (#104)
 
+### Q-10 How does Magos see the events of a service, as a new issue, and read its state, as the checks of a pull request, with no code for that service?
+
+- Answers: person, when the routines of M2 are designed
+- Blocks: PDR 0010, the lines of M2 on a new issue within 2 minutes and on the checks in the merge question
+- Since: 2026-12-18: PDR 0027 keeps the code of Magos free of any service, and PDR 0010 has Magos poll GitHub itself
+
 ## Decisions
 
 - [0001 Apache-2.0 open core, with team and cloud as closed add-ons](pdr/0001-licence.md) — accepted; revisit when: the first add-on needs a part that one person needs too (#29), or a person from outside offers code for a team (#44)
@@ -183,7 +191,7 @@ The closest products, checked again on 2026-11-28:
 - [0003 A workspace for each area of life, and nothing crosses between them](pdr/0003-workspaces.md) — accepted; revisit when: a task needs the data of two workspaces at once, and the summaries for Home do not cover it
 - [0004 Magos drives unmodified harnesses on the person's own logins](pdr/0004-harnesses.md) — accepted; revisit when: a provider's terms forbid it (#32), or `claude -p` stops working on a subscription (#46)
 - [0005 Standard extensions, and themes as data, added at runtime](pdr/0005-extensions.md) — accepted; revisit when: Codex loads a plugin for one session (#5), or a harness takes neither Agent Skills nor MCP servers
-- [0006 The development agent plans the steps, and Magos runs them](pdr/0006-development.md) — accepted; revisit when: another product does all of it
+- [0006 An agent plans the steps, and Magos runs them](pdr/0006-development.md) — accepted; revisit when: another product does all of it
 - [0007 An agent is a prompt, skills and tools inside one workspace](pdr/0007-agents.md) — accepted; revisit when: #39 recommends
 - [0008 Only the router, Home, search and the memory of the whole of Magos stand above the workspaces](pdr/0008-above-workspaces.md) — accepted; revisit when: #35 is settled, or the test of routing models runs (M4)
 - [0009 Access is granted per resource](pdr/0009-access.md) — accepted; revisit when: a service cannot grant one resource only
@@ -204,3 +212,4 @@ The closest products, checked again on 2026-11-28:
 - [0024 A project is a direction inside its workspace, with its own agents](pdr/0024-projects-and-agents.md) — accepted; revisit when: an agent needs to work in two projects, or the projects of one workspace no longer fit on the rail
 - [0025 An agent's talk splits into topics, by the agent's own rule](pdr/0025-topics.md) — accepted; revisit when: the model that routes topics is picked (#105, #101), or the person turns the automatic routing off in most agents
 - [0026 The window: the switcher and the projects on the rail, the agents of a project as tabs, the chat, and the agent's panel](pdr/0026-main-window.md) — accepted; revisit when: the native window is built (#103) and the owner walks it
+- [0027 Any process is built from skills, tools and connectors, and Magos knows none of them by name](pdr/0027-parts-of-a-process.md) — accepted; revisit when: a process needs a part that no skill, tool or plan holds, or Magos needs a service's events or state that no tool gives (Q-10)
