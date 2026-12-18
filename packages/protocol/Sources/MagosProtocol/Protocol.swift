@@ -65,8 +65,9 @@ public struct Welcome: Codable, Sendable, Equatable {
   public var overview: Overview?
   public var workspaces: [Workspace]?
   public var servos: [UUID]?
+  public var connectors: [Connector]?
 
-  public init(version: Int, core: UUID, stored: Int, reset: Bool, overview: Overview?, workspaces: [Workspace]?, servos: [UUID]?) {
+  public init(version: Int, core: UUID, stored: Int, reset: Bool, overview: Overview?, workspaces: [Workspace]?, servos: [UUID]?, connectors: [Connector]?) {
     self.version = version
     self.core = core
     self.stored = stored
@@ -74,6 +75,7 @@ public struct Welcome: Codable, Sendable, Equatable {
     self.overview = overview
     self.workspaces = workspaces
     self.servos = servos
+    self.connectors = connectors
   }
 }
 
@@ -133,8 +135,9 @@ public struct Dispatch: Codable, Sendable, Equatable {
   public var workspace: UUID?
   public var project: UUID?
   public var repository: String?
+  public var connector: String?
 
-  public init(id: UUID, harness: String, prompt: String, servo: UUID?, workspace: UUID?, project: UUID?, repository: String?) {
+  public init(id: UUID, harness: String, prompt: String, servo: UUID?, workspace: UUID?, project: UUID?, repository: String?, connector: String?) {
     self.id = id
     self.harness = harness
     self.prompt = prompt
@@ -142,6 +145,7 @@ public struct Dispatch: Codable, Sendable, Equatable {
     self.workspace = workspace
     self.project = project
     self.repository = repository
+    self.connector = connector
   }
 }
 
@@ -185,11 +189,15 @@ public struct Fetch: Codable, Sendable, Equatable {
   public var id: UUID
   public var file: UUID?
   public var session: UUID?
+  public var connector: String?
+  public var command: [String]?
 
-  public init(id: UUID, file: UUID?, session: UUID?) {
+  public init(id: UUID, file: UUID?, session: UUID?, connector: String?, command: [String]?) {
     self.id = id
     self.file = file
     self.session = session
+    self.connector = connector
+    self.command = command
   }
 }
 
@@ -271,13 +279,17 @@ public struct Start: Codable, Sendable, Equatable {
   public var harness: String
   public var prompt: String
   public var repository: String?
+  public var connector: String?
+  public var clone: String?
 
-  public init(id: UUID, session: UUID, harness: String, prompt: String, repository: String?) {
+  public init(id: UUID, session: UUID, harness: String, prompt: String, repository: String?, connector: String?, clone: String?) {
     self.id = id
     self.session = session
     self.harness = harness
     self.prompt = prompt
     self.repository = repository
+    self.connector = connector
+    self.clone = clone
   }
 }
 
@@ -448,8 +460,9 @@ public struct Dispatched: Codable, Sendable, Equatable {
   public var project: UUID?
   public var repository: String?
   public var agent: UUID?
+  public var connector: String?
 
-  public init(command: UUID, servo: UUID, harness: String, prompt: String, workspace: UUID?, project: UUID?, repository: String?, agent: UUID?) {
+  public init(command: UUID, servo: UUID, harness: String, prompt: String, workspace: UUID?, project: UUID?, repository: String?, agent: UUID?, connector: String?) {
     self.command = command
     self.servo = servo
     self.harness = harness
@@ -458,6 +471,7 @@ public struct Dispatched: Codable, Sendable, Equatable {
     self.project = project
     self.repository = repository
     self.agent = agent
+    self.connector = connector
   }
 }
 
@@ -648,6 +662,28 @@ public struct Grant: Codable, Sendable, Equatable {
     self.connector = connector
     self.resource = resource
     self.hint = hint
+  }
+}
+
+public struct Connector: Codable, Sendable, Equatable {
+  public var id: String
+  public var title: String
+  public var resource: String?
+  public var example: String?
+  public var help: String?
+  public var many: String?
+  public var one: String?
+  public var list: Bool?
+
+  public init(id: String, title: String, resource: String?, example: String?, help: String?, many: String?, one: String?, list: Bool?) {
+    self.id = id
+    self.title = title
+    self.resource = resource
+    self.example = example
+    self.help = help
+    self.many = many
+    self.one = one
+    self.list = list
   }
 }
 

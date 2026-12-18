@@ -93,6 +93,7 @@ type Welcome struct {
 	Overview   *Overview    `json:"overview,omitzero"`
 	Workspaces *[]Workspace `json:"workspaces,omitzero"`
 	Servos     *[]uuid.UUID `json:"servos,omitzero"`
+	Connectors *[]Connector `json:"connectors,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Welcome that misses a field that is not
@@ -237,6 +238,7 @@ type Dispatch struct {
 	Workspace  *uuid.UUID `json:"workspace,omitzero"`
 	Project    *uuid.UUID `json:"project,omitzero"`
 	Repository *string    `json:"repository,omitzero"`
+	Connector  *string    `json:"connector,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Dispatch that misses a field that is not
@@ -346,9 +348,11 @@ func (v Cancel) MarshalJSONTo(enc *jsontext.Encoder) error {
 }
 
 type Fetch struct {
-	ID      uuid.UUID  `json:"id"`
-	File    *uuid.UUID `json:"file,omitzero"`
-	Session *uuid.UUID `json:"session,omitzero"`
+	ID        uuid.UUID  `json:"id"`
+	File      *uuid.UUID `json:"file,omitzero"`
+	Session   *uuid.UUID `json:"session,omitzero"`
+	Connector *string    `json:"connector,omitzero"`
+	Command   *[]string  `json:"command,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Fetch that misses a field that is not
@@ -525,6 +529,8 @@ type Start struct {
 	Harness    string    `json:"harness"`
 	Prompt     string    `json:"prompt"`
 	Repository *string   `json:"repository,omitzero"`
+	Connector  *string   `json:"connector,omitzero"`
+	Clone      *string   `json:"clone,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Start that misses a field that is not
@@ -916,6 +922,7 @@ type Dispatched struct {
 	Project    *uuid.UUID `json:"project,omitzero"`
 	Repository *string    `json:"repository,omitzero"`
 	Agent      *uuid.UUID `json:"agent,omitzero"`
+	Connector  *string    `json:"connector,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Dispatched that misses a field that is not
@@ -1263,6 +1270,28 @@ func (v *Grant) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 		return err
 	}
 	type plain Grant
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+type Connector struct {
+	ID       string  `json:"id"`
+	Title    string  `json:"title"`
+	Resource *string `json:"resource,omitzero"`
+	Example  *string `json:"example,omitzero"`
+	Help     *string `json:"help,omitzero"`
+	Many     *string `json:"many,omitzero"`
+	One      *string `json:"one,omitzero"`
+	List     *bool   `json:"list,omitzero"`
+}
+
+// UnmarshalJSONFrom refuses a Connector that misses a field that is not
+// optional, or gives it as null.
+func (v *Connector) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Connector", "id", "title")
+	if err != nil {
+		return err
+	}
+	type plain Connector
 	return json.Unmarshal(val, (*plain)(v), options)
 }
 
