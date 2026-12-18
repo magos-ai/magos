@@ -113,8 +113,7 @@ struct ConnectSheet: View {
   }
 
   private func field(_ prompt: String, text: Binding<String>) -> some View {
-    TextField(prompt, text: text)
-      .sheetField()
+    SheetField(prompt, text: text)
       .onSubmit(submit)
       .disabled(waiting)
   }
