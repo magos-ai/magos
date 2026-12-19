@@ -276,9 +276,9 @@ func TestTurnAfterAQuestionIsCut(t *testing.T) {
 // A resumed Claude Code waits for a user message, not inside its turn: a
 // send after the resume, once written, or the text that the resume wrote,
 // starts a turn that the next restart cuts, and a run that still waits on
-// its question cuts no turn at a second restart. Codex never waits inside its turn: a
-// restart after its question, with no turnEnded, cuts the turn, as the model
-// can work on after the question.
+// its question cuts no turn at a second restart. Codex never waits inside
+// its turn: a restart after its question, with no turnEnded, cuts the turn,
+// as the model can work on after the question.
 func TestResumeEndsTheWaitOfAQuestion(t *testing.T) {
 	// asked gives a session of harness whose turn read its prompt and asked
 	// one question, with its harnessRun.

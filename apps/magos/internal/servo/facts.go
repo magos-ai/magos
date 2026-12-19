@@ -190,9 +190,14 @@ func (s *factState) cut() bool {
 // waitsForPerson reports whether the run waits for the person: no turn runs,
 // no question is open, and no text or answer is unwritten.
 func (s *factState) waitsForPerson() bool {
-	return s.turn == turnIdle &&
-		!slices.ContainsFunc(s.asked, func(q questionItem) bool { return q.reply == nil || !q.wrote }) &&
+	return s.turn == turnIdle && !s.hasOpen() &&
+		!slices.ContainsFunc(s.asked, func(q questionItem) bool { return !q.wrote }) &&
 		!slices.ContainsFunc(s.texts, func(t textItem) bool { return !t.wrote })
+}
+
+// hasOpen reports whether a question has no reply.
+func (s *factState) hasOpen() bool {
+	return slices.ContainsFunc(s.asked, func(q questionItem) bool { return q.reply == nil })
 }
 
 // open reports whether the question q has no reply.

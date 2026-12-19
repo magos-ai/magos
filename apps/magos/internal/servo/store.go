@@ -134,7 +134,7 @@ func (st *servoStore) foldFacts(runs []run) (int64, error) {
 			return 0, fmt.Errorf("read the fact %d of servo.db: %w", last, err)
 		}
 		if !f.known() {
-			return 0, fmt.Errorf("read the facts of servo.db: the fact %d has the unknown kind %q", last, f.Kind)
+			return 0, fmt.Errorf("read the facts of servo.db: this build does not read the fact %d of kind %q", last, f.Kind)
 		}
 		if state := bySession[session]; state != nil {
 			state.apply(last, f)

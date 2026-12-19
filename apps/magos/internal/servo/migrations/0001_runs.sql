@@ -10,6 +10,8 @@ CREATE TABLE facts (
 	session TEXT NOT NULL REFERENCES runs (session) ON DELETE CASCADE,
 	fact TEXT NOT NULL
 );
+-- The cascade and the trim find the facts of a session by it.
+CREATE INDEX facts_session ON facts (session);
 
 -- One row: last is the highest number that the Servo gave, and 0 while it
 -- gave none; core is the id of the core whose welcome it took last, and NULL

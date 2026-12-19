@@ -193,7 +193,7 @@ func (s *servo) took(ses *session, kind string) bool {
 	st := &ses.run.state
 	came := len(st.texts) > 0
 	if kind == "question" {
-		came = !slices.ContainsFunc(st.asked, func(q questionItem) bool { return q.reply == nil })
+		came = !st.hasOpen()
 	}
 	if came {
 		ses.inbox = nil

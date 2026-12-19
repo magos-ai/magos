@@ -154,27 +154,30 @@ func TestFactsGoWithTheirWrite(t *testing.T) {
 	sv := loaded(t, openTestStore(t, dir))
 	assert.EqualValues(t, 3, sv.factSeq, "the highest seq of a fact")
 	want := r
-	want.state = *foldFacts(facts)
+	want.state = *foldAll(facts)
 	assert.Equal(t, []run{want}, sv.runs, "the runs")
 }
 
 // The trim at a turnEnded deletes each earlier fact of the run that keep does
-// not hold, and keeps the turnEnded.
+// not hold, and keeps the turnEnded and the facts of another run.
 func TestTrimKeepsWhatTheStateKeeps(t *testing.T) {
 	st := openTestStore(t, t.TempDir())
+	other := sampleRun()
+	require.NoError(t, st.saveRun(runWrite{sid: other.start.Session, row: &other,
+		facts: storedFacts(1, fact{Kind: kindText, ID: other.start.ID, Text: other.start.Prompt})}))
 	r := sampleRun()
 	sid := r.start.Session
 	q := factQuestion("c", "Q?")
 	s, s2 := uuid.NewV7(), uuid.NewV7()
-	facts := storedFacts(1,
+	facts := storedFacts(2,
 		fact{Kind: kindQuestion, Question: &q},
 		fact{Kind: kindText, ID: s, Text: "S"},
 		fact{Kind: kindWrote, IDs: []uuid.UUID{s}},
 		fact{Kind: kindText, ID: s2, Text: "S2"},
 		fact{Kind: kindTurnEnded},
 	)
-	require.NoError(t, st.saveRun(runWrite{sid: sid, row: &r, facts: facts, trim: 5, keep: []int64{1, 4}}))
-	assert.Equal(t, []int64{1, 4, 5}, factSeqs(t, st), "the seqs of the facts")
+	require.NoError(t, st.saveRun(runWrite{sid: sid, row: &r, facts: facts, trim: 6, keep: []int64{2, 5}}))
+	assert.Equal(t, []int64{1, 2, 5, 6}, factSeqs(t, st), "the seqs of the facts")
 }
 
 // An Ended deletes the facts of its run with its row.
@@ -208,7 +211,7 @@ func TestUnknownFactRefusesTheStore(t *testing.T) {
 	_, err := st.db.Exec(`INSERT INTO facts (seq, session, fact) VALUES (1, ?, '{"kind":"later"}')`, r.start.Session.String())
 	require.NoError(t, err)
 	_, err = st.load()
-	require.ErrorContains(t, err, `the fact 1 has the unknown kind "later"`)
+	require.ErrorContains(t, err, `this build does not read the fact 1 of kind "later"`)
 }
 
 // servo.db and its -wal and -shm files have the mode 0600 (ADR 0015).

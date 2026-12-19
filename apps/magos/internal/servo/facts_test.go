@@ -17,8 +17,8 @@ func factQuestion(callID, text string) protocol.Question {
 	return evs[0]
 }
 
-// foldFacts folds facts into a state: fact i gets the seq i+1.
-func foldFacts(facts []fact) *factState {
+// foldAll folds facts into a state: fact i gets the seq i+1.
+func foldAll(facts []fact) *factState {
 	s := &factState{}
 	for i, f := range facts {
 		s.apply(int64(i+1), f)
@@ -95,7 +95,7 @@ func factCases() []factCase {
 func TestFacts(t *testing.T) {
 	for _, tc := range factCases() {
 		t.Run(tc.name, func(t *testing.T) {
-			s := foldFacts(tc.facts)
+			s := foldAll(tc.facts)
 			re := s.resumption()
 			assert.Equal(t, tc.cut, s.cut(), "cut")
 			assert.Equal(t, tc.waits, s.waitsForPerson(), "waitsForPerson")
@@ -111,7 +111,7 @@ func TestFacts(t *testing.T) {
 func TestResumptionKeepsTheReplyOfAnOpenCall(t *testing.T) {
 	first, second := waiting(entryOf("call-3", "Color?", "red", "blue")), waiting(entryOf("call-3", "Greeting?", "hello (Recommended)", "hi"))
 	reply := replied(first, 1)
-	re := foldFacts([]fact{first, second, reply}).resumption()
+	re := foldAll([]fact{first, second, reply}).resumption()
 	assert.Empty(t, re.text)
 	require.Len(t, re.calls, 1)
 	call := re.calls[0]
@@ -128,8 +128,8 @@ func TestFactsTrimGivesTheSameState(t *testing.T) {
 				continue
 			}
 			t.Run(tc.name, func(t *testing.T) {
-				full := foldFacts(tc.facts)
-				keep := foldFacts(tc.facts[:i+1]).keep()
+				full := foldAll(tc.facts)
+				keep := foldAll(tc.facts[:i+1]).keep()
 				seqs := map[int64]bool{}
 				for _, seq := range keep {
 					seqs[seq] = true
@@ -212,7 +212,7 @@ func TestFactKnown(t *testing.T) {
 func TestFactStateReaders(t *testing.T) {
 	p := uuid.NewV7()
 	open, answered := factQuestion("a", "A?"), factQuestion("b", "B?")
-	s := foldFacts([]fact{
+	s := foldAll([]fact{
 		{Kind: kindText, ID: p, Text: "P"},
 		{Kind: kindQuestion, Question: &open},
 		{Kind: kindQuestion, Question: &answered},
