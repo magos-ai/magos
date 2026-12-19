@@ -73,8 +73,10 @@ update with its diff. A symbol inside a line of text scales with it.
 No text of the content is smaller than the body, but code: a line under
 the title of a row, a hint, a count or a note is body text in a grey of
 our own, #646464 in Light and #9e9e9e in Dark, darker than the grey of
-macOS. The title of a row is semibold, its lines are 3 pt apart, and
-the header of a section is 15 pt in the regular weight. The main agent of a workspace is
+macOS. The title of a row is semibold, except a file in the contents
+of a skill or a plugin. The lines of a row are 3 pt apart, and the
+header of a section is 15 pt in the regular weight. With Increase Contrast on,
+the grey is the one of macOS, which macOS makes stronger. The main agent of a workspace is
 its flame in the workspace's colour in both (PDR 0023).
 
 The window opens a workspace on its main agent. A switch back to a

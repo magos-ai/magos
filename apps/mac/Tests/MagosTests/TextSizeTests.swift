@@ -30,15 +30,17 @@ import Testing
 
 /// A secondary line of the content is #646464 in Light and #9e9e9e in Dark.
 @Test func contentSecondaryIsOurGreyInEachAppearance() {
-  func grey(in name: NSAppearance.Name) -> Int {
-    var value = 0
+  func rgb(in name: NSAppearance.Name) -> [Int] {
+    var value: [Int] = []
     NSAppearance(named: name)!.performAsCurrentDrawingAppearance {
-      value = Int((NSColor.contentSecondary.usingColorSpace(.sRGB)!.redComponent * 255).rounded())
+      let color = NSColor.contentSecondary.usingColorSpace(.sRGB)!
+      value = [color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent]
+        .map { Int(($0 * 255).rounded()) }
     }
     return value
   }
-  #expect(grey(in: .aqua) == 0x64)
-  #expect(grey(in: .darkAqua) == 0x9e)
+  #expect(rgb(in: .aqua) == [0x64, 0x64, 0x64, 0xff])
+  #expect(rgb(in: .darkAqua) == [0x9e, 0x9e, 0x9e, 0xff])
 }
 
 /// ⌘= makes the text bigger, also with Caps Lock on and from the keypad;

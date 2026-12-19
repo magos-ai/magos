@@ -95,8 +95,9 @@ line under the title of a row, a hint, a count or a note is
 `contentFont()` in `.foregroundStyle(.contentSecondary)`, our grey,
 darker than `.secondary`, and never `.caption1`, `.subheadline` or
 `.callout`. The title of a row is `contentFont(weight: .semibold)`,
-and its lines are 3 pt apart. The header of a `Section` in a grouped
-`Form` is `contentFont(.title3)`, 15 pt in the regular weight. A title
+and its lines are 3 pt apart; a file in the contents of a skill or a
+plugin, a path, keeps the regular weight. The header of a `Section` in
+a grouped `Form` is `contentFont(.title3)`, 15 pt in the regular weight. A title
 of a page keeps its larger style, as `.title2`. A symbol inside a line
 of text, as the icon of a `Label`, scales with it. One font at the
 root of a page would scale its controls too, so the modifier goes on

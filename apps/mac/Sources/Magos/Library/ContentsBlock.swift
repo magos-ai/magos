@@ -165,7 +165,7 @@ private struct ContentsRowView: View {
   let row: ContentsRow
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 2) {
+    VStack(alignment: .leading, spacing: 3) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
         Text(row.title).contentFont(weight: row.strong ? .semibold : .regular).lineLimit(1)
         if !row.tag.isEmpty {
