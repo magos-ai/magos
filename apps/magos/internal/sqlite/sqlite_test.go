@@ -17,8 +17,6 @@ func TestMigrationsAreNumbered(t *testing.T) {
 	require.Error(t, checkNumbers([]string{"0001_a.sql", "0001_b.sql"}), "a copy must fail")
 }
 
-// A path with a character that a URI gives a meaning, as ?, # or %, opens
-// the file at that path, with the mode 0600.
 // A relative path must not read as a URI host: file://rel/servo.db is refused.
 func TestOpenTakesARelativePath(t *testing.T) {
 	migrations := fstest.MapFS{"0001_init.sql": {Data: []byte("CREATE TABLE x (a INTEGER);")}}
@@ -32,6 +30,8 @@ func TestOpenTakesARelativePath(t *testing.T) {
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm(), "the mode of the file")
 }
 
+// A path with a character that a URI gives a meaning, as ?, # or %, opens
+// the file at that path, with the mode 0600.
 func TestOpenTakesThePathAsItIs(t *testing.T) {
 	migrations := fstest.MapFS{"0001_init.sql": {Data: []byte("CREATE TABLE x (a INTEGER);")}}
 	for _, name := range []string{"q?mark", "pct%41", "hash#x"} {

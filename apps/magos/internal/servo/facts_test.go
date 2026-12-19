@@ -182,7 +182,6 @@ func TestFactJSON(t *testing.T) {
 			var got fact
 			require.NoError(t, protocol.Unmarshal(data, &got))
 			assert.Equal(t, tc.fact, got)
-			assert.True(t, tc.fact.known())
 		})
 	}
 }

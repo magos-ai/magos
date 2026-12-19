@@ -337,6 +337,10 @@ Bad:
   - An old group that is still there `termWait` after its SIGKILL, as a
     process in uninterruptible sleep, gets no longer wait: its run
     resumes beside it.
+  - A kill after the prompt went to Claude Code and before the Servo
+    read its first `init` line starts the session again with its prompt
+    and a new session id, with no text of a cut turn. The old process
+    can do its first steps until the next start stops it.
   - A line that the harness wrote and the Servo read but did not store
     is lost. The gap is one transaction long.
   - An adapter records `wrote` after it gives the line to the writer of

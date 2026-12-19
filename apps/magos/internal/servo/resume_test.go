@@ -624,6 +624,36 @@ func TestCrashLoopEnds(t *testing.T) {
 	})
 }
 
+// A cut turn that resumes after more than a quick resume's time starts the
+// count again: its row holds 1, not the old count plus 1.
+func TestSlowResumeResetsTheQuickCount(t *testing.T) {
+	s, _, _ := connected(t, Config{})
+	r := newRun(claudeStart())
+	r.quick, r.resume = maxQuickResumes-1, time.Now().Add(-2*time.Minute).UnixMilli()
+	ses := addRun(t, s, r, cutFact)
+	s.mu.Lock()
+	_, ok := s.prepareResume(ses)
+	s.mu.Unlock()
+	require.True(t, ok, "the run resumes, and does not end as a crash loop")
+	assert.Equal(t, 1, rowOf(t, s, r.start.Session).quick, "the quick resumes")
+}
+
+// Another event of a harness after a turn ended makes the run active: a
+// restart cuts that turn.
+func TestEventAfterTheEndOfATurnMakesTheRunActive(t *testing.T) {
+	s, _, _ := connected(t, Config{})
+	r := newRun(claudeStart())
+	r.own = true
+	ses := addRun(t, s, r, idleFact)
+	require.True(t, s.emit(r.start.Session, protocol.AgentText{Text: "More."}))
+	assert.Equal(t, turnRunning, rowOf(t, s, r.start.Session).state.turn, "the turn of the run")
+	s.mu.Lock()
+	re, ok := s.prepareResume(ses)
+	s.mu.Unlock()
+	require.True(t, ok)
+	assert.True(t, strings.HasPrefix(re.text, cutTurnText), "the first message of the resume")
+}
+
 // A resume makes the trees of the skills and plugins of the session again:
 // the start of the Servo emptied extensions/sessions.
 func TestResumeMakesTheTreesAgain(t *testing.T) {
@@ -817,7 +847,10 @@ func TestHarnessThatEndsAtTheStopOfTheServoResumes(t *testing.T) {
 	gone := ses.ended
 	s.mu.Unlock()
 	assert.False(t, gone, "the session ended")
-	rowOf(t, s, m.Session)
+	s.mu.Lock()
+	queued := len(s.queue)
+	s.mu.Unlock()
+	assert.Zero(t, queued, "the events of the session")
 }
 
 // A harness that ends by itself just before a stop of the Servo ends as
