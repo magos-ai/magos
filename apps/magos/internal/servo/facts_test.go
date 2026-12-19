@@ -74,6 +74,13 @@ func factCases() []factCase {
 		{"withdrawn after the turn", []fact{ask(q, true), bare(kindTurnEnded), withdrawn(q)}, false, true, "", 0, done},
 		{"codex question", []fact{text(p, "P"), wrote(p), ask(q, false)}, true, false, cutTurnText, 1, stopped},
 		{"codex question after the turn", []fact{text(p, "P"), wrote(p), ask(q, false), bare(kindTurnEnded)}, false, false, "", 1, stopped},
+		{"resume resets written", []fact{ask(q, true), text(s, "S"), wrote(s), bare(kindResume), wrote(s)}, true, false,
+			cutTurnText + "\n\n" + sentText + "\n\nS", 1, stopped},
+		{"answer read at a turn end", []fact{text(p, "P"), wrote(p), ask(q, false), reply(q), bare(kindTurnEnded)}, false, false,
+			sentText + "\n\nQ?: yes", 0, stopped},
+		{"stop before a turn end", []fact{text(p, "P"), wrote(p), bare(kindStop), bare(kindTurnEnded)}, false, true, "", 0, done},
+		{"answer takes the order of its reply", []fact{ask(q, false), bare(kindTurnEnded), text(s, "S"), reply(q)}, false, false,
+			sentText + "\n\nS\n\nQ?: yes", 0, stopped},
 		{"active while idle", []fact{bare(kindTurnEnded), bare(kindActive)}, true, false, cutTurnText, 0, stopped},
 		{"cut resume", []fact{text(p, "P"), wrote(p), bare(kindResume)}, true, false, cutTurnText + "\n\n" + sentText + "\n\nP", 0, stopped},
 	}
@@ -122,30 +129,63 @@ func TestFactsTrimGivesTheSameState(t *testing.T) {
 }
 
 func TestFactJSON(t *testing.T) {
+	const one, two = "00000000-0000-7000-8000-000000000001", "00000000-0000-7000-8000-000000000002"
+	id := uuid.MustParse(one)
 	q := factQuestion("c", "Q?")
+	q.ID = uuid.MustParse(two)
 	text := "because"
-	facts := []fact{
-		{Kind: kindText, ID: uuid.NewV7(), Text: "hello"},
-		{Kind: kindReply, Reply: &protocol.Reply{ID: uuid.NewV7(), Session: uuid.NewV7(), Question: q.ID, Options: []int64{0}, Text: &text}},
-		{Kind: kindStop},
-		{Kind: kindWrote, IDs: []uuid.UUID{uuid.NewV7(), uuid.NewV7()}},
-		{Kind: kindQuestion, Question: &q, InTurn: true},
-		{Kind: kindWithdrawn, IDs: []uuid.UUID{q.ID}},
-		{Kind: kindTurnEnded},
-		{Kind: kindActive},
-		{Kind: kindResume},
+	tests := []struct {
+		fact fact
+		json string
+	}{
+		{fact{Kind: kindText, ID: id, Text: "hello"}, `{"kind":"text","id":"` + one + `","text":"hello"}`},
+		{fact{Kind: kindReply, Reply: &protocol.Reply{ID: id, Session: id, Question: q.ID, Options: []int64{0}, Text: &text}},
+			`{"kind":"reply","reply":{"t":"reply","id":"` + one + `",` +
+				`"session":"` + one + `","question":"` + two + `","options":[0],"text":"because"}}`},
+		{fact{Kind: kindStop}, `{"kind":"stop"}`},
+		{fact{Kind: kindWrote, IDs: []uuid.UUID{id, q.ID}}, `{"kind":"wrote","ids":["` + one + `","` + two + `"]}`},
+		{fact{Kind: kindQuestion, Question: &q, InTurn: true},
+			`{"kind":"question","question":{"kind":"question","id":"` + two + `","header":"Pick","text":"Q?",` +
+				`"form":{"kind":"choice","options":[{"label":"yes","description":"","recommended":false}],"multiple":false,"freeText":true},` +
+				`"secret":false,"attachments":[],"callId":"c"},"inTurn":true}`},
+		{fact{Kind: kindWithdrawn, IDs: []uuid.UUID{q.ID}}, `{"kind":"withdrawn","ids":["` + two + `"]}`},
+		{fact{Kind: kindTurnEnded}, `{"kind":"turnEnded"}`},
+		{fact{Kind: kindActive}, `{"kind":"active"}`},
+		{fact{Kind: kindResume}, `{"kind":"resume"}`},
 	}
-	for _, f := range facts {
-		t.Run(string(f.Kind), func(t *testing.T) {
-			data, err := protocol.Marshal(f)
+	for _, tc := range tests {
+		t.Run(string(tc.fact.Kind), func(t *testing.T) {
+			data, err := protocol.Marshal(tc.fact)
 			require.NoError(t, err)
+			assert.Equal(t, tc.json, string(data))
 			var got fact
 			require.NoError(t, protocol.Unmarshal(data, &got))
-			assert.Equal(t, f, got)
-			assert.True(t, f.known())
+			assert.Equal(t, tc.fact, got)
+			assert.True(t, tc.fact.known())
 		})
 	}
-	assert.False(t, fact{Kind: "later"}.known())
+}
+
+func TestFactKnown(t *testing.T) {
+	q := factQuestion("c", "Q?")
+	id := uuid.NewV7()
+	for name, f := range map[string]fact{
+		"text":      {Kind: kindText, ID: id},
+		"reply":     {Kind: kindReply, Reply: &protocol.Reply{}},
+		"question":  {Kind: kindQuestion, Question: &q},
+		"wrote":     {Kind: kindWrote},
+		"withdrawn": {Kind: kindWithdrawn},
+	} {
+		assert.True(t, f.known(), name)
+	}
+	for name, f := range map[string]fact{
+		"a kind of a later build": {Kind: "later"},
+		"a reply with no reply":   {Kind: kindReply},
+		"a question with none":    {Kind: kindQuestion},
+		"a text with a nil id":    {Kind: kindText, Text: "hello"},
+	} {
+		assert.False(t, f.known(), name)
+	}
 }
 
 func TestFactStateReaders(t *testing.T) {

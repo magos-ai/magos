@@ -37,10 +37,18 @@ type fact struct {
 	IDs      []uuid.UUID        `json:"ids,omitzero"`      // wrote and withdrawn: the ids of the texts and of the questions
 }
 
-// known reports whether the kind of f is one that this build knows.
+// known reports whether f is a fact that this build can apply: its kind is
+// known, and it has the field that its kind needs. A wrote or a withdrawn with
+// no ids is valid.
 func (f fact) known() bool {
 	switch f.Kind {
-	case kindText, kindReply, kindStop, kindWrote, kindQuestion, kindWithdrawn, kindTurnEnded, kindActive, kindResume:
+	case kindText:
+		return f.ID != uuid.UUID{}
+	case kindReply:
+		return f.Reply != nil
+	case kindQuestion:
+		return f.Question != nil
+	case kindStop, kindWrote, kindWithdrawn, kindTurnEnded, kindActive, kindResume:
 		return true
 	}
 	return false
@@ -136,6 +144,8 @@ func (s *factState) apply(seq int64, f fact) {
 }
 
 // wrote marks each unwritten text and each unwritten answer of ids as written.
+// It also changes turn and waits: a marked item starts a turn from idle, and an
+// answer that is written ends its wait.
 func (s *factState) wrote(ids []uuid.UUID) {
 	marked := false
 	for i := range s.texts {
