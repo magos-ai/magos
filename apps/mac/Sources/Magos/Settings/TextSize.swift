@@ -56,6 +56,31 @@ private struct ContentFont: ViewModifier {
   }
 }
 
+extension NSColor {
+  /// The grey of a secondary line of the content, as the line under the
+  /// title of a row, a hint or a note: #646464 in Light and #9e9e9e in
+  /// Dark, darker than `secondaryLabelColor` (#149). With Increase
+  /// Contrast on, it is `secondaryLabelColor`, which macOS makes stronger.
+  static var contentSecondary: NSColor {
+    NSColor(name: nil) { appearance in
+      let grey: CGFloat
+      switch appearance.bestMatch(from: [
+        .aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua,
+      ]) {
+      case .accessibilityHighContrastAqua?, .accessibilityHighContrastDarkAqua?:
+        return .secondaryLabelColor
+      case .darkAqua?: grey = 0x9e
+      default: grey = 0x64
+      }
+      return NSColor(srgbRed: grey / 255, green: grey / 255, blue: grey / 255, alpha: 1)
+    }
+  }
+}
+
+extension ShapeStyle where Self == Color {
+  static var contentSecondary: Color { Color(nsColor: .contentSecondary) }
+}
+
 /// View › Make Text Bigger (⌘+), Make Text Smaller (⌘−) and Make Text Normal
 /// Size (⌘0), the words of Messages. A command that cannot run is dimmed.
 struct TextSizeCommands: Commands {

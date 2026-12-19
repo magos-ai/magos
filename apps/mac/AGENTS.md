@@ -90,18 +90,25 @@ The text of the content scales by the app's own text size (#137), as
 in Messages and Mail: the centre of the window, the pages of a tab, and
 the chat. Each such text goes through `contentFont(_:weight:)` of
 `Settings/TextSize.swift`, on the text or on a container that holds
-only text, with the macOS text style that it had, as `.caption1` for
-`.caption`. A symbol inside a line of text, as the icon of a `Label`,
-scales with it. One font at the root of a page would scale its
-controls too, so the modifier goes on the text. The header of a
-`Section` in a grouped `Form` is `contentFont(weight: .semibold)`: the
-style `.headline` of macOS is bolder. A chrome view (the rail, the
+only text. No text of the content is smaller than the body (#149): a
+line under the title of a row, a hint, a count or a note is
+`contentFont()` in `.foregroundStyle(.contentSecondary)`, our grey,
+darker than `.secondary`, and never `.caption1`, `.subheadline` or
+`.callout`. The title of a row is `contentFont(weight: .semibold)`,
+and its lines are 3 pt apart; a file in the contents of a skill or a
+plugin, a path, keeps the regular weight. The header of a `Section` in
+a grouped `Form` is `contentFont(.title3)`, 15 pt in the regular weight. A title
+of a page keeps its larger style, as `.title2`. A symbol inside a line
+of text, as the icon of a `Label`, scales with it. One font at the
+root of a page would scale its controls too, so the modifier goes on
+the text. A chrome view (the rail, the
 tabs, the toolbar, the inspector, the bars, the sheets, the tray and
 the Settings window), a control and a picture do not use it: they keep
 the size of macOS. The text that a sheet shows to read is content:
 the block of the contents of a skill or a plugin, and the changes of an
 update with its diff (#94). The title of the sheet, its fields and its
-buttons stay chrome. Code is `contentFont(_:monospaced: true)`.
+buttons stay chrome. Code is `contentFont(.subheadline, monospaced: true)`:
+the one text of the content smaller than the body.
 
 ## Agent skills
 

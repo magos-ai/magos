@@ -119,8 +119,8 @@ and in the centre (ADR 0013).
     counts of a diff (`DiffSummary.swift`), what runs (`Runs.swift`) and
     the groups of the contents (`Contents.swift`), import no SwiftUI.
     `Settings/` holds the Settings window, and the text size of the
-    content (`TextSize.swift`): its steps, its one modifier and its
-    commands.
+    content (`TextSize.swift`): its steps, its one modifier, the grey of
+    a secondary line and its commands.
     `Characters/` plays the Rive characters: `CharacterTheme.swift`
     loads the built-in theme, whose two files `flame/` links from
     `themes/flame/`, `AgentCharacter.swift` is the view of one

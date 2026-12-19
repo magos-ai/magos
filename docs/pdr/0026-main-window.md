@@ -69,7 +69,14 @@ pages of a tab and the chat. The pictures, the controls, the rail, the
 tabs, the toolbar, the panel, the sheets, the tray and the Settings
 window keep the size of macOS, but the text that a sheet shows to read
 scales: the contents of a skill or a plugin, and the changes of an
-update with its diff. A symbol inside a line of text scales with it. The main agent of a workspace is
+update with its diff. A symbol inside a line of text scales with it.
+No text of the content is smaller than the body, but code: a line under
+the title of a row, a hint, a count or a note is body text in a grey of
+our own, #646464 in Light and #9e9e9e in Dark, darker than the grey of
+macOS. The title of a row is semibold, except a file in the contents
+of a skill or a plugin. The lines of a row are 3 pt apart, and the
+header of a section is 15 pt in the regular weight. With Increase Contrast on,
+the grey is the one of macOS, which macOS makes stronger. The main agent of a workspace is
 its flame in the workspace's colour in both (PDR 0023).
 
 The window opens a workspace on its main agent. A switch back to a
@@ -159,6 +166,13 @@ page #115.
   read in a sheet scales, as the contents of a skill and a diff of a
   thousand lines are read as the content is; the title of the sheet,
   its fields, its buttons and the dialogs of macOS do not.
+- The owner's choices on 2026-12-19, in #149, on a throwaway build of
+  the live app with a panel of knobs: the lines under the title of a
+  row at the size of the body and in a darker grey, as Grok shows
+  them; the title of a row semibold; the header of a section 15 pt
+  regular. Measured before: the body of 13 pt matched Raycast and Grok,
+  and the lines of 10 pt in the grey of macOS, about 4:1, were the gap.
+  Declined: a regular title of a row, as Grok's, and the grey of macOS.
 - The owner's choices on 2026-12-06, in the brainstorm of #104: three
   levels, a workspace, its projects and the agents of a project; the
   switcher of workspaces on top of the rail, and the projects on the
