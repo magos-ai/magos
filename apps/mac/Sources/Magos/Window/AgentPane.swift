@@ -26,14 +26,14 @@ struct AgentPane: View {
         .onTapGesture { poke += 1 }
         Text(status.line.isEmpty ? status.caption : "\(status.caption) · \(status.line)")
           .contentFont()
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.contentSecondary)
           .lineLimit(2)
         if let newProject {
           Text(
             "Make a project with “+” when a direction needs its own repositories, agents and memory."
           )
           .contentFont()
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.contentSecondary)
           .padding(.top, 8)
           Button("New project", action: newProject)
         }
@@ -41,7 +41,7 @@ struct AgentPane: View {
         Image(systemName: "tray")
           .font(.system(size: 64))
           .foregroundStyle(.tertiary)
-        Text("Tasks of no workspace").contentFont().foregroundStyle(.secondary)
+        Text("Tasks of no workspace").contentFont().foregroundStyle(.contentSecondary)
       }
     }
     .multilineTextAlignment(.center)
@@ -69,7 +69,7 @@ struct TaskPage: View {
         }
         if !session.connected && !hasEnded(session.status) {
           Label("Its computer is not connected", systemImage: "bolt.horizontal.circle")
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.contentSecondary)
         }
       } header: {
         Text(displayTitle(session))

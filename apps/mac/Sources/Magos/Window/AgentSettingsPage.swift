@@ -40,7 +40,7 @@ struct AgentSettingsPage: View {
       } header: {
         VStack(alignment: .leading, spacing: 18) {
           head
-          Text(project == nil ? "Connected" : "Connected to \(name)").contentFont(weight: .semibold)
+          Text(project == nil ? "Connected" : "Connected to \(name)").contentFont(.title3)
         }
       } footer: {
         HStack {
@@ -49,7 +49,7 @@ struct AgentSettingsPage: View {
               ? "Each project of \(workspace.name) gets these."
               : "The agents of \(name) use these first."
           )
-          .contentFont(.caption1).foregroundStyle(.secondary)
+          .contentFont().foregroundStyle(.contentSecondary)
           Spacer()
           // An older core names no connector: nothing to connect with.
           if !workspaces.connectors.isEmpty {
@@ -66,11 +66,11 @@ struct AgentSettingsPage: View {
             Empty(title: "\(workspace.name) has nothing connected.", text: nil)
           }
         } header: {
-          Text("From \(workspace.name)").contentFont(weight: .semibold)
+          Text("From \(workspace.name)").contentFont(.title3)
         } footer: {
           HStack {
             Text("Each project of \(workspace.name) gets these.")
-              .contentFont(.caption1).foregroundStyle(.secondary)
+              .contentFont().foregroundStyle(.contentSecondary)
             Spacer()
             Button("Change in \(workspace.name) ›", action: openWorkspacePage)
               .buttonStyle(.link)
@@ -104,7 +104,7 @@ struct AgentSettingsPage: View {
             ? "The main agent of the workspace \(workspace.name)"
             : "The main agent of the project \(name), in \(workspace.name)"
         )
-        .contentFont(.caption1).foregroundStyle(.secondary)
+        .contentFont().foregroundStyle(.contentSecondary)
       }
     }
   }
@@ -139,14 +139,14 @@ private struct GrantRow: View {
             RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(.quaternary)
           }
           .accessibilityHidden(true)
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 3) {
           Text(grant.resource).contentFont(weight: .semibold).lineLimit(1).truncationMode(.middle)
           Text(
             [connector?.title ?? grant.connector, kind].compactMap(\.self).joined(separator: " · ")
           )
-          .contentFont(.caption1).foregroundStyle(.secondary).lineLimit(1)
+          .contentFont().foregroundStyle(.contentSecondary).lineLimit(1)
           if !grant.hint.isEmpty {
-            Text(grant.hint).contentFont(.caption1).foregroundStyle(.secondary).lineLimit(1)
+            Text(grant.hint).contentFont().foregroundStyle(.contentSecondary).lineLimit(1)
           }
         }
         Spacer()
@@ -170,7 +170,7 @@ private struct GrantRow: View {
         .frame(width: 28)
       }
       if owner != nil, let refusal = workspaces.refusals[grant.id] {
-        Text(refusal).contentFont(.caption1).foregroundStyle(.red)
+        Text(refusal).contentFont().foregroundStyle(.red)
       }
     }
     .padding(.vertical, 4)
@@ -219,7 +219,7 @@ struct Empty: View {
     VStack(spacing: 4) {
       Text(title).contentFont(weight: .semibold)
       if let text {
-        Text(text).contentFont(.caption1).foregroundStyle(.secondary)
+        Text(text).contentFont().foregroundStyle(.contentSecondary)
       }
     }
     .multilineTextAlignment(.center)

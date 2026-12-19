@@ -25,7 +25,7 @@ struct ContentsBlock: View {
         ContentsGroupView(group: group, cut: group.title == "Files" && answer.filesCut == true)
       }
       if let other = otherLine(answer) {
-        Text(other).contentFont(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 10)
+        Text(other).contentFont().foregroundStyle(.contentSecondary).padding(.horizontal, 10)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -45,7 +45,7 @@ struct RunsNote: View {
       Image(systemName: "apple.terminal").foregroundStyle(runsInk).accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 2) {
         Text(title).contentFont(weight: .semibold)
-        ForEach(lines, id: \.self) { Text($0).contentFont(.callout) }
+        ForEach(lines, id: \.self) { Text($0).contentFont() }
       }
     }
     .padding(.vertical, 10)
@@ -81,11 +81,11 @@ private struct ContentsHead: View {
         .accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 2) {
         Text(answer.name ?? "").contentFont(.title3, weight: .semibold)
-        Text(contentsLine(answer, pages: pages)).contentFont(.callout).foregroundStyle(.secondary)
+        Text(contentsLine(answer, pages: pages)).contentFont().foregroundStyle(.contentSecondary)
         if let description = answer.description, !description.isEmpty {
-          Text(description).contentFont(.callout).padding(.top, 4)
+          Text(description).contentFont().padding(.top, 4)
         }
-        Text(source).contentFont(.subheadline).foregroundStyle(.secondary).padding(.top, 2)
+        Text(source).contentFont().foregroundStyle(.contentSecondary).padding(.top, 2)
       }
     }
   }
@@ -101,8 +101,8 @@ private struct ContentsGroupView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack(alignment: .firstTextBaseline, spacing: 6) {
-        Text(group.title).contentFont(weight: .semibold).accessibilityAddTraits(.isHeader)
-        Text("\(group.rows.count)").contentFont(.callout).foregroundStyle(.secondary)
+        Text(group.title).contentFont(.title3).accessibilityAddTraits(.isHeader)
+        Text("\(group.rows.count)").contentFont().foregroundStyle(.contentSecondary)
         Spacer()
         if let toggle {
           Button(toggle) { open.toggle() }.buttonStyle(.link).font(.callout)
@@ -111,7 +111,7 @@ private struct ContentsGroupView: View {
       .padding(.horizontal, 10)
       if cut {
         Text("Magos lists only the first \(group.rows.count) files of this folder.")
-          .contentFont(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 10)
+          .contentFont().foregroundStyle(.contentSecondary).padding(.horizontal, 10)
       }
       if case .closed = group.fold, !open {
       } else {
@@ -149,7 +149,7 @@ private struct ContentsGroupView: View {
       }
       if more > 0 {
         Divider()
-        Text("and \(more) more").foregroundStyle(.secondary)
+        Text("and \(more) more").contentFont().foregroundStyle(.contentSecondary)
           .padding(.vertical, 7).padding(.horizontal, 10)
           .frame(maxWidth: .infinity, alignment: .leading)
       }
@@ -169,14 +169,14 @@ private struct ContentsRowView: View {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
         Text(row.title).contentFont(weight: row.strong ? .semibold : .regular).lineLimit(1)
         if !row.tag.isEmpty {
-          Text(row.tag).contentFont(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+          Text(row.tag).contentFont().foregroundStyle(.contentSecondary).lineLimit(1)
         }
       }
       if !row.detail.isEmpty {
         if row.code {
           Text(row.detail).contentFont(.subheadline, monospaced: true)
         } else {
-          Text(row.detail).contentFont(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+          Text(row.detail).contentFont().foregroundStyle(.contentSecondary).lineLimit(1)
         }
       }
     }

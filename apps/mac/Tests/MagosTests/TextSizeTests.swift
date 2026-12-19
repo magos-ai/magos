@@ -28,6 +28,19 @@ import Testing
   #expect(TextSize.step(from: 40, by: -1) == nil)
 }
 
+/// A secondary line of the content is #646464 in Light and #9e9e9e in Dark.
+@Test func contentSecondaryIsOurGreyInEachAppearance() {
+  func grey(in name: NSAppearance.Name) -> Int {
+    var value = 0
+    NSAppearance(named: name)!.performAsCurrentDrawingAppearance {
+      value = Int((NSColor.contentSecondary.usingColorSpace(.sRGB)!.redComponent * 255).rounded())
+    }
+    return value
+  }
+  #expect(grey(in: .aqua) == 0x64)
+  #expect(grey(in: .darkAqua) == 0x9e)
+}
+
 /// ⌘= makes the text bigger, also with Caps Lock on and from the keypad;
 /// ⇧⌘=, the ⌘+ of the menu, ⌥⌘=, ⌃⌘= and ⌘- do not.
 @Test func commandEqualsIsTheBiggerKey() {

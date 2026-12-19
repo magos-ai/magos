@@ -160,7 +160,7 @@ struct MainView: View {
       if let session = store.overview.sessions.first(where: { $0.id == id }) {
         TaskPage(session: session)
       } else {
-        Text("This task is gone.").contentFont().foregroundStyle(.secondary)
+        Text("This task is gone.").contentFont().foregroundStyle(.contentSecondary)
       }
     case .settings:
       if let workspace = places.shownWorkspace {
@@ -194,7 +194,7 @@ struct MainView: View {
       // "Personal".
       Text("No workspaces yet.")
         .contentFont()
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.contentSecondary)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     } else {
       // Before the first welcome, and while the first add waits. Before the
@@ -213,7 +213,7 @@ struct MainView: View {
               ? "Making “Personal”…" : "Making the workspace…"
           )
           .contentFont()
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.contentSecondary)
         }
       }
       .multilineTextAlignment(.center)
