@@ -55,8 +55,9 @@ SQL.
 A fact goes in the transaction that writes its cause: a `text`,
 `reply` or `stop` with its `taken`, a `question`, `turnEnded` or
 `active` with its event, a `wrote`, a `withdrawn` and a `resume` in a
-transaction of its own. The Servo stores a fact, then applies it, as
-the core does. An event that gives no fact writes no row of the run,
+transaction of its own. The Servo applies a fact and stores it in the
+same hold of `s.mu`; a write that fails stops the Servo, as today, so
+no code reads the state after it. An event that gives no fact writes no row of the run,
 but an event of the script that moves its step writes the row with
 it: the cost "each event writes the row of its run" of ADR 0018 goes.
 
