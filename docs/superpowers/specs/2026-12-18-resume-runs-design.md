@@ -241,6 +241,9 @@ until the run starts again with no session of its harness (*A
 resume*): then it is a new id. The adapter of Claude Code takes the
 harness id from the run, not from the session.
 
+Replaced by `2026-12-19-run-journal-design.md`: the state of a run
+below, its writes, and the rule of a cut turn.
+
 The state of a run is what a resume needs:
 
 - whether the harness has its own session yet: Claude Code from its

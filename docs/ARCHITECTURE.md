@@ -68,7 +68,8 @@ and in the centre (ADR 0013).
     inspection to a Servo. In the Servo, `git.go` runs git,
     `extensions.go` keeps the mirrors and writes a tree, `tree.go` reads
     a tree, and `inspect.go` answers an inspection; `store.go` keeps
-    `servo.db`, `runs.go` holds the state of a run that a resume needs,
+    `servo.db`, `runs.go` holds the row of a run, `facts.go` holds the
+    facts of a run and the state that they give for a resume,
     `resume.go` resumes a run and stops the harness that a killed Servo
     left, and `procstart_darwin.go` and `procstart_linux.go` read the
     start time of a process (ADR 0018).

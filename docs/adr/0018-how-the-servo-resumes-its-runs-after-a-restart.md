@@ -23,8 +23,8 @@ during a tool call (anthropics/claude-code#18880). In #14, 5 kills
 during a Bash call or a command came back with the right state for each
 harness, on Claude Code 2.1.352 and on Codex 0.179.0.
 
-The owner decided the shape on 2026-12-18, in the design of #14. What
-the person sees is PDR 0028.
+The owner decided the shape on 2026-12-18, in the design of #14, and
+the facts of a run on 2026-12-19. What the person sees is PDR 0028.
 
 ## Options considered
 
@@ -35,14 +35,24 @@ the person sees is PDR 0028.
   prompt, the open questions and the state to the Servo at each
   restart, and the protocol would need a new `start`.
 - The store in SQLite, `servo.db`: chosen by the owner. One transaction
-  writes an event and the new state of its run, and a kill leaves no
-  half line. It adds no dependency.
+  writes an event and the facts of its run, and a kill leaves no half
+  line. It adds no dependency.
 - The store in files, JSONL for the queue and JSON for each run:
   dropped. The guard against a half line, the rewrite at each ack and
   the write through a temporary file would be our own code.
 - The store in memory, as before: dropped by the owner. A question or
   the end of a turn in the last 1 to 3 s before a crash is lost, and the
   resumed session does not ask again.
+- The state of a run as facts in their order, which one function
+  applies: chosen by the owner on 2026-12-19. The state at a load is
+  the facts applied in order.
+- The state of a run as flags that the code of the Servo changed in 8
+  places: dropped by the owner on 2026-12-19. The 3 rounds of the
+  review of #14 and the read of Codex found 10 wrong results in them,
+  and a patch for each one added a flag or a rule to the 8 places.
+- The facts of a run kept whole until the run ends: dropped. They keep
+  each text of the person after the harness read it, and a resume needs
+  only the facts that the state keeps.
 - A stop of the old harness by a record of its process: chosen by the
   owner.
 - A guard process for each session, which stops the group when the
@@ -63,56 +73,122 @@ Servo.
 
 - **The store.** `servo.db` opens through `internal/sqlite`, with the
   same open and migrations as `core.db` (ADR 0005). The migrations of
-  the Servo are in `internal/servo/migrations`. Three tables:
+  the Servo are in `internal/servo/migrations`. Four tables:
   - `queue`: each event that the core has not acked, by its number, as
     one line of the protocol;
   - `runs`: one row for each session that has not ended, as JSON;
+  - `facts`: each fact of a run that a resume needs, as JSON, by its
+    `seq`. One counter of the Servo gives the `seq`, so it is also the
+    order of the facts of each run. The `session` of a fact references
+    `runs` with `ON DELETE CASCADE`, and the index `facts_session`
+    finds the facts of a session;
   - `numbers`: one row with `last`, the highest number that the Servo
     gave, and `core`, the id of the core whose welcome it took last.
 
   The type `servoStore` in `store.go` is the only code that touches the
-  file.
+  file: `facts.go` holds no SQL.
 
 - **A run.** Its row holds the `start` that made it, the harness id
-  (the session id of Claude Code, the thread id of Codex), the process
-  id of its harness and the start time of that process, the count of
-  its quick resumes and the time of the last one, and the state that a
-  resume needs (`runs.go`):
-  - whether the harness has its own session: Claude Code from its first
-    `init` line, Codex from the answer to `thread/start`;
-  - whether the session waits for the person after a turn;
-  - whether a stop was taken;
-  - each question that the Servo emitted and that is open, or whose
-    answer the harness has not read, with the reply that it took, and
-    whether the turn that runs waits inside itself for the answer: a
-    turn of Claude Code or of the script waits for the `question` that
-    it asked, until a `turnEnded` or a resume;
-  - the texts of the person that the harness can lack: the prompt, the
-    text of each send, and the answer of each call whose questions all
-    have their replies;
-  - an order number of each send and each reply, from a counter of the
-    run, which it gets when the Servo takes it;
-  - for the script of the tests, the next step.
+  (the session id of Claude Code, the thread id of Codex), whether the
+  harness has its own session (Claude Code from its first `init` line,
+  Codex from the answer to `thread/start`), the process id of its
+  harness and the start time of that process, the count of its quick
+  resumes and the time of the last one, and for the script of the tests
+  the next step (`runs.go`). The rest of the state that a resume needs
+  comes from the facts of the run (`facts.go`). A fact says what
+  happened, and nothing of what it means:
+  - `text`: the Servo took the start, with its prompt, or a send that
+    the session takes, with its text;
+  - `reply`: the Servo took the reply to an open question;
+  - `stop`: the Servo took a stop;
+  - `wrote`: an adapter wrote texts or answers to the harness, with
+    their ids: Claude Code its line on stdin, as a user message or a
+    `control_response`, and Codex the `turn/start` that carries it;
+  - `question`: the harness asked, with the question, and `inTurn` when
+    the turn waits inside itself for the answer, as a turn of Claude
+    Code and of the script does;
+  - `withdrawn`: Claude Code took a call back (`control_cancel_request`),
+    with the ids of its questions;
+  - `turnEnded`: the harness ended its turn;
+  - `active`: another event of the harness while no turn runs;
+  - `resume`: the Servo resumes the run.
 
-  An adapter marks a text as written when it writes it: Claude Code its
-  line on stdin, Codex the `turn/start` that carries it. The script of
-  the tests writes to no harness, so it marks its texts itself, as it
-  takes them. At a `turnEnded` and at a `question`, the state drops
-  each text that was written, and each answered question whose answer
-  was written: the turn read them.
+  The kinds and their fields are a stored contract: a later build adds
+  a kind and never changes one.
+
+  The state of a run holds its turn: `idle`, `running`, or `waiting`
+  with the ids of the questions that the turn waits on. It holds the
+  texts of the person that the harness can lack, each with whether it
+  was written; each question that is open, or whose answer the harness
+  has not read, with its reply and whether its answer was written; and
+  the stop. A new run is `idle`. One function, `apply`, changes the
+  state by one fact, and no other code changes it:
+  - `text` keeps the text, `reply` gives its open question the reply,
+    and `stop` keeps the stop.
+  - `wrote` marks each text and each answer of its ids as written. From
+    `idle`, the turn runs when it marked one. From `waiting`, each
+    question of its ids that has its reply leaves the wait, and the
+    turn runs when no question is left. A turn that runs stays running.
+  - `question` and `turnEnded` drop each text and each answer that was
+    written: the turn read them. Then `question` keeps its question:
+    with `inTurn` the turn waits for it, else the turn runs.
+    `turnEnded` makes the turn `idle`.
+  - `withdrawn` drops its questions, and they leave the wait. A turn
+    that waited runs when no question is left.
+  - `active` makes the turn run.
+  - `resume` makes a turn that waited `idle`, and a turn that runs
+    stays running. No text or answer counts as written: the new process
+    of the harness did not get them.
+
+  So a send that Claude Code gets while it waits on its question does
+  not end the wait: Claude Code reads it after the answer. A second
+  write of a text that a turn read marks nothing, and starts no turn.
+
+  A run waits for the person when its turn is `idle`, no question is
+  open, and each text and answer was written. The script of the tests
+  takes a send only then; Claude Code and Codex take one at any time. A
+  run takes a reply while its question is open, so a reply to a
+  question that was withdrawn changes nothing. The script writes to no
+  harness: at its start, at a resume and at each step that takes a send
+  or a reply, it records `wrote` for each text and answer that the run
+  keeps, as an adapter writes them.
 
 - **The writes.** Each event of a session that has not ended goes into
-  `queue` with `last` and the row of its run, in one transaction. An
-  `ended` deletes the row in the same transaction. A forward changes
-  the session first, then its `taken` goes to the store with the new
-  row, in one transaction. The start of a harness process writes its
-  process id and start time. An ack and a welcome delete the events up
-  to their number. `servo.db` is the truth: a `servo.db` that does not
-  open stops the start of the Servo, and a write that fails stops the
-  Servo with the error. No write follows a failed one, so the next start
-  goes on from the last commit.
-- **The start of the Servo.** It reads `last`, the queue and the runs.
-  For each run with a process, when a process with that id has the
+  `queue` with `last`, in one transaction with its facts and with the
+  row of its run when the row changed. A `question` gives `question`, a
+  `turnEnded` gives `turnEnded`, and each other event except a `taken`
+  and an `ended` gives `active` while the turn is `idle`. An `ended`
+  deletes the row in the same transaction, and the facts of the run
+  with it. A forward of a start, a send, a reply or a stop stores its
+  `taken` with the fact of the forward: `text` for a start or a send,
+  `reply` or `stop`. A send or a reply that the session does not take
+  gets its `taken` alone. Then the forward goes on to the session. The
+  row is written when it changes: with the `taken` of a start, when the
+  harness gets its own session, when a harness process starts, with its
+  process id and start time, with the event of the script that moves
+  its step, and with a `resume`. A `wrote`, a `withdrawn` and a
+  `resume` go in a transaction of their own. The Servo applies a fact
+  and stores it in the same hold of the lock that a forward takes.
+
+  At a `turnEnded`, its transaction deletes each earlier fact of the run
+  except the facts that the state still keeps: the `text` of each kept
+  text, the `question` and the `reply` of each kept question, and the
+  `stop`. Applied again, the facts left and the `turnEnded` give the
+  same state. So the facts of a run hold only what a resume needs, also
+  while a question stays open, and the fact of a text of the person
+  leaves `servo.db` at the first `turnEnded` after a turn read it.
+
+  An ack and a welcome delete the events up to their number. `servo.db`
+  is the truth: a `servo.db` that does not open stops the start of the
+  Servo, and a write that fails stops the Servo with the error. No
+  write follows a failed one, so the next start goes on from the last
+  commit.
+- **The start of the Servo.** It reads `last`, the queue, the runs and
+  their facts. It applies the facts of each run to its state in the
+  order of their `seq`. A fact that this build cannot apply stops the
+  start: a fact that does not decode, of a kind that this build does not
+  know, or of a known kind with the field of that kind missing. For
+  each run with a process, when a process with that id has the
   recorded start time, the Servo logs an `[INFO]` line and stops its
   group as it stops a harness: SIGTERM, and SIGKILL `termWait` (1 s)
   later. The old group is no child of this Servo, so the Servo checks
@@ -129,36 +205,40 @@ Servo.
   `last` and `stored`. The queue past `stored` goes to the core. Then,
   inside the welcome and under the lock that a forward takes, the Servo
   decides the resume of each run: the end of a run, the rule of a cut
-  turn and its count, the end of the wait of each question, and the
-  first message. So a send, a reply or a stop that the core held while
-  the Servo was down reaches a run after its decision. Then the harness
-  of each run that resumes runs in a goroutine of its own, with the
-  folder, the trees and the process (`resume.go`).
+  turn and its count, the fact `resume`, and the first message. So a
+  send, a reply or a stop that the core held while the Servo was down
+  reaches a run after its decision. Then the harness of each run that
+  resumes runs in a goroutine of its own, with the folder, the trees
+  and the process (`resume.go`).
 - **A welcome of another core**, as after a new `core.db`: that core
   knows no session of the store. The Servo stops each harness with no
-  event, deletes the runs and the queue, logs a `[WARN]` with their
-  counts, keeps the new id, sets `last` to 0, and closes the
-  connection. Its next hello lists no session and no `last`.
+  event, deletes the runs with their facts and the queue, logs a
+  `[WARN]` with their counts, keeps the new id, sets `last` to 0, and
+  closes the connection. Its next hello lists no session and no `last`.
 - **A resume.**
   - A run whose stop was taken does not resume. It ends as done when it
-    waited for the person, else as cancelled.
-  - A cut turn is a run that is not idle, unless its turn waits for
-    the answer to an open question, as a turn of Claude Code does, and
-    the script at a question step. Codex never waits so: its question
-    ends its turn, and its model can work on after it. The count below
-    and the first message of a resume use this one rule
-    (`runState.cut`).
-    Once a resume has applied the rule, it ends the wait of each
-    question: the new process of the harness waits for a user message.
-    A question that stays open waits no more, so a later turn that asks
-    a question, gets its answer and works on is cut by the next
-    restart. A resume that writes a message makes the run busy, and the
-    row says so. Else a run that waited inside its turn becomes idle,
-    and a send after the resume starts a turn that the next restart
-    cuts. The resume of a cut turn within 60 s of the last such resume
-    of the same run adds one to the count of the run, and a later one
-    sets the count to 1. At 3 the run ends as failed: "Magos restarted
-    this session 3 times within a minute each, and stopped it".
+    waits for the person, else as cancelled.
+  - A restart cuts the turn of a run whose turn is `running`
+    (`factState.cut`). A turn that waits inside itself for the answer
+    to an open question is not cut, as a turn of Claude Code, and the
+    script at a question step. Codex never waits so: its question ends
+    its turn, and its model can work on after it. A send that the Servo
+    took but did not write cuts no turn: no harness had it. The count
+    below and the first message of a resume use this one rule. The
+    resume of a cut turn within 60 s of the last such resume of the
+    same run adds one to the count of the run, and a later one sets the
+    count to 1. Each cut resume counts, also one whose first message
+    did not go. At 3 the run ends as failed: "Magos restarted this
+    session 3 times within a minute each, and stopped it".
+  - Each run that does not end gets the fact `resume`, with its row. A
+    turn that waited inside itself becomes `idle`: the new process of the
+    harness waits for a user message. So a question that stays open
+    hides no later cut turn: a later turn that asks a question, gets its
+    answer and works on is cut by the next restart. The `wrote` of the
+    first message makes the turn run. A kill after `resume` and before
+    that `wrote` leaves the turn as the resume left it, and the next
+    start sends the same message. A send after the resume starts a turn
+    that the next restart cuts.
   - A run whose harness has no session yet starts again as at its
     start, with its prompt and then the sends that it kept. Claude Code
     gets a new session id: it refuses a `--session-id` that an old
@@ -178,10 +258,11 @@ Servo.
     or a comment. Then go on with the task." The texts that the state
     holds come after the line "Before the restart the person sent these
     messages. Some of them can be in your history already:", in the
-    order of their order numbers. The answer of a call takes the number
-    of its last reply, so a send that corrects an answer comes after
-    it. The parts are joined with a blank line. A run with neither part
-    gets no message.
+    order of their facts: each text at its `text`, and the answer of
+    each call whose questions all have their replies at its last
+    `reply`. So a send that corrects an answer comes after it. The parts
+    are joined with a blank line. A run with neither part gets no
+    message.
   - An open question stays open. When each question of its call has its
     reply, the answer goes to the harness as a user message, in the form
     that Codex gets.
@@ -233,7 +314,6 @@ Good:
 
 Bad:
 
-- Each event of a live run writes the row of its run.
 - Each old harness that runs adds up to two `termWait`, 2 s, to the
   start of the Servo, one run after the other.
 - `servo.db` can hold a login as clear text, as `core.db` can, and a
@@ -243,9 +323,10 @@ Bad:
 - Known limits:
   - The old harness of a killed Servo ends after its turn, or when the
     next start of the Servo stops its group, up to about 10 s later, as
-    launchd starts a killed Servo again within 10 s. Its steps in that time reach no thread: they are in the
-    history of the harness session, and the message of a cut turn tells
-    the agent to check what it did.
+    launchd starts a killed Servo again within 10 s. Its steps in that
+    time reach no thread: they are in the history of the harness
+    session, and the message of a cut turn tells the agent to check
+    what it did.
   - A kill between the start of a harness process and the write of its
     process id leaves a harness with no record. The next Servo cannot
     stop it, and the session can have two writers until the old one
@@ -258,6 +339,11 @@ Bad:
     resumes beside it.
   - A line that the harness wrote and the Servo read but did not store
     is lost. The gap is one transaction long.
+  - An adapter records `wrote` after it gives the line to the writer of
+    stdin. A kill between the two leaves the text or the answer
+    unwritten in the state: the resume sends it again, and when it
+    started the turn, the restart cuts no turn and the agent gets no
+    message of a cut turn. The gap is one transaction long.
   - A text that the person sent can reach the resumed session twice:
     the message of the resume says so to the agent.
   - At a restart of the Mac, when the system stops the Servo more than
@@ -272,11 +358,6 @@ Bad:
   - The questions of one call are stored one transaction each. A kill
     between two of them leaves a call with fewer questions, and its
     answer goes with no word on the questions that the state lost.
-  - A question that Claude Code withdrew (`control_cancel_request`)
-    stays open in the state. Its reply, when the person gives one, goes
-    to the resumed session as a message. Until its turn ends, the turn
-    counts as one that waits for it: a restart in that time cuts no
-    turn, and the agent gets no message of a cut turn.
   - A welcome of another core deletes the rows of the runs before their
     harnesses stop. A kill of the Servo in those seconds leaves a
     process that no start stops.
@@ -285,6 +366,9 @@ Bad:
     `servo.db`. Then the Servo does not start until a migration of that
     build rewrites it; ADR 0003 raises the protocol version for such a
     change.
+  - A fact that this build cannot apply, as a fact of a kind that a
+    later build added, refuses `servo.db`: the Servo does not start, as
+    for a schema of a later build.
   - A harness whose adapter ends the session drops its row before its
     process stops. A kill of the Servo in those seconds leaves a
     process that no start stops.
@@ -303,15 +387,25 @@ I-4, amended.
 Tests: `TestTwoProcesses` in `apps/magos/main_test.go` kills the Servo
 while a session waits after its turn, and while a session has an open
 question and an event with no ack; both sessions end as done. In
-`internal/servo`, `store_test.go` checks the store and its mode 0600;
+`internal/servo`, `facts_test.go` checks `apply` over lists of facts:
+the cut rule, the wait for the person, the first message and its order,
+and the end of a stop (`TestFacts`), that the facts left after a trim
+give the same state (`TestFactsTrimGivesTheSameState`), and the JSON of
+each kind and the facts that this build refuses (`TestFactJSON`,
+`TestFactKnown`). `store_test.go` checks the store and its mode 0600;
+`TestFactsGoWithTheirWrite`, `TestTrimKeepsWhatTheStateKeeps`,
+`TestEndedDeletesTheFacts`, `TestResetDeletesTheFacts` and
+`TestUnknownFactRefusesTheStore` check the facts in the store;
 `TestQueueSurvivesARestart`, `TestNumbersRunOnAfterARestart`,
 `TestTakenAndItsReplyGoTogether`, `TestFailedWriteStopsTheServo`,
 `TestNoWriteAfterAFailedWrite` and `TestWelcomeOfAnotherCoreDropsTheRuns`
 check the writes; `resume_test.go` checks the resume, the first message
-and the order of its texts, the decision at the first welcome, the
-stop, the crash loop and a harness that a signal stopped;
-`procstart_test.go` checks the start time, the stop of an old group,
-and that the start stops it before it empties the trees;
+and the order of its texts, the decision at the first welcome, the stop
+and the trim, the crash loop, a restart before the first message
+(`TestRestartBeforeTheFirstMessageSendsItAgain`), the size of the facts
+of a long run (`TestFactsStaySmall`) and a harness that a signal
+stopped; `procstart_test.go` checks the start time, the stop of an old
+group, and that the start stops it before it empties the trees;
 `TestClaudeResumeArgs` and `TestCodexResumeRequests` check the command
 line and the requests of a resume; `TestClaudeCases` and
 `TestCodexCases` replay the recorded resumes of each harness; and
