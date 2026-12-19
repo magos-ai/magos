@@ -24,9 +24,9 @@ type session struct {
 	// run is the run of the session, whose row servo.db keeps. Its state is
 	// idle while the session waits for the person: after a TurnEnded, past
 	// each Taken, while no send came after it and the harness started no
-	// work; and after the resume of a run that waited inside its turn, whose
-	// last event is then its Question, until a message or an event makes the
-	// session busy.
+	// work; and after a resume that writes no message to a run that waited
+	// inside its turn, whose last event is then its Question, until a
+	// message or an event makes the session busy.
 	run run
 	// inbox holds the sends and the replies that the harness has not taken,
 	// in order.
@@ -103,9 +103,10 @@ func (s *servo) forward(ctx context.Context, m protocol.Message) {
 		switch m := m.(type) {
 		case protocol.Send:
 			st.Idle = false
-			st.Texts = append(st.Texts, keptText{ID: m.ID, Text: m.Text})
+			st.Texts = append(st.Texts, keptText{ID: m.ID, Text: m.Text, Order: st.next()})
 		case protocol.Reply:
-			st.openEntry(m.Question).Reply = &m
+			e := st.openEntry(m.Question)
+			e.Reply, e.Order = &m, st.next()
 		}
 		if !s.number(sid, taken) {
 			return
@@ -140,8 +141,8 @@ func (s *servo) waitsForPerson(ses *session) bool {
 // number. A TurnEnded drops each text, and each answered question, that went
 // to the harness: the turn read them. A Question drops them too, before it
 // opens: the turn that asked read them, so a resume sends only the texts
-// after it. A Question of a harness that asksInTurn marks the turn as
-// asking, and a TurnEnded clears the mark. The caller holds s.mu.
+// after it. The turn waits for the question of a harness that asksInTurn,
+// until a TurnEnded. The caller holds s.mu.
 func (ses *session) follow(body protocol.EventBody) {
 	st := &ses.run.state
 	switch b := body.(type) {
@@ -149,12 +150,13 @@ func (ses *session) follow(body protocol.EventBody) {
 	case protocol.Ended:
 		ses.ended, st.Idle = true, false
 	case protocol.TurnEnded:
-		st.Idle, st.Asking = true, false
+		st.Idle = true
+		st.endWaits()
 		st.dropWritten()
 	case protocol.Question:
 		st.dropWritten()
-		st.Asked = append(st.Asked, askedEntry{Question: b})
-		st.Idle, st.Asking = false, asksInTurn(ses.run.start)
+		st.Asked = append(st.Asked, askedEntry{Question: b, Waits: asksInTurn(ses.run.start)})
+		st.Idle = false
 	default:
 		st.Idle = false
 	}

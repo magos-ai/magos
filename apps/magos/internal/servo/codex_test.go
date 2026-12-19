@@ -96,10 +96,10 @@ func TestCodexWroteAtTurnStart(t *testing.T) {
 	send := protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: "Also this."}
 	s.forward(t.Context(), send)
 	c.inbox(r, s.take(ses))
-	assert.Equal(t, []keptText{{ID: m.ID, Text: "Hello."}, {ID: send.ID, Text: "Also this."}}, stateOf(s, ses).Texts,
+	assert.Equal(t, []keptText{{ID: m.ID, Text: "Hello."}, {ID: send.ID, Text: "Also this.", Order: 1}}, stateOf(s, ses).Texts,
 		"the texts before their turn/start")
 	require.True(t, c.line(r, []byte(`{"id":3,"result":{"data":[]}}`)))
-	assert.Equal(t, []keptText{{ID: m.ID, Text: "Hello.", Wrote: true}, {ID: send.ID, Text: "Also this.", Wrote: true}},
+	assert.Equal(t, []keptText{{ID: m.ID, Text: "Hello.", Wrote: true}, {ID: send.ID, Text: "Also this.", Wrote: true, Order: 1}},
 		rowOf(t, s, m.Session).state.Texts, "the texts after their turn/start")
 	var starts int
 	for range len(r.in) {

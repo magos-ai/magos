@@ -13,10 +13,10 @@ type runState struct {
 	Own     bool         `json:"own"`     // the harness has its own session
 	Idle    bool         `json:"idle"`    // the session waits for the person after a turn
 	Stopped bool         `json:"stopped"` // a stop was taken
-	Asking  bool         `json:"asking"`  // a Question of a harness that asksInTurn came after the last TurnEnded and resume
 	Asked   []askedEntry `json:"asked"`   // each question that is open, or whose reply is not read yet
 	Texts   []keptText   `json:"texts"`   // the prompt and the sends that a turn has not read
 	Step    int          `json:"step"`    // the script of the tests: the next step
+	Order   int          `json:"order"`   // the last order number that a send or a reply got
 }
 
 // askedEntry is a question that the Servo emitted, with the reply that it
@@ -25,6 +25,8 @@ type askedEntry struct {
 	Question protocol.Question `json:"question"`
 	Reply    *protocol.Reply   `json:"reply,omitzero"` // nil while the question is open
 	Wrote    bool              `json:"wrote"`          // the answer went to the harness
+	Waits    bool              `json:"waits"`          // the turn that runs asked it, and waits inside itself for the reply
+	Order    int               `json:"order"`          // the order number of the reply
 }
 
 // keptText is a text of the person that the harness can still lack.
@@ -32,6 +34,7 @@ type keptText struct {
 	ID    uuid.UUID `json:"id"` // the id of the start or of the send
 	Text  string    `json:"text"`
 	Wrote bool      `json:"wrote"` // the text went to the harness
+	Order int       `json:"order"` // the order number of the send, and 0 for the prompt
 }
 
 // run is one row of the table runs.
@@ -61,12 +64,30 @@ func (st *runState) hasOpen() bool {
 	return slices.ContainsFunc(st.Asked, func(e askedEntry) bool { return e.Reply == nil })
 }
 
+// waits reports whether the turn that runs waits inside itself for the reply
+// to an open question.
+func (st *runState) waits() bool {
+	return slices.ContainsFunc(st.Asked, func(e askedEntry) bool { return e.Reply == nil && e.Waits })
+}
+
 // cut reports whether a restart cuts the turn of the run: the session is not
-// idle, and its harness does not wait inside its turn for the reply to an
-// open question. A question of Claude Code or of the script waits so until a
-// resume. Codex never waits so.
+// idle, and the turn does not wait for the reply to an open question.
 func (st *runState) cut() bool {
-	return !st.Idle && (!st.Asking || !st.hasOpen())
+	return !st.Idle && !st.waits()
+}
+
+// endWaits marks that no turn waits for a question: the turn ended, or the
+// process of the harness that asked is gone.
+func (st *runState) endWaits() {
+	for i := range st.Asked {
+		st.Asked[i].Waits = false
+	}
+}
+
+// next gives the next order number of a send or a reply.
+func (st *runState) next() int {
+	st.Order++
+	return st.Order
 }
 
 // markWrote marks as written each text and each question whose id match

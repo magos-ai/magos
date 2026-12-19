@@ -233,7 +233,7 @@ func TestClaudeResumedAnswerIsAUserMessage(t *testing.T) {
 	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Ask me."}
 	color, greeting := replied(entryOf("toolu_1", "Color?", "red", "blue"), 1), entryOf("toolu_1", "Greeting?", "hello (Recommended)", "hi")
 	hid := uuid.NewV7().String()
-	st := runState{Own: true, Asking: true, Asked: []askedEntry{color, greeting}}
+	st := runState{Own: true, Asked: []askedEntry{color, waiting(greeting)}}
 	runResumed(t, s, &claudeHarness{calls: map[string]*askCall{}}, run{start: m, hid: hid, state: st})
 	info := fakeInfoOf(t, s, m.Session)
 	assert.Equal(t, []string{"--resume", hid}, info.Args[len(info.Args)-2:])

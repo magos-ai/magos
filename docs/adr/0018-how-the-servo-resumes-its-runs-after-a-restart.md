@@ -81,15 +81,17 @@ Servo.
   - whether the harness has its own session: Claude Code from its first
     `init` line, Codex from the answer to `thread/start`;
   - whether the session waits for the person after a turn;
-  - whether the harness waits inside its turn for the answer to a
-    question: a `question` of Claude Code or of the script sets it, and
-    a `turnEnded` and each resume clear it;
   - whether a stop was taken;
   - each question that the Servo emitted and that is open, or whose
-    answer the harness has not read, with the reply that it took;
+    answer the harness has not read, with the reply that it took, and
+    whether the turn that runs waits inside itself for the answer: a
+    turn of Claude Code or of the script waits for the `question` that
+    it asked, until a `turnEnded` or a resume;
   - the texts of the person that the harness can lack: the prompt, the
     text of each send, and the answer of each call whose questions all
     have their replies;
+  - an order number of each send and each reply, from a counter of the
+    run, which it gets when the Servo takes it;
   - for the script of the tests, the next step.
 
   An adapter marks a text as written when it writes it: Claude Code its
@@ -124,8 +126,14 @@ Servo.
   its folders: an old harness can write into its tree until it stops.
   Then it connects. Its hello lists each run as live, and gives `last`.
 - **The first welcome.** The next number is one past the higher of
-  `last` and `stored`. The queue past `stored` goes to the core. Then
-  each run resumes in a goroutine of its own (`resume.go`).
+  `last` and `stored`. The queue past `stored` goes to the core. Then,
+  inside the welcome and under the lock that a forward takes, the Servo
+  decides the resume of each run: the end of a run, the rule of a cut
+  turn and its count, the end of the wait of each question, and the
+  first message. So a send, a reply or a stop that the core held while
+  the Servo was down reaches a run after its decision. Then the harness
+  of each run that resumes runs in a goroutine of its own, with the
+  folder, the trees and the process (`resume.go`).
 - **A welcome of another core**, as after a new `core.db`: that core
   knows no session of the store. The Servo stops each harness with no
   event, deletes the runs and the queue, logs a `[WARN]` with their
@@ -134,16 +142,19 @@ Servo.
 - **A resume.**
   - A run whose stop was taken does not resume. It ends as done when it
     waited for the person, else as cancelled.
-  - A cut turn is a run that is not idle, unless its harness waits
-    inside its turn for the answer to an open question, as Claude Code
-    does, and the script at a question step. Codex never waits so: its
-    question ends its turn, and its model can work on after it. The
-    count below and the first message of a resume use this one rule
+  - A cut turn is a run that is not idle, unless its turn waits for
+    the answer to an open question, as a turn of Claude Code does, and
+    the script at a question step. Codex never waits so: its question
+    ends its turn, and its model can work on after it. The count below
+    and the first message of a resume use this one rule
     (`runState.cut`).
-    Once a resume has applied the rule, it ends the wait: the new
-    process of the harness waits for a user message, so a run that
-    waited inside its turn becomes idle, and a send after the resume,
-    or the message of the resume, starts a turn that the next restart
+    Once a resume has applied the rule, it ends the wait of each
+    question: the new process of the harness waits for a user message.
+    A question that stays open waits no more, so a later turn that asks
+    a question, gets its answer and works on is cut by the next
+    restart. A resume that writes a message makes the run busy, and the
+    row says so. Else a run that waited inside its turn becomes idle,
+    and a send after the resume starts a turn that the next restart
     cuts. The resume of a cut turn within 60 s of the last such resume
     of the same run adds one to the count of the run, and a later one
     sets the count to 1. At 3 the run ends as failed: "Magos restarted
@@ -166,9 +177,11 @@ Servo.
     check what you already did, such as a commit, a push, a pull request
     or a comment. Then go on with the task." The texts that the state
     holds come after the line "Before the restart the person sent these
-    messages. Some of them can be in your history already:". The parts
-    are joined with a blank line. A run with neither part gets no
-    message.
+    messages. Some of them can be in your history already:", in the
+    order of their order numbers. The answer of a call takes the number
+    of its last reply, so a send that corrects an answer comes after
+    it. The parts are joined with a blank line. A run with neither part
+    gets no message.
   - An open question stays open. When each question of its call has its
     reply, the answer goes to the harness as a user message, in the form
     that Codex gets.
@@ -261,7 +274,9 @@ Bad:
     answer goes with no word on the questions that the state lost.
   - A question that Claude Code withdrew (`control_cancel_request`)
     stays open in the state. Its reply, when the person gives one, goes
-    to the resumed session as a message.
+    to the resumed session as a message. Until its turn ends, the turn
+    counts as one that waits for it: a restart in that time cuts no
+    turn, and the agent gets no message of a cut turn.
   - A welcome of another core deletes the rows of the runs before their
     harnesses stop. A kill of the Servo in those seconds leaves a
     process that no start stops.
@@ -292,13 +307,15 @@ question and an event with no ack; both sessions end as done. In
 `TestQueueSurvivesARestart`, `TestNumbersRunOnAfterARestart`,
 `TestTakenAndItsReplyGoTogether`, `TestFailedWriteStopsTheServo`,
 `TestNoWriteAfterAFailedWrite` and `TestWelcomeOfAnotherCoreDropsTheRuns`
-check the writes; `resume_test.go` checks the resume, the first message,
-the stop, the crash loop and a harness that a signal stopped;
+check the writes; `resume_test.go` checks the resume, the first message
+and the order of its texts, the decision at the first welcome, the
+stop, the crash loop and a harness that a signal stopped;
 `procstart_test.go` checks the start time, the stop of an old group,
 and that the start stops it before it empties the trees;
 `TestClaudeResumeArgs` and `TestCodexResumeRequests` check the command
 line and the requests of a resume; `TestClaudeCases` and
 `TestCodexCases` replay the recorded resumes of each harness; and
 `TestEventThatDoesNotDecodeEndsItsSession` checks the decode. In
-`internal/core`, `TestManyWaitingForwardsReachTheServo` checks the
-forwards in turns.
+`internal/sqlite`, `TestOpenTakesThePathAsItIs` checks the open of a
+path with `?`, `#` or `%`. In `internal/core`,
+`TestManyWaitingForwardsReachTheServo` checks the forwards in turns.

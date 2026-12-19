@@ -247,13 +247,13 @@ The state of a run is what a resume needs:
   first `init` line, which gives `started`, Codex from the answer to
   `thread/start`, which gives the thread id;
 - whether the session is idle: it waits for the person after a turn;
-- whether the harness waits inside its turn for the answer to a
-  question: a `question` of Claude Code or of the script sets it, and a
-  `turnEnded` and each resume clear it: the resumed process waits for a
-  user message;
 - whether a stop was taken;
 - its open questions, as the `question` bodies that the Servo emitted,
-  each with the reply that it took for it, if any: a call with two
+  each with the reply that it took for it, if any, and whether the turn
+  that runs waits inside itself for the answer: a turn of Claude Code
+  or of the script waits for the `question` that it asked, until a
+  `turnEnded` or a resume, as the resumed process waits for a user
+  message. A call with two
   questions can have one reply when the Servo stops. The `session` of
   the Servo holds them, in place of the ids that it holds today, and
   the row is its copy on disk. The calls of the adapters stay for the
@@ -274,6 +274,8 @@ The state of a run is what a resume needs:
   them: a question of Claude Code comes in the middle of its turn, and
   else a resume sends the prompt, or the answer of an earlier call,
   again, and the model asks again;
+- an order number of each send and each reply, from a counter of the
+  run, which it gets when the Servo takes it;
 - for the script of the tests, the number of the next step. The
   script writes to no harness, so it marks its texts as written
   itself: its prompt at its start, and each text and reply when it
@@ -342,7 +344,13 @@ that resumes a session that ended.
 4. Connect. The hello lists each run as live, and gives `last`.
 5. At the first welcome: the next number is
    `max(last, stored) + 1`. The queue past `stored` goes to the core,
-   as the replay. Then each run resumes in a goroutine of its own.
+   as the replay. Then, inside the welcome and under `s.mu`, the Servo
+   decides the resume of each run: the end of a run, the rule of a cut
+   turn and its count, the end of the wait of each question, and the
+   first message. A forward that the core held while the Servo was
+   down reaches a run after its decision. Then the harness of each run
+   that resumes runs in a goroutine of its own, with the folder, the
+   trees and the process.
 
 **A welcome of another core.** The welcome gives the id of its core.
 When the store names another core, as after a new `core.db` or another
@@ -405,20 +413,26 @@ the harness id, and the state:
 Else the first message of the resume, as a user message, has up to two
 parts, and no message goes when it has none:
 
-- **A cut turn:** the session is not idle, and its harness does not
-  wait inside its turn for the answer to an open question, as Claude
-  Code does, and the script at a question step. Codex never waits so:
-  a Codex question ends its turn, and its model can work on after it.
-  The count of quick resumes uses the same rule. Then the resume ends
-  the wait: a run that waited inside its turn becomes idle, so a send
-  after the resume, or the message of the resume, starts a turn that
-  the next restart cuts. The message starts with: "Magos restarted this session, and your
+- **A cut turn:** the session is not idle, and its turn does not wait
+  for the answer to an open question, as a turn of Claude Code does,
+  and the script at a question step. Codex never waits so: a Codex
+  question ends its turn, and its model can work on after it. The
+  count of quick resumes uses the same rule. Then the resume ends the
+  wait of each question: a question that stays open waits no more, so
+  a later turn that asks, gets its answer and works on is cut by the
+  next restart. A resume that writes a message makes the run busy, and
+  its row says so. Else a run that waited inside its turn becomes
+  idle, and a send after the resume starts a turn that the next
+  restart cuts. The message starts with: "Magos restarted this session, and your
   last turn was cut. Before you do a step again, check what you
   already did, such as a commit, a push, a pull request or a comment.
   Then go on with the task."
 - **The texts of the person** that the state holds, each as a block of
   its own, after the line: "Before the restart the person sent these
-  messages. Some of them can be in your history already:". The prompt
+  messages. Some of them can be in your history already:", in the
+  order of their order numbers. The answer of a call takes the number
+  of its last reply, so a send that corrects an answer comes after it.
+  The prompt
   of the start is such a text until its first turn ends, so a Codex
   run that had its thread but no turn gets its task.
 

@@ -84,8 +84,6 @@ func (c *claudeHarness) begin(r *harnessRun, m protocol.Start, re *resumption) {
 		c.calls[call.ids[0].String()] = &askCall{questionCall: call}
 	}
 	if re.text != "" {
-		// The message starts a turn, also of a session that waited.
-		r.busy()
 		r.write(userLine(re.text))
 		r.wrote(re.ids...)
 	}

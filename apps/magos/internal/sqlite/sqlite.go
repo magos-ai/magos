@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,10 +22,14 @@ import (
 // -shm files the mode 0600. It holds one connection.
 func Open(path string, migrations fs.FS) (*sql.DB, error) {
 	base := filepath.Base(path)
-	// The pragmas are in the DSN, so each new connection gets them.
-	dsn := "file:" + path +
-		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
-	db, err := sql.Open("sqlite", dsn)
+	// The pragmas are in the DSN, so each new connection gets them. The URI
+	// escapes a ?, # or % of the path, which SQLite decodes.
+	dsn := &url.URL{
+		Scheme:   "file",
+		Path:     path,
+		RawQuery: "_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)",
+	}
+	db, err := sql.Open("sqlite", dsn.String())
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", base, err)
 	}

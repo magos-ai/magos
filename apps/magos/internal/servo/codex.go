@@ -68,8 +68,6 @@ func (c *codexHarness) begin(r *harnessRun, m protocol.Start, re *resumption) {
 	} else {
 		c.resume, c.asks = true, re.calls
 		if re.text != "" {
-			// The message starts a turn, also of a session that waited.
-			r.busy()
 			c.queued = []turnText{{text: re.text, ids: re.ids}}
 		}
 	}

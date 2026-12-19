@@ -1,9 +1,11 @@
 package servo
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -38,38 +40,34 @@ type resumption struct {
 	ids   []uuid.UUID     // the ids of the texts and of the questions in text
 }
 
-// resumeLoaded resumes each run of servo.db, each in a goroutine of its own,
-// whose ctx is the ctx of the session. The first welcome calls it, under
-// s.mu.
+// resumeLoaded resumes each run of servo.db. The first welcome calls it,
+// under s.mu, so it decides each resume before the read loop forwards a
+// message that the core held while the Servo was down. The harness of each
+// run that resumes runs in a goroutine of its own, whose ctx is the ctx of
+// the session.
 func (s *servo) resumeLoaded(ctx context.Context) {
 	for _, ses := range s.loaded {
+		re, ok := s.prepareResume(ses)
+		if !ok {
+			continue
+		}
 		sctx, stop := context.WithCancelCause(ctx)
 		ses.stop = stop
 		s.running.Go(func() {
 			defer stop(nil)
-			s.resume(sctx, ses)
+			s.resume(sctx, ses, re)
 		})
 	}
 	s.loaded = nil
 }
 
-// resume runs the session ses again from its run, as a restart cut its
-// harness. A run whose stop the Servo took ends as a stop ends it. A cut turn
-// that resumes quickly for the maxQuickResumes-th time ends as failed. A run
-// whose harness has no session of its own yet starts again as at its start.
-// Else the harness resumes its session in the folder of the session, which
-// must exist, with the first message and the open calls of resumeOf. #143
-// can call it too, for a harness that ends while the Servo runs.
-func (s *servo) resume(ctx context.Context, ses *session) {
+// resume runs the harness of the session ses again, from the resumption re
+// that prepareResume gave. A harness session resumes in the folder of the
+// session, which must exist. #143 can call prepareResume and resume too, for
+// a harness that ends while the Servo runs.
+func (s *servo) resume(ctx context.Context, ses *session, re *resumption) {
 	m := ses.run.start
-	re, end, ok := s.prepareResume(ses)
-	switch {
-	case !ok:
-		return
-	case end != nil:
-		s.emit(m.Session, end)
-		return
-	case re != nil:
+	if re != nil {
 		if err := s.checkFolder(m); err != nil {
 			s.emit(m.Session, failed(err.Error()))
 			return
@@ -78,31 +76,35 @@ func (s *servo) resume(ctx context.Context, ses *session) {
 	s.runHarness(ctx, ses, m, re)
 }
 
-// prepareResume takes the steps of the resume of ses that change its run,
-// under s.mu, and saves the row. It gives the end of a run that does not
-// resume, and else the resumption of its harness session: nil for the
-// script, which resumes from its step, and for a harness that starts again.
-// It reports false when the session ended already, or when a write failed.
-// It empties the inbox: the texts and the replies in it are in the state.
-// After it decides whether the turn was cut, it ends the wait inside the
-// turn: the new process of the harness waits for a user message.
-func (s *servo) prepareResume(ses *session) (*resumption, protocol.EventBody, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+// prepareResume decides the resume of ses as a restart cut its harness, and
+// saves the row of its run. A run whose stop the Servo took ends as a stop
+// ends it, and a cut turn that resumes quickly for the maxQuickResumes-th
+// time ends as failed: prepareResume numbers the Ended. Else it gives the
+// resumption of the harness session of the run: nil for the script, which
+// resumes from its step, and for a harness that has no session of its own
+// yet, which starts again as at its start. It reports false when the run
+// does not resume: it ended already or now, or a write failed. It empties
+// the inbox: the texts and the replies in it are in the state. The new
+// process of the harness waits for a user message, not inside a turn: no
+// question waits any more. The run is busy when the resume writes a message
+// to the harness, and else idle when its turn waited on a question. The
+// caller holds s.mu.
+func (s *servo) prepareResume(ses *session) (*resumption, bool) {
 	if s.failed || ses.ended {
-		return nil, nil, false
+		return nil, false
 	}
 	rn := &ses.run
 	st := &rn.state
+	sid := rn.start.Session
 	if st.Stopped {
+		end := protocol.Ended{Outcome: protocol.EndingCancelled, Text: "stopped"}
 		if st.Idle && !st.hasOpen() {
-			return nil, protocol.Ended{Outcome: protocol.EndingDone}, true
+			end = protocol.Ended{Outcome: protocol.EndingDone}
 		}
-		return nil, protocol.Ended{Outcome: protocol.EndingCancelled, Text: "stopped"}, true
+		s.number(sid, end)
+		return nil, false
 	}
-	save := false
-	cut := st.cut()
-	if cut {
+	if st.cut() {
 		// A cut turn: a crash loop has one.
 		now := time.Now().UnixMilli()
 		if now-rn.resume < quickResume.Milliseconds() {
@@ -111,29 +113,28 @@ func (s *servo) prepareResume(ses *session) (*resumption, protocol.EventBody, bo
 			rn.quick = 1
 		}
 		if rn.quick >= maxQuickResumes {
-			return nil, failed(crashLoopText), true
+			s.number(sid, failed(crashLoopText))
+			return nil, false
 		}
-		rn.resume, save = now, true
-	}
-	if st.Asking {
-		// The new process waits for a user message, not inside a turn: a run
-		// that waited inside its turn is idle now. A message of the resume
-		// makes it busy again.
-		st.Idle, st.Asking, save = !cut, false, true
+		rn.resume = now
 	}
 	var re *resumption
+	// The new process gets a message: the prompt of a start again, or the
+	// first message of a resume when it has one. The script gets none.
+	writes := rn.start.Harness != "script"
 	ses.inbox = nil
 	switch {
 	case rn.start.Harness == "script":
 	case st.Own:
 		re = resumeOf(*st)
+		writes = re.text != ""
 	default:
 		// The harness starts again with its prompt, and then the sends that
 		// it kept. Claude Code refuses a --session-id that an old process
 		// can have made.
 		for _, t := range st.Texts {
 			if t.ID != rn.start.ID {
-				ses.inbox = append(ses.inbox, protocol.Send{ID: t.ID, Session: rn.start.Session, Text: t.Text})
+				ses.inbox = append(ses.inbox, protocol.Send{ID: t.ID, Session: sid, Text: t.Text})
 			}
 		}
 		if len(ses.inbox) > 0 {
@@ -144,16 +145,20 @@ func (s *servo) prepareResume(ses *session) (*resumption, protocol.EventBody, bo
 			}
 		}
 		if hid := startHid(rn.start, uuid.NewV7()); hid != "" {
-			rn.hid, save = hid, true
+			rn.hid = hid
 		}
 	}
-	if save {
-		if err := s.store.saveRun(*rn); err != nil {
-			s.fail(err)
-			return nil, nil, false
-		}
+	if writes {
+		st.Idle = false
+	} else if st.waits() {
+		st.Idle = true
 	}
-	return re, nil, true
+	st.endWaits()
+	if err := s.store.saveRun(*rn); err != nil {
+		s.fail(err)
+		return nil, false
+	}
+	return re, true
 }
 
 // killOld stops the process group of the harness of r that a killed Servo
@@ -199,40 +204,50 @@ func (s *servo) killOld(r run) {
 	}
 }
 
-// resumeOf gives the resumption of the state st. Its first message starts
-// with cutTurnText when the restart cut the turn, as st.cut says.
-// Then, after sentText, come the texts of the person that the harness can
-// lack: each text of st, and the answer of each call whose questions all have
-// their replies. The parts are joined with a blank line. A call with an open
+// resumeOf gives the resumption of the state st, as a restart left it. Its
+// first message starts with cutTurnText when the restart cut the turn, as
+// st.cut says. Then, after sentText, come the texts of the person that the
+// harness can lack, in the order in which they came: each text of st, and
+// the answer of each call whose questions all have their replies, at its
+// last reply. The parts are joined with a blank line. A call with an open
 // question stays open.
 func resumeOf(st runState) *resumption {
-	re := &resumption{}
-	var texts []string
-	for _, t := range st.Texts {
-		texts = append(texts, t.Text)
-		re.ids = append(re.ids, t.ID)
+	type text struct {
+		order int
+		text  string
+		ids   []uuid.UUID
 	}
+	texts := make([]text, 0, len(st.Texts)+len(st.Asked))
+	for _, t := range st.Texts {
+		texts = append(texts, text{t.Order, t.Text, []uuid.UUID{t.ID}})
+	}
+	re := &resumption{}
 	for _, call := range callsOf(st.Asked) {
 		if len(call.replies) < len(call.ids) {
 			re.calls = append(re.calls, call)
 			continue
 		}
-		texts = append(texts, answerText(call))
-		re.ids = append(re.ids, call.ids...)
+		texts = append(texts, text{call.order, answerText(call), call.ids})
 	}
-	var parts []string
+	slices.SortStableFunc(texts, func(a, b text) int { return cmp.Compare(a.order, b.order) })
+	parts := make([]string, 0, len(texts)+2)
 	if st.cut() {
 		parts = append(parts, cutTurnText)
 	}
 	if len(texts) > 0 {
-		parts = append(append(parts, sentText), texts...)
+		parts = append(parts, sentText)
+	}
+	for _, t := range texts {
+		parts = append(parts, t.text)
+		re.ids = append(re.ids, t.ids...)
 	}
 	re.text = strings.Join(parts, "\n\n")
 	return re
 }
 
 // callsOf gives the calls of entries, by the call ids of their questions, in
-// order, each with the replies of its entries.
+// order, each with the replies of its entries and the order number of its
+// last reply.
 func callsOf(entries []askedEntry) []*questionCall {
 	var calls []*questionCall
 	byID := map[string]*questionCall{}
@@ -251,6 +266,7 @@ func callsOf(entries []askedEntry) []*questionCall {
 		call.ids = append(call.ids, e.Question.ID)
 		if e.Reply != nil {
 			call.replies[e.Question.ID] = *e.Reply
+			call.order = max(call.order, e.Order)
 		}
 	}
 	return calls
