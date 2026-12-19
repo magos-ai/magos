@@ -227,7 +227,7 @@ func resumeOf(st runState) *resumption {
 			re.calls = append(re.calls, call)
 			continue
 		}
-		texts = append(texts, text{call.order, answerText(call), call.ids})
+		texts = append(texts, text{int(call.order), answerText(call), call.ids})
 	}
 	slices.SortStableFunc(texts, func(a, b text) int { return cmp.Compare(a.order, b.order) })
 	parts := make([]string, 0, len(texts)+2)
@@ -266,7 +266,7 @@ func callsOf(entries []askedEntry) []*questionCall {
 		call.ids = append(call.ids, e.Question.ID)
 		if e.Reply != nil {
 			call.replies[e.Question.ID] = *e.Reply
-			call.order = max(call.order, e.Order)
+			call.order = max(call.order, int64(e.Order))
 		}
 	}
 	return calls

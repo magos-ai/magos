@@ -35,7 +35,7 @@ type questionCall struct {
 	questions []askedQuestion
 	ids       []uuid.UUID
 	replies   map[uuid.UUID]protocol.Reply
-	order     int // at a resume, the order number of its last reply
+	order     int64 // the seq of its last reply
 }
 
 // newQuestionCall gives the call of qs and their events, in order, with the
