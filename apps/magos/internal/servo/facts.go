@@ -38,17 +38,16 @@ type fact struct {
 }
 
 // known reports whether f is a fact that this build can apply: its kind is
-// known, and it has the field that its kind needs. A wrote or a withdrawn with
-// no ids is valid.
+// known, and it has the field that its kind needs. A text with a nil id is
+// valid: the id is only a key to match a wrote. So is a wrote or a withdrawn
+// with no ids.
 func (f fact) known() bool {
 	switch f.Kind {
-	case kindText:
-		return f.ID != uuid.UUID{}
 	case kindReply:
 		return f.Reply != nil
 	case kindQuestion:
 		return f.Question != nil
-	case kindStop, kindWrote, kindWithdrawn, kindTurnEnded, kindActive, kindResume:
+	case kindText, kindStop, kindWrote, kindWithdrawn, kindTurnEnded, kindActive, kindResume:
 		return true
 	}
 	return false

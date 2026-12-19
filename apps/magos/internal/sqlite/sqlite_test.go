@@ -19,6 +19,19 @@ func TestMigrationsAreNumbered(t *testing.T) {
 
 // A path with a character that a URI gives a meaning, as ?, # or %, opens
 // the file at that path, with the mode 0600.
+// A relative path must not read as a URI host: file://rel/servo.db is refused.
+func TestOpenTakesARelativePath(t *testing.T) {
+	migrations := fstest.MapFS{"0001_init.sql": {Data: []byte("CREATE TABLE x (a INTEGER);")}}
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.Mkdir("rel", 0o700))
+	db, err := Open("rel/servo.db", migrations)
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+	info, err := os.Stat("rel/servo.db")
+	require.NoError(t, err, "the file at its path")
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm(), "the mode of the file")
+}
+
 func TestOpenTakesThePathAsItIs(t *testing.T) {
 	migrations := fstest.MapFS{"0001_init.sql": {Data: []byte("CREATE TABLE x (a INTEGER);")}}
 	for _, name := range []string{"q?mark", "pct%41", "hash#x"} {

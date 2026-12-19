@@ -191,11 +191,12 @@ func TestFactKnown(t *testing.T) {
 	q := factQuestion("c", "Q?")
 	id := uuid.NewV7()
 	for name, f := range map[string]fact{
-		"text":      {Kind: kindText, ID: id},
-		"reply":     {Kind: kindReply, Reply: &protocol.Reply{}},
-		"question":  {Kind: kindQuestion, Question: &q},
-		"wrote":     {Kind: kindWrote},
-		"withdrawn": {Kind: kindWithdrawn},
+		"text":                 {Kind: kindText, ID: id},
+		"a text with a nil id": {Kind: kindText, Text: "hello"},
+		"reply":                {Kind: kindReply, Reply: &protocol.Reply{}},
+		"question":             {Kind: kindQuestion, Question: &q},
+		"wrote":                {Kind: kindWrote},
+		"withdrawn":            {Kind: kindWithdrawn},
 	} {
 		assert.True(t, f.known(), name)
 	}
@@ -203,7 +204,6 @@ func TestFactKnown(t *testing.T) {
 		"a kind of a later build": {Kind: "later"},
 		"a reply with no reply":   {Kind: kindReply},
 		"a question with none":    {Kind: kindQuestion},
-		"a text with a nil id":    {Kind: kindText, Text: "hello"},
 	} {
 		assert.False(t, f.known(), name)
 	}
