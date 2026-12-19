@@ -98,7 +98,10 @@ controls too, so the modifier goes on the text. The header of a
 style `.headline` of macOS is bolder. A chrome view (the rail, the
 tabs, the toolbar, the inspector, the bars, the sheets, the tray and
 the Settings window), a control and a picture do not use it: they keep
-the size of macOS.
+the size of macOS. The text that a sheet shows to read is content:
+the block of the contents of a skill or a plugin, and the changes of an
+update with its diff (#94). The title of the sheet, its fields and its
+buttons stay chrome. Code is `contentFont(_:monospaced: true)`.
 
 ## Agent skills
 

@@ -56,7 +56,9 @@ piece by piece; an earlier private prototype is its reference.
   sessions, and each question of an agent gives a notification.
 - The settings page of a main agent connects repositories and
   organizations to its workspace or project, with suggestions from the
-  person's own `gh`.
+  person's own `gh`. It also adds a skill or a plugin from its git link,
+  shows what is inside before the add, shows the diff of a new version
+  before an update, and removes an item.
 - The app plays the agents' Rive characters of the built-in theme on
   the rail, the tabs and in the centre of the window, or shows the
   agents' initials by a setting. Themes that you install and remove
@@ -68,8 +70,7 @@ The goal of M1: the development of Magos runs through Magos.app on one
 Mac, from `#N` in a chat to a merged pull request, with three
 sessions at once and nothing lost after a reboot.
 
-- The screens that add a skill or a plugin to a workspace or a project
-  from its link, and the skills and plugins of a Codex session.
+- The skills and plugins of a Codex session.
 - A session shown as a chat thread, with the agent's character.
 
 The issues are in the

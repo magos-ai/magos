@@ -2,7 +2,6 @@ package core
 
 import (
 	"log"
-	"maps"
 	"slices"
 	"uuid"
 
@@ -73,9 +72,7 @@ func (c *core) startFetch(k *conn, m protocol.Fetch) {
 			answer(protocol.OutcomeUnavailable, "no Servo is online")
 			return
 		}
-		// ponytail: the first Servo by id; the Servo of the app's computer
-		// first when a Servo runs elsewhere (#21).
-		servo = slices.MinFunc(slices.Collect(maps.Keys(c.servos)), uuid.UUID.Compare)
+		servo = c.firstServo()
 		forward = protocol.Fetch{Command: new(slices.Clone(e.List))}
 	}
 	sc := c.servos[servo]

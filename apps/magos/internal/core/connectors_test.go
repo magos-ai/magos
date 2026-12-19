@@ -31,6 +31,10 @@ func TestConnectorsFile(t *testing.T) {
 	assert.True(t, *c.List)
 	require.NotNil(t, c.Web)
 	assert.Equal(t, "https://github.com/{path}", *c.Web)
+	require.NotNil(t, c.WebCommit)
+	assert.Equal(t, "https://github.com/{path}/commit/{commit}", *c.WebCommit)
+	require.NotNil(t, c.WebTag)
+	assert.Equal(t, "https://github.com/{path}/releases/tag/{tag}", *c.WebTag)
 	e, ok := cs.byID["github"]
 	require.True(t, ok)
 	assert.Equal(t, "https://github.com/{path}.git", e.Clone)
@@ -61,6 +65,12 @@ func TestLoadConnectorsRefuses(t *testing.T) {
 		{"an empty list command", `[{"id":"a","title":"A","list":[]}]`},
 		{"a web address that is not https", `[{"id":"a","title":"A","web":"http://h/{path}"}]`},
 		{"a web address with no path", `[{"id":"a","title":"A","web":"https://h/"}]`},
+		{"a commit address that is not https", `[{"id":"a","title":"A","webCommit":"http://h/{path}/c/{commit}"}]`},
+		{"a commit address with no commit", `[{"id":"a","title":"A","webCommit":"https://h/{path}/c"}]`},
+		{"a commit address with no path", `[{"id":"a","title":"A","webCommit":"https://h/c/{commit}"}]`},
+		{"a tag address that is not https", `[{"id":"a","title":"A","webTag":"http://h/{path}/t/{tag}"}]`},
+		{"a tag address with no tag", `[{"id":"a","title":"A","webTag":"https://h/{path}/t"}]`},
+		{"a tag address with no path", `[{"id":"a","title":"A","webTag":"https://h/t/{tag}"}]`},
 		{"a key in another case", `[{"id":"a","title":"A","Clone":"https://h/{path}.git"}]`},
 		{"a key twice", `[{"id":"a","title":"A","title":"B"}]`},
 	}

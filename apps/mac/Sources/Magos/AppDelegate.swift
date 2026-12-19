@@ -12,6 +12,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     send: { [unowned self] in await self.link.send($0, id: $1) },
     fetch: { [unowned self] in await self.link.fetch($0) })
   private(set) lazy var link = CoreLink(store: store, workspaces: workspaces, agents: agents)
+  /// The checks of new versions of the skills and plugins, and the reads of
+  /// a link: they outlive a close of the window.
+  private(set) lazy var checks = LibraryChecks { [unowned self] in await self.link.inspect($0) }
   private(set) lazy var notifier = Notifier(store: store)
   /// The places of the window. The app holds them, so that the tabs and the
   /// page stacks outlive a close of the window.

@@ -1307,15 +1307,17 @@ func (v *Grant) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 }
 
 type Connector struct {
-	ID       string  `json:"id"`
-	Title    string  `json:"title"`
-	Resource *string `json:"resource,omitzero"`
-	Example  *string `json:"example,omitzero"`
-	Help     *string `json:"help,omitzero"`
-	Many     *string `json:"many,omitzero"`
-	One      *string `json:"one,omitzero"`
-	List     *bool   `json:"list,omitzero"`
-	Web      *string `json:"web,omitzero"`
+	ID        string  `json:"id"`
+	Title     string  `json:"title"`
+	Resource  *string `json:"resource,omitzero"`
+	Example   *string `json:"example,omitzero"`
+	Help      *string `json:"help,omitzero"`
+	Many      *string `json:"many,omitzero"`
+	One       *string `json:"one,omitzero"`
+	List      *bool   `json:"list,omitzero"`
+	Web       *string `json:"web,omitzero"`
+	WebCommit *string `json:"webCommit,omitzero"`
+	WebTag    *string `json:"webTag,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Connector that misses a field that is not
@@ -1335,6 +1337,8 @@ type Extension struct {
 	Path   *string   `json:"path,omitzero"`
 	Commit string    `json:"commit"`
 	Name   string    `json:"name"`
+	Ref    *string   `json:"ref,omitzero"`
+	Kind   *string   `json:"kind,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Extension that misses a field that is not
@@ -1356,6 +1360,8 @@ type AddExtension struct {
 	Path      *string    `json:"path,omitzero"`
 	Commit    string     `json:"commit"`
 	Name      string     `json:"name"`
+	Ref       *string    `json:"ref,omitzero"`
+	Kind      *string    `json:"kind,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a AddExtension that misses a field that is not
@@ -1457,6 +1463,8 @@ type Inspected struct {
 	Diff        *string          `json:"diff,omitzero"`
 	DiffCut     *bool            `json:"diffCut,omitzero"`
 	Error       *string          `json:"error,omitzero"`
+	Ref         *string          `json:"ref,omitzero"`
+	Ahead       *bool            `json:"ahead,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Inspected that misses a field that is not

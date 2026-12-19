@@ -104,10 +104,22 @@ and in the centre (ADR 0013).
     on a tile (`AgentTileFace.swift`), which the rail and the sheet that
     makes a project draw, the sheet that makes a project
     (`NewProjectSheet.swift`), and `WorkspaceStore.swift`, the
-    workspaces of the last welcome, with the agents and the sessions of
-    each place, the adds and the open sheet. `Settings/` holds the
-    Settings window, and the text size of the content
-    (`TextSize.swift`): its steps, its one modifier and its commands.
+    workspaces of the last welcome, the adds and the removes of grants
+    and of skills and plugins, and the open sheet, with the look-ups of
+    the sessions of each place in `SessionPlaces.swift` and the agents
+    of a workspace or a project in `WorkspaceAgents.swift`. `Library/`
+    holds the screens of Magos's library on the settings page of a main
+    agent (`AgentSettingsPage.swift`): its sections and rows
+    (`LibrarySections.swift`), the sheets of an add, of the contents and
+    of an update with its diff, and `LibraryChecks.swift`, which keeps
+    the last answer of the check of each item while the app runs. Its
+    pure parts, the parse of a source and the links of its versions
+    (`GitSource.swift`), the order of versions (`Versions.swift`), the
+    counts of a diff (`DiffSummary.swift`), what runs (`Runs.swift`) and
+    the groups of the contents (`Contents.swift`), import no SwiftUI.
+    `Settings/` holds the Settings window, and the text size of the
+    content (`TextSize.swift`): its steps, its one modifier and its
+    commands.
     `Characters/` plays the Rive characters: `CharacterTheme.swift`
     loads the built-in theme, whose two files `flame/` links from
     `themes/flame/`, `AgentCharacter.swift` is the view of one
@@ -120,7 +132,7 @@ and in the centre (ADR 0013).
     `SessionStore.swift`, the state of the sessions and of the Servos
     online that the views, the badge and `Notifier.swift` read, and the
     row of a task in the inspector. `CoreLink.swift` is its one connection to the
-    core. `Notices.swift` decides which questions `Notifier.swift` posts
+    core, and it gives the answer of an inspection to the library. `Notices.swift` decides which questions `Notifier.swift` posts
     and takes away, apart from the calls to macOS, so that `Tests/` can
     test it. It depends on
     `MagosProtocol` and on RiveRuntime (ADR 0013). `skills.sh` installs the agent skills for Swift
