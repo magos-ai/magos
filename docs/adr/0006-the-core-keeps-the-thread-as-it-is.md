@@ -3,6 +3,10 @@
 - Status: accepted
 - Date: 2026-11-28
 
+## Updates
+
+- 2026-12-18 #14: Decision. Was: "This is the one exception to I-4."
+
 ## Context
 
 I-4 says that Magos never reads, stores or passes the login of a
@@ -35,8 +39,10 @@ We will keep the text of a thread as it is in the log of the core, also
 a login that a session printed in it, while the text stays on the Mac
 of its session.
 
-- This is the one exception to I-4. Magos still asks for no login,
-  reads none itself, and gives none to a harness.
+- This is the one exception to I-4, with the data folder of the Servo
+  on the same Mac: `servo.db` and the harness logs hold the same text
+  (ADR 0018). Magos still asks for no login, reads none itself, and
+  gives none to a harness.
 - Before the text of a thread leaves that Mac, as to a remote core
   (#21) or to the iPhone app (#26), the filter of #61 takes the logins
   out of it.

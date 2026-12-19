@@ -17,21 +17,22 @@ a Servo. The commands run from the root of the repository.
   not in `/tmp`, which other users can write and macOS cleans.
 - `go -C apps/magos test -count=1 -timeout 20m -run TestClaudeCases ./internal/servo -record-claude`
   records the Claude Code sessions of `internal/servo/testdata/claude`
-  again, with the person's own `claude` on Claude Haiku: 8 sessions on
-  the person's plan, about 40 s. Record them when a release of Claude
-  Code changes a line that the adapter reads. Read each new recording
-  before its commit: `TestRecordingsHoldNoPrivateText` finds paths,
-  e-mail addresses, the host name and the fields of an account, not
-  what the model wrote.
+  again, with the person's own `claude` on Claude Haiku: 11 sessions on
+  the person's plan, about 75 s. Record them when a release of Claude
+  Code changes a line that the adapter reads. The recorder drops the
+  `rate_limit_event` lines, which hold the usage of the person's plan.
+  Read each new recording before its commit:
+  `TestRecordingsHoldNoPrivateText` finds paths, e-mail addresses, the
+  host name and the fields of an account, not what the model wrote.
 - `go -C apps/magos test -count=1 -timeout 20m -run TestCodexCases ./internal/servo -record-codex`
   records the Codex sessions of `internal/servo/testdata/codex` again,
-  with the person's own `codex` on `gpt-6-luna` at low effort: 6
-  sessions on the person's plan, about 60 s. Record them when a release
-  of Codex changes a line that the adapter reads. The recorder keeps
-  only the lines that the adapter reads, and of `hooks/list` only the
-  hooks that stop a session; read each new recording before its commit
-  all the same. A hook of the person that is not trusted fails each
-  case.
+  with the person's own `codex` on `gpt-6-luna` at low effort: 9
+  sessions on the person's plan, about 2 minutes. Record them when a
+  release of Codex changes a line that the adapter reads. The recorder
+  keeps only the lines that the adapter reads, and of `hooks/list` only
+  the hooks that stop a session; read each new recording before its
+  commit all the same. A hook of the person that is not trusted fails
+  each case.
 - `go generate` writes the mock of an interface with `go tool moq`, as
   `starter_moq_test.go` of `internal/servo`: after a change of the
   interface, run `go -C apps/magos generate ./...`.

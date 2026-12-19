@@ -8,16 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
-	"slices"
-	"strconv"
-	"strings"
 	"uuid"
 
-	_ "modernc.org/sqlite"
-
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
+	"github.com/magos-ai/magos/apps/magos/internal/sqlite"
 )
 
 //go:embed migrations/*.sql
@@ -35,38 +30,24 @@ type store struct {
 // openStore opens <dir>/core.db, runs the migrations, and reads the core's
 // id, or makes it at the first open.
 func openStore(dir string) (*store, error) {
-	// The pragmas are in the DSN, so each new connection gets them.
-	dsn := "file:" + filepath.Join(dir, "core.db") +
-		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
-	db, err := sql.Open("sqlite", dsn)
+	sub, err := fs.Sub(migrationFiles, "migrations")
 	if err != nil {
-		return nil, fmt.Errorf("open core.db: %w", err)
+		return nil, fmt.Errorf("read the migrations: %w", err)
 	}
-	// One connection: a query made while rows or a transaction are open
-	// waits for good, so each method closes its rows before the next query.
-	db.SetMaxOpenConns(1)
+	db, err := sqlite.Open(filepath.Join(dir, "core.db"), sub)
+	if err != nil {
+		return nil, err
+	}
 	s := &store{db: db}
 	err = s.init()
 	if err != nil {
 		db.Close()
 		return nil, err
 	}
-	// SQLite makes core.db with the mode 0644, as an older magos left it, and
-	// gives core.db-wal and core.db-shm the mode of core.db.
-	for _, name := range []string{"core.db", "core.db-wal", "core.db-shm"} {
-		err = os.Chmod(filepath.Join(dir, name), 0o600)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			db.Close()
-			return nil, fmt.Errorf("make %s private: %w", name, err)
-		}
-	}
 	return s, nil
 }
 
 func (s *store) init() error {
-	if err := s.migrate(); err != nil {
-		return err
-	}
 	var id string
 	err := s.db.QueryRow(`SELECT id FROM core`).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -95,81 +76,6 @@ func (s *store) Close() error {
 
 func (s *store) coreID() uuid.UUID { return s.id }
 
-func migrationNames() ([]string, error) {
-	files, err := migrationFiles.ReadDir("migrations")
-	if err != nil {
-		return nil, fmt.Errorf("read the migrations: %w", err)
-	}
-	names := make([]string, len(files))
-	for i, f := range files {
-		names[i] = f.Name()
-	}
-	return names, nil
-}
-
-// checkNumbers checks that the names are NNNN_name.sql, and that their
-// numbers run from 0001 with no gap and no copy. ReadDir sorts the names.
-func checkNumbers(names []string) error {
-	names = slices.Sorted(slices.Values(names))
-	for i, name := range names {
-		num, _, _ := strings.Cut(name, "_")
-		n, err := strconv.Atoi(num)
-		if err != nil || len(num) != 4 {
-			return fmt.Errorf("migration %q: the name must start with a number of four digits", name)
-		}
-		if want := i + 1; n != want {
-			return fmt.Errorf("migration %q: want number %04d: the numbers run from 0001 with no gap and no copy", name, want)
-		}
-	}
-	return nil
-}
-
-func (s *store) migrate() error {
-	names, err := migrationNames()
-	if err != nil {
-		return err
-	}
-	if err := checkNumbers(names); err != nil {
-		return err
-	}
-	var have int
-	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&have); err != nil {
-		return fmt.Errorf("read the version of core.db: %w", err)
-	}
-	if have > len(names) {
-		return fmt.Errorf("core.db is version %d, and this magos knows %d: run a newer magos", have, len(names))
-	}
-	for i := have; i < len(names); i++ {
-		text, err := migrationFiles.ReadFile("migrations/" + names[i])
-		if err != nil {
-			return fmt.Errorf("migration %s: %w", names[i], err)
-		}
-		if err := s.runMigration(string(text), i+1); err != nil {
-			return fmt.Errorf("migration %s: %w", names[i], err)
-		}
-	}
-	return nil
-}
-
-func (s *store) runMigration(text string, n int) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("begin: %w", err)
-	}
-	defer tx.Rollback()
-	if _, err := tx.Exec(text); err != nil {
-		return fmt.Errorf("run: %w", err)
-	}
-	// A PRAGMA takes no parameter; n is a number of our own.
-	if _, err := tx.Exec("PRAGMA user_version = " + strconv.Itoa(n)); err != nil {
-		return fmt.Errorf("set the version: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit: %w", err)
-	}
-	return nil
-}
-
 func nullable(id *uuid.UUID) any {
 	if id == nil {
 		return nil
@@ -193,16 +99,12 @@ var errUnreadable = errors.New("the core cannot read the body back")
 // body that after can give back in a line: else it returns errTooLong or
 // errUnreadable, and stores nothing.
 func (s *store) add(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry, bool, error) {
-	body, err := protocol.Marshal(e.Body)
+	body, err := protocol.MarshalBody(e.Body)
 	if err != nil {
 		return e, false, fmt.Errorf("%w: %w", errUnreadable, err)
 	}
 	if len(body) > protocol.MaxBodyBytes {
 		return e, false, errTooLong
-	}
-	var back protocol.EventBody
-	if err = protocol.Unmarshal(body, &back); err != nil {
-		return e, false, fmt.Errorf("%w: %w", errUnreadable, err)
 	}
 	kind, err := kindOf(body)
 	if err != nil {

@@ -59,6 +59,11 @@ func parseScript(prompt string) ([]Step, error) {
 // as one line of JSON, and then gives its events. A question waits for its
 // reply, and a turn for a send. The script ends after an end or its last
 // step, at a stop, at an event that does not fit, and when the Servo stops.
+// The last event of each step keeps the next step in the run, so a resume
+// goes on from there, and first waits for the forward that the step before
+// it waits for, unless it came. A resume starts with no last file. A kill
+// during a step gives the events of that step again at the resume: the
+// script is a harness of the tests, so the copies do no harm.
 func (s *servo) script(ctx context.Context, sid uuid.UUID, ses *session, steps []Step) {
 	logFile, err := os.OpenFile(s.logPath(sid), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
 	if err != nil {
@@ -66,11 +71,24 @@ func (s *servo) script(ctx context.Context, sid uuid.UUID, ses *session, steps [
 		return
 	}
 	defer logFile.Close()
-	if !s.emit(sid, protocol.Started{Harness: "script", Model: "script"}) {
+	// The script writes to no harness: it records as written what it keeps
+	// and what it takes, as an adapter writes them in its first message, so a
+	// turnEnded drops them.
+	r := &harnessRun{s: s, sid: sid}
+	s.mu.Lock()
+	next := min(ses.run.step, len(steps))
+	kept := ses.run.state.keptIDs()
+	s.mu.Unlock()
+	r.wrote(kept...)
+	if next == 0 && !s.emit(sid, protocol.Started{Harness: "script", Model: "script"}) {
+		return
+	}
+	if next > 0 && !s.await(ctx, r, ses, steps[next-1].Step) {
 		return
 	}
 	var last []protocol.Attachment
-	for i, st := range steps {
+	for i := next; i < len(steps); i++ {
+		st := steps[i]
 		if s.stopped(ctx, sid) {
 			return
 		}
@@ -89,27 +107,20 @@ func (s *servo) script(ctx context.Context, sid uuid.UUID, ses *session, steps [
 			}
 			return
 		}
-		for _, b := range events {
-			if !s.emit(sid, b) {
+		for j, b := range events {
+			step := 0
+			if j == len(events)-1 {
+				step = i + 1
+			}
+			if !s.emitStep(sid, b, step) {
 				return
 			}
 			if f, ok := b.(protocol.FileRef); ok {
 				last = []protocol.Attachment{f}
 			}
 		}
-		switch st.Step {
-		case "end":
+		if st.Step == "end" || !s.await(ctx, r, ses, st.Step) {
 			return
-		case "question", "turn":
-			select {
-			case <-ses.got:
-				// The script takes only the signal: awaits let in only the
-				// forward that it waits for.
-				s.take(ses)
-			case <-ctx.Done():
-				s.stopped(ctx, sid)
-				return
-			}
 		}
 	}
 	// A stop during the last step comes after the check at the top of the loop.
@@ -149,4 +160,44 @@ func (s *servo) events(ctx context.Context, st Step, n int, last []protocol.Atta
 		return []protocol.EventBody{protocol.TurnEnded{}}, nil
 	}
 	return []protocol.EventBody{protocol.Ended{Outcome: cmp.Or(st.Outcome, protocol.EndingDone), Text: st.Text}}, nil
+}
+
+// await waits after a step of the kind until the run of ses holds the
+// forward that the step waits for: the reply of a question, or a send after
+// a turn. The steps of other kinds wait for none. It reports false when ctx
+// ends, after stopped.
+func (s *servo) await(ctx context.Context, r *harnessRun, ses *session, kind string) bool {
+	if kind != "question" && kind != "turn" {
+		return true
+	}
+	for !s.took(ses, kind) {
+		select {
+		case <-ses.got:
+		case <-ctx.Done():
+			s.stopped(ctx, r.sid)
+			return false
+		}
+	}
+	return true
+}
+
+// took takes the forward that a step of the kind waits for, when the run of
+// ses holds it, and reports whether it did. After a question, it came when
+// no question is open. After a turn, it came when the run keeps a text, as
+// the turnEnded dropped each text that the script had taken. It records the
+// texts and the answers of the run as written, and empties the inbox: the
+// forward is in the run.
+func (s *servo) took(ses *session, kind string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := &ses.run.state
+	came := len(st.texts) > 0
+	if kind == "question" {
+		came = !st.hasOpen()
+	}
+	if came {
+		ses.inbox = nil
+		s.record(ses, fact{Kind: kindWrote, IDs: st.keptIDs()})
+	}
+	return came
 }

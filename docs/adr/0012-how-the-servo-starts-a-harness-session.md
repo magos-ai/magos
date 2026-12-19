@@ -55,6 +55,13 @@
 - 2026-12-18 #94: Consequences. Was: "and a plugin that its settings turn on from the person's install." and "Until #94 a Claude Code session has no plugin and runs on the defaults of Claude Code,".
 - 2026-12-18 #94: Options considered. Two options added: `--strict-mcp-config`, and a plugin that the checkout's settings turn on left as it is.
 - 2026-12-18 #94: Confirmation. Was: "`TestLoginPath` and `TestHarnessEnv` check the environment; `TestSessionTakesNoDefaultFolder` checks the guard."
+- 2026-12-18 #14: Decision, *Every harness*. Was: "A process that ends with no stop ends the session as failed, with its code and the last line of its stderr." with no wait for the stop of the Servo.
+- 2026-12-18 #14: Decision, *Claude Code*. Was: "and `--session-id <session id>`."
+- 2026-12-18 #14: Consequences. Was: "the session id of Magos is the session id of Claude Code, so #14 resumes a session with `--resume <id>`" and "the harness gets the end of its stdin and ends after its turn, and a process that it started can stay."
+- 2026-12-18 #14: Confirmation. Was: no test of a resume.
+- 2026-12-18 #14: Options considered. Two options added: `--session-id` at each start, and a harness that a signal ended that fails at once.
+- 2026-12-18 #14: Decision, *Every harness*. One bullet added: the next start of the Servo stops the group of each harness that a dead Servo left, and then resumes its run.
+- 2026-12-18 #14: Decision, *Codex*. One sentence added: a resume sends `thread/resume` in place of `thread/start`.
 
 ## Context
 
@@ -130,6 +137,15 @@ and its socket (ADR 0003).
   the person then keeps a folder for each repository on each computer,
   and a session works in the person's own working tree. The person
   names a repository, and the Servo clones it into its data.
+- `--session-id <session id>` at each start of Claude Code, as #10
+  chose: dropped in #14 for a resume. Claude Code refuses a
+  `--session-id` that is in use, so a resume reads the session again
+  with `--resume`, and a run that starts again before Claude Code made
+  its session gets a new id (ADR 0018).
+- A harness that a signal ended, which the Servo did not send, ends its
+  session as failed at once: dropped in #14. At a restart or a logout
+  of the Mac, the system can stop the harness before the Servo, and the
+  session would not resume after the boot (ADR 0018).
 
 ## Decision
 
@@ -187,10 +203,18 @@ We will start each harness session this way.
   A stop while the session waits for the person after a turn ends it as
   done; any other stop ends it as cancelled. A process that ends with
   no stop ends the session as failed, with its code and the last line
-  of its stderr. Once the stdout of the harness closes, as at its end
-  by a stop or by itself, its group gets SIGTERM, when none went out,
-  and SIGKILL 1 s after the SIGTERM, so that its processes can clean
-  up: no process that stays in the group outlives its session.
+  of its stderr. A process that a signal ended, which the Servo did not
+  send, as at a restart of the Mac, first waits up to 5 s for the stop
+  of the Servo, and so does a process that exits with code 143 or 0, as
+  Claude Code and Codex do at a SIGTERM: when the Servo stops, the
+  session emits nothing, and its run resumes at the next start
+  (ADR 0018). Once the stdout of the harness closes, as at its end by a
+  stop or by itself, its group gets SIGTERM, when none went out, and
+  SIGKILL 1 s after the SIGTERM, so that its processes can clean up: no
+  process that stays in the group outlives its session.
+- When the Servo dies with no stop, the next start of the Servo stops
+  the group of each harness that it left, by the record of its process
+  id and its start time, and then resumes its run (ADR 0018).
 
 **Claude Code.**
 
@@ -203,7 +227,10 @@ We will start each harness session this way.
   `--permission-prompt-tool stdio --permission-prompts host`, then
   `--plugin-dir <tree>` for each plugin of the items of the session,
   `--add-dir <folder>` once when there is a lone skill, and
-  `--session-id <session id>`. There is no `--strict-mcp-config`: Claude
+  `--session-id <harness id>`. The harness id is the id of the session
+  of Magos, or a new id when a run starts again before Claude Code made
+  its session. A resume gives `--resume <harness id>` in its place
+  (ADR 0018). There is no `--strict-mcp-config`: Claude
   Code loads the MCP servers of a plugin as `plugin:<plugin>:<server>`,
   and under `--setting-sources project` the servers of the person stay
   out. The flags and the plugins that the checkout turns on go off for
@@ -239,7 +266,10 @@ We will start each harness session this way.
   `developerInstructions`: end the turn right after a question, as the
   answer comes as the next user message. Then `hooks/list`, then
   `turn/start` with the prompt. A send or a reply goes as `turn/start`:
-  during a turn, Codex adds it to that turn.
+  during a turn, Codex adds it to that turn. A resume sends
+  `thread/resume` in place of `thread/start`, with the thread id, the
+  same `approvalPolicy`, `sandbox` and `developerInstructions`, and
+  `excludeTurns: true` (ADR 0018).
 - Codex has no flag that drops the person's setup for one session
   (#5): a session loads the person's plugins, skills, hooks, MCP servers
   and `~/.codex/AGENTS.md`, as craft (PDR 0005). Only the memories of
@@ -280,8 +310,9 @@ test drives the Servo as the replay runs it.
 ## Consequences
 
 Good: a Claude Code session loads only what Magos gives it and what its
-repository holds, and the `init` line proves it; the session id of Magos is the session id of Claude Code, so #14
-resumes a session with `--resume <id>`; under launchd the Servo finds the
+repository holds, and the `init` line proves it; a resume reads the
+session of Claude Code again with `--resume`, and the thread of Codex
+with `thread/resume` (ADR 0018); under launchd the Servo finds the
 CLI that the person's terminal finds; Codex uses the folder, the loop of
 a process, the reader of lines and the login `PATH` of Claude Code, and
 a third harness adds only its adapter.
@@ -301,8 +332,9 @@ process group of its own (#24), gets no signal from the Servo and can
 stay after its session, as a dev server that the agent starts. When the
 Servo dies with no stop, as at a panic or a SIGKILL, launchd kills the
 process group of the Servo, and the harness is not in it: the harness
-gets the end of its stdin and ends after its turn, and a process that
-it started can stay. With
+gets the end of its stdin, and ends after its turn, or when the next
+start of the Servo stops its group, whichever comes first (ADR 0018). A
+process that it started in a group of its own can stay. With
 `bypassPermissions` a session can do what the person can: the guard of
 `MAGOS_SESSION` stops a mistake, not a session that wants to reach the
 core (#24). A `claude` that only a shell alias reaches is not found. A
@@ -333,6 +365,8 @@ the lines that a recording of Codex keeps;
 `TestCloneDirAtOnce`, `TestCloneDirRefuses`, `TestCloneStop`,
 `TestCloneUsesLoginPath`, `TestSessionDirClones`,
 `TestNewServoRemovesOldClones` and `TestStartWithNoCloneAddress` check
-the clone; `TestRunCommand` and `TestRunCommandEnd` check the run of a
+the clone; `TestClaudeResumeArgs`, `TestCodexResumeRequests` and
+`TestKillOldKillsOnlyItsProcess` check the resume and the stop of an
+old harness; `TestRunCommand` and `TestRunCommandEnd` check the run of a
 command in its own group; `claude_extensions_test.go` checks the flags
 of the items and the three cases of the `init` line.

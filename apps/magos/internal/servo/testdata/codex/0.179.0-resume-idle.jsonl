@@ -1,0 +1,37 @@
+out: {"id":1,"method":"initialize","params":{"clientInfo":{"version":"dev","name":"magos","title":"Magos"}}}
+in: {"id":1,"result":{}}
+out: {"method":"initialized"}
+out: {"id":2,"method":"thread/start","params":{"approvalPolicy":"never","sandbox":"danger-full-access","developerInstructions":"When you ask the person a question with request_user_input_async, end your turn right after it: do not sleep or wait, and do not answer for the person. Their answer comes as the next user message."}}
+in: {"id":2,"result":{"thread":{"id":"01a28a8c-67dc-7b62-b32f-41d4c5f8f7a3"},"model":"gpt-6-luna"}}
+out: {"id":3,"method":"hooks/list","params":{"threadId":"01a28a8c-67dc-7b62-b32f-41d4c5f8f7a3"}}
+in: {"id":3,"result":{"data":[{"hooks":[]}]}}
+out: {"id":4,"method":"turn/start","params":{"threadId":"01a28a8c-67dc-7b62-b32f-41d4c5f8f7a3","input":[{"type":"text","text":"Say hi in one word."}]}}
+in: {"id":4,"result":{"turn":{"id":"01a28a8c-67fd-7f03-80fd-53d5646f865f","clientTurnId":null,"rootTurnId":"01a28a8c-67fd-7f03-80fd-53d5646f865f","items":[],"itemsView":"notLoaded","status":"inProgress","error":null,"startedAt":null,"completedAt":null,"durationMs":null}}}
+in: {"method":"thread/status/changed","params":{"threadId":"01a28a8c-67dc-7b62-b32f-41d4c5f8f7a3","status":{"type":"active","activeFlags":[]}},"emittedAtMs":1797620787310}
+in: {"method":"turn/started","params":{"threadId":"01a28a8c-67dc-7b62-b32f-41d4c5f8f7a3","turn":{"id":"01a28a8c-67fd-7f03-80fd-53d5646f865f","clientTurnId":null,"rootTurnId":"01a28a8c-67fd-7f03-80fd-53d5646f865f","items":[],"itemsView":"notLoaded","status":"inProgress","error":null,"startedAt":1797620787,"completedAt":null,"durationMs":null}},"emittedAtMs":1797620787310}
+in: {"method":"item/completed","params":{"item":{"type":"agentMessage","moderation":null,"id":"msg_0cbc775fef7ac4e7016b25843611e487d2973f4c9420920bd3","text":"Hi","phase":"final_answer","memoryCitation":null,"delivery":null,"questions":null,"startedAtMs":1797620790138,"completedAtMs":1797620790208},"threadId":"01a28a8c-67dc-7b62-b32f-41d4c5f8f7a3","turnId":"01a28a8c-67fd-7f03-80fd-53d5646f865f","contentTokenCount":2,"completedAtMs":1797620790208},"emittedAtMs":1797620790212}
+in: {"method":"thread/status/changed","params":{"threadId":"01a28a8c-67dc-7b62-b32f-41d4c5f8f7a3","status":{"type":"idle"}},"emittedAtMs":1797620790251}
+in: {"method":"turn/completed","params":{"threadId":"01a28a8c-67dc-7b62-b32f-41d4c5f8f7a3","turn":{"id":"01a28a8c-67fd-7f03-80fd-53d5646f865f","clientTurnId":null,"rootTurnId":"01a28a8c-67fd-7f03-80fd-53d5646f865f","items":[{"type":"agentMessage","moderation":null,"id":"msg_0cbc775fef7ac4e7016b25843611e487d2973f4c9420920bd3","text":"Hi","phase":"final_answer","memoryCitation":null,"delivery":null,"questions":null,"startedAtMs":1797620790138,"completedAtMs":1797620790208}],"itemsView":"summary","status":"completed","error":null,"startedAt":1797620787,"completedAt":1797620790,"durationMs":3046}},"emittedAtMs":1797620790251}
+restart: 
+out: {"id":1,"method":"initialize","params":{"clientInfo":{"name":"magos","title":"Magos","version":"dev"}}}
+in: {"id":1,"result":{}}
+out: {"method":"initialized"}
+out: {"id":2,"method":"thread/resume","params":{"threadId":"01a28a8c-67dc-7b62-b32f-41d4c5f8f7a3","excludeTurns":true,"approvalPolicy":"never","sandbox":"danger-full-access","developerInstructions":"When you ask the person a question with request_user_input_async, end your turn right after it: do not sleep or wait, and do not answer for the person. Their answer comes as the next user message."}}
+in: {"method":"thread/status/changed","params":{"threadId":"01a28a8c-67dc-7b62-b32f-41d4c5f8f7a3","status":{"type":"idle"}},"emittedAtMs":1797620790784}
+in: {"id":2,"result":{"thread":{"id":"01a28a8c-67dc-7b62-b32f-41d4c5f8f7a3"},"model":"gpt-6-luna"}}
+out: {"id":3,"method":"hooks/list","params":{"threadId":"01a28a8c-67dc-7b62-b32f-41d4c5f8f7a3"}}
+in: {"id":3,"result":{"data":[{"hooks":[]}]}}
+out: {"id":4,"method":"turn/start","params":{"threadId":"01a28a8c-67dc-7b62-b32f-41d4c5f8f7a3","input":[{"type":"text","text":"Now say bye in one word."}]}}
+in: {"id":4,"result":{"turn":{"id":"01a28a8c-7602-7633-9e30-9f1c87c19c4c","clientTurnId":null,"rootTurnId":"01a28a8c-7602-7633-9e30-9f1c87c19c4c","items":[],"itemsView":"notLoaded","status":"inProgress","error":null,"startedAt":null,"completedAt":null,"durationMs":null}}}
+in: {"method":"thread/status/changed","params":{"threadId":"01a28a8c-67dc-7b62-b32f-41d4c5f8f7a3","status":{"type":"active","activeFlags":[]}},"emittedAtMs":1797620790791}
+in: {"method":"turn/started","params":{"threadId":"01a28a8c-67dc-7b62-b32f-41d4c5f8f7a3","turn":{"id":"01a28a8c-7602-7633-9e30-9f1c87c19c4c","clientTurnId":null,"rootTurnId":"01a28a8c-7602-7633-9e30-9f1c87c19c4c","items":[],"itemsView":"notLoaded","status":"inProgress","error":null,"startedAt":1797620790,"completedAt":null,"durationMs":null}},"emittedAtMs":1797620790791}
+in: {"method":"item/completed","params":{"item":{"type":"agentMessage","moderation":null,"id":"msg_0cbc775fef7ac4e7016b258439083887d2b6639aeed793c57b","text":"Bye","phase":"final_answer","memoryCitation":null,"delivery":null,"questions":null,"startedAtMs":1797620793125,"completedAtMs":1797620793145},"threadId":"01a28a8c-67dc-7b62-b32f-41d4c5f8f7a3","turnId":"01a28a8c-7602-7633-9e30-9f1c87c19c4c","contentTokenCount":2,"completedAtMs":1797620793145},"emittedAtMs":1797620793147}
+in: {"method":"thread/status/changed","params":{"threadId":"01a28a8c-67dc-7b62-b32f-41d4c5f8f7a3","status":{"type":"idle"}},"emittedAtMs":1797620793198}
+in: {"method":"turn/completed","params":{"threadId":"01a28a8c-67dc-7b62-b32f-41d4c5f8f7a3","turn":{"id":"01a28a8c-7602-7633-9e30-9f1c87c19c4c","clientTurnId":null,"rootTurnId":"01a28a8c-7602-7633-9e30-9f1c87c19c4c","items":[{"type":"agentMessage","moderation":null,"id":"msg_0cbc775fef7ac4e7016b258439083887d2b6639aeed793c57b","text":"Bye","phase":"final_answer","memoryCitation":null,"delivery":null,"questions":null,"startedAtMs":1797620793125,"completedAtMs":1797620793145}],"itemsView":"summary","status":"completed","error":null,"startedAt":1797620790,"completedAt":1797620793,"durationMs":2406}},"emittedAtMs":1797620793198}
+event: {"kind":"started","harness":"codex","model":"gpt-6-luna"}
+event: {"kind":"text","text":"Hi"}
+event: {"kind":"turnEnded"}
+event: {"kind":"started","harness":"codex","model":"gpt-6-luna"}
+event: {"kind":"text","text":"Bye"}
+event: {"kind":"turnEnded"}
+event: {"kind":"ended","outcome":"done","text":""}

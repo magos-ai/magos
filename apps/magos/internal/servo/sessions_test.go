@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -494,9 +495,28 @@ func TestEventThatDoesNotEncodeEndsItsSession(t *testing.T) {
 	text := protocol.AgentText{Text: "\xff"}
 	_, err := protocol.Marshal(text)
 	require.Error(t, err, "the text \\xff must not encode")
-	why := "encode the event AgentText: " + err.Error()
+	why := "encode and decode the event AgentText: " + err.Error()
 	require.False(t, s.emit(sid, text), "emit gives false for an event that does not encode")
 	p.bodies(1, sid, protocol.Ended{Outcome: protocol.EndingFailed, Text: why})
 	line := fmt.Sprintf("[WARN] dropped: session %v: %s\n", sid, why)
 	assert.Equal(t, 1, logs.count(line), "lines %q in the log", line)
+}
+
+// A question with no form encodes as "form":null, which the reader of the
+// core refuses (#14). The session ends, so the core keeps the link.
+func TestEventThatDoesNotDecodeEndsItsSession(t *testing.T) {
+	captureLog(t)
+	s, _, p := connected(t, Config{})
+	sid := uuid.NewV7()
+	q := protocol.Question{ID: uuid.NewV7(), Header: "h", Text: "t"}
+	_, err := protocol.MarshalBody(q)
+	require.Error(t, err, "a question with no form must not decode")
+	require.False(t, s.emit(sid, q), "emit gives false for an event that does not decode")
+	p.bodies(1, sid, failed("encode and decode the event Question: "+err.Error()))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	assert.False(t, slices.ContainsFunc(s.queue, func(ev protocol.Event) bool {
+		_, asked := ev.Body.(protocol.Question)
+		return asked
+	}), "a question in the queue")
 }

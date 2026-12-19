@@ -1,8 +1,11 @@
 package servo
 
 import (
+	"context"
 	json "encoding/json/v2"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,9 +14,12 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// TestMain runs the fake claude or the fake codex when a test starts this
-// binary as one of them.
+// TestMain runs a Servo, the fake claude or the fake codex when a test
+// starts this binary as one of them.
 func TestMain(m *testing.M) {
+	if dir := os.Getenv("MAGOS_TEST_SERVO"); dir != "" {
+		os.Exit(servoMain(dir))
+	}
 	if mode := os.Getenv("MAGOS_FAKE_CLAUDE"); mode != "" {
 		os.Exit(fakeClaudeMain(mode))
 	}
@@ -21,6 +27,46 @@ func TestMain(m *testing.M) {
 		os.Exit(fakeCodexMain(mode))
 	}
 	os.Exit(m.Run())
+}
+
+// servoMain runs a Servo on the data folder dir and the core of
+// MAGOS_TEST_CORE until a signal kills it, and gives its exit code. Its
+// harnesses get neither variable, as they run this binary too.
+func servoMain(dir string) int {
+	sock := os.Getenv("MAGOS_TEST_CORE")
+	for _, name := range []string{"MAGOS_TEST_SERVO", "MAGOS_TEST_CORE"} {
+		if err := os.Unsetenv(name); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+	}
+	if err := Run(context.Background(), Config{Dir: dir, Core: sock}); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
+}
+
+// servoProcess runs a Servo on dir and the core at sock as a process of its
+// own, with the fake claude of mode, so that a test can kill it with
+// SIGKILL, as a crash: its harnesses live on. Its log goes to the output of
+// the test. It ends with the test.
+func servoProcess(t *testing.T, dir, sock, mode string) *exec.Cmd {
+	t.Helper()
+	exe, err := os.Executable()
+	require.NoError(t, err)
+	bin := t.TempDir()
+	require.NoError(t, os.Symlink(exe, filepath.Join(bin, "claude")))
+	shell := fakeShell(t, "printf '__MAGOS_PATH__"+bin+":/usr/bin:/bin__MAGOS_PATH__'")
+	cmd := exec.Command(exe, "-test.run=^$")
+	cmd.Env = append(os.Environ(), "MAGOS_TEST_SERVO="+dir, "MAGOS_TEST_CORE="+sock, "SHELL="+shell, "MAGOS_FAKE_CLAUDE="+mode)
+	cmd.Stderr = t.Output()
+	require.NoError(t, cmd.Start())
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill() // The test can have killed it.
+		_ = cmd.Wait()         // A killed process ends with an error.
+	})
+	return cmd
 }
 
 // fakeInfo is what a fake harness writes into fake.json of its folder at its

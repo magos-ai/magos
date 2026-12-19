@@ -35,6 +35,7 @@ const loginScript = "/usr/bin/printf " + pathMark + "; /usr/bin/printenv PATH; /
 // with an error that has ExitCode() for a code other than 0. kill sends a
 // signal to the process group of the harness.
 type harnessProc struct {
+	pid    int // the id of the process and of its group
 	stdin  io.WriteCloser
 	stdout io.Reader
 	stderr io.Reader
@@ -83,7 +84,7 @@ func (e *execStarter) start(dir string, argv []string, sid uuid.UUID) (harnessPr
 		return harnessProc{}, fmt.Errorf("start %s: %w", bin, err)
 	}
 	pid := cmd.Process.Pid
-	p.kill = func(sig syscall.Signal) error { return signalGroup(pid, sig) }
+	p.pid, p.kill = pid, func(sig syscall.Signal) error { return signalGroup(pid, sig) }
 	return p, nil
 }
 

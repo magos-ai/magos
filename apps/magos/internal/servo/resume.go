@@ -1,0 +1,189 @@
+package servo
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"syscall"
+	"time"
+	"uuid"
+
+	"github.com/magos-ai/magos/apps/magos/internal/protocol"
+)
+
+const (
+	// cutTurnText starts the first message of a resume whose restart cut a
+	// turn.
+	cutTurnText = "Magos restarted this session, and your last turn was cut. Before you do a step again, check what you " +
+		"already did, such as a commit, a push, a pull request or a comment. Then go on with the task."
+	// sentText comes before the texts of the person in the first message of a
+	// resume.
+	sentText = "Before the restart the person sent these messages. Some of them can be in your history already:"
+	// crashLoopText ends a run at its maxQuickResumes-th quick resume of a cut
+	// turn.
+	crashLoopText = "Magos restarted this session 3 times within a minute each, and stopped it"
+	// quickResume is the longest time between two resumes of a run that
+	// count as quick, and maxQuickResumes the count of quick resumes of a cut
+	// turn at which the run does not resume.
+	quickResume     = 60 * time.Second
+	maxQuickResumes = 3
+)
+
+// resumption is what the adapter of a harness gets at a resume, from the
+// state of its run.
+type resumption struct {
+	calls []*questionCall // the calls with an open question, with the replies that the state holds
+	text  string          // the first message, and "" for none
+	ids   []uuid.UUID     // the ids of the texts and of the questions in text
+}
+
+// resumeLoaded resumes each run of servo.db. The first welcome calls it,
+// under s.mu, so it decides each resume before the read loop forwards a
+// message that the core held while the Servo was down. The harness of each
+// run that resumes runs in a goroutine of its own, whose ctx is the ctx of
+// the session.
+func (s *servo) resumeLoaded(ctx context.Context) {
+	for _, ses := range s.loaded {
+		re, ok := s.prepareResume(ses)
+		if !ok {
+			continue
+		}
+		sctx, stop := context.WithCancelCause(ctx)
+		ses.stop = stop
+		s.running.Go(func() {
+			defer stop(nil)
+			s.resume(sctx, ses, re)
+		})
+	}
+	s.loaded = nil
+}
+
+// resume runs the harness of the session ses again, from the resumption re
+// that prepareResume gave. A harness session resumes in the folder of the
+// session, which must exist. #143 can call prepareResume and resume too, for
+// a harness that ends while the Servo runs.
+func (s *servo) resume(ctx context.Context, ses *session, re *resumption) {
+	m := ses.run.start
+	if re != nil {
+		if err := s.checkFolder(m); err != nil {
+			s.emit(m.Session, failed(err.Error()))
+			return
+		}
+	}
+	s.runHarness(ctx, ses, m, re)
+}
+
+// prepareResume decides the resume of ses as a restart cut its harness. A
+// run whose stop the Servo took ends as stopEnd says, and a cut turn that
+// resumes quickly for the maxQuickResumes-th time ends as failed:
+// prepareResume numbers the Ended. Else it records the resume fact with the
+// row of the run, which holds the count of quick resumes and a new harness
+// id, and gives the resumption of the harness session of the run: nil for
+// the script, which resumes from its step, and for a harness that has no
+// session of its own yet, which starts again as at its start, with the texts
+// of the run but its prompt in the inbox. It reports false when the run does
+// not resume: it ended already or now, or a write failed. It empties the
+// inbox: the texts and the replies in it are in the state. The caller holds
+// s.mu.
+func (s *servo) prepareResume(ses *session) (*resumption, bool) {
+	if s.failed || ses.ended {
+		return nil, false
+	}
+	rn := &ses.run
+	st := &rn.state
+	sid := rn.start.Session
+	if st.stopSeq > 0 {
+		s.number(sid, st.stopEnd())
+		return nil, false
+	}
+	if st.cut() {
+		// A cut turn: a crash loop has one.
+		now := time.Now().UnixMilli()
+		if now-rn.resume < quickResume.Milliseconds() {
+			rn.quick++
+		} else {
+			rn.quick = 1
+		}
+		if rn.quick >= maxQuickResumes {
+			s.number(sid, failed(crashLoopText))
+			return nil, false
+		}
+		rn.resume = now
+	}
+	if rn.start.Harness != "script" && !rn.own {
+		// Claude Code refuses a --session-id that an old process can have
+		// made.
+		if hid := startHid(rn.start, uuid.NewV7()); hid != "" {
+			rn.hid = hid
+		}
+	}
+	ses.dirty = true
+	if !s.record(ses, fact{Kind: kindResume}) {
+		return nil, false
+	}
+	ses.inbox = nil
+	switch {
+	case rn.start.Harness == "script":
+		return nil, true
+	case rn.own:
+		return st.resumption(), true
+	}
+	// The harness starts again with its prompt, and then the texts that the
+	// run keeps.
+	for _, t := range st.texts {
+		if t.id != rn.start.ID {
+			ses.inbox = append(ses.inbox, protocol.Send{ID: t.id, Session: sid, Text: t.text})
+		}
+	}
+	if len(ses.inbox) > 0 {
+		select {
+		case ses.got <- struct{}{}:
+		default:
+			// A signal of a forward waits already.
+		}
+	}
+	return nil, true
+}
+
+// killOld stops the process group of the harness of r that a killed Servo
+// left, as a harness is stopped: SIGTERM, and SIGKILL termWait later. It
+// stops it only when the process r.pid has the start time of the record:
+// another one took the id of a process that ended. The group is no child of
+// this Servo, so killOld checks with signal 0 until it is gone, and returns
+// then, or termWait after the SIGKILL with a warning: a process in
+// uninterruptible sleep, a zombie that no process reaps on Linux, or a new
+// group with the same id can stay, and the start of the Servo goes on.
+func (s *servo) killOld(r run) {
+	if r.pid <= 0 || r.since == "" {
+		return
+	}
+	since, err := procStart(r.pid)
+	if err != nil {
+		log.Printf("[WARN] session %v: %v", r.start.Session, err)
+		return
+	}
+	if since != r.since {
+		return
+	}
+	what := fmt.Sprintf("the old harness %d of the session %v", r.pid, r.start.Session)
+	log.Printf("[INFO] stop %s", what)
+	g := newGroupStop(func(sig syscall.Signal) error { return signalGroup(r.pid, sig) }, what, s.termWait)
+	defer g.timer.Stop()
+	tick := time.NewTicker(s.goneWait)
+	defer tick.Stop()
+	// On macOS signal 0 fails for a group of a zombie alone: it runs no more.
+	for syscall.Kill(-r.pid, 0) == nil {
+		select {
+		case <-g.timer.C:
+			if g.next == 0 {
+				log.Printf("[WARN] %s is there %v after its SIGKILL: its run resumes", what, s.termWait)
+				return
+			}
+			g.send()
+			if g.next == 0 {
+				g.timer.Reset(s.termWait)
+			}
+		case <-tick.C:
+		}
+	}
+}

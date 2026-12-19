@@ -211,6 +211,92 @@ func TestStartWithNoCloneAddress(t *testing.T) {
 		Text: "the core sent no clone address: update the core"})
 }
 
+// A resume gives --resume with the session of Claude Code, and a start
+// --session-id.
+func TestClaudeResumeArgs(t *testing.T) {
+	dir := t.TempDir()
+	argv, err := (&claudeHarness{}).command(dir, sessionItems{}, "h", &resumption{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"--resume", "h"}, argv[len(argv)-2:])
+	assert.NotContains(t, argv, "--session-id")
+	argv, err = (&claudeHarness{}).command(dir, sessionItems{}, "h", nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"--session-id", "h"}, argv[len(argv)-2:])
+	assert.NotContains(t, argv, "--resume")
+}
+
+// A call of the process before a restart gets its answer as a user message
+// once its last reply comes, with the reply that it had before the restart,
+// and the answer leaves the state at the end of its turn.
+func TestClaudeResumedAnswerIsAUserMessage(t *testing.T) {
+	s, _, p := connected(t, Config{}, fakeHarness(t, "claude", "chat"))
+	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Ask me."}
+	color := waiting(entryOf("toolu_1", "Color?", "red", "blue"))
+	greeting := waiting(entryOf("toolu_1", "Greeting?", "hello (Recommended)", "hi"))
+	hid := uuid.NewV7().String()
+	ses := addRun(t, s, run{start: m, hid: hid, own: true}, color, greeting, replied(color, 1))
+	runResumed(t, s, &claudeHarness{calls: map[string]*askCall{}}, ses)
+	info := fakeInfoOf(t, s, m.Session)
+	assert.Equal(t, []string{"--resume", hid}, info.Args[len(info.Args)-2:])
+	reply := protocol.Reply{
+		ID: uuid.NewV7(), Session: m.Session, Question: greeting.Question.ID, Options: []int64{0}, Text: new("say it twice"),
+	}
+	p.send(reply)
+	// The fake echoes a user message only.
+	p.bodies(1, m.Session, protocol.Taken{Command: reply.ID}, claudeStarted,
+		protocol.AgentText{Text: "echo: Color?: blue\nGreeting?: hello (Recommended)\nNote: say it twice"}, protocol.TurnEnded{})
+	assert.Empty(t, rowOf(t, s, m.Session).state.asked, "the answer left at the end of its turn")
+}
+
+// The first init line shows that Claude Code has its session: the run owns
+// it from then on.
+func TestClaudeOwnAtFirstInit(t *testing.T) {
+	s, _, _ := connected(t, Config{})
+	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Hello."}
+	_, r := testRun(t, s, m)
+	c := &claudeHarness{calls: map[string]*askCall{}}
+	_, err := c.command(t.TempDir(), sessionItems{}, "h", nil)
+	require.NoError(t, err)
+	c.begin(r, m, nil)
+	assert.False(t, rowOf(t, s, m.Session).own, "the run owns a session before the init")
+	require.True(t, c.line(r, []byte(`{"type":"system","subtype":"init","model":"fake","plugins":[],"mcp_servers":[]}`)))
+	row := rowOf(t, s, m.Session)
+	assert.True(t, row.own, "the run owns its session after the init")
+	assert.Equal(t, "h", row.hid)
+}
+
+// A resume that Claude Code refuses ends the session as failed, with the last
+// line of its stderr.
+func TestClaudeResumeRefusedFails(t *testing.T) {
+	s, _, p := connected(t, Config{}, fakeHarness(t, "claude", "lost"))
+	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Hello."}
+	runResumed(t, s, &claudeHarness{calls: map[string]*askCall{}}, addRun(t, s, run{start: m, hid: "gone", own: true}, cutFact))
+	p.bodies(1, m.Session, failed("claude ended with code 1: No conversation found with session ID: gone"))
+}
+
+// A reply to a question that Claude Code took back changes nothing, as in a
+// live session: the Servo takes it, the adapter writes nothing, and the run
+// waits for the person after the turn.
+func TestReplyToAWithdrawnQuestionChangesNothing(t *testing.T) {
+	s, _, p := connected(t, Config{})
+	m := claudeStart()
+	ses, r := testRun(t, s, m)
+	c := &claudeHarness{calls: map[string]*askCall{}}
+	c.begin(r, m, nil)
+	<-r.in // The prompt.
+	require.True(t, c.line(r, []byte(askRequest)))
+	asked := stateOf(s, ses).asked
+	require.Len(t, asked, 2)
+	require.True(t, c.line(r, []byte(`{"type":"control_cancel_request","request_id":"r1"}`)))
+	reply := protocol.Reply{ID: uuid.NewV7(), Session: m.Session, Question: asked[0].question.ID, Options: []int64{0}}
+	s.forward(t.Context(), reply)
+	c.inbox(r, s.take(ses))
+	assert.Empty(t, r.in, "the lines for Claude Code after the reply")
+	require.True(t, c.line(r, []byte(`{"type":"result","subtype":"success"}`)))
+	p.bodies(1, m.Session, asked[0].question, asked[1].question, protocol.Taken{Command: reply.ID}, protocol.TurnEnded{})
+	assert.True(t, s.waitsForPerson(ses), "the run waits for the person after the turn")
+}
+
 // When the Servo stops, the process of each session ends.
 func TestServoStopEndsClaude(t *testing.T) {
 	f := listen(t)

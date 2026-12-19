@@ -34,12 +34,13 @@ var lenient = jsontext.AllowInvalidUTF8(true)
 // harness is the part of a session that differs from harness to harness.
 // runProcess calls it from one goroutine, so it needs no lock.
 type harness interface {
-	// command gives the binary of the session m in the folder dir, and then
-	// its arguments, with the trees of its items. An error ends the session
-	// as failed.
-	command(m protocol.Start, dir string, items sessionItems) ([]string, error)
-	// begin writes the first lines of the session m.
-	begin(r *harnessRun, m protocol.Start)
+	// command gives the binary of a session in the folder dir, and then its
+	// arguments, with the trees of its items. hid is the session of the
+	// harness, and re is nil at a start. An error ends the session as
+	// failed.
+	command(dir string, items sessionItems, hid string, re *resumption) ([]string, error)
+	// begin writes the first lines of the session m, or of its resume re.
+	begin(r *harnessRun, m protocol.Start, re *resumption)
 	// line handles a line of stdout. It reports false when the session
 	// ended: an event did not fit, or the harness emitted failed(why).
 	line(r *harnessRun, b []byte) bool
@@ -63,11 +64,15 @@ type harnessRun struct {
 	in chan []byte
 }
 
-// runProcess runs the session m with the harness h until it ends: at a stop,
-// when the process ends, or when the Servo stops. A harness of
-// extensionHarnesses gets a new tree of each item of m, which goes at the
-// end; another harness starts with none.
-func (s *servo) runProcess(ctx context.Context, ses *session, m protocol.Start, h harness) {
+// runProcess runs the session ses with the harness h until it ends: at a
+// stop, when the process ends, or when the Servo stops. re is nil at a start,
+// and else the resume of the harness session of the run. A harness of
+// extensionHarnesses gets a new tree of each item of the start, which goes
+// at the end; another harness starts with none.
+func (s *servo) runProcess(ctx context.Context, ses *session, h harness, re *resumption) {
+	s.mu.Lock()
+	m, hid := ses.run.start, ses.run.hid
+	s.mu.Unlock()
 	sid := m.Session
 	dir, err := s.sessionDir(ctx, sid, m)
 	if err != nil {
@@ -89,7 +94,7 @@ func (s *servo) runProcess(ctx context.Context, ses *session, m protocol.Start, 
 	// This runs after the wait of the process, so that no process of the
 	// session writes into the trees any more.
 	defer dropItems(sid, items)
-	argv, err := h.command(m, dir, items)
+	argv, err := h.command(dir, items, hid, re)
 	if err != nil {
 		s.emit(sid, failed(err.Error()))
 		return
@@ -128,17 +133,14 @@ func (s *servo) runProcess(ctx context.Context, ses *session, m protocol.Start, 
 	}()
 
 	r := &harnessRun{s: s, sid: sid, bin: bin, p: p, h: h, in: make(chan []byte, inLines)}
+	r.record()
 	go r.writer()
-	h.begin(r, m)
+	h.begin(r, m, re)
 	for {
 		select {
 		case l, ok := <-lines:
 			if !ok {
-				close(r.in)
-				// os/exec closes the pipes at Wait, so the last line of
-				// stderr comes first.
-				last := newGroupStop(r, s.termWait).finish(lastErr)
-				s.emit(sid, failed(exitText(bin, p.wait(), last)))
+				r.exited(ctx, ses, lastErr)
 				return
 			}
 			if !h.line(r, l) {
@@ -155,16 +157,67 @@ func (s *servo) runProcess(ctx context.Context, ses *session, m protocol.Start, 
 				wait = s.stopWait
 			}
 			r.end(lines, lastErr, wait)
-			if stopped && done {
-				s.emit(sid, protocol.Ended{Outcome: protocol.EndingDone})
-				return
-			}
-			// When the Servo stops, the session ends with the process, and
-			// #14 resumes it.
-			s.stopped(ctx, sid)
+			s.endAtStop(ctx, sid, done)
 			return
 		}
 	}
+}
+
+// exited ends the session ses of r once the stdout of its harness closed, as
+// the harness ended by itself: as failed, with how the process ended. When
+// ctx had ended at that close, as the system stopped the harness and the
+// Servo together, it ends the session as at the end of ctx, whatever the
+// exit: a stop that begins later, during finish, comes after a harness that
+// ended by itself. A harness that stoppedBySignal says a signal can have
+// stopped, as at a restart of the Mac, waits up to signalWait for the end of
+// ctx first: a stop of the Servo emits nothing, so the run resumes at the
+// next start, and a stop of the session ends it as a stop does.
+// ponytail: a harness that closes its stdout and ends only at the SIGTERM of
+// finish, by the signal or with 143 or 0, counts as stopped by a signal too,
+// and waits; a check of the process before finish would tell the two apart.
+func (r *harnessRun) exited(ctx context.Context, ses *session, lastErr <-chan string) {
+	stopping := ctx.Err() != nil
+	close(r.in)
+	r.groupStop().finish()
+	// os/exec closes the pipes at Wait, so the last line of stderr comes
+	// first.
+	last := <-lastErr
+	err := r.p.wait()
+	switch {
+	case stopping:
+		r.s.endAtStop(ctx, r.sid, r.s.waitsForPerson(ses))
+	case stoppedBySignal(err) && r.s.waitForStop(ctx, ses):
+	default:
+		r.emit(failed(exitText(r.bin, err, last)))
+	}
+}
+
+// waitForStop waits up to signalWait for the end of ctx, and reports whether
+// it ended. At a stop of the session it ends the session as a stop does: done
+// when it waited for the person, else cancelled. At a stop of the Servo it
+// emits nothing.
+func (s *servo) waitForStop(ctx context.Context, ses *session) bool {
+	wait := time.NewTimer(s.signalWait)
+	defer wait.Stop()
+	select {
+	case <-wait.C:
+		return false
+	case <-ctx.Done():
+	}
+	s.endAtStop(ctx, ses.run.start.Session, s.waitsForPerson(ses))
+	return true
+}
+
+// endAtStop ends the session sid after the end of ctx: done at a stop of the
+// session when it waited for the person, else as stopped says.
+func (s *servo) endAtStop(ctx context.Context, sid uuid.UUID, waited bool) {
+	if waited && errors.Is(context.Cause(ctx), errStopped) {
+		s.emit(sid, protocol.Ended{Outcome: protocol.EndingDone})
+		return
+	}
+	// When the Servo stops, the session ends with the process, and #14
+	// resumes it.
+	s.stopped(ctx, sid)
 }
 
 // itemsOf gives the trees of the items of m for a harness of
@@ -205,19 +258,70 @@ func dropItems(sid uuid.UUID, items sessionItems) {
 	}
 }
 
+// record keeps the id of the process of r and its start time in the run: a
+// Servo that is killed leaves the process, and the next start kills it by
+// this record.
+func (r *harnessRun) record() {
+	since, err := procStart(r.p.pid)
+	if err != nil {
+		log.Printf("[WARN] session %v: %v", r.sid, err)
+	}
+	r.change(func(rn *run) bool {
+		rn.pid, rn.since = r.p.pid, since
+		return true
+	})
+}
+
 // emit emits body for the session of r, and reports whether it fit.
 func (r *harnessRun) emit(body protocol.EventBody) bool {
 	return r.s.emit(r.sid, body)
 }
 
-// busy marks the session as working, as a send does: the harness took a
-// message that starts a turn, as the answer to the questions of Codex.
-func (r *harnessRun) busy() {
+// wrote records that the adapter wrote the texts and the answers of ids to
+// the harness: the first question or turnEnded after it drops them from the
+// state.
+func (r *harnessRun) wrote(ids ...uuid.UUID) {
+	r.note(fact{Kind: kindWrote, IDs: ids})
+}
+
+// withdrawn records that the harness took back the questions of ids.
+func (r *harnessRun) withdrawn(ids ...uuid.UUID) {
+	r.note(fact{Kind: kindWithdrawn, IDs: ids})
+}
+
+// note records the fact f of the run of r.
+func (r *harnessRun) note(f fact) {
 	r.s.mu.Lock()
 	defer r.s.mu.Unlock()
-	if ses := r.s.sessions[r.sid]; ses != nil {
-		ses.idle = false
+	r.s.record(r.s.sessions[r.sid], f)
+}
+
+// own keeps hid as the session of the harness, which the harness has now: a
+// restart resumes it.
+func (r *harnessRun) own(hid string) {
+	r.change(func(rn *run) bool {
+		if rn.own && rn.hid == hid {
+			return false
+		}
+		rn.hid, rn.own = hid, true
+		return true
+	})
+}
+
+// change changes the row of the run of the session of r with f, and writes
+// the row when f reports a change. It changes nothing after a failed write,
+// as servo.db stays at its last commit then, nor for a session that ended,
+// whose row is gone.
+func (r *harnessRun) change(f func(*run) bool) {
+	s := r.s
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ses := s.sessions[r.sid]
+	if s.failed || ses == nil || ses.ended || !f(&ses.run) {
+		return
 	}
+	ses.dirty = true
+	s.record(ses)
 }
 
 // end interrupts the turn, ends stdin after the lines before it, and reads
@@ -229,7 +333,8 @@ func (r *harnessRun) busy() {
 func (r *harnessRun) end(lines <-chan []byte, lastErr <-chan string, wait time.Duration) {
 	r.h.interrupt(r)
 	close(r.in)
-	g := newGroupStop(r, wait)
+	g := r.groupStop()
+	g.timer.Reset(wait)
 	for open := true; open; {
 		select {
 		case _, open = <-lines:
@@ -237,33 +342,42 @@ func (r *harnessRun) end(lines <-chan []byte, lastErr <-chan string, wait time.D
 			g.send()
 		}
 	}
-	g.finish(lastErr)
+	g.finish()
+	<-lastErr
 	if err := r.p.wait(); err != nil {
 		log.Printf("[INFO] session %v: %s ended: %v", r.sid, r.bin, err)
 	}
 }
 
-// groupStop sends the signals that end the process group of a harness:
-// SIGTERM when its timer fires, and SIGKILL the termWait of the Servo later.
-type groupStop struct {
-	r     *harnessRun
-	timer *time.Timer
-	next  syscall.Signal // the next signal, and 0 after the SIGKILL
+// groupStop gives the stop of the process group of r.
+func (r *harnessRun) groupStop() *groupStop {
+	return newGroupStop(r.p.kill, r.bin+" of the session "+r.sid.String(), r.s.termWait)
 }
 
-// newGroupStop gives the stop of the group of r, with its SIGTERM after wait.
-func newGroupStop(r *harnessRun, wait time.Duration) *groupStop {
-	return &groupStop{r: r, timer: time.NewTimer(wait), next: syscall.SIGTERM}
+// groupStop sends the signals that end a process group: SIGTERM when its
+// timer fires, and SIGKILL termWait later.
+type groupStop struct {
+	kill     func(syscall.Signal) error // sends a signal to the group
+	what     string                     // the group, as the log names it
+	termWait time.Duration              // the wait between the SIGTERM and the SIGKILL
+	timer    *time.Timer
+	next     syscall.Signal // the next signal, and 0 after the SIGKILL
+}
+
+// newGroupStop gives the stop of a group whose SIGTERM is due at once: a
+// caller that waits before it resets the timer.
+func newGroupStop(kill func(syscall.Signal) error, what string, termWait time.Duration) *groupStop {
+	return &groupStop{kill: kill, what: what, termWait: termWait, timer: time.NewTimer(0), next: syscall.SIGTERM}
 }
 
 // send sends the next signal to the group.
 func (g *groupStop) send() {
-	if err := g.r.p.kill(g.next); err != nil {
-		log.Printf("[WARN] session %v: stop %s: %v", g.r.sid, g.r.bin, err)
+	if err := g.kill(g.next); err != nil {
+		log.Printf("[WARN] stop %s: %v", g.what, err)
 	}
 	if g.next == syscall.SIGTERM {
 		g.next = syscall.SIGKILL
-		g.timer.Reset(g.r.s.termWait)
+		g.timer.Reset(g.termWait)
 	} else {
 		g.next = 0
 	}
@@ -271,12 +385,12 @@ func (g *groupStop) send() {
 
 // finish sends the signals that are left, once the stdout of the harness has
 // closed, as at its end, so that no process of its group outlives it, also
-// one that holds its stderr. Then it gives the last line of stderr. The group
-// keeps its id up to the wait of the harness, which comes after.
+// one that holds its stderr. The group keeps its id up to the wait of the
+// harness, which comes after.
 // ponytail: each end of a session waits termWait, also for a group with no
 // process left; a check of the group would end it at once, but macOS and
 // Linux give different answers for a group of a zombie alone.
-func (g *groupStop) finish(lastErr <-chan string) string {
+func (g *groupStop) finish() {
 	if g.next == syscall.SIGTERM {
 		g.send()
 	}
@@ -285,7 +399,6 @@ func (g *groupStop) finish(lastErr <-chan string) string {
 		g.send()
 	}
 	g.timer.Stop()
-	return <-lastErr
 }
 
 // write puts the line b, with its newline, in the lines for stdin, and logs
@@ -312,6 +425,32 @@ func (r *harnessRun) writer() {
 	if err := r.p.stdin.Close(); err != nil {
 		log.Printf("[WARN] session %v: close the stdin of %s: %v", r.sid, r.bin, err)
 	}
+}
+
+// endedBySignal reports whether err, of the wait of a harness process, says
+// that a signal ended the process.
+func endedBySignal(err error) bool {
+	exit, ok := errors.AsType[*exec.ExitError](err)
+	if !ok {
+		return false
+	}
+	status, ok := exit.Sys().(syscall.WaitStatus)
+	return ok && status.Signaled()
+}
+
+// stoppedBySignal reports whether err, of the wait of a harness that ended
+// while the Servo ran, can come from a signal that the Servo did not send:
+// the signal ended the process, or the process handled SIGTERM and exited
+// with 143 (128 + SIGTERM) or 0. Measured in #14: at a SIGTERM, Claude Code
+// 2.1.x exits with code 143, and codex app-server exits with code 0. The
+// Servo still holds the stdin of the harness open, so Codex ends with 0 only
+// when something stopped it.
+func stoppedBySignal(err error) bool {
+	if err == nil {
+		return true
+	}
+	var exit interface{ ExitCode() int }
+	return endedBySignal(err) || errors.As(err, &exit) && exit.ExitCode() == 128+int(syscall.SIGTERM)
 }
 
 // exitText says how the process bin ended by itself, with last, the last line

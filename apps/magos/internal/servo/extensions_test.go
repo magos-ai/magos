@@ -539,8 +539,7 @@ func TestSweepAtStart(t *testing.T) {
 		require.NoError(t, os.MkdirAll(filepath.Join(ext, p), 0o700))
 	}
 	readOnlyFolder(t, filepath.Join(ext, "sessions", "x", "ro"))
-	_, err := newServo(Config{Dir: dir})
-	require.NoError(t, err)
+	newTestServo(t, Config{Dir: dir})
 	assert.NoDirExists(t, filepath.Join(ext, "sessions", "x"))
 	assert.NoDirExists(t, filepath.Join(ext, "inspect", "y"))
 	assert.DirExists(t, filepath.Join(ext, "sources", "z"))

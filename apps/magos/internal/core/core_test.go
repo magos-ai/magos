@@ -673,6 +673,34 @@ func TestReplayEndsAfterARefusedEvent(t *testing.T) {
 	require.Equal(t, s2, gs, "session of the sessionLost")
 }
 
+// 100 sends wait for a Servo that is away: more than the queue of its
+// connection holds. They reach the Servo in the order of the log, each once,
+// and its connection stays open. Each send has 8 KiB of text, so they fill
+// the buffer of the socket too: a send that a client does while the Servo
+// reads none waits for them, and comes last.
+func TestManyWaitingForwardsReachTheServo(t *testing.T) {
+	dir := shortDir(t)
+	v, s := uuid.NewV7(), uuid.NewV7()
+	entries := append(make([]protocol.LogEntry, 0, 101), dispatched(v, s))
+	forwards := make([]protocol.Message, 0, 101)
+	for i := range 100 {
+		send := protocol.Send{ID: uuid.NewV7(), Session: s, Text: strconv.Itoa(i) + strings.Repeat(".", 8<<10)}
+		entries = append(entries, entryOf(v, s, protocol.Sent{Command: send.ID, Text: send.Text}))
+		forwards = append(forwards, send)
+	}
+	seed(t, dir, entries...)
+	sock := startCore(t, Config{Dir: dir})
+	sv, _ := servo(t, sock, v, resume{live: []uuid.UUID{s}})
+
+	c, _ := client(t, sock, nil)
+	late := protocol.Send{ID: uuid.NewV7(), Session: s, Text: "late"}
+	require.Equal(t, "done", show(c.do(late)), "the send while the forwards go")
+	for _, want := range append(forwards, late) {
+		same(t, sv.next(), want)
+	}
+	sv.event(1, s, protocol.AgentText{Text: "after"})
+}
+
 func TestClientCursor(t *testing.T) {
 	dir := shortDir(t)
 	seed(t, dir, entry(nil, protocol.AgentText{Text: "1"}), entry(nil, protocol.AgentText{Text: "2"}),

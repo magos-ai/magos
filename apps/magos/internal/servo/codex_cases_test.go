@@ -24,7 +24,7 @@ var codexRecordings = harnessCases{
 	harness: "codex",
 	dir:     "testdata/codex",
 	cases:   codexCases,
-	args:    func(uuid.UUID) []string { return codexArgs },
+	args:    func(uuid.UUID, bool) []string { return codexArgs },
 	model:   []string{"-c", `model="gpt-6-luna"`, "-c", `model_reasoning_effort="low"`},
 	filter:  codexFilter,
 }
@@ -74,6 +74,36 @@ var codexCases = []recordedCase{
 	{"sub-agent", "Spawn one sub-agent with spawn_agent: it runs `sleep 20; echo child-done` in the shell and reports the output. " +
 		"Do not wait for it: end your turn at once with the word started.",
 		func(d *driver) {
+			d.until("turnEnded")
+			d.stop()
+		}},
+	// A restart cuts the turn in the command: the resume tells Codex so, and
+	// its turn goes on.
+	{"resume-during-command", "Run `sleep 20` in the shell, then say done.",
+		func(d *driver) {
+			d.until("toolCall")
+			d.restart()
+			d.until("turnEnded")
+			d.stop()
+		}},
+	// A question stays open through a restart, and its answer starts the next
+	// turn.
+	{"resume-with-question", "Ask me with your question tool which greeting I prefer, with the options hello and hi. " +
+		"Then say my answer.",
+		func(d *driver) {
+			q := d.until("question").(protocol.Question)
+			d.until("turnEnded")
+			d.restart()
+			d.reply(q, []int64{1}, "")
+			d.until("turnEnded")
+			d.stop()
+		}},
+	// An idle session resumes with no message, and waits for the next send.
+	{"resume-idle", "Say hi in one word.",
+		func(d *driver) {
+			d.until("turnEnded")
+			d.restart()
+			d.send("Now say bye in one word.")
 			d.until("turnEnded")
 			d.stop()
 		}},
@@ -172,6 +202,10 @@ func TestCodexFilter(t *testing.T) {
 	kept(`out: {"id":2,"method":"thread/start","params":{}}`)
 	assert.JSONEq(t, `{"id":2,"result":{"thread":{"id":"m"},"model":"gpt-6-luna"}}`,
 		response(`{"id":2,"result":{"thread":{"id":"m","path":"~/.codex/rollout.jsonl"},"model":"gpt-6-luna","cwd":"<tmp>"}}`))
+	// The process of a restart counts its ids from 1 again.
+	kept(`out: {"id":2,"method":"thread/resume","params":{}}`)
+	assert.JSONEq(t, `{"id":2,"result":{"thread":{"id":"m"},"model":"gpt-6-luna"}}`,
+		response(`{"id":2,"result":{"thread":{"id":"m","path":"~/.codex/rollout.jsonl","turns":[]},"model":"gpt-6-luna","cwd":"<tmp>"}}`))
 	kept(`out: {"id":3,"method":"hooks/list","params":{}}`)
 	assert.JSONEq(t, `{"id":3,"result":{"data":[{"hooks":[{"enabled":true,"trustStatus":"untrusted","sourcePath":"~/u.json"}]}]}}`,
 		response(`{"id":3,"result":{"data":[{"cwd":"<tmp>","hooks":[`+
@@ -263,7 +297,7 @@ func codexResponse(method string, l rpcLine, body string) string {
 		return body
 	case method == "initialize":
 		result = struct{}{}
-	case method == "thread/start":
+	case method == "thread/start" || method == "thread/resume":
 		var r codexThread
 		_ = json.Unmarshal(l.Result, &r) // an error keeps the fields that it read
 		result = r

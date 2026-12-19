@@ -29,7 +29,9 @@ person's own install (ADR 0017). The Servo runs Claude Code sessions,
 isolated from the person's own setup, and Codex sessions, with the
 person's own setup of Codex, in a folder of their own or in the
 Servo's clone of their repository (ADR 0012), and scripted sessions
-for the tests. The Mac app
+for the tests. The Servo keeps its runs, and the events that the core
+has not acked, in SQLite, and at its start it resumes each run that a
+restart cut (ADR 0018). The Mac app
 holds `magos` as its helper, and at its start registers the core and
 the Servo as two LaunchAgents, so launchd runs them also when the app
 is closed (#12). The app connects to the core, gets the overview of the
@@ -65,12 +67,20 @@ and in the centre (ADR 0013).
     `store_extensions.go` keeps its table, and `inspect.go` forwards an
     inspection to a Servo. In the Servo, `git.go` runs git,
     `extensions.go` keeps the mirrors and writes a tree, `tree.go` reads
-    a tree, and `inspect.go` answers an inspection. The data folder of
-    the Servo holds its `id`, the `files` and the harness `logs` of the
-    sessions, the folders of the sessions in `sessions`, the clones of
-    the repositories in `repos/<connector>/<path>` (ADR 0012), and the
-    mirrors and the trees of the library in `extensions`. The core
-    embeds its connectors in `internal/core/connectors.json` (ADR 0009).
+    a tree, and `inspect.go` answers an inspection; `store.go` keeps
+    `servo.db`, `runs.go` holds the row of a run, `facts.go` holds the
+    facts of a run and the state that they give for a resume,
+    `resume.go` resumes a run and stops the harness that a killed Servo
+    left, and `procstart_darwin.go` and `procstart_linux.go` read the
+    start time of a process (ADR 0018).
+    The data folder of the Servo holds its `id`, `servo.db`, the `files`
+    and the harness `logs` of the sessions, the folders of the sessions
+    in `sessions`, the clones of the repositories in
+    `repos/<connector>/<path>` (ADR 0012), and the mirrors and the trees
+    of the library in `extensions`. The core embeds its connectors in
+    `internal/core/connectors.json` (ADR 0009). `internal/sqlite` opens
+    a SQLite file and runs its migrations, for `core.db` and `servo.db`
+    (ADR 0005).
     `internal/protocol` holds the types of the control protocol:
     the program in `cmd/protocolgen` generates `protocol.go` from the
     schema (ADR 0004). Its other files are written by hand: `generate.go`
@@ -162,7 +172,8 @@ and in the centre (ADR 0013).
 The API of the core and of the Servo is the exported names of its
 package. The two know each other only through the control protocol, so
 neither imports a package of the other (I-1, I-2). The protocol imports
-neither of them (I-8).
+neither of them (I-8), and neither does `internal/sqlite`, which both
+use to open their SQLite file.
 
 In Swift, each target is one module, and a folder inside a target is
 no module. A new target or a new local package comes only for a gain
@@ -175,7 +186,10 @@ code inside a target is in `apps/mac/AGENTS.md`.
 In `apps/magos`, `main.go` is the edge: it reads the command and gives
 the output. The logic of each role is in its package under `internal/`.
 The data layer of the core is the type `store` in `internal/core`, the
-only code that touches `core.db`, in SQLite (ADR 0005).
+only code that touches `core.db`, in SQLite (ADR 0005). The data layer
+of the Servo is the type `servoStore` in `internal/servo`, the only code
+that touches `servo.db` (ADR 0018). Both open their file through
+`internal/sqlite`.
 
 ## Cross-cutting concerns
 
@@ -193,12 +207,11 @@ only code that touches `core.db`, in SQLite (ADR 0005).
   belong to the user or to root, and no other user may write it, but
   for a folder with the sticky bit, as `/tmp`. The role uses the path
   with no symbolic link. The files that magos makes in a data folder
-  have the mode 0600, `core.db` too. The exception is `extensions` of
-  the Servo: a file that git marks as executable gets 0700, and the
-  mirrors keep git's own modes (ADR 0015, ADR 0017). After each dial,
-  the Servo reads
-  the user of the process at the other end of the socket, and stops on
-  another user.
+  have the mode 0600, `core.db` and `servo.db` too. The exception is
+  `extensions` of the Servo: a file that git marks as executable gets
+  0700, and the mirrors keep git's own modes (ADR 0015, ADR 0017).
+  After each dial, the Servo reads the user of the process at the other
+  end of the socket, and stops on another user.
 - **The log** (ADR 0011). The core and the Servo log through the
   standard `log`, with the level first in the text: `[INFO]`, `[WARN]`
   or `[ERROR]`. `main.go` sets it up with lgr, which adds the time and
@@ -236,10 +249,11 @@ only code that touches `core.db`, in SQLite (ADR 0005).
   ADR: 0001, 0003.
 - **I-4.** Magos never reads, stores or passes the login of a harness
   or of a tool, as `gh` or `git`.
-  One exception: the core keeps the text of a thread as it is, on the
-  Mac of its session, also a login that a session printed in it. Before
-  that text leaves the Mac, the filter of #61 takes the logins out.
-  ADR: 0001, 0006, 0012.
+  One exception: the core and the data folder of the Servo keep the
+  text of a thread as it is, on the Mac of its session, also a login
+  that a session printed in it. Before that text leaves the Mac, the
+  filter of #61 takes the logins out.
+  ADR: 0001, 0006, 0012, 0018.
 - **I-5.** Each Servo starts the unmodified CLI of a harness, under the
   login of the person who owns that computer.
   ADR: 0001.
@@ -281,3 +295,4 @@ None yet: the code is too small to set them from its own sizes.
 - [0015 The core and the Servo take only a private data folder, and the Servo only a core of its own user](adr/0015-what-keeps-another-user-out-of-the-core-and-the-servo.md)
 - [0016 Which motion of the apps Rive draws](adr/0016-which-motion-of-the-apps-rive-draws.md)
 - [0017 How a session gets the skills and plugins of Magos's library](adr/0017-how-a-session-gets-skills-and-plugins.md)
+- [0018 The Servo keeps its runs and its events with no ack in SQLite, and resumes its runs at its start](adr/0018-how-the-servo-resumes-its-runs-after-a-restart.md)

@@ -45,8 +45,7 @@ func gitSource(t *testing.T) (string, string) {
 // of the test, and whose git takes file addresses.
 func cloneServo(t *testing.T) *servo {
 	t.Helper()
-	s, err := newServo(Config{Dir: t.TempDir()})
-	require.NoError(t, err)
+	s := newTestServo(t, Config{Dir: t.TempDir()})
 	loginOn(t, os.Getenv("PATH"))(s)
 	s.gitProtocols = "https:file"
 	return s
@@ -161,10 +160,9 @@ func TestCloneUsesLoginPath(t *testing.T) {
 	mark := filepath.Join(t.TempDir(), "ran")
 	git := fakeShell(t, "echo ran > '"+mark+"'\necho 'fake git failed' >&2\nexit 1")
 	require.NoError(t, os.Symlink(git, filepath.Join(bin, "git")))
-	s, err := newServo(Config{Dir: t.TempDir()})
-	require.NoError(t, err)
+	s := newTestServo(t, Config{Dir: t.TempDir()})
 	loginOn(t, bin+":/usr/bin:/bin")(s)
-	_, err = s.cloneDir(t.Context(), "acme-git", "acme/shop", "https://example.com/acme/shop.git")
+	_, err := s.cloneDir(t.Context(), "acme-git", "acme/shop", "https://example.com/acme/shop.git")
 	require.EqualError(t, err, "fake git failed")
 	assert.FileExists(t, mark)
 }
@@ -185,8 +183,7 @@ func TestNewServoRemovesOldClones(t *testing.T) {
 	dir := t.TempDir()
 	old := filepath.Join(dir, "repos", ".clone-x")
 	require.NoError(t, os.MkdirAll(filepath.Join(old, "a"), 0o700))
-	_, err := newServo(Config{Dir: dir})
-	require.NoError(t, err)
+	newTestServo(t, Config{Dir: dir})
 	assert.NoDirExists(t, old)
 	assert.DirExists(t, filepath.Join(dir, "repos"))
 }
@@ -200,8 +197,7 @@ func TestNewServoKeepsOtherClones(t *testing.T) {
 	for _, name := range []string{"d?", "d[x"} {
 		dir := filepath.Join(parent, name)
 		require.NoError(t, os.Mkdir(dir, 0o700))
-		_, err := newServo(Config{Dir: dir})
-		require.NoError(t, err, name)
+		newTestServo(t, Config{Dir: dir})
 	}
 	assert.DirExists(t, other)
 }

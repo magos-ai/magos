@@ -3,6 +3,7 @@ package servo
 import (
 	"flag"
 	"slices"
+	"strings"
 	"testing"
 	"uuid"
 
@@ -16,10 +17,15 @@ var claudeRecordings = harnessCases{
 	harness: "claude",
 	dir:     "testdata/claude",
 	cases:   claudeCases,
-	args: func(sid uuid.UUID) []string {
-		return append(slices.Clone(claudeArgs), "--settings", claudeSettings(nil), "--session-id", sid.String())
+	args: func(sid uuid.UUID, resume bool) []string {
+		session := "--session-id"
+		if resume {
+			session = "--resume"
+		}
+		return append(slices.Clone(claudeArgs), "--settings", claudeSettings(nil), session, sid.String())
 	},
-	model: []string{"--model", "haiku"},
+	model:  []string{"--model", "haiku"},
+	filter: func() lineFilter { return claudeFilter },
 }
 
 var claudeCases = []recordedCase{
@@ -81,6 +87,35 @@ var claudeCases = []recordedCase{
 			d.until("turnEnded")
 			d.stop()
 		}},
+	// A restart cuts the turn in the Bash call: the resume tells Claude Code
+	// so, and its turn goes on.
+	{"resume-during-bash", "Run `sleep 20` with the Bash tool, then say done.",
+		func(d *driver) {
+			d.until("toolCall")
+			d.restart()
+			d.until("turnEnded")
+			d.stop()
+		}},
+	// A question stays open through a restart, and its answer goes as a user
+	// message.
+	{"resume-with-question", "Use the AskUserQuestion tool once: ask which greeting I prefer, with the options hello and hi. " +
+		"Then say my answer.",
+		func(d *driver) {
+			q := d.until("question").(protocol.Question)
+			d.restart()
+			d.reply(q, []int64{1}, "")
+			d.until("turnEnded")
+			d.stop()
+		}},
+	// An idle session resumes with no message, and waits for the next send.
+	{"resume-idle", "Say hi in one word.",
+		func(d *driver) {
+			d.until("turnEnded")
+			d.restart()
+			d.send("Now say bye in one word.")
+			d.until("turnEnded")
+			d.stop()
+		}},
 	{"exit-by-hand", "",
 		func(d *driver) { d.until("ended") }},
 	// A reply to a question that Claude Code took back writes nothing, and a
@@ -98,4 +133,15 @@ var claudeCases = []recordedCase{
 // Each recorded session of Claude Code plays again through the adapter.
 func TestClaudeCases(t *testing.T) {
 	testCases(t, claudeRecordings, *recordClaude)
+}
+
+// claudeFilter drops each rate_limit_event line of stdout: it gives no event,
+// and it holds the usage of the plan of the person, by ids of its scopes.
+func claudeFilter(line string) (string, bool) {
+	body, ok := strings.CutPrefix(line, "in: ")
+	if !ok {
+		return line, true
+	}
+	l, err := parseLine([]byte(body))
+	return line, err != nil || l.Type != "rate_limit_event"
 }

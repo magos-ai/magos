@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -29,22 +30,47 @@ var childScripts = map[string][]string{"deaf": {trapping, ignoring}, "leaves": {
 // fakeClaudeMain runs the fake claude in mode, and gives its exit code.
 //   - chat answers each user message with init, "echo: <content>" and a
 //     result; "flood" gets 16 texts of 256 KiB first. An interrupt gets a
-//     result of error_during_execution. Its init line is initLine.
+//     result of error_during_execution. Its init line is initLine. With
+//     MAGOS_FAKE_TERM_CODE, it handles SIGTERM and exits with that code, as
+//     Claude Code exits with 143 and Codex with 0.
 //   - deaf starts two children, as the tools of a harness: one writes the
 //     file termed at SIGTERM and then ends, and one ignores SIGTERM and
 //     holds stderr. It reads nothing and sleeps for an hour.
 //   - numb ignores SIGTERM, reads nothing and sleeps for an hour.
-//   - leaves starts a child that ignores SIGTERM and holds stderr, and ends
-//     at its first line of stdin.
+//   - leaves starts a child that ignores SIGTERM and holds stderr, and exits
+//     with 1 at its first line of stdin: an exit with 0 would wait for the
+//     stop of the Servo, as at a SIGTERM to Codex.
 //   - tidy starts a child that writes the file termed 50 ms after SIGTERM,
-//     and ends at its first line of stdin.
+//     and exits with 1 at its first line of stdin.
 //   - exit3 writes two lines to stderr and exits with 3.
+//   - lost writes that it finds no session of its --resume to stderr, as
+//     Claude Code does, and exits with 1.
+//   - scribble writes the file of its last argument, with its folders,
+//     again and again until a signal ends it, as a harness writes into its
+//     tree. It writes no fake.json.
 func fakeClaudeMain(mode string) int {
+	if mode == "scribble" {
+		path := os.Args[len(os.Args)-1]
+		for {
+			// A write that fails, as while a start removes the tree, comes again.
+			_ = os.MkdirAll(filepath.Dir(path), 0o700)
+			_ = os.WriteFile(path, nil, 0o600)
+		}
+	}
 	scripts := childScripts[mode]
 	children := startChildren(scripts...)
 	if mode == "numb" {
 		// Before fake.json: a stop that comes after it finds SIGTERM ignored.
 		signal.Ignore(syscall.SIGTERM)
+	}
+	if code, err := strconv.Atoi(os.Getenv("MAGOS_FAKE_TERM_CODE")); err == nil {
+		// Before fake.json: a SIGTERM that comes after it finds the handler.
+		terms := make(chan os.Signal, 1)
+		signal.Notify(terms, syscall.SIGTERM)
+		go func() {
+			<-terms
+			os.Exit(code)
+		}()
 	}
 	if len(children) != len(scripts) || !writeFakeInfo(children...) {
 		return 9
@@ -55,10 +81,13 @@ func fakeClaudeMain(mode string) int {
 		return 0
 	case "leaves", "tidy":
 		_, _ = bufio.NewReader(os.Stdin).ReadString('\n') // Its end is the end of the fake, as is an error.
-		return 0
+		return 1
 	case "exit3":
 		fmt.Fprint(os.Stderr, "first\nboom\n")
 		return 3
+	case "lost":
+		fmt.Fprintf(os.Stderr, "No conversation found with session ID: %s\n", os.Args[len(os.Args)-1])
+		return 1
 	}
 	initText := initLine()
 	in := bufio.NewScanner(os.Stdin)

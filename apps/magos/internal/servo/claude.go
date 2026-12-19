@@ -26,18 +26,23 @@ var claudeArgs = []string{
 // claudeHarness is the state of a Claude Code session.
 type claudeHarness struct {
 	events claudeEvents
-	// calls holds the open AskUserQuestion calls by their request ids.
+	// calls holds the open AskUserQuestion calls by their request ids, and a
+	// call of a process before a restart, which has no request id, by the id
+	// of its first question.
 	calls map[string]*askCall
 	// plugins holds the names of the plugins that command gave: each init
 	// line must list them.
 	plugins []string
+	// hid is the session of Claude Code that command gave.
+	hid string
 }
 
 // command gives claude with claudeArgs, the settings that turn off the
 // plugins that the checkout in dir turns on, a --plugin-dir for each plugin
 // of items, and one --add-dir for a folder with a link to each skill of
-// items, as .claude/skills/<name>.
-func (c *claudeHarness) command(m protocol.Start, dir string, items sessionItems) ([]string, error) {
+// items, as .claude/skills/<name>. The session of Claude Code is hid: a start
+// makes it with --session-id, and a resume reads it again with --resume.
+func (c *claudeHarness) command(dir string, items sessionItems, hid string, re *resumption) ([]string, error) {
 	argv := append(append([]string{"claude"}, claudeArgs...), "--settings", claudeSettings(checkoutPlugins(dir)))
 	skills := filepath.Join(items.dir, "skills")
 	linked := false
@@ -59,11 +64,29 @@ func (c *claudeHarness) command(m protocol.Start, dir string, items sessionItems
 	if linked {
 		argv = append(argv, "--add-dir", skills)
 	}
-	return append(argv, "--session-id", m.Session.String()), nil
+	c.hid = hid
+	if re != nil {
+		return append(argv, "--resume", hid), nil
+	}
+	return append(argv, "--session-id", hid), nil
 }
 
-func (*claudeHarness) begin(r *harnessRun, m protocol.Start) {
-	r.write(userLine(m.Prompt))
+// begin writes the prompt of a start. A resume writes its first message, when
+// it has one, and keeps its calls, which get their answers as user messages:
+// Claude Code reads such an answer after a restart.
+func (c *claudeHarness) begin(r *harnessRun, m protocol.Start, re *resumption) {
+	if re == nil {
+		r.write(userLine(m.Prompt))
+		r.wrote(m.ID)
+		return
+	}
+	for _, call := range re.calls {
+		c.calls[call.ids[0].String()] = &askCall{questionCall: call}
+	}
+	if re.text != "" {
+		r.write(userLine(re.text))
+		r.wrote(re.ids...)
+	}
 }
 
 // line handles a line of stdout. It reports false when an event did not fit,
@@ -79,6 +102,8 @@ func (c *claudeHarness) line(r *harnessRun, b []byte) bool {
 			r.emit(failed(why))
 			return false
 		}
+		// Claude Code has its session from its first init.
+		r.own(c.hid)
 	}
 	switch {
 	case l.Type == "control_request" && l.Request.Subtype == "can_use_tool" && l.Request.ToolName == "AskUserQuestion":
@@ -99,7 +124,10 @@ func (c *claudeHarness) line(r *harnessRun, b []byte) bool {
 		r.write(errorLine(l.RequestID, "Magos does not handle "+l.Request.Subtype))
 	case l.Type == "control_cancel_request":
 		// The questions stay open in the core: v1 has no event that takes a
-		// question back.
+		// question back. A reply to one of them changes nothing.
+		if call := c.calls[l.RequestID]; call != nil {
+			r.withdrawn(call.ids...)
+		}
 		delete(c.calls, l.RequestID)
 	default:
 		for _, ev := range c.events.events(l) {
@@ -147,28 +175,31 @@ func (c *claudeHarness) inbox(r *harnessRun, msgs []protocol.Message) {
 		switch m := m.(type) {
 		case protocol.Send:
 			r.write(userLine(m.Text))
+			r.wrote(m.ID)
 		case protocol.Reply:
-			call := c.callOf(m.Question)
+			key, call := c.callOf(m.Question)
 			if call == nil {
 				log.Printf("[INFO] reply %v changes nothing: Claude Code took its question back", m.ID)
 				continue
 			}
 			if call.answer(m) {
 				r.write(call.response())
-				delete(c.calls, call.requestID)
+				r.wrote(call.ids...)
+				delete(c.calls, key)
 			}
 		}
 	}
 }
 
-// callOf gives the open call that holds the question q, or nil.
-func (c *claudeHarness) callOf(q uuid.UUID) *askCall {
-	for _, call := range c.calls {
+// callOf gives the open call that holds the question q, with its key in
+// c.calls, or nil.
+func (c *claudeHarness) callOf(q uuid.UUID) (string, *askCall) {
+	for key, call := range c.calls {
 		if slices.Contains(call.ids, q) {
-			return call
+			return key, call
 		}
 	}
-	return nil
+	return "", nil
 }
 
 func (*claudeHarness) interrupt(r *harnessRun) {
@@ -210,4 +241,23 @@ func checkoutPlugins(dir string) map[string]bool {
 		}
 	}
 	return off
+}
+
+// asksInTurn reports whether the harness of m waits inside its turn for the
+// answer to its question. Claude Code does, and so does the script: at a
+// question step it waits for the reply, and then runs the next steps with
+// no turnEnded. Codex does not: its question ends its turn, and its model
+// can work on after it.
+func asksInTurn(m protocol.Start) bool {
+	return m.Harness == "claude" || m.Harness == "script"
+}
+
+// startHid gives the harness id of a start of the run of m, with id as the
+// session id of Claude Code, which command gives as --session-id. Another
+// harness gets "": Codex gives its thread id later.
+func startHid(m protocol.Start, id uuid.UUID) string {
+	if m.Harness != "claude" {
+		return ""
+	}
+	return id.String()
 }

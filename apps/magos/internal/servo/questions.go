@@ -9,6 +9,9 @@ import (
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
+// recommendedSuffix ends the label of an option that the harness recommends.
+const recommendedSuffix = " (Recommended)"
+
 // askedQuestion is a question that a harness asked, with its options as the
 // harness gave them. Its JSON is a question of AskUserQuestion of Claude
 // Code.
@@ -32,10 +35,11 @@ type questionCall struct {
 	questions []askedQuestion
 	ids       []uuid.UUID
 	replies   map[uuid.UUID]protocol.Reply
+	order     int64 // the seq of its last reply
 }
 
 // newQuestionCall gives the call of qs and their events, in order, with the
-// call callID. The suffix " (Recommended)" of a label becomes the mark of its
+// call callID. The suffix recommendedSuffix of a label becomes the mark of its
 // option.
 func newQuestionCall(callID string, qs []askedQuestion) (*questionCall, []protocol.Question) {
 	c := &questionCall{questions: qs, replies: map[uuid.UUID]protocol.Reply{}}
@@ -45,7 +49,7 @@ func newQuestionCall(callID string, qs []askedQuestion) (*questionCall, []protoc
 		if len(q.Options) > 0 {
 			choice := protocol.Choice{Multiple: q.Multiple, FreeText: true}
 			for _, o := range q.Options {
-				label, recommended := strings.CutSuffix(o.Label, " (Recommended)")
+				label, recommended := strings.CutSuffix(o.Label, recommendedSuffix)
 				choice.Options = append(choice.Options, protocol.Option{Label: label, Description: o.Description, Recommended: recommended})
 			}
 			ev.Form = choice
@@ -54,6 +58,23 @@ func newQuestionCall(callID string, qs []askedQuestion) (*questionCall, []protoc
 		evs = append(evs, ev)
 	}
 	return c, evs
+}
+
+// askedOfQuestion gives the question q as its harness asked it: the full
+// label of an option is its label, with recommendedSuffix when it has the mark.
+func askedOfQuestion(q protocol.Question) askedQuestion {
+	aq := askedQuestion{Header: q.Header, Text: q.Text}
+	if choice, ok := q.Form.(protocol.Choice); ok {
+		aq.Multiple = choice.Multiple
+		for _, o := range choice.Options {
+			label := o.Label
+			if o.Recommended {
+				label += recommendedSuffix
+			}
+			aq.Options = append(aq.Options, askedOption{Label: label, Description: o.Description})
+		}
+	}
+	return aq
 }
 
 // answer keeps r, a reply to a question of c, and reports whether each
@@ -96,4 +117,18 @@ func (c *questionCall) answerOf(i int) (answer, note string) {
 		return text, ""
 	}
 	return strings.Join(labels, ", "), text
+}
+
+// answerText gives the user message that answers c: for each question a line
+// "<title>: <answer>", and after it "Note: <note>" when it has a note.
+func answerText(c *questionCall) string {
+	var lines []string
+	for i, q := range c.questions {
+		answer, note := c.answerOf(i)
+		lines = append(lines, q.Text+": "+answer)
+		if note != "" {
+			lines = append(lines, "Note: "+note)
+		}
+	}
+	return strings.Join(lines, "\n")
 }

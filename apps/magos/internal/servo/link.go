@@ -41,12 +41,20 @@ type conn struct {
 // a connection closes, for any cause, it waits and dials again. The wait
 // starts at firstWait and doubles up to maxWait while no welcome comes, as
 // when dials fail, and a welcome sets it back. run returns the error of a
-// versionMismatch. The sessions end with run, and it waits for them.
+// versionMismatch, and the error of fail. The sessions end with run, and it
+// waits for them. Then it closes servo.db.
 func (s *servo) run(ctx context.Context) error {
-	ctx, cancel := context.WithCancel(ctx)
+	outer := ctx
+	ctx, cancel := context.WithCancelCause(ctx)
+	s.mu.Lock()
+	s.end = cancel
+	s.mu.Unlock()
 	defer func() {
-		cancel()
+		cancel(nil)
 		s.running.Wait()
+		if err := s.store.Close(); err != nil {
+			log.Printf("[WARN] %v", err)
+		}
 	}()
 	var d net.Dialer
 	wait := firstWait
@@ -71,10 +79,26 @@ func (s *servo) run(ctx context.Context) error {
 		wait = min(2*wait, maxWait)
 		select {
 		case <-ctx.Done():
+			// While outer runs, only fail ends ctx. When both end, the Servo
+			// stops in any case, and the log holds the error of fail.
+			if outer.Err() == nil {
+				return context.Cause(ctx)
+			}
 			return nil
 		case <-time.After(pause):
 		}
 	}
+}
+
+// fail logs err, and ends run with it: a write to servo.db failed, so the
+// Servo stops, and its next start goes on from the last write that
+// committed. No write follows it: the session state that the failed write
+// held is in memory only, and a later commit would store it. It never waits,
+// so a caller can hold s.mu, and the caller does.
+func (s *servo) fail(err error) {
+	log.Printf("[ERROR] %v", err)
+	s.failed = true
+	s.end(err)
 }
 
 // checkCore checks that the process at the other end of nc runs as the user of
@@ -135,7 +159,9 @@ func (s *servo) serve(ctx context.Context, nc net.Conn) (bool, error) {
 		}
 		switch m := m.(type) {
 		case protocol.Welcome:
-			s.welcome(c, m.Stored)
+			if !s.welcome(ctx, c, m) {
+				return welcomed, nil
+			}
 			welcomed = true
 		case protocol.Ack:
 			s.mu.Lock()
@@ -155,19 +181,65 @@ func (s *servo) serve(ctx context.Context, nc net.Conn) (bool, error) {
 	}
 }
 
-// welcome takes the welcome of c. The first one of the process gives the
-// next number. Each one drops the events up to stored, and lets c send the
-// rest.
-func (s *servo) welcome(c *conn, stored int64) {
+// welcome takes the welcome w of c, and reports whether c goes on. The first
+// welcome of servo.db gives the id of its core. A welcome of another core
+// drops the runs and the queue, and then c must close. The first welcome of
+// the process, or the first after such a drop, gives the next number. Each
+// one drops the events up to stored, and lets c send the rest. Then the runs
+// of servo.db resume, after the events that c sends again.
+func (s *servo) welcome(ctx context.Context, c *conn, w protocol.Welcome) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.next == 0 {
-		s.next = stored + 1
+	if s.failed {
+		return false
 	}
-	s.drop(stored)
+	switch {
+	case s.core == uuid.Nil():
+		if err := s.store.welcomed(w.Core); err != nil {
+			s.fail(err)
+			return false
+		}
+		s.core = w.Core
+	case w.Core != s.core:
+		s.forget(w.Core)
+		return false
+	}
+	if s.next == 0 {
+		s.next = max(s.last, w.Stored) + 1
+	}
+	s.drop(w.Stored)
 	c.welcomed = true
 	s.conn = c
 	s.wakeWriter()
+	s.resumeLoaded(ctx)
+	return true
+}
+
+// forget drops the runs and the queue at a welcome of the core id, which
+// knows none of them: it waits for a last that this Servo gave another core,
+// and it would hold each forward. Each harness that runs stops with no
+// event, and the next hello gives no live session and no last. A resume
+// with no core that sees it would run work that nobody watches. The caller
+// holds s.mu.
+func (s *servo) forget(core uuid.UUID) {
+	if err := s.store.reset(core); err != nil {
+		s.fail(err)
+		return
+	}
+	runs := 0
+	for _, ses := range s.sessions {
+		if ses.ended {
+			continue
+		}
+		runs++
+		ses.ended, ses.dropped = true, true
+		// A cause that is not errStopped ends the session with no event.
+		ses.stop(nil)
+	}
+	log.Printf("[WARN] dropped %d runs and %d events with no ack: the core %v is not the core %v of servo.db",
+		runs, len(s.queue), core, s.core)
+	s.queue, s.loaded = nil, nil
+	s.core, s.next, s.last = core, 0, 0
 }
 
 // send is the writer of c. It writes the hello, and after the welcome each
@@ -226,11 +298,20 @@ func (s *servo) unsent(c *conn) (protocol.Event, bool) {
 	return s.queue[i], true
 }
 
-// drop drops each queued event up to seq. clear lets their bodies go, and the
-// next append that grows the queue lets its old array go. The caller holds
-// s.mu.
+// drop drops each queued event up to seq, from servo.db first. clear lets
+// their bodies go, and the next append that grows the queue lets its old
+// array go. The caller holds s.mu.
 func (s *servo) drop(seq int64) {
 	i, _ := slices.BinarySearchFunc(s.queue, seq+1, bySeq)
+	if i == 0 || s.failed {
+		// The queue in memory is the queue of servo.db, so none goes there
+		// either; and after a failed write servo.db stays at its last commit.
+		return
+	}
+	if err := s.store.dropTo(seq); err != nil {
+		s.fail(err)
+		return
+	}
 	clear(s.queue[:i])
 	s.queue = s.queue[i:]
 }
@@ -243,41 +324,81 @@ func bySeq(e protocol.Event, seq int64) int { return cmp.Compare(e.Seq, seq) }
 // writer. It never waits for the core, so any goroutine can call it. A
 // session exists only after the first welcome, so the next number is known.
 // First fit cuts the texts of a body that does not fit in a message. When no
-// cut makes it fit, or the body does not encode, emit logs it, puts
+// cut makes it fit, or the body does not encode or decode, emit logs it, puts
 // Ended{failed} in its place, and reports false: the session ends. Else it
-// reports true.
+// reports true, also when number gives the event no number: for a session
+// that a welcome of another core dropped, and after a failed write.
 func (s *servo) emit(session uuid.UUID, body protocol.EventBody) bool {
+	return s.emitStep(session, body, 0)
+}
+
+// emitStep emits body as emit does, which is emitStep with step 0. A step
+// above 0 becomes the next step of the run in the same hold of s.mu, so the
+// row of the run goes with body and holds it: the last event of a step gives
+// the step after it.
+func (s *servo) emitStep(sid uuid.UUID, body protocol.EventBody, step int) bool {
 	b, ok, err := fit(body)
 	switch {
 	case err != nil:
 		why := err.Error()
-		log.Printf("[WARN] dropped: session %v: %s", session, why)
+		log.Printf("[WARN] dropped: session %v: %s", sid, why)
 		b = failed(why)
 	case !ok:
 		// fit encoded the same body with no error, so this encode has none.
 		raw, _ := protocol.Marshal(body)
-		log.Printf("[WARN] dropped: session %v: the %s of %d bytes does not fit in a message", session, protocol.Name(body), len(raw))
+		log.Printf("[WARN] dropped: session %v: the %s of %d bytes does not fit in a message", sid, protocol.Name(body), len(raw))
 		b = failed(fmt.Sprintf("an event of %d bytes does not fit in a message", len(raw)))
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.number(session, b)
+	if ses := s.sessions[sid]; ses != nil && step > 0 {
+		ses.run.step, ses.dirty = step, true
+	}
+	s.number(sid, b)
 	return ok
 }
 
-// number gives body the next number, puts it in the queue, and wakes the
-// writer. Its session follows it under the same hold of s.mu, so a hello and
-// the goroutine that reads find the session as its numbers leave it: after an
-// Ended it has ended, after a TurnEnded it is idle, and after a Question
-// that question is open. The caller holds s.mu.
-func (s *servo) number(session uuid.UUID, body protocol.EventBody) {
+// number gives body the next number, stores it, puts it in the queue, and
+// wakes the writer. Number is the one place where an event gets its number.
+// For a session that has not ended, the facts fs and then the fact of body
+// change the state of its run under the same hold of s.mu, so a hello and
+// the goroutine that reads find the session as its numbers leave it: after
+// an Ended it has ended, after a TurnEnded no turn runs, and after a Question
+// that question is open. The event, the facts and the row of the run when it
+// changed go to servo.db in one transaction, and an Ended deletes the row
+// with its facts. When the write fails, the event goes nowhere, no later
+// event gets a number, and the Servo stops. An event of a session that a
+// welcome of another core dropped gets no number. number reports whether the
+// event got its number. The caller holds s.mu.
+func (s *servo) number(session uuid.UUID, body protocol.EventBody, fs ...fact) bool {
+	ses := s.sessions[session]
+	if s.failed || ses != nil && ses.dropped {
+		return false
+	}
+	ev := protocol.Event{Seq: s.next, Session: session, At: time.Now().UnixMilli(), Body: body}
+	var rw *runWrite
+	if ses != nil && !ses.ended {
+		rw = &runWrite{sid: session}
+		s.put(rw, ses, fs...)
+		if f, ok := factOf(ses, body); ok {
+			s.put(rw, ses, f)
+		}
+		if _, end := body.(protocol.Ended); end {
+			ses.ended, rw.end = true, true
+		}
+	}
+	if err := s.store.numbered(ev, rw); err != nil {
+		s.fail(err)
+		return false
+	}
+	if rw != nil && rw.row != nil {
+		ses.dirty = false
+	}
 	s.last = s.next
 	s.next++
-	s.queue = append(s.queue, protocol.Event{Seq: s.last, Session: session, At: time.Now().UnixMilli(), Body: body})
-	if ses := s.sessions[session]; ses != nil {
-		ses.follow(body)
-	}
+	s.queue = append(s.queue, ev)
 	s.wakeWriter()
+	return true
 }
 
 // write writes m on c, and closes c when the write fails: a write that fails

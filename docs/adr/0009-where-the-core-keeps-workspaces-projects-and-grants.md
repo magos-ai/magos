@@ -37,6 +37,7 @@
 - 2026-12-18 #94: Decision, *The tables*. Was: no table of items of a library.
 - 2026-12-18 #94: Decision, *The scope of a dispatch*. Was: "`Dispatched` records the workspace and the project, the connector, and the repository in lower case."
 - 2026-12-18 #94: Decision, *The list goes in the welcome*. Was: "and the live grants of each, in the order of the adds."
+- 2026-12-18 #14: Decision, *The runs and the threads*. Was: "#14 adds the harness session id that it needs".
 - 2026-12-18 #94: Decision, *The items of the library*. Was: "an item is a git source, a path in it (`''` for none), a full commit id and a name,".
 - 2026-12-18 #94: Decision, *Connectors are data*. Was: "the address of the web page of a path, with `{path}`, for "Open in <title>" in a client, the address that the Servo clones a repository from".
 - 2026-12-18 #94: Decision, *The scope of a dispatch*. Was: "the live items of the project, then those of its workspace that the project does not repeat,".
@@ -166,9 +167,9 @@ threads in the log.
   `addProject` checks the two as `addWorkspace` checks its colour and
   glyph, and the core keeps no list of them either.
 - **The runs and the threads.** A run is a session of the log, and in
-  M1 a thread is one session. So they get no tables of their own. #14
-  adds the harness session id that it needs, and a thread of several
-  sessions comes with #41.
+  M1 a thread is one session. So they get no tables of their own. The
+  harness session id of a run is in `servo.db` of its Servo, not in the
+  core (ADR 0018), and a thread of several sessions comes with #41.
 - **The commands.** A client sends `addWorkspace`, `addProject`,
   `addGrant`, `removeGrant` and `changeGrant`, which sets the hint of a
   grant (#37), each with an id that the client makes,

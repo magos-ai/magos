@@ -6,6 +6,7 @@ import (
 	"log"
 	"slices"
 	"strings"
+	"uuid"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
@@ -28,8 +29,9 @@ var codexNotifications = []string{
 type codexHarness struct {
 	rpc           rpcClient
 	thread, model string          // the main thread, and its model
-	ready         bool            // the turn/start of the prompt is written
-	queued        []string        // the prompt and the texts that wait for ready, in order
+	resume        bool            // thread/resume of thread in place of thread/start
+	ready         bool            // the hooks of the thread are checked: a turn/start can go
+	queued        []turnText      // the first message and the texts that wait for ready, in order
 	turn          string          // the active turn of the main thread, or ""
 	held          bool            // a turnEnded waits until no sub-agent works
 	threads       map[string]bool // the other threads that are active
@@ -38,21 +40,37 @@ type codexHarness struct {
 	asks          []*questionCall // the open messages with questions, in order
 }
 
+// turnText is a message to the main thread, with the ids of the texts and of
+// the questions in it.
+type turnText struct {
+	text string
+	ids  []uuid.UUID
+}
+
 func newCodexHarness() *codexHarness {
 	return &codexHarness{threads: map[string]bool{}, agents: map[string]bool{}, resulted: map[string]bool{}}
 }
 
-// command gives codex app-server. Codex takes no skill or plugin of Magos
-// yet, so items stay unused.
-func (*codexHarness) command(protocol.Start, string, sessionItems) ([]string, error) {
+// command gives codex app-server, and keeps hid, the thread of a resume.
+// Codex takes no skill or plugin of Magos yet, so items stay unused.
+func (c *codexHarness) command(_ string, _ sessionItems, hid string, _ *resumption) ([]string, error) {
+	c.thread = hid
 	return append([]string{"codex"}, codexArgs...), nil
 }
 
 // begin writes initialize. The response of each request of the start writes
-// the next one: initialized and thread/start, then hooks/list, then the
-// turn/start of the prompt.
-func (c *codexHarness) begin(r *harnessRun, m protocol.Start) {
-	c.queued = []string{m.Prompt}
+// the next one: initialized and thread/start, or thread/resume at a resume,
+// then hooks/list, then the turn/start of the prompt, or of the first message
+// of a resume when it has one. A resume keeps the calls of re open.
+func (c *codexHarness) begin(r *harnessRun, m protocol.Start, re *resumption) {
+	if re == nil {
+		c.queued = []turnText{{text: m.Prompt, ids: []uuid.UUID{m.ID}}}
+	} else {
+		c.resume, c.asks = true, re.calls
+		if re.text != "" {
+			c.queued = []turnText{{text: re.text, ids: re.ids}}
+		}
+	}
 	r.write(c.rpc.request("initialize", map[string]any{
 		"clientInfo": map[string]any{"name": "magos", "title": "Magos", "version": "dev"},
 	}))
@@ -96,16 +114,22 @@ func (c *codexHarness) response(r *harnessRun, l rpcLine) bool {
 	switch method {
 	case "initialize":
 		r.write([]byte(`{"method":"initialized"}`), nil)
-		r.write(c.rpc.request("thread/start", map[string]any{
-			"approvalPolicy": "never", "sandbox": "danger-full-access", "developerInstructions": codexInstructions,
-		}))
-	case "thread/start":
+		method := "thread/start"
+		params := map[string]any{"approvalPolicy": "never", "sandbox": "danger-full-access", "developerInstructions": codexInstructions}
+		if c.resume {
+			// The turns of the thread give no event: the core has them.
+			method, params["threadId"], params["excludeTurns"] = "thread/resume", c.thread, true
+		}
+		r.write(c.rpc.request(method, params))
+	case "thread/start", "thread/resume":
 		var res codexThread
 		if err := json.Unmarshal(l.Result, &res, lenient); err != nil {
 			r.emit(failed("read the thread of codex: " + err.Error()))
 			return false
 		}
 		c.thread, c.model = res.Thread.ID, res.Model
+		// The thread is the session of Codex: a restart resumes it.
+		r.own(c.thread)
 		r.write(c.rpc.request("hooks/list", map[string]any{"threadId": c.thread}))
 	case "hooks/list":
 		return c.hooks(r, l.Result)
@@ -118,7 +142,7 @@ func (c *codexHarness) response(r *harnessRun, l rpcLine) bool {
 // turns ends the wait for it.
 func (c *codexHarness) refused(r *harnessRun, method, message string) bool {
 	switch method {
-	case "initialize", "thread/start", "hooks/list":
+	case "initialize", "thread/start", "thread/resume", "hooks/list":
 		r.emit(failed(message))
 		return false
 	case "turn/start":
@@ -165,8 +189,8 @@ func (c *codexHarness) hooks(r *harnessRun, result jsontext.Value) bool {
 		return false
 	}
 	c.ready = true
-	for _, text := range c.queued {
-		c.startTurn(r, text)
+	for _, t := range c.queued {
+		c.startTurn(r, t)
 	}
 	c.queued = nil
 	return true
@@ -279,7 +303,7 @@ func (c *codexHarness) inbox(r *harnessRun, msgs []protocol.Message) {
 	for _, m := range msgs {
 		switch m := m.(type) {
 		case protocol.Send:
-			c.send(r, m.Text)
+			c.send(r, turnText{text: m.Text, ids: []uuid.UUID{m.ID}})
 		case protocol.Reply:
 			i := slices.IndexFunc(c.asks, func(a *questionCall) bool { return slices.Contains(a.ids, m.Question) })
 			if i < 0 {
@@ -290,28 +314,29 @@ func (c *codexHarness) inbox(r *harnessRun, msgs []protocol.Message) {
 				// Codex ends its turn after a question, so its answer
 				// starts the next one.
 				c.asks = slices.Delete(c.asks, i, i+1)
-				r.busy()
-				c.send(r, answerText(call))
+				c.send(r, turnText{text: answerText(call), ids: call.ids})
 			}
 		}
 	}
 }
 
-// send writes text as a message to the main thread: Codex adds it to the
-// active turn, or starts a turn with it. Before the first turn it waits.
-func (c *codexHarness) send(r *harnessRun, text string) {
+// send writes t as a message to the main thread: Codex adds it to the active
+// turn, or starts a turn with it. Before ready it waits.
+func (c *codexHarness) send(r *harnessRun, t turnText) {
 	if !c.ready {
-		c.queued = append(c.queued, text)
+		c.queued = append(c.queued, t)
 		return
 	}
-	c.startTurn(r, text)
+	c.startTurn(r, t)
 }
 
-// startTurn writes the turn/start of text.
-func (c *codexHarness) startTurn(r *harnessRun, text string) {
+// startTurn writes the turn/start of t, and marks the texts of t as written:
+// no line of Codex says when a turn reads a message.
+func (c *codexHarness) startTurn(r *harnessRun, t turnText) {
 	r.write(c.rpc.request("turn/start", map[string]any{
-		"threadId": c.thread, "input": []any{map[string]any{"type": "text", "text": text}},
+		"threadId": c.thread, "input": []any{map[string]any{"type": "text", "text": t.text}},
 	}))
+	r.wrote(t.ids...)
 }
 
 // interrupt interrupts the active turn of the main thread, when there is one.
