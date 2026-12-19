@@ -9,6 +9,7 @@
 - 2026-12-03 #81: Decision. Was: "A `Session` carries what the list shows: its title, the first line of the prompt, cut at 100 scalars; the model; the time of its start and of its end."; the welcome had no list of the Servos.
 - 2026-12-18 #37: Decision. Was: no `Welcome.connectors`.
 - 2026-12-06 #104: Decision. Was: "and its workspace, which both folds take from `Dispatched.workspace`", and "for the workspaces of ADR 0009 in `Welcome.workspaces`."
+- 2026-12-18 #94: Decision. Was: "the address of the web page of a path, and `list` when the core can fetch the paths of one".
 
 ## Context
 
@@ -91,7 +92,9 @@ ADR 0003: a client that does not ask gets what ADR 0003 says.
   runner at connect. Like each new field, it is optional.
 - `Welcome.connectors` is the list of the connectors of the core
   (ADR 0009), with the texts of their form, the address of the web page
-  of a path, and `list` when the core can
+  of a path, the addresses of the web pages of a commit and of a tag,
+  which make each commit id and tag of a skill or a plugin a link in
+  the app, and `list` when the core can
   fetch the paths of one (ADR 0003), and with no clone address and no
   command. The core sends it with the overview, as `Welcome.servos`. An
   app that gets none, from

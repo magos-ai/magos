@@ -30,16 +30,18 @@ var connectorID = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
 // connectorEntry is an entry of connectors.json. A service is data: no code
 // of Magos names one.
 type connectorEntry struct {
-	ID       string   `json:"id"`
-	Title    string   `json:"title"`
-	Resource *string  `json:"resource"` // the label of the resource field of the app
-	Example  *string  `json:"example"`  // the placeholder of that field
-	Help     *string  `json:"help"`     // the line under that field
-	Many     *string  `json:"many"`     // the kind of a resource that holds others
-	One      *string  `json:"one"`      // the kind of a resource that holds none
-	Web      *string  `json:"web"`      // the address of the page of a path, with {path}
-	Clone    string   `json:"clone"`    // the clone address, with {path}; "" for none
-	List     []string `json:"list"`     // the command that lists the resources; nil for none
+	ID        string   `json:"id"`
+	Title     string   `json:"title"`
+	Resource  *string  `json:"resource"`  // the label of the resource field of the app
+	Example   *string  `json:"example"`   // the placeholder of that field
+	Help      *string  `json:"help"`      // the line under that field
+	Many      *string  `json:"many"`      // the kind of a resource that holds others
+	One       *string  `json:"one"`       // the kind of a resource that holds none
+	Web       *string  `json:"web"`       // the address of the page of a path, with {path}
+	WebCommit *string  `json:"webCommit"` // the page of a commit of a repository, with {path} and {commit}
+	WebTag    *string  `json:"webTag"`    // the page of a tag of a repository, with {path} and {tag}
+	Clone     string   `json:"clone"`     // the clone address, with {path}; "" for none
+	List      []string `json:"list"`      // the command that lists the resources; nil for none
 }
 
 // connectors are the connectors that the core knows: by id, and as the list
@@ -67,7 +69,7 @@ func loadConnectors(data []byte) (connectors, error) {
 		}
 		cs.byID[e.ID] = e
 		c := protocol.Connector{ID: e.ID, Title: e.Title, Resource: e.Resource, Example: e.Example,
-			Help: e.Help, Many: e.Many, One: e.One, Web: e.Web}
+			Help: e.Help, Many: e.Many, One: e.One, Web: e.Web, WebCommit: e.WebCommit, WebTag: e.WebTag}
 		if e.List != nil {
 			c.List = new(true)
 		}
@@ -100,12 +102,21 @@ func (e connectorEntry) validate() string {
 		return "the title is empty"
 	case e.Clone != "" && (!strings.HasPrefix(e.Clone, "https://") || !strings.Contains(e.Clone, "{path}")):
 		return "the clone address does not start with https:// or has no {path}"
-	case e.Web != nil && (!strings.HasPrefix(*e.Web, "https://") || !strings.Contains(*e.Web, "{path}")):
+	case e.Web != nil && !isPage(*e.Web):
 		return "the web address does not start with https:// or has no {path}"
+	case e.WebCommit != nil && (!isPage(*e.WebCommit) || !strings.Contains(*e.WebCommit, "{commit}")):
+		return "the commit address does not start with https:// or has no {path} or {commit}"
+	case e.WebTag != nil && (!isPage(*e.WebTag) || !strings.Contains(*e.WebTag, "{tag}")):
+		return "the tag address does not start with https:// or has no {path} or {tag}"
 	case e.List != nil && len(e.List) == 0:
 		return "the list command is empty"
 	}
 	return ""
+}
+
+// isPage reports whether address is an https address with {path}.
+func isPage(address string) bool {
+	return strings.HasPrefix(address, "https://") && strings.Contains(address, "{path}")
 }
 
 // cleanPath gives s trimmed and in lower case, and the reason when it is not

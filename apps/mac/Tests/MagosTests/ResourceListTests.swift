@@ -6,7 +6,8 @@ import Testing
 
 private let git = Connector(
   id: "git", title: "Git", resource: nil, example: nil, help: nil, many: "all repositories",
-  one: "one repository", list: true, web: "https://git.example/{path}")
+  one: "one repository", list: true, web: "https://git.example/{path}", webCommit: nil,
+  webTag: nil)
 private let list = ResourceList(paths: [
   "acme/shop", "acme/shop-admin", "ivan-k/dotfiles", "magos-ai/magos",
 ])

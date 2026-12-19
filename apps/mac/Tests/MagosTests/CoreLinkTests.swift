@@ -111,3 +111,37 @@ import Testing
   parts.add(Part(id: a, data: Data("new".utf8), last: true, error: nil))
   #expect(parts.take(a) == Data("new".utf8))
 }
+
+/// The answer of an inspection waits for its result, and goes with it once.
+@Test func anInspectAnswerWaitsForItsResult() {
+  var answers = InspectAnswers()
+  let id = UUID()
+  answers.start(id)
+  answers.add(.answer(id: id))
+  #expect(answers.take(id) == .answer(id: id))
+  #expect(answers.take(id) == nil)
+}
+
+/// An answer that no inspection waits for is dropped.
+@Test func anAnswerOfAnotherIdIsDropped() {
+  var answers = InspectAnswers()
+  answers.start(UUID())
+  let other = UUID()
+  answers.add(.answer(id: other))
+  #expect(answers.take(other) == nil)
+}
+
+/// A new connection sends each inspection that waits again: its answer
+/// comes again, and the old one goes.
+@Test func aReconnectDropsAnAnswer() {
+  var answers = InspectAnswers()
+  let id = UUID()
+  answers.start(id)
+  answers.add(.answer(id: id, commit: "a"))
+  answers.restart()
+  #expect(answers.take(id) == nil)
+  answers.start(id)
+  answers.restart()
+  answers.add(.answer(id: id, commit: "b"))
+  #expect(answers.take(id)?.commit == "b")
+}

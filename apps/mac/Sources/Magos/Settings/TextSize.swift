@@ -32,21 +32,26 @@ enum TextSize {
 
 extension View {
   /// The one modifier of the text of the content: the font of `style`, at
-  /// its size of macOS times the text size over 13, with its weight. A
-  /// chrome view, a control or a picture does not use it.
-  func contentFont(_ style: NSFont.TextStyle = .body, weight: Font.Weight? = nil) -> some View {
-    modifier(ContentFont(style: style, weight: weight))
+  /// its size of macOS times the text size over 13, with its weight, and
+  /// fixed-width for code. A chrome view, a control or a picture does not
+  /// use it.
+  func contentFont(
+    _ style: NSFont.TextStyle = .body, weight: Font.Weight? = nil, monospaced: Bool = false
+  ) -> some View {
+    modifier(ContentFont(style: style, weight: weight, monospaced: monospaced))
   }
 }
 
 private struct ContentFont: ViewModifier {
   let style: NSFont.TextStyle
   let weight: Font.Weight?
+  let monospaced: Bool
   @AppStorage(TextSize.key) private var size = TextSize.normal
 
   func body(content: Content) -> some View {
     let base = NSFont.preferredFont(forTextStyle: style)
-    let font = Font(base.withSize(base.pointSize * TextSize.factor(of: size)) as CTFont)
+    let sized = Font(base.withSize(base.pointSize * TextSize.factor(of: size)) as CTFont)
+    let font = monospaced ? sized.monospaced() : sized
     content.font(weight.map(font.weight) ?? font)
   }
 }

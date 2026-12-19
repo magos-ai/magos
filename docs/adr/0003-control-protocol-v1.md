@@ -11,6 +11,7 @@
 - 2026-12-18 #37: Decision, *The command ids and their outcomes*. Was: "`addWorkspace`, `addProject`, `addGrant` and `removeGrant`."
 - 2026-12-18 #37: Decision, *The parts*. Was: "A file or the harness log of a session goes by request. The client sends `fetch`, and the core forwards it to the Servo."
 - 2026-12-18 #94: Decision. Was: "and the commands of ADR 0009: `addWorkspace`, `addProject`, `addGrant`, `removeGrant` and `changeGrant`." and "`unavailable`: a fetch did not get all its bytes (below)."
+- 2026-12-18 #94: Decision, *Items stay in v1*. Was: "`Hello.extensions`, the `extensions` of `Workspace`, `Project`, `Dispatched` and `Start`, and the messages `addExtension`, `removeExtension`, `inspect` and `inspected` are new optional fields and kinds, which an older peer skips."
 
 ## Context
 
@@ -177,9 +178,16 @@ v1.
   goes away, or cannot read the bytes. The client checks a file against
   the SHA-256 of its event.
 - **Items stay in v1.** `Hello.extensions`, the `extensions` of
-  `Workspace`, `Project`, `Dispatched` and `Start`, and the messages
-  `addExtension`, `removeExtension`, `inspect` and `inspected` are new
-  optional fields and kinds, which an older peer skips. The core sends
+  `Workspace`, `Project`, `Dispatched` and `Start`, the messages
+  `addExtension`, `removeExtension`, `inspect` and `inspected`, the
+  `ref` and `kind` of `Extension` and `AddExtension`, the `ref` and
+  `ahead` of `Inspected`, and the `webCommit` and `webTag` of
+  `Connector` are new optional fields and kinds, which an older peer
+  skips. An `inspect` with no ref now reads the last release of the
+  source (ADR 0017); a Servo from before #94 reads the head of the
+  default branch and answers with no `ref` and no `ahead`: the app shows
+  the commit that it read with no release, and offers no update. The
+  core sends
   items only to a Servo that names the harness in its hello, so no older
   Servo reads them. The version stays 1 (ADR 0017).
 - **I-3, amended.** The socket is the one file that the core and the

@@ -37,6 +37,10 @@
 - 2026-12-18 #94: Decision, *The tables*. Was: no table of items of a library.
 - 2026-12-18 #94: Decision, *The scope of a dispatch*. Was: "`Dispatched` records the workspace and the project, the connector, and the repository in lower case."
 - 2026-12-18 #94: Decision, *The list goes in the welcome*. Was: "and the live grants of each, in the order of the adds."
+- 2026-12-18 #94: Decision, *The items of the library*. Was: "an item is a git source, a path in it (`''` for none), a full commit id and a name,".
+- 2026-12-18 #94: Decision, *Connectors are data*. Was: "the address of the web page of a path, with `{path}`, for "Open in <title>" in a client, the address that the Servo clones a repository from".
+- 2026-12-18 #94: Decision, *The scope of a dispatch*. Was: "the live items of the project, then those of its workspace that the project does not repeat,".
+- 2026-12-18 #94: Decision, *Connectors are data*. Was: "or with an address that is not `https://` or has no `{path}`."
 
 ## Context
 
@@ -138,7 +142,8 @@ threads in the log.
 - **The items of the library.** The migration `0006_extensions.sql`
   adds `extensions`, beside `grants` and in its shape: an item is a git
   source, a path in it (`''` for none), a full commit id and a name, and
-  goes to a workspace or to one of its projects, as a check keeps
+  since `0007_extension_ref_kind.sql` the ref and the kind of its
+  inspection (`''` for none), and goes to a workspace or to one of its projects, as a check keeps
   exactly one. A unique index keeps one live item of a source and a path
   for each workspace and each project. A removed item stays as a row, so
   a late resend of its add does not bring it back. The commands
@@ -232,11 +237,15 @@ threads in the log.
   title, the texts of its form in a client (`resource`, `example`,
   `help`, and the kinds `many` and `one`), the address of the web page
   of a path, with `{path}`, for "Open in <title>" in a client, the
-  address that the Servo clones a repository from, with `{path}`, and
+  addresses of the web pages of a commit, with `{path}` and `{commit}`,
+  and of a tag, with `{path}` and `{tag}`, for the links of the versions
+  of a skill or a plugin, the address that the Servo clones a repository
+  from, with `{path}`, and
   the command that lists
   the paths that the person can reach. The core refuses to start with
   a file that it cannot read, or with an address that is not `https://`
-  or has no `{path}`. The welcome gives each connector with no clone
+  or has no `{path}`, or an address of a commit with no `{commit}` or
+  of a tag with no `{tag}`. The welcome gives each connector with no clone
   address and no command, and `list` when it has a command (ADR 0008).
   A new connector is an entry of the file: no Go or Swift code names a
   service (I-10). The file holds one entry, `github`, whose command is
@@ -261,7 +270,8 @@ threads in the log.
   `Dispatched` records the workspace and the project, the connector,
   and the repository in lower case. It records the items that the
   session gets too: the live items of the project, then those of its
-  workspace that the project does not repeat, each with its commit, so
+  workspace that no item of the project repeats by its source and path,
+  or by its kind and name, each with its commit, so
   `forwardOf` makes `start` from the entry alone (ADR 0017). When the
   dispatch names only the project,
   `Dispatched` records the workspace of the project. `Dispatched` also

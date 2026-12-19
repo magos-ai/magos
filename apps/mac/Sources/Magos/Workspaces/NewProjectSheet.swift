@@ -31,8 +31,7 @@ struct NewProjectSheet: View {
       }
       VStack(alignment: .leading, spacing: 6) {
         Text("Name").font(.caption).foregroundStyle(.secondary)
-        TextField("For example, Shop", text: $name)
-          .sheetField()
+        SheetField("For example, Shop", text: $name)
           .onSubmit(create)
           .disabled(waiting)
         if let refusal {

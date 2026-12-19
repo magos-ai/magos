@@ -265,6 +265,205 @@ func TestInspectPrunesARef(t *testing.T) {
 	assert.FileExists(t, filepath.Join(dir, "a.txt"))
 }
 
+// An inspection with no ref takes the greatest version tag, also an
+// annotated one, and names it.
+func TestInspectTakesTheLastRelease(t *testing.T) {
+	repo := gitRepo(t)
+	repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin})
+	repo.tag("v1.2.0")
+	ten := repo.commit(map[string]string{"a.txt": "a\n"})
+	repo.git("tag", "-a", "-m", "a release", "v1.10.0")
+	repo.commit(map[string]string{"b.txt": "b\n"})
+	repo.tag("v1.9.0")
+	repo.commit(map[string]string{"c.txt": "c\n"})
+	repo.tag("nightly")
+	repo.commit(map[string]string{"d.txt": "d\n"})
+	got, _ := inspectOn(t, repo, protocol.Inspect{})
+	require.Nil(t, got.Error)
+	assert.Equal(t, &ten, got.Commit)
+	assert.Equal(t, new("refs/tags/v1.10.0"), got.Ref)
+}
+
+func TestInspectWithNoReleaseTakesTheDefaultBranch(t *testing.T) {
+	repo := gitRepo(t)
+	head := repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin})
+	repo.tag("nightly")
+	got, _ := inspectOn(t, repo, protocol.Inspect{})
+	require.Nil(t, got.Error)
+	assert.Equal(t, &head, got.Commit)
+	assert.Equal(t, new("refs/heads/main"), got.Ref)
+}
+
+// The greatest release whose tree holds the folder of the request is the
+// one to take: a later one may have moved or dropped it.
+func TestInspectTakesTheLastReleaseThatHoldsTheFolder(t *testing.T) {
+	repo := gitRepo(t)
+	one := repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin, "skills/pdf/SKILL.md": demoSkill})
+	repo.tag("v1.0.0")
+	repo.git("rm", "-r", "-q", "skills/pdf")
+	repo.commit(map[string]string{"a.txt": "a\n"})
+	repo.tag("v2.0.0")
+	got, _ := inspectOn(t, repo, protocol.Inspect{Path: new("skills/pdf")})
+	require.Nil(t, got.Error)
+	assert.Equal(t, &one, got.Commit)
+	assert.Equal(t, new("refs/tags/v1.0.0"), got.Ref)
+}
+
+// A release whose folder is a file, or a tag of a version that names no
+// commit, is no release to take: the one below it is.
+func TestInspectSkipsAReleaseItCannotRead(t *testing.T) {
+	repo := gitRepo(t)
+	one := repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin, "skills/pdf/SKILL.md": demoSkill})
+	repo.tag("v1.0.0")
+	repo.git("rm", "-r", "-q", "skills/pdf")
+	repo.commit(map[string]string{"skills/pdf": "a file\n"})
+	repo.tag("v2.0.0")
+	repo.git("tag", "v3.0.0", repo.git("rev-parse", "HEAD^{tree}"))
+	got, _ := inspectOn(t, repo, protocol.Inspect{Path: new("skills/pdf")})
+	require.Nil(t, got.Error)
+	assert.Equal(t, &one, got.Commit)
+	assert.Equal(t, new("refs/tags/v1.0.0"), got.Ref)
+	root := gitRepo(t)
+	first := root.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin})
+	root.tag("v1.0.0")
+	root.git("tag", "v2.0.0", root.git("rev-parse", "HEAD^{tree}"))
+	got, _ = inspectOn(t, root, protocol.Inspect{})
+	require.Nil(t, got.Error)
+	assert.Equal(t, &first, got.Commit)
+	assert.Equal(t, new("refs/tags/v1.0.0"), got.Ref)
+}
+
+// The name of a folder goes to git as it is: a % is no verb of a format,
+// and a name that ends in " tree" is no answer of git.
+func TestInspectReleaseOfAFolderOfAnyName(t *testing.T) {
+	repo := gitRepo(t)
+	one := repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin, "skills/50%off/SKILL.md": demoSkill})
+	repo.tag("v1.0.0")
+	head := repo.commit(map[string]string{"skills/decision tree/SKILL.md": demoSkill})
+	got, _ := inspectOn(t, repo, protocol.Inspect{Path: new("skills/50%off")})
+	require.Nil(t, got.Error)
+	assert.Equal(t, &one, got.Commit)
+	got, _ = inspectOn(t, repo, protocol.Inspect{Path: new("skills/decision tree")})
+	require.Nil(t, got.Error)
+	assert.Equal(t, &head, got.Commit)
+	assert.Equal(t, new("refs/heads/main"), got.Ref)
+}
+
+// A release from before the plugin or the skill came into its folder is
+// no release to take: the default branch is.
+func TestInspectSkipsAReleaseWithNoItem(t *testing.T) {
+	repo := gitRepo(t)
+	repo.commit(map[string]string{"README.md": "a tool\n", "skills/pdf/notes.txt": "notes\n"})
+	repo.tag("v3.2.0")
+	head := repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin, "skills/pdf/SKILL.md": demoSkill})
+	for _, path := range []*string{nil, new("skills/pdf")} {
+		got, _ := inspectOn(t, repo, protocol.Inspect{Path: path})
+		require.Nil(t, got.Error)
+		assert.Equal(t, &head, got.Commit)
+		assert.Equal(t, new("refs/heads/main"), got.Ref)
+	}
+}
+
+// The diff names its files as a/… and b/…, and quotes a name that is not
+// ASCII, as the app reads them, also when the person's git config drops the
+// prefixes and the quotes.
+func TestInspectDiffKeepsItsForm(t *testing.T) {
+	repo := gitRepo(t)
+	t.Setenv("GIT_CONFIG_COUNT", "2")
+	t.Setenv("GIT_CONFIG_KEY_0", "diff.noprefix")
+	t.Setenv("GIT_CONFIG_VALUE_0", "true")
+	t.Setenv("GIT_CONFIG_KEY_1", "core.quotePath")
+	t.Setenv("GIT_CONFIG_VALUE_1", "false")
+	a := repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin})
+	b := repo.commit(map[string]string{"a.txt": "a\n", "\u0301x.sh": "x\n"})
+	s := gitServo(t, repo.allowFile)
+	got, err := s.inspection(t.Context(), protocol.Inspect{ID: uuid.NewV7(), Source: repo.url, Ref: &b, From: &a})
+	require.NoError(t, err)
+	require.NotNil(t, got.Diff)
+	assert.True(t, strings.HasPrefix(*got.Diff, "diff --git a/a.txt b/a.txt\n"), *got.Diff)
+	assert.Contains(t, *got.Diff, `diff --git "a/\314\201x.sh" "b/\314\201x.sh"`+"\n")
+}
+
+// A skill that came into a repository after its last release takes the
+// default branch.
+func TestInspectSkipsAReleaseWithoutTheFolder(t *testing.T) {
+	repo := gitRepo(t)
+	repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin})
+	repo.tag("v1.0.0")
+	head := repo.commit(map[string]string{"skills/pdf/SKILL.md": demoSkill})
+	got, _ := inspectOn(t, repo, protocol.Inspect{Path: new("skills/pdf")})
+	require.Nil(t, got.Error)
+	assert.Equal(t, &head, got.Commit)
+	assert.Equal(t, new("refs/heads/main"), got.Ref)
+}
+
+// The answer names a branch or a tag that the request named, and no other
+// ref.
+func TestInspectNamesItsRef(t *testing.T) {
+	repo := gitRepo(t)
+	first := repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin})
+	repo.tag("v1.0.0")
+	repo.git("update-ref", "refs/pull/1/head", first)
+	repo.git("checkout", "-q", "-b", "next")
+	repo.commit(map[string]string{"a.txt": "a\n"})
+	repo.git("checkout", "-q", "main")
+	s := gitServo(t, repo.allowFile)
+	for ref, want := range map[string]*string{
+		"v1.0.0": new("refs/tags/v1.0.0"), "next": new("refs/heads/next"),
+		first: nil, "refs/pull/1/head": nil,
+	} {
+		got, err := s.inspection(t.Context(), protocol.Inspect{ID: uuid.NewV7(), Source: repo.url, Ref: &ref})
+		require.NoError(t, err, ref)
+		assert.Equal(t, want, got.Ref, ref)
+	}
+}
+
+// A source whose HEAD is a commit of no branch, with no release, gives that
+// commit and no ref.
+func TestInspectOfADetachedHead(t *testing.T) {
+	repo := gitRepo(t)
+	repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin})
+	repo.git("checkout", "-q", "--detach")
+	head := repo.commit(map[string]string{"a.txt": "a\n"})
+	got, _ := inspectOn(t, repo, protocol.Inspect{})
+	require.Nil(t, got.Error)
+	assert.Equal(t, &head, got.Commit)
+	assert.Nil(t, got.Ref)
+}
+
+// ahead says whether the commit of the answer comes after from.
+func TestInspectAhead(t *testing.T) {
+	repo := gitRepo(t)
+	a := repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin})
+	b := repo.commit(map[string]string{"a.txt": "a\n"})
+	repo.git("checkout", "-q", "-b", "side", a)
+	c := repo.commit(map[string]string{"c.txt": "c\n"})
+	repo.git("checkout", "-q", "main")
+	s := gitServo(t, repo.allowFile)
+	for _, tc := range []struct {
+		ref, from string
+		want      bool
+	}{{b, a, true}, {a, b, false}, {a, a, false}, {c, b, false}, {b, c, false}} {
+		got, err := s.inspection(t.Context(), protocol.Inspect{ID: uuid.NewV7(), Source: repo.url, Ref: &tc.ref, From: &tc.from})
+		require.NoError(t, err)
+		assert.Equal(t, &tc.want, got.Ahead, "%s from %s", tc.ref, tc.from)
+	}
+}
+
+// A commit id that the mirror holds needs no fetch: Show Contents works with
+// the source out of reach.
+func TestInspectOfAPinnedCommitNeedsNoFetch(t *testing.T) {
+	repo := gitRepo(t)
+	pinned := repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin})
+	s := gitServo(t, repo.allowFile)
+	_, err := inspectHead(t, s, repo, "")
+	require.NoError(t, err)
+	require.NoError(t, os.Rename(repo.dir, repo.dir+"-gone"))
+	got, err := inspectHead(t, s, repo, pinned)
+	require.NoError(t, err)
+	assert.Equal(t, pinned, got)
+}
+
 // The fifth of five inspections at once waits for a place, and its wait ends
 // with its context.
 func TestInspectionWaitsPastTheLimit(t *testing.T) {

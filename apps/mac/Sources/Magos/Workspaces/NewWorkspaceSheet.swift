@@ -22,8 +22,7 @@ struct NewWorkspaceSheet: View {
       }
       VStack(alignment: .leading, spacing: 6) {
         Text("Name").font(.caption).foregroundStyle(.secondary)
-        TextField("For example, Family and Home", text: $name)
-          .sheetField()
+        SheetField("For example, Family and Home", text: $name)
           .onSubmit(create)
           .disabled(waiting)
         if let refusal {

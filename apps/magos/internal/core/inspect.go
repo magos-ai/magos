@@ -2,6 +2,8 @@ package core
 
 import (
 	"log"
+	"maps"
+	"slices"
 	"strings"
 	"unicode/utf8"
 	"uuid"
@@ -47,7 +49,21 @@ func (c *core) startInspect(k *conn, m protocol.Inspect) {
 		send(protocol.OutcomeRefused, why)
 		return
 	}
-	servo, why := c.pick(m.Servo)
+	var servo uuid.UUID
+	if m.Servo == nil && len(c.servos) > 0 {
+		// pick refuses when two are connected: an inspection takes the
+		// first that can inspect, as the list of a connector takes the
+		// first.
+		servo = c.firstServo()
+		for _, id := range slices.SortedFunc(maps.Keys(c.servos), uuid.UUID.Compare) {
+			if c.servos[id].harnesses != nil {
+				servo = id
+				break
+			}
+		}
+	} else {
+		servo, why = c.pick(m.Servo)
+	}
 	if why != "" {
 		send(protocol.OutcomeUnavailable, why)
 		return

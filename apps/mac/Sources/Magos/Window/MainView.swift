@@ -11,6 +11,7 @@ struct MainView: View {
   let store: SessionStore
   let agents: Agents
   @Bindable var places: WindowPlaces
+  @Environment(LibraryChecks.self) private var checks
   /// The pointer over the window, for the look of the centre's character.
   @State private var pointer = Pointer()
   /// Each change nudges an agent once: its tab and its centre.
@@ -107,6 +108,15 @@ struct MainView: View {
         if let grant = workspaces.grants(of: owner).first(where: { $0.id == id }) {
           ConnectSheet(workspaces: workspaces, owner: owner, editing: grant)
         }
+      case .add(let owner): AddSheet(workspaces: workspaces, sessions: store, owner: owner)
+      case .contents(let owner, let id):
+        if let item = workspaces.extensions(of: owner).first(where: { $0.id == id }) {
+          ContentsSheet(workspaces: workspaces, owner: owner, item: item)
+        }
+      case .update(let owner, let id):
+        RowUpdateSheet(
+          workspaces: workspaces, owner: owner,
+          item: workspaces.extensions(of: owner).first { $0.id == id }, answer: checks.answers[id])
       }
     }
     // The tray and a notification ask for a session, also before they open
@@ -155,7 +165,8 @@ struct MainView: View {
     case .settings:
       if let workspace = places.shownWorkspace {
         AgentSettingsPage(
-          workspace: workspace, project: places.shownProject, workspaces: workspaces
+          workspace: workspace, project: places.shownProject, workspaces: workspaces,
+          online: !store.online.isEmpty
         ) { places.openSettings(of: workspace) }
       }
     }

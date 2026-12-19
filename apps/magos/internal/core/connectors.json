@@ -7,6 +7,8 @@
   "many": "all repositories",
   "one": "one repository",
   "web": "https://github.com/{path}",
+  "webCommit": "https://github.com/{path}/commit/{commit}",
+  "webTag": "https://github.com/{path}/releases/tag/{tag}",
   "clone": "https://github.com/{path}.git",
   "list": ["gh", "api", "--paginate", "user/repos?per_page=100", "--jq", ".[].full_name"]
 }]

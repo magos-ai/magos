@@ -32,6 +32,7 @@ final class CoreLink {
   private var registeredAgain = false
   private var pending = PendingCommands()
   private var parts = FetchParts()
+  private var answers = InspectAnswers()
 
   init(store: SessionStore, workspaces: WorkspaceStore, agents: Agents) {
     self.store = store
@@ -56,6 +57,15 @@ final class CoreLink {
     parts.start(fetch.id)
     let result = await send(.fetch(fetch), id: fetch.id)
     return (result, parts.take(fetch.id))
+  }
+
+  /// Sends an inspection, and gives its result and the answer of the Servo
+  /// that came before it, nil when none came. While the link is down, it
+  /// waits for the next welcome, as a command.
+  func inspect(_ inspect: Inspect) async -> (CommandResult, Inspected?) {
+    answers.start(inspect.id)
+    let result = await send(.inspect(inspect), id: inspect.id)
+    return (result, answers.take(inspect.id))
   }
 
   /// The overview, the workspaces and the Servos online of a welcome, or nil
@@ -170,6 +180,7 @@ final class CoreLink {
         store.linked = true
         workspaces.replace(list, connectors: welcome.connectors ?? [])
         parts.restart()
+        answers.restart()
         if let connection {
           for message in pending.messages {
             Self.write(message, on: connection)
@@ -179,6 +190,8 @@ final class CoreLink {
         pending.finish(result)
       case .part(let part):
         parts.add(part)
+      case .inspected(let answer):
+        answers.add(answer)
       case .versionMismatch(let mismatch):
         self.mismatch(
           "The core speaks protocol version \(mismatch.version), and the app \(Constants.version).")
@@ -291,6 +304,35 @@ struct FetchParts {
 
   mutating func take(_ id: UUID) -> Data {
     data.removeValue(forKey: id) ?? Data()
+  }
+}
+
+/// The answer of each inspection that waits, by its id.
+struct InspectAnswers {
+  private var waiting: Set<UUID> = []
+  private var answers: [UUID: Inspected] = [:]
+
+  mutating func start(_ id: UUID) {
+    waiting.insert(id)
+  }
+
+  /// Keeps the answer of an inspection that waits. An answer of another id
+  /// changes nothing.
+  mutating func add(_ answer: Inspected) {
+    if waiting.contains(answer.id) {
+      answers[answer.id] = answer
+    }
+  }
+
+  /// A new connection sends each inspection that waits again: its answer
+  /// comes again.
+  mutating func restart() {
+    answers = [:]
+  }
+
+  mutating func take(_ id: UUID) -> Inspected? {
+    waiting.remove(id)
+    return answers.removeValue(forKey: id)
   }
 }
 

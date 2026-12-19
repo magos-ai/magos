@@ -2,9 +2,9 @@ import Foundation
 import MagosProtocol
 import Observation
 
-/// The workspaces of the last welcome and the adds of new ones, the grants of
-/// a workspace or a project and the lists of the connectors' resources, and
-/// the lookups of the sessions of a workspace, an agent or a project.
+/// The workspaces of the last welcome and the adds of new ones, the grants
+/// and the skills and plugins of a workspace or a project, and the lists of
+/// the connectors' resources.
 @MainActor @Observable
 final class WorkspaceStore {
   /// The id of the first-run "Personal", the same in each copy of the app:
@@ -47,15 +47,20 @@ final class WorkspaceStore {
     self.fetch = fetch
   }
 
-  /// Takes the lists of a welcome. An Edit sheet whose grant is gone
-  /// closes.
+  /// Takes the lists of a welcome. A sheet of a grant or an item that is
+  /// gone closes.
   func replace(_ list: [Workspace], connectors: [Connector] = []) {
     workspaces = list
     self.connectors = connectors
-    if case .edit(let owner, let grant) = sheet,
-      !grants(of: owner).contains(where: { $0.id == grant })
-    {
+    switch sheet {
+    case .edit(let owner, let grant) where !grants(of: owner).contains(where: { $0.id == grant }):
       sheet = nil
+    case .contents(let owner, let item)
+    where !extensions(of: owner).contains(where: { $0.id == item }),
+      .update(let owner, let item) where !extensions(of: owner).contains(where: { $0.id == item }):
+      sheet = nil
+    default:
+      break  // No sheet, or one whose grant or item is still there.
     }
     addPersonalIfNone()
   }
@@ -182,7 +187,7 @@ final class WorkspaceStore {
     waiting.insert(id)
     adding = Task {
       finish(await send(.addGrant(add), id), id: id, kind: "grant") {
-        change(grantsOf: owner) { grants in
+        change(owner, \.grants, \.grants) { grants in
           if !grants.contains(where: { $0.id == id }) {
             grants.append(grant)
           }
@@ -203,7 +208,7 @@ final class WorkspaceStore {
       removing.remove(grant)
       switch result.outcome {
       case .done, .alreadyDone:
-        change(grantsOf: owner) { $0.removeAll { $0.id == grant } }
+        change(owner, \.grants, \.grants) { $0.removeAll { $0.id == grant } }
       default:
         refusals[grant] = result.reason ?? "The core did not remove the grant."
       }
@@ -220,7 +225,7 @@ final class WorkspaceStore {
     adding = Task {
       let message = Message.changeGrant(ChangeGrant(id: id, grant: grant, hint: hint))
       finish(await send(message, id), id: id, kind: "change") {
-        change(grantsOf: owner) { grants in
+        change(owner, \.grants, \.grants) { grants in
           if let index = grants.firstIndex(where: { $0.id == grant }) {
             grants[index].hint = hint
           }
@@ -233,27 +238,104 @@ final class WorkspaceStore {
   /// The grants of a workspace or a project, or none when the list does not
   /// hold it.
   func grants(of owner: GrantOwner) -> [Grant] {
+    field(owner, \.grants, \.grants) ?? []
+  }
+
+  /// The field of the workspace or the project of owner, by its key path in
+  /// each, or nil when the list does not hold it.
+  private func field<T>(
+    _ owner: GrantOwner, _ workspace: KeyPath<Workspace, T>, _ project: KeyPath<Project, T>
+  ) -> T? {
     switch owner {
     case .workspace(let id):
-      return workspaces.first { $0.id == id }?.grants ?? []
+      return workspaces.first { $0.id == id }?[keyPath: workspace]
     case .project(let id):
-      return workspaces.lazy.flatMap(\.projects).first { $0.id == id }?.grants ?? []
+      return workspaces.lazy.flatMap(\.projects).first { $0.id == id }?[keyPath: project]
     }
   }
 
-  private func change(grantsOf owner: GrantOwner, _ change: (inout [Grant]) -> Void) {
+  /// Changes the field of the workspace or the project of owner, by its key
+  /// path in each.
+  private func change<T>(
+    _ owner: GrantOwner, _ workspace: WritableKeyPath<Workspace, T>,
+    _ project: WritableKeyPath<Project, T>, _ change: (inout T) -> Void
+  ) {
     for w in workspaces.indices {
       switch owner {
       case .workspace(let id) where workspaces[w].id == id:
-        change(&workspaces[w].grants)
+        change(&workspaces[w][keyPath: workspace])
         return
       case .project(let id):
         if let p = workspaces[w].projects.firstIndex(where: { $0.id == id }) {
-          change(&workspaces[w].projects[p].grants)
+          change(&workspaces[w].projects[p][keyPath: project])
           return
         }
       default:
         continue
+      }
+    }
+  }
+
+  /// The name of a workspace or a project, or "" when the list does not
+  /// hold it.
+  func name(of owner: GrantOwner) -> String {
+    field(owner, \.name, \.name) ?? ""
+  }
+
+  /// The skills and plugins of a workspace or a project, by name, or none
+  /// when the list does not hold it. The core lists them in the order of
+  /// their adds, and an update is an add: by name, a row never jumps.
+  func extensions(of owner: GrantOwner) -> [Extension] {
+    let items = field(owner, \.extensions, \.extensions) ?? nil
+    return (items ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+  }
+
+  /// Sends the add of the skill or the plugin that an inspection read, with
+  /// its commit, ref, kind and name, and gives its id. On its result it takes
+  /// the place of the item of the same source and folder, or joins its
+  /// owner: an update is such an add.
+  @discardableResult
+  func addExtension(to owner: GrantOwner, source: String, path: String?, answer: Inspected)
+    -> UUID
+  {
+    let id = UUID()
+    let item = Extension(
+      id: id, source: source, path: path, commit: answer.commit ?? "", name: answer.name ?? "",
+      ref: answer.ref, kind: answer.kind)
+    var add = AddExtension(
+      id: id, workspace: nil, project: nil, source: source, path: path, commit: item.commit,
+      name: item.name, ref: item.ref, kind: item.kind)
+    switch owner {
+    case .workspace(let workspace): add.workspace = workspace
+    case .project(let project): add.project = project
+    }
+    waiting.insert(id)
+    adding = Task {
+      finish(await send(.addExtension(add), id), id: id, kind: "skill or plugin") {
+        change(owner, \.extensions, \.extensions) { items in
+          items =
+            (items ?? []).filter { $0.source != source || ($0.path ?? "") != (path ?? "") }
+            + [item]
+        }
+      }
+    }
+    return id
+  }
+
+  /// Sends the remove of a skill or a plugin. On its result it leaves its
+  /// owner; a refusal keeps it, with the reason.
+  func removeExtension(_ item: UUID, from owner: GrantOwner) {
+    removing.insert(item)
+    refusals[item] = nil
+    let id = UUID()
+    adding = Task {
+      let result = await send(.removeExtension(RemoveExtension(id: id, extension: item)), id)
+      removing.remove(item)
+      switch result.outcome {
+      case .done, .alreadyDone:
+        change(owner, \.extensions, \.extensions) { $0?.removeAll { $0.id == item } }
+      default:
+        refusals[item] = result.reason ?? "The core did not remove the skill or plugin."
       }
     }
   }
@@ -279,141 +361,21 @@ final class WorkspaceStore {
       resources[id] = list
     }
   }
-
-  /// The workspace of a session, or "Other" when it has none or one that the
-  /// list does not hold.
-  func place(of session: Session) -> Place {
-    guard let id = session.workspace, workspaces.contains(where: { $0.id == id }) else {
-      return .other
-    }
-    return .workspace(id)
-  }
-
-  /// Each workspace, then "Other" while a session belongs to it.
-  func places(in overview: Overview) -> [Place] {
-    let list = workspaces.map { Place.workspace($0.id) }
-    return overview.sessions.contains { place(of: $0) == .other } ? list + [.other] : list
-  }
-
-  /// The sessions of a place, the newest first.
-  func sessions(at place: Place, in overview: Overview) -> [Session] {
-    overview.sessions.filter { self.place(of: $0) == place }.sorted { $0.startedAt > $1.startedAt }
-  }
-
-  func openQuestions(at place: Place, in overview: Overview) -> Int {
-    countOpenQuestions(sessions(at: place, in: overview))
-  }
-
-  /// The place, the rail item and the agent of a session. A session whose
-  /// agent is none of its workspace's projects belongs to the main agent of
-  /// that workspace.
-  func location(of session: Session) -> SessionLocation {
-    guard let id = session.workspace, let workspace = workspaces.first(where: { $0.id == id })
-    else {
-      return SessionLocation(place: .other, item: nil, agent: nil)
-    }
-    if let agent = session.agent,
-      let project = workspace.projects.first(where: { $0.allAgents.contains { $0.id == agent } })
-    {
-      return SessionLocation(place: .workspace(id), item: .project(project.id), agent: agent)
-    }
-    return SessionLocation(place: .workspace(id), item: .main, agent: workspace.mainAgent.id)
-  }
-
-  /// The sessions of an agent of a workspace, the newest first.
-  func sessions(of agent: UUID, in workspace: Workspace, overview: Overview) -> [Session] {
-    newestFirst(
-      overview.sessions.filter {
-        $0.workspace == workspace.id && location(of: $0).agent == agent
-      })
-  }
-
-  /// The sessions of all agents of a project, the newest first.
-  func sessions(of project: Project, in workspace: Workspace, overview: Overview) -> [Session] {
-    newestFirst(
-      overview.sessions.filter {
-        $0.workspace == workspace.id && location(of: $0).item == .project(project.id)
-      })
-  }
-
-  private func newestFirst(_ sessions: [Session]) -> [Session] {
-    sessions.sorted { $0.startedAt > $1.startedAt }
-  }
-}
-
-extension Workspace {
-  /// The main agent. A core from before #119 sends none: then it has the id
-  /// and the name of the workspace, as the core makes it.
-  var mainAgent: Agent {
-    agent ?? Agent(id: id, name: name, main: true, color: nil, detail: nil)
-  }
-
-  /// The slot of an agent's look: 0 for the main agent, then the agents of
-  /// the projects in the order of the welcome; nil for an agent of no
-  /// project of this workspace.
-  func slot(of agent: UUID) -> Int? {
-    if agent == mainAgent.id {
-      return 0
-    }
-    return projects.flatMap(\.allAgents).firstIndex { $0.id == agent }.map { $0 + 1 }
-  }
-
-  /// The look of an agent of this workspace: the main agent wears the crown
-  /// in the workspace's colour, the others their keys.
-  @MainActor func pair(of agent: UUID) -> CharacterPair? {
-    guard let manifest = CharacterTheme.manifest else { return nil }
-    if agent == mainAgent.id {
-      return manifest.mainPair(color: color)
-    }
-    return projects.flatMap(\.allAgents).first { $0.id == agent }
-      .flatMap { keys(of: $0, manifest) }.flatMap(manifest.pair)
-  }
-
-  /// The keys of an agent of a project: the kept ones when it has both, the
-  /// theme has both and the detail is not the crown, which another client
-  /// could send; else the keys of its slot.
-  func keys(of agent: Agent, _ manifest: ThemeManifest) -> PairKeys? {
-    if let detail = agent.detail, let color = agent.color, manifest.shapes.contains(detail),
-      manifest.palette.contains(where: { $0.key == color })
-    {
-      return PairKeys(detail: detail, color: color)
-    }
-    return slot(of: agent.id).flatMap(manifest.keys)
-  }
-
-  /// The keys that the sheet of a new project starts on: from the slot after
-  /// the last agent on, the first whose pair no agent of the workspace
-  /// wears; with each pair worn, the next slot's.
-  func freeKeys(_ manifest: ThemeManifest) -> PairKeys? {
-    let agents = projects.flatMap(\.allAgents)
-    let worn = Set(agents.compactMap { keys(of: $0, manifest) })
-    let next = agents.count + 1
-    let pairs = manifest.shapes.count * manifest.palette.count
-    return (next..<next + pairs).lazy.compactMap(manifest.keys).first { !worn.contains($0) }
-      ?? manifest.keys(next)
-  }
-}
-
-extension Project {
-  /// The agents, the main one first. A core from before #119 sends none:
-  /// then the main agent has the id and the name of the project.
-  var allAgents: [Agent] {
-    guard let agents, !agents.isEmpty else {
-      return [Agent(id: id, name: name, main: true, color: nil, detail: nil)]
-    }
-    return agents.filter(\.main) + agents.filter { !$0.main }
-  }
 }
 
 extension WorkspaceStore {
   /// A sheet of the window: the one of a new workspace, the one of a new
-  /// project in the workspace of this id, the one of a new grant, or the
-  /// one of a change of the grant of this id.
+  /// project in the workspace of this id, the one of a new grant, the one
+  /// of a change of the grant of this id, the one of a new skill or plugin,
+  /// or the contents or the update of the item of this id.
   enum Sheet: Hashable, Identifiable {
     case workspace
     case project(UUID)
     case connect(GrantOwner)
     case edit(GrantOwner, UUID)
+    case add(GrantOwner)
+    case contents(GrantOwner, UUID)
+    case update(GrantOwner, UUID)
 
     var id: Self { self }
   }
@@ -423,26 +385,4 @@ extension WorkspaceStore {
 enum GrantOwner: Hashable {
   case workspace(UUID)
   case project(UUID)
-}
-
-/// A place of the rail: a workspace, or "Other", which holds the sessions of
-/// no workspace that the list holds.
-enum Place: Hashable {
-  case workspace(UUID)
-  case other
-}
-
-/// An item of the rail under the switcher: the main agent of the workspace,
-/// or a project.
-enum RailItem: Hashable {
-  case main
-  case project(UUID)
-}
-
-/// Where a session belongs: its place, and in a workspace its rail item and
-/// its agent.
-struct SessionLocation: Equatable {
-  let place: Place
-  let item: RailItem?
-  let agent: UUID?
 }

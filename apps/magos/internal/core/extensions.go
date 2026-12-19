@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"io/fs"
 	"net/url"
 	"regexp"
@@ -103,28 +104,73 @@ func (c *core) addExtension(m protocol.AddExtension) (protocol.Outcome, string, 
 	if why != "" {
 		return refuse(why)
 	}
-	if why = checkSource(m.Source); why != "" {
-		return refuse(why)
-	}
-	path, why := checkTreePath(m.Path)
+	e, why := extensionOf(m)
 	if why != "" {
 		return refuse(why)
 	}
-	if !commitPattern.MatchString(m.Commit) {
-		return refuse("the commit is not a full commit id")
+	place, other, err := c.store.clash(e, m.Workspace, m.Project)
+	if err != nil {
+		return "", "", err
 	}
-	name, why := cleanName(m.Name)
-	if why != "" {
-		return refuse(why)
-	}
-	e := protocol.Extension{ID: m.ID, Source: m.Source, Commit: m.Commit, Name: name}
-	if path != "" {
-		e.Path = &path
+	if place != "" {
+		return refuse(fmt.Sprintf("%s has a %s named %s from %s: remove it first.", place, *e.Kind, e.Name, sourceLine(other)))
 	}
 	if err := c.store.putExtension(e, m.Workspace, m.Project); err != nil {
 		return "", "", err
 	}
 	return protocol.OutcomeDone, "", nil
+}
+
+// extensionOf gives the item that m adds, or the reason to refuse m: a
+// source, a path, a commit, a name, a ref and a kind that the core does not
+// take.
+func extensionOf(m protocol.AddExtension) (protocol.Extension, string) {
+	if why := checkSource(m.Source); why != "" {
+		return protocol.Extension{}, why
+	}
+	path, why := checkTreePath(m.Path)
+	if why != "" {
+		return protocol.Extension{}, why
+	}
+	if !commitPattern.MatchString(m.Commit) {
+		return protocol.Extension{}, "the commit is not a full commit id"
+	}
+	name, why := cleanName(m.Name)
+	if why != "" {
+		return protocol.Extension{}, why
+	}
+	if why = checkRef(m.Ref); why != "" {
+		return protocol.Extension{}, why
+	}
+	if m.Ref != nil && !strings.HasPrefix(*m.Ref, "refs/heads/") && !strings.HasPrefix(*m.Ref, "refs/tags/") {
+		return protocol.Extension{}, "the ref is not the full name of a branch or a tag"
+	}
+	// The rule of one name in a place counts on the kind of the Servo; an
+	// empty kind is none.
+	kind := m.Kind
+	if kind != nil && *kind == "" {
+		kind = nil
+	}
+	if kind != nil && *kind != "plugin" && *kind != "skill" {
+		return protocol.Extension{}, "the kind is not plugin or skill"
+	}
+	e := protocol.Extension{ID: m.ID, Source: m.Source, Commit: m.Commit, Name: name, Ref: m.Ref, Kind: kind}
+	if path != "" {
+		e.Path = &path
+	}
+	return e, ""
+}
+
+// sourceLine gives a source as a person reads it: no scheme, no user, no
+// port and no .git, as the app shows it.
+func sourceLine(source string) string {
+	line := source
+	if u, err := url.Parse(source); err == nil && u.Host != "" {
+		line = u.Hostname() + u.Path
+	} else if _, rest, ok := strings.Cut(source, "@"); ok {
+		line = rest
+	}
+	return strings.TrimSuffix(line, ".git")
 }
 
 // removeExtension removes an extension. One that is removed already is

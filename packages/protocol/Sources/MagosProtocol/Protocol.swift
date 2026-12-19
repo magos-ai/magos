@@ -697,8 +697,10 @@ public struct Connector: Codable, Sendable, Equatable {
   public var one: String?
   public var list: Bool?
   public var web: String?
+  public var webCommit: String?
+  public var webTag: String?
 
-  public init(id: String, title: String, resource: String?, example: String?, help: String?, many: String?, one: String?, list: Bool?, web: String?) {
+  public init(id: String, title: String, resource: String?, example: String?, help: String?, many: String?, one: String?, list: Bool?, web: String?, webCommit: String?, webTag: String?) {
     self.id = id
     self.title = title
     self.resource = resource
@@ -708,6 +710,8 @@ public struct Connector: Codable, Sendable, Equatable {
     self.one = one
     self.list = list
     self.web = web
+    self.webCommit = webCommit
+    self.webTag = webTag
   }
 }
 
@@ -717,13 +721,17 @@ public struct Extension: Codable, Sendable, Equatable {
   public var path: String?
   public var commit: String
   public var name: String
+  public var ref: String?
+  public var kind: String?
 
-  public init(id: UUID, source: String, path: String?, commit: String, name: String) {
+  public init(id: UUID, source: String, path: String?, commit: String, name: String, ref: String?, kind: String?) {
     self.id = id
     self.source = source
     self.path = path
     self.commit = commit
     self.name = name
+    self.ref = ref
+    self.kind = kind
   }
 }
 
@@ -735,8 +743,10 @@ public struct AddExtension: Codable, Sendable, Equatable {
   public var path: String?
   public var commit: String
   public var name: String
+  public var ref: String?
+  public var kind: String?
 
-  public init(id: UUID, workspace: UUID?, project: UUID?, source: String, path: String?, commit: String, name: String) {
+  public init(id: UUID, workspace: UUID?, project: UUID?, source: String, path: String?, commit: String, name: String, ref: String?, kind: String?) {
     self.id = id
     self.workspace = workspace
     self.project = project
@@ -744,6 +754,8 @@ public struct AddExtension: Codable, Sendable, Equatable {
     self.path = path
     self.commit = commit
     self.name = name
+    self.ref = ref
+    self.kind = kind
   }
 }
 
@@ -794,8 +806,10 @@ public struct Inspected: Codable, Sendable, Equatable {
   public var diff: String?
   public var diffCut: Bool?
   public var error: String?
+  public var ref: String?
+  public var ahead: Bool?
 
-  public init(id: UUID, commit: String?, kind: String?, name: String?, description: String?, version: String?, skills: [Skill]?, commands: [String]?, agents: [String]?, hooks: [Hook]?, servers: [Server]?, lsp: [Server]?, other: [String]?, files: [ExtensionFile]?, filesCut: Bool?, diff: String?, diffCut: Bool?, error: String?) {
+  public init(id: UUID, commit: String?, kind: String?, name: String?, description: String?, version: String?, skills: [Skill]?, commands: [String]?, agents: [String]?, hooks: [Hook]?, servers: [Server]?, lsp: [Server]?, other: [String]?, files: [ExtensionFile]?, filesCut: Bool?, diff: String?, diffCut: Bool?, error: String?, ref: String?, ahead: Bool?) {
     self.id = id
     self.commit = commit
     self.kind = kind
@@ -814,6 +828,8 @@ public struct Inspected: Codable, Sendable, Equatable {
     self.diff = diff
     self.diffCut = diffCut
     self.error = error
+    self.ref = ref
+    self.ahead = ahead
   }
 }
 

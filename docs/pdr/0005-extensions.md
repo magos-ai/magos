@@ -16,6 +16,7 @@
 - 2026-12-18 #94: Decision, the link of a skill. Was: "says yes (#38)."
 - 2026-12-18 #94: Rests on. Was: "Claude Code drops the person's own setup for one session with `--setting-sources project --strict-mcp-config` and `--settings {\"autoMemoryEnabled\":false}` (ADR 0012)."
 - 2026-12-18 #94: Checked. Was: "under `--setting-sources project --strict-mcp-config`, a plugin of `--plugin-dir` loads with its skills and its hooks, and `--strict-mcp-config` drops the MCP servers of that plugin."
+- 2026-12-18 #94: Decision, the version of a link. Was: "A skill or a plugin comes from a link. Magos shows what is inside, and after a yes pins it at the commit it was taken from. A newer version upstream comes in only after the person sees its diff and says yes (#94)."
 
 ## Decision
 
@@ -33,10 +34,15 @@
   Magos. A session gets skills and plugins only from Magos's library:
   the core keeps it, with what each workspace and project connects, and
   the Servo fetches the pinned commit and gives it to the harness (#94).
-- A skill or a plugin comes from a link. Magos shows what is inside,
-  and after a yes pins it at the commit it was taken from. A newer
-  version upstream comes in only after the person sees its diff and
-  says yes (#94).
+- A skill or a plugin comes from a link, at the branch, the tag or the
+  commit that the person names, or else at its last release, or with
+  no release at the last commit of its default branch. Magos shows
+  what is inside, and after a yes pins it at the commit it was taken
+  from. Magos looks for a newer version each time the person opens the
+  page of the workspace or the project, and it comes in only after the
+  person sees its diff and says yes. Each release number and commit id
+  that Magos shows is a link to its page on the host, where a connector
+  names that page (#94).
 - The tools that Magos adds are MCP servers. They are added at
   runtime, with no rebuild of the app, and a person can write them
   inside Magos. A tool can also be a CLI on the computer, as `gh`, or a
@@ -72,6 +78,10 @@
   person installed in a harness on the computer must not reach a
   harness of Magos; Magos manages each harness, and its skills and
   plugins come from a link.
+- The owner's choice on 2026-12-18, in the design of the screens of
+  #94: a link takes its last release, else the last commit of its
+  default branch, as a release is the version that its authors call
+  ready; and each release number and commit id leads to the host.
 - Claude Code drops the person's own setup for one session with
   `--setting-sources project` and `--settings` that turn off the
   auto-memory, the connectors of the claude.ai account and the plugins
@@ -113,10 +123,14 @@ drives takes neither Agent Skills nor MCP servers.
   servers of a plugin of the library (ADR 0012, #94).
 - An import of what is installed on the computer into the library:
   dropped on 2026-12-18, as the owner chose the link (#94).
+- A link with no version named takes the head of its default branch:
+  the rule of the core of #94 until the screens, dropped on 2026-12-18,
+  as a branch head may be in the middle of work and a release is what
+  its authors call ready (#94).
 
 ## Links
 
-ADR 0007, ADR 0012, PDR 0004, PDR 0023, PDR 0027, #5, #10, #11, #18, #19, #38, #54, #93, #94, #133
+ADR 0007, ADR 0012, ADR 0017, PDR 0004, PDR 0023, PDR 0027, #5, #10, #11, #18, #19, #38, #54, #93, #94, #133, #144, #145
 
 ## Checked
 

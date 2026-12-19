@@ -53,14 +53,25 @@ extension Connector {
   /// connector's `web`, as the core escapes a clone address, or nil when it
   /// has none or one that is not https.
   func page(of path: String) -> URL? {
+    page(web, path: path)
+  }
+
+  /// The page of an address of the connector: `{path}` and each `{key}` of
+  /// values filled, each part between slashes escaped, so a tag with `#` or
+  /// `%` stays in its part; nil for no address or one that is not https.
+  func page(_ address: String?, path: String, _ values: [String: String] = [:]) -> URL? {
     let allowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: ";,"))
-    let parts = path.split(separator: "/", omittingEmptySubsequences: false).map {
-      $0.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+    func escaped(_ text: String) -> String {
+      text.split(separator: "/", omittingEmptySubsequences: false).map {
+        $0.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+      }.joined(separator: "/")
     }
-    guard let web,
-      let url = URL(string: web.replacing("{path}", with: parts.joined(separator: "/"))),
-      url.scheme == "https"
-    else { return nil }
+    guard var text = address else { return nil }
+    text = text.replacing("{path}", with: escaped(path))
+    for (key, value) in values {
+      text = text.replacing("{\(key)}", with: escaped(value))
+    }
+    guard let url = URL(string: text), url.scheme == "https" else { return nil }
     return url
   }
 }

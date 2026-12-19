@@ -56,8 +56,10 @@ func (g *gitRunner) run(ctx context.Context, gitDir string, std gitIO, args ...s
 	sub := args[0]
 	// No run reads the attributes of a tree of the source: git 2.43 to
 	// 2.45.2 read them from HEAD in a bare repository, and attr.tree of the
-	// person can name a tree. An older git skips the key.
-	global := []string{"-c", "attr.tree=" + emptyTree}
+	// person can name a tree. An older git skips the key. A path that git
+	// prints is quoted when it is not ASCII, as the app reads a diff,
+	// whatever core.quotePath of the person says.
+	global := []string{"-c", "attr.tree=" + emptyTree, "-c", "core.quotePath=true"}
 	if gitDir != "" {
 		// --git-dir, not the folder of the process: a config with
 		// safe.bareRepository=explicit takes a bare repository only so, and
