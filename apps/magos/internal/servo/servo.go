@@ -95,6 +95,9 @@ type servo struct {
 	// next is the number of the next event: 0 until the first welcome, which
 	// sets it. last is the highest number given, and 0 while none is.
 	next, last int64
+	// factSeq is the last seq that the Servo gave a fact, and 0 while it gave
+	// none.
+	factSeq int64
 	// core is the id of the core whose welcome the Servo took last, and
 	// uuid.Nil() before the first welcome of servo.db.
 	core uuid.UUID
@@ -155,7 +158,7 @@ func newServo(cfg Config) (*servo, error) {
 		return nil, err
 	}
 	s := &servo{
-		store: store, last: sv.last, core: sv.core, queue: sv.queue,
+		store: store, last: sv.last, core: sv.core, queue: sv.queue, factSeq: sv.factSeq,
 		cfg: cfg, id: id, uid: os.Getuid(), wake: make(chan struct{}, 1),
 		stopWait: 10 * time.Second, termWait: time.Second, signalWait: quitWait, goneWait: 10 * time.Millisecond, listWait: time.Minute,
 		shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh"), gitProtocols: "https",

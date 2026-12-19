@@ -334,8 +334,8 @@ func (s *servo) emit(session uuid.UUID, body protocol.EventBody) bool {
 
 // emitStep emits body as emit does, which is emitStep with step 0. A step
 // above 0 becomes the next step of the run in the same hold of s.mu, so the
-// row that goes with body holds it: the last event of a step gives the step
-// after it.
+// row of the run goes with body and holds it: the last event of a step gives
+// the step after it.
 func (s *servo) emitStep(sid uuid.UUID, body protocol.EventBody, step int) bool {
 	b, ok, err := fit(body)
 	switch {
@@ -352,7 +352,7 @@ func (s *servo) emitStep(sid uuid.UUID, body protocol.EventBody, step int) bool 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if ses := s.sessions[sid]; ses != nil && step > 0 {
-		ses.run.state.Step = step
+		ses.run.step, ses.dirty = step, true
 	}
 	s.number(sid, b)
 	return ok
@@ -360,29 +360,39 @@ func (s *servo) emitStep(sid uuid.UUID, body protocol.EventBody, step int) bool 
 
 // number gives body the next number, stores it, puts it in the queue, and
 // wakes the writer. Number is the one place where an event gets its number.
-// Its session follows it under the same hold of s.mu, so a hello and the
-// goroutine that reads find the session as its numbers leave it: after an
-// Ended it has ended, after a TurnEnded it is idle, and after a Question
-// that question is open. The event and the new row of the run go to
-// servo.db in one transaction, and an Ended deletes the row. When the write
-// fails, the event goes nowhere, no later event gets a number, and the Servo
-// stops. An event of a session that a welcome of another core dropped gets
-// no number. number reports whether the event got its number. The caller
-// holds s.mu.
-func (s *servo) number(session uuid.UUID, body protocol.EventBody) bool {
+// For a session that has not ended, the facts fs and then the fact of body
+// change the state of its run under the same hold of s.mu, so a hello and
+// the goroutine that reads find the session as its numbers leave it: after
+// an Ended it has ended, after a TurnEnded no turn runs, and after a Question
+// that question is open. The event, the facts and the row of the run when it
+// changed go to servo.db in one transaction, and an Ended deletes the row
+// with its facts. When the write fails, the event goes nowhere, no later
+// event gets a number, and the Servo stops. An event of a session that a
+// welcome of another core dropped gets no number. number reports whether the
+// event got its number. The caller holds s.mu.
+func (s *servo) number(session uuid.UUID, body protocol.EventBody, fs ...fact) bool {
 	ses := s.sessions[session]
 	if s.failed || ses != nil && ses.dropped {
 		return false
 	}
 	ev := protocol.Event{Seq: s.next, Session: session, At: time.Now().UnixMilli(), Body: body}
-	var r *run
+	var rw *runWrite
 	if ses != nil && !ses.ended {
-		ses.follow(body)
-		r = &ses.run
+		rw = &runWrite{sid: session}
+		s.put(rw, ses, fs...)
+		if f, ok := factOf(ses, body); ok {
+			s.put(rw, ses, f)
+		}
+		if _, end := body.(protocol.Ended); end {
+			ses.ended, rw.end = true, true
+		}
 	}
-	if err := s.store.numbered(ev, r); err != nil {
+	if err := s.store.numbered(ev, rw); err != nil {
 		s.fail(err)
 		return false
+	}
+	if rw != nil && rw.row != nil {
+		ses.dirty = false
 	}
 	s.last = s.next
 	s.next++

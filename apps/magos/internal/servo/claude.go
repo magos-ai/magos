@@ -124,7 +124,10 @@ func (c *claudeHarness) line(r *harnessRun, b []byte) bool {
 		r.write(errorLine(l.RequestID, "Magos does not handle "+l.Request.Subtype))
 	case l.Type == "control_cancel_request":
 		// The questions stay open in the core: v1 has no event that takes a
-		// question back.
+		// question back. A reply to one of them changes nothing.
+		if call := c.calls[l.RequestID]; call != nil {
+			r.withdrawn(call.ids...)
+		}
 		delete(c.calls, l.RequestID)
 	default:
 		for _, ev := range c.events.events(l) {
@@ -180,11 +183,6 @@ func (c *claudeHarness) inbox(r *harnessRun, msgs []protocol.Message) {
 				continue
 			}
 			if call.answer(m) {
-				if call.requestID == "" {
-					// The answer to a call before a restart is a user
-					// message, which starts a turn.
-					r.busy()
-				}
 				r.write(call.response())
 				r.wrote(call.ids...)
 				delete(c.calls, key)

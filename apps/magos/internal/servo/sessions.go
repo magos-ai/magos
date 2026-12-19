@@ -21,13 +21,12 @@ type session struct {
 	// anytime is true for a harness that takes a send at any time: each one
 	// but the script of the tests.
 	anytime bool
-	// run is the run of the session, whose row servo.db keeps. Its state is
-	// idle while the session waits for the person: after a TurnEnded, past
-	// each Taken, while no send came after it and the harness started no
-	// work; and after a resume that writes no message to a run that waited
-	// inside its turn, whose last event is then its Question, until a
-	// message or an event makes the session busy.
+	// run is the run of the session, whose row and facts servo.db keeps.
+	// Only record and number change its state, by its facts.
 	run run
+	// dirty is true when the row of the run changed since its last write:
+	// the next write of the run writes the row too.
+	dirty bool
 	// inbox holds the sends and the replies that the harness has not taken,
 	// in order.
 	inbox []protocol.Message
@@ -42,13 +41,14 @@ type session struct {
 var errStopped = errors.New("stopped")
 
 // forward takes a forward of the core: a start, a send, a reply or a stop. It
-// logs it, and skips an id that this process has seen. Else it changes the
-// session first, and then emits taken for it, so the taken and the new state
-// of the run go to servo.db in one transaction. Once the taken is stored, it
-// hands the forward on: a start runs the harness of its session in a
+// logs it, and skips an id that this process has seen. Else it numbers taken
+// for it with its fact, so both go to servo.db in one transaction: the text
+// of a start or of a send, a reply or a stop. A send or a reply that the
+// session does not wait for gets its taken alone. Once the taken is stored,
+// it hands the forward on: a start runs the harness of its session in a
 // goroutine, a stop stops the session, and a send or a reply goes to the
-// session when the session waits for it. The goroutine that reads calls
-// forward, so forward never waits for a session.
+// session. The goroutine that reads calls forward, so forward never waits for
+// a session.
 func (s *servo) forward(ctx context.Context, m protocol.Message) {
 	var kind string
 	var id, sid uuid.UUID
@@ -78,9 +78,9 @@ func (s *servo) forward(ctx context.Context, m protocol.Message) {
 	switch m := m.(type) {
 	case protocol.Start:
 		sctx, stop := context.WithCancelCause(ctx)
-		ses = &session{anytime: m.Harness != "script", run: newRun(m), got: make(chan struct{}, 1), stop: stop}
+		ses = &session{anytime: m.Harness != "script", run: newRun(m), dirty: true, got: make(chan struct{}, 1), stop: stop}
 		s.sessions[sid] = ses
-		if !s.number(sid, taken) {
+		if !s.number(sid, taken, fact{Kind: kindText, ID: m.ID, Text: m.Prompt}) {
 			return
 		}
 		s.running.Go(func() {
@@ -88,8 +88,7 @@ func (s *servo) forward(ctx context.Context, m protocol.Message) {
 			s.runHarness(sctx, ses, m, nil)
 		})
 	case protocol.Stop:
-		ses.run.state.Stopped = true
-		if !s.number(sid, taken) {
+		if !s.number(sid, taken, fact{Kind: kindStop}) {
 			return
 		}
 		ses.stop(errStopped)
@@ -99,16 +98,14 @@ func (s *servo) forward(ctx context.Context, m protocol.Message) {
 			log.Printf("[INFO] %s %v changes nothing: the session %v does not wait for it", kind, id, sid)
 			return
 		}
-		st := &ses.run.state
+		var f fact
 		switch m := m.(type) {
 		case protocol.Send:
-			st.Idle = false
-			st.Texts = append(st.Texts, keptText{ID: m.ID, Text: m.Text, Order: st.next()})
+			f = fact{Kind: kindText, ID: m.ID, Text: m.Text}
 		case protocol.Reply:
-			e := st.openEntry(m.Question)
-			e.Reply, e.Order = &m, st.next()
+			f = fact{Kind: kindReply, Reply: &m}
 		}
-		if !s.number(sid, taken) {
+		if !s.number(sid, taken, f) {
 			return
 		}
 		ses.inbox = append(ses.inbox, m)
@@ -129,58 +126,90 @@ func (s *servo) take(ses *session) []protocol.Message {
 	return in
 }
 
-// waitsForPerson reports whether ses waits for the person after a turn:
-// idle, with no open question.
+// waitsForPerson reports whether the run of ses waits for the person.
 func (s *servo) waitsForPerson(ses *session) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return ses.run.state.Idle && !ses.run.state.hasOpen()
-}
-
-// follow keeps the session in step with body, an event of it that gets its
-// number. A TurnEnded drops each text, and each answered question, that went
-// to the harness: the turn read them. A Question drops them too, before it
-// opens: the turn that asked read them, so a resume sends only the texts
-// after it. The turn waits for the question of a harness that asksInTurn,
-// until a TurnEnded. The caller holds s.mu.
-func (ses *session) follow(body protocol.EventBody) {
-	st := &ses.run.state
-	switch b := body.(type) {
-	case protocol.Taken:
-	case protocol.Ended:
-		ses.ended, st.Idle = true, false
-	case protocol.TurnEnded:
-		st.Idle = true
-		st.endWaits()
-		st.dropWritten()
-	case protocol.Question:
-		st.dropWritten()
-		st.Asked = append(st.Asked, askedEntry{Question: b, Waits: asksInTurn(ses.run.start)})
-		st.Idle = false
-	default:
-		st.Idle = false
-	}
+	return ses.run.state.waitsForPerson()
 }
 
 // awaits reports whether the session takes m: a send when its harness takes
-// one at any time or after a TurnEnded, and the reply to an open question.
-// The caller holds s.mu.
+// one at any time or the run waits for the person, and the reply to an open
+// question. The caller holds s.mu.
 func (ses *session) awaits(m protocol.Message) bool {
 	if ses.ended {
 		return false
 	}
 	switch m := m.(type) {
 	case protocol.Send:
-		return ses.anytime || ses.run.state.Idle
+		return ses.anytime || ses.run.state.waitsForPerson()
 	case protocol.Reply:
-		return ses.run.state.openEntry(m.Question) != nil
+		return ses.run.state.open(m.Question)
 	}
 	return false
 }
 
+// record changes the state of the run of ses by the facts fs, and stores
+// them with the row of the run when it changed, in one transaction. It
+// records nothing after a failed write, as servo.db stays at its last commit
+// then, nor for a session that ended, whose row is gone: a welcome of another
+// core ends the sessions that it drops too. A write that fails stops the
+// Servo. record reports whether the facts are in servo.db. The caller holds
+// s.mu.
+func (s *servo) record(ses *session, fs ...fact) bool {
+	if s.failed || ses == nil || ses.ended {
+		return false
+	}
+	rw := runWrite{sid: ses.run.start.Session}
+	s.put(&rw, ses, fs...)
+	if len(rw.facts) == 0 && rw.row == nil {
+		return true
+	}
+	if err := s.store.saveRun(rw); err != nil {
+		s.fail(err)
+		return false
+	}
+	ses.dirty = false
+	return true
+}
+
+// put applies each fact of fs to the state of the run of ses with the next
+// seq, and adds it to rw, with the row of the run when it changed. A
+// turnEnded trims the earlier facts that the state no longer needs. The
+// caller holds s.mu.
+func (s *servo) put(rw *runWrite, ses *session, fs ...fact) {
+	for _, f := range fs {
+		s.factSeq++
+		ses.run.state.apply(s.factSeq, f)
+		rw.facts = append(rw.facts, storedFact{seq: s.factSeq, fact: f})
+		if f.Kind == kindTurnEnded {
+			rw.trim, rw.keep = s.factSeq, ses.run.state.keep()
+		}
+	}
+	if ses.dirty {
+		rw.row = &ses.run
+	}
+}
+
+// factOf gives the fact of body, an event of the session ses: a question, a
+// turnEnded, or active for another event while no turn runs. It reports
+// false for a Taken, an Ended, and another event while a turn runs, which
+// give no fact.
+func factOf(ses *session, body protocol.EventBody) (fact, bool) {
+	switch b := body.(type) {
+	case protocol.Taken, protocol.Ended:
+		return fact{}, false
+	case protocol.Question:
+		return fact{Kind: kindQuestion, Question: &b, InTurn: asksInTurn(ses.run.start)}, true
+	case protocol.TurnEnded:
+		return fact{Kind: kindTurnEnded}, true
+	}
+	return fact{Kind: kindActive}, ses.run.state.turn == turnIdle
+}
+
 // runHarness runs the harness of the session m starts until it ends. re is
 // nil at a start, and else the resume of the harness session of the run; the
-// script resumes from the step of its state. ctx ends at a stop of the
+// script resumes from the step of its run. ctx ends at a stop of the
 // session, with the cause errStopped, and when the Servo stops.
 func (s *servo) runHarness(ctx context.Context, ses *session, m protocol.Start, re *resumption) {
 	sid := m.Session
@@ -216,10 +245,11 @@ func (s *servo) stopped(ctx context.Context, sid uuid.UUID) bool {
 	return true
 }
 
-// newRun gives the run that the start m makes: the prompt is its first text,
-// and the id of the session is the id of startHid.
+// newRun gives the run that the start m makes, with the id of the session as
+// the id of startHid. Its first fact, the text of the prompt, goes with the
+// taken of m.
 func newRun(m protocol.Start) run {
-	return run{start: m, hid: startHid(m, m.Session), state: runState{Texts: []keptText{{ID: m.ID, Text: m.Prompt}}}}
+	return run{start: m, hid: startHid(m, m.Session)}
 }
 
 // failed is the end of a session that failed, with why.

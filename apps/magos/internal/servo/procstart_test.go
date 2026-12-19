@@ -120,7 +120,7 @@ func TestStartStopsTheOldHarnessBeforeItEmptiesTheTrees(t *testing.T) {
 		"the old harness writes into its tree")
 	since, err := procStart(old.Process.Pid)
 	require.NoError(t, err)
-	putRuns(t, dir, run{start: protocol.Start{ID: uuid.NewV7(), Session: sid, Harness: "claude", Prompt: "Go."},
+	putRun(t, dir, run{start: protocol.Start{ID: uuid.NewV7(), Session: sid, Harness: "claude", Prompt: "Go."},
 		pid: old.Process.Pid, since: since})
 
 	newTestServo(t, Config{Dir: dir})

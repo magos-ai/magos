@@ -277,42 +277,41 @@ func (r *harnessRun) emit(body protocol.EventBody) bool {
 	return r.s.emit(r.sid, body)
 }
 
-// busy marks the session as working, as a send does: the harness took a
-// message that starts a turn, as the answer to the questions of Codex.
-func (r *harnessRun) busy() {
-	r.s.mu.Lock()
-	defer r.s.mu.Unlock()
-	if ses := r.s.sessions[r.sid]; ses != nil {
-		// The next event saves the row of the run.
-		ses.run.state.Idle = false
-	}
+// wrote records that the adapter wrote the texts and the answers of ids to
+// the harness: the first question or turnEnded after it drops them from the
+// state.
+func (r *harnessRun) wrote(ids ...uuid.UUID) {
+	r.note(fact{Kind: kindWrote, IDs: ids})
 }
 
-// wrote marks the texts and the questions of ids as written to the harness:
-// the first TurnEnded or Question after it drops them from the state.
-func (r *harnessRun) wrote(ids ...uuid.UUID) {
-	r.change(func(rn *run) bool {
-		return rn.state.markWrote(func(id uuid.UUID) bool { return slices.Contains(ids, id) }, false)
-	})
+// withdrawn records that the harness took back the questions of ids.
+func (r *harnessRun) withdrawn(ids ...uuid.UUID) {
+	r.note(fact{Kind: kindWithdrawn, IDs: ids})
+}
+
+// note records the fact f of the run of r.
+func (r *harnessRun) note(f fact) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	r.s.record(r.s.sessions[r.sid], f)
 }
 
 // own keeps hid as the session of the harness, which the harness has now: a
 // restart resumes it.
 func (r *harnessRun) own(hid string) {
 	r.change(func(rn *run) bool {
-		if rn.state.Own && rn.hid == hid {
+		if rn.own && rn.hid == hid {
 			return false
 		}
-		rn.hid, rn.state.Own = hid, true
+		rn.hid, rn.own = hid, true
 		return true
 	})
 }
 
-// change changes the run of the session of r with f, and saves its row when
-// f reports a change. It changes nothing after a failed write, as servo.db
-// stays at its last commit then, nor for a session that ended, whose row is
-// gone: a welcome of another core ends the sessions that it drops too. A
-// save that fails stops the Servo.
+// change changes the row of the run of the session of r with f, and writes
+// the row when f reports a change. It changes nothing after a failed write,
+// as servo.db stays at its last commit then, nor for a session that ended,
+// whose row is gone.
 func (r *harnessRun) change(f func(*run) bool) {
 	s := r.s
 	s.mu.Lock()
@@ -321,9 +320,8 @@ func (r *harnessRun) change(f func(*run) bool) {
 	if s.failed || ses == nil || ses.ended || !f(&ses.run) {
 		return
 	}
-	if err := s.store.saveRun(ses.run); err != nil {
-		s.fail(err)
-	}
+	ses.dirty = true
+	s.record(ses)
 }
 
 // end interrupts the turn, ends stdin after the lines before it, and reads

@@ -621,16 +621,16 @@ func TestFirstStartMakesTheStore(t *testing.T) {
 	assert.Equal(t, os.FileMode(0o600), fi.Mode().Perm(), "the mode of servo.db")
 }
 
-// The taken of a reply and the reply in the row of its run go in one
-// transaction: once the core has the taken, servo.db has both. The session
-// runs no harness, so no event after the taken changes the row: a next
-// question or turnEnded drops a reply that went to the harness.
+// The taken of a reply and the fact of the reply go in one transaction: once
+// the core has the taken, servo.db has both. The session runs no harness, so
+// no event after the taken changes the state of the run: a next question or
+// turnEnded drops a reply that went to the harness.
 func TestTakenAndItsReplyGoTogether(t *testing.T) {
 	dir := t.TempDir()
 	s, _, p := connected(t, Config{Dir: dir})
 	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Hello."}
 	testRun(t, s, m)
-	q := entryOf("call-1", "Which?", "a", "b").Question
+	q := *entryOf("call-1", "Which?", "a", "b").Question
 	require.True(t, s.emit(m.Session, q))
 	reply := protocol.Reply{ID: uuid.NewV7(), Session: m.Session, Question: q.ID, Options: []int64{}, Text: new("This one.")}
 	p.send(reply)
@@ -643,10 +643,10 @@ func TestTakenAndItsReplyGoTogether(t *testing.T) {
 	require.Len(t, sv.runs, 1, "the runs")
 	r := sv.runs[0]
 	assert.Equal(t, m, r.start, "the start of the run")
-	assert.Equal(t, []keptText{{ID: m.ID, Text: m.Prompt}}, r.state.Texts, "the prompt, which no harness read, is a text of the run")
-	require.Len(t, r.state.Asked, 1, "the questions of the run")
-	same(t, r.state.Asked[0].Question, q)
-	same(t, r.state.Asked[0].Reply, reply)
+	assert.Equal(t, []textItem{{seq: 1, id: m.ID, text: m.Prompt}}, r.state.texts, "the prompt, which no harness read, is a text of the run")
+	require.Len(t, r.state.asked, 1, "the questions of the run")
+	same(t, r.state.asked[0].question, q)
+	same(t, r.state.asked[0].reply, reply)
 }
 
 // A write to servo.db that fails stops the Servo with its error, and the
@@ -672,10 +672,10 @@ func TestFailedWriteStopsTheServo(t *testing.T) {
 func TestNoWriteAfterAFailedWrite(t *testing.T) {
 	dir := t.TempDir()
 	s, _, done := failingServo(t, Config{Dir: dir})
-	sid := uuid.NewV7()
+	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Go."}
+	sid := m.Session
 	// A session with no harness, so nothing but the test takes its inbox.
-	ses := &session{anytime: true, run: newRun(protocol.Start{ID: uuid.NewV7(), Session: sid, Harness: "claude", Prompt: "Go."}),
-		got: make(chan struct{}, 1), stop: func(error) {}}
+	ses := &session{anytime: true, run: newRun(m), dirty: true, got: make(chan struct{}, 1), stop: func(error) {}}
 	s.mu.Lock()
 	// A trigger refuses the write of the question only, as a disk that is
 	// full for one write would. The session took the question as open
@@ -683,7 +683,7 @@ func TestNoWriteAfterAFailedWrite(t *testing.T) {
 	_, err := s.store.db.Exec(`CREATE TRIGGER refuse BEFORE INSERT ON queue
 		WHEN instr(NEW.event, 'Which branch?') > 0 BEGIN SELECT RAISE(ABORT, 'refused'); END`)
 	s.sessions[sid] = ses
-	first := s.number(sid, protocol.AgentText{Text: "first"})
+	first := s.number(sid, protocol.AgentText{Text: "first"}, fact{Kind: kindText, ID: m.ID, Text: m.Prompt})
 	asked := s.number(sid, protocol.Question{
 		ID: uuid.NewV7(), Header: "Pick", Text: "Which branch?", Form: protocol.FreeText{}, Attachments: []protocol.Attachment{},
 	})
@@ -706,8 +706,8 @@ func TestNoWriteAfterAFailedWrite(t *testing.T) {
 	require.Len(t, sv.queue, 1, "the queue")
 	same(t, sv.queue[0].Body, protocol.AgentText{Text: "first"})
 	require.Len(t, sv.runs, 1, "the runs")
-	assert.Empty(t, sv.runs[0].state.Asked, "the questions of the run")
-	assert.Len(t, sv.runs[0].state.Texts, 1, "the texts of the run: the prompt only")
+	assert.Empty(t, sv.runs[0].state.asked, "the questions of the run")
+	assert.Len(t, sv.runs[0].state.texts, 1, "the texts of the run: the prompt only")
 }
 
 // failingServo runs a Servo of cfg, in a new data folder when cfg has no Dir,

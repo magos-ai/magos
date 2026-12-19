@@ -71,13 +71,15 @@ func (s *servo) script(ctx context.Context, sid uuid.UUID, ses *session, steps [
 		return
 	}
 	defer logFile.Close()
-	// The script writes to no harness: it marks as written what it takes,
-	// so a turnEnded drops it, as for an adapter.
+	// The script writes to no harness: it records as written what it keeps
+	// and what it takes, as an adapter writes them in its first message, so a
+	// turnEnded drops them.
 	r := &harnessRun{s: s, sid: sid}
-	r.wrote(ses.run.start.ID)
 	s.mu.Lock()
-	next := min(ses.run.state.Step, len(steps))
+	next := min(ses.run.step, len(steps))
+	kept := ses.run.state.keptIDs()
 	s.mu.Unlock()
+	r.wrote(kept...)
 	if next == 0 && !s.emit(sid, protocol.Started{Harness: "script", Model: "script"}) {
 		return
 	}
@@ -168,7 +170,7 @@ func (s *servo) await(ctx context.Context, r *harnessRun, ses *session, kind str
 	if kind != "question" && kind != "turn" {
 		return true
 	}
-	for !took(r, ses, kind) {
+	for !s.took(ses, kind) {
 		select {
 		case <-ses.got:
 		case <-ctx.Done():
@@ -182,22 +184,20 @@ func (s *servo) await(ctx context.Context, r *harnessRun, ses *session, kind str
 // took takes the forward that a step of the kind waits for, when the run of
 // ses holds it, and reports whether it did. After a question, it came when
 // no question is open. After a turn, it came when the run keeps a text, as
-// the turnEnded dropped each text that the script had taken. It marks the
-// texts and the replies of the run as written, and empties the inbox: the
+// the turnEnded dropped each text that the script had taken. It records the
+// texts and the answers of the run as written, and empties the inbox: the
 // forward is in the run.
-func took(r *harnessRun, ses *session, kind string) bool {
-	came := false
-	r.change(func(rn *run) bool {
-		st := &rn.state
-		came = len(st.Texts) > 0
-		if kind == "question" {
-			came = !st.hasOpen()
-		}
-		if !came {
-			return false
-		}
+func (s *servo) took(ses *session, kind string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := &ses.run.state
+	came := len(st.texts) > 0
+	if kind == "question" {
+		came = !slices.ContainsFunc(st.asked, func(q questionItem) bool { return q.reply == nil })
+	}
+	if came {
 		ses.inbox = nil
-		return st.markWrote(func(uuid.UUID) bool { return true }, true)
-	})
+		s.record(ses, fact{Kind: kindWrote, IDs: st.keptIDs()})
+	}
 	return came
 }

@@ -314,7 +314,6 @@ func (c *codexHarness) inbox(r *harnessRun, msgs []protocol.Message) {
 				// Codex ends its turn after a question, so its answer
 				// starts the next one.
 				c.asks = slices.Delete(c.asks, i, i+1)
-				r.busy()
 				c.send(r, turnText{text: answerText(call), ids: call.ids})
 			}
 		}

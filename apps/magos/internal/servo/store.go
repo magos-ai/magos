@@ -16,30 +16,51 @@ import (
 var migrationFiles embed.FS
 
 // servoStore keeps the state of the Servo in servo.db: the events that the
-// core has not acked, the runs, last, and the id of the core. Each write is
-// one transaction. The Servo holds s.mu around each call, so the calls never
-// interleave; the store needs no lock of its own, as it has one connection.
+// core has not acked, the runs and their facts, last, and the id of the core.
+// Each write is one transaction. The Servo holds s.mu around each call, so the
+// calls never interleave; the store needs no lock of its own, as it has one
+// connection.
 type servoStore struct {
 	db *sql.DB
 }
 
 // saved is what servo.db holds.
 type saved struct {
-	last  int64
-	core  uuid.UUID // the id of the core, and uuid.Nil() before the first welcome
-	queue []protocol.Event
-	runs  []run
+	last    int64
+	core    uuid.UUID // the id of the core, and uuid.Nil() before the first welcome
+	queue   []protocol.Event
+	runs    []run // each with the state that its facts give
+	factSeq int64 // the highest seq of a fact, and 0 with none
 }
 
 // runRow is the JSON of a run in the column run of the table runs.
 type runRow struct {
 	Start  protocol.Start `json:"start"`
 	Hid    string         `json:"hid"`
-	State  runState       `json:"state"`
+	Own    bool           `json:"own"`
+	Step   int            `json:"step"`
 	Pid    int            `json:"pid"`
 	Since  string         `json:"since"`
 	Quick  int            `json:"quick"`
 	Resume int64          `json:"resume"`
+}
+
+// storedFact is a fact with its seq in the table facts.
+type storedFact struct {
+	seq  int64
+	fact fact
+}
+
+// runWrite is what one write changes of the run of the session sid, in this
+// order: the row, the delete of the row with its facts, the new facts, and the
+// trim of the old facts.
+type runWrite struct {
+	sid   uuid.UUID
+	row   *run // the row to write, and nil to keep the row
+	end   bool // delete the row, and its facts with it
+	facts []storedFact
+	trim  int64   // delete each fact below this seq that keep does not hold, and 0 for no trim
+	keep  []int64 // the seqs of the facts that the trim keeps
 }
 
 // statement is one statement of a write, with its arguments.
@@ -85,13 +106,49 @@ func (st *servoStore) load() (saved, error) {
 	for i := range rows {
 		sv.runs = append(sv.runs, rows[i].toRun())
 	}
-	return sv, nil
+	sv.factSeq, err = st.foldFacts(sv.runs)
+	return sv, err
 }
 
-// numbered stores ev in the queue and sets last to its number. When r is not
-// nil, the same transaction writes the row of r, or deletes it when ev is an
-// Ended.
-func (st *servoStore) numbered(ev protocol.Event, r *run) error {
+// foldFacts applies each fact of servo.db to the state of its run in runs, in
+// the order of their seqs, and gives the highest seq. A fact that this build
+// cannot apply is an error.
+func (st *servoStore) foldFacts(runs []run) (int64, error) {
+	bySession := make(map[string]*factState, len(runs))
+	for i := range runs {
+		bySession[runs[i].start.Session.String()] = &runs[i].state
+	}
+	rows, err := st.db.Query(`SELECT seq, session, fact FROM facts ORDER BY seq`)
+	if err != nil {
+		return 0, fmt.Errorf("read the facts of servo.db: %w", err)
+	}
+	defer rows.Close()
+	var last int64
+	for rows.Next() {
+		var session, text string
+		if err = rows.Scan(&last, &session, &text); err != nil {
+			return 0, fmt.Errorf("read the facts of servo.db: %w", err)
+		}
+		var f fact
+		if err = protocol.Unmarshal([]byte(text), &f); err != nil {
+			return 0, fmt.Errorf("read the fact %d of servo.db: %w", last, err)
+		}
+		if !f.known() {
+			return 0, fmt.Errorf("read the facts of servo.db: the fact %d has the unknown kind %q", last, f.Kind)
+		}
+		if state := bySession[session]; state != nil {
+			state.apply(last, f)
+		}
+	}
+	if err = rows.Err(); err != nil {
+		return 0, fmt.Errorf("read the facts of servo.db: %w", err)
+	}
+	return last, nil
+}
+
+// numbered stores ev in the queue and sets last to its number. When rw is not
+// nil, the same transaction makes the write of the run that rw gives.
+func (st *servoStore) numbered(ev protocol.Event, rw *runWrite) error {
 	line, err := protocol.Marshal(ev)
 	if err != nil {
 		return fmt.Errorf("encode event %d: %w", ev.Seq, err)
@@ -100,26 +157,24 @@ func (st *servoStore) numbered(ev protocol.Event, r *run) error {
 		{`INSERT INTO queue (seq, event) VALUES (?, ?)`, []any{ev.Seq, string(line)}},
 		{`UPDATE numbers SET last = ?`, []any{ev.Seq}},
 	}
-	if r != nil {
-		put := statement{`DELETE FROM runs WHERE session = ?`, []any{ev.Session.String()}}
-		if _, end := ev.Body.(protocol.Ended); !end {
-			put, err = putRun(ev.Session, r)
-			if err != nil {
-				return err
-			}
+	if rw != nil {
+		var more []statement
+		more, err = rw.statements()
+		if err != nil {
+			return err
 		}
-		stmts = append(stmts, put)
+		stmts = append(stmts, more...)
 	}
 	return st.write(fmt.Sprintf("store event %d", ev.Seq), stmts...)
 }
 
-// saveRun writes the row of r, with no event.
-func (st *servoStore) saveRun(r run) error {
-	put, err := putRun(r.start.Session, &r)
+// saveRun makes the write of the run that rw gives, with no event.
+func (st *servoStore) saveRun(rw runWrite) error {
+	stmts, err := rw.statements()
 	if err != nil {
 		return err
 	}
-	return st.write("store the run "+r.start.Session.String(), put)
+	return st.write("store the run "+rw.sid.String(), stmts...)
 }
 
 // dropTo deletes the events up to seq from the queue.
@@ -132,8 +187,8 @@ func (st *servoStore) welcomed(core uuid.UUID) error {
 	return st.write("store the core "+core.String(), statement{`UPDATE numbers SET core = ?`, []any{core.String()}})
 }
 
-// reset deletes the runs and the queue, sets last to 0, and keeps core as
-// the id of the core.
+// reset deletes the runs with their facts and the queue, sets last to 0, and
+// keeps core as the id of the core.
 func (st *servoStore) reset(core uuid.UUID) error {
 	return st.write("drop the runs and the queue for the core "+core.String(),
 		statement{`DELETE FROM runs`, nil},
@@ -167,22 +222,46 @@ func (st *servoStore) write(what string, stmts ...statement) error {
 	return nil
 }
 
-// putRun gives the statement that writes the row of r for the session sid.
-func putRun(sid uuid.UUID, r *run) (statement, error) {
-	b, err := protocol.Marshal(runRow{
-		Start: r.start, Hid: r.hid, State: r.state, Pid: r.pid, Since: r.since, Quick: r.quick, Resume: r.resume,
-	})
-	if err != nil {
-		return statement{}, fmt.Errorf("encode the run %v: %w", sid, err)
+// statements gives the statements of rw, in the order of runWrite. The trim
+// is one statement.
+func (rw *runWrite) statements() ([]statement, error) {
+	sid := rw.sid.String()
+	stmts := make([]statement, 0, len(rw.facts)+3)
+	if r := rw.row; r != nil {
+		b, err := protocol.Marshal(runRow{
+			Start: r.start, Hid: r.hid, Own: r.own, Step: r.step, Pid: r.pid, Since: r.since, Quick: r.quick, Resume: r.resume,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("encode the run %v: %w", rw.sid, err)
+		}
+		stmts = append(stmts, statement{
+			`INSERT INTO runs (session, run) VALUES (?, ?) ON CONFLICT (session) DO UPDATE SET run = excluded.run`,
+			[]any{sid, string(b)},
+		})
 	}
-	return statement{
-		`INSERT INTO runs (session, run) VALUES (?, ?) ON CONFLICT (session) DO UPDATE SET run = excluded.run`,
-		[]any{sid.String(), string(b)},
-	}, nil
+	if rw.end {
+		stmts = append(stmts, statement{`DELETE FROM runs WHERE session = ?`, []any{sid}})
+	}
+	for _, f := range rw.facts {
+		b, err := protocol.Marshal(f.fact)
+		if err != nil {
+			return nil, fmt.Errorf("encode the fact %d of the run %v: %w", f.seq, rw.sid, err)
+		}
+		stmts = append(stmts, statement{`INSERT INTO facts (seq, session, fact) VALUES (?, ?, ?)`, []any{f.seq, sid, string(b)}})
+	}
+	if rw.trim > 0 {
+		// A list of numbers always encodes.
+		keep, _ := protocol.Marshal(rw.keep)
+		stmts = append(stmts, statement{
+			`DELETE FROM facts WHERE session = ? AND seq < ? AND seq NOT IN (SELECT value FROM json_each(?))`,
+			[]any{sid, rw.trim, string(keep)},
+		})
+	}
+	return stmts, nil
 }
 
 func (rr *runRow) toRun() run {
-	return run{start: rr.Start, hid: rr.Hid, state: rr.State, pid: rr.Pid, since: rr.Since, quick: rr.Quick, resume: rr.Resume}
+	return run{start: rr.Start, hid: rr.Hid, own: rr.Own, step: rr.Step, pid: rr.Pid, since: rr.Since, quick: rr.Quick, resume: rr.Resume}
 }
 
 // rowsOf decodes the JSON of each row that query gives, in one column, in

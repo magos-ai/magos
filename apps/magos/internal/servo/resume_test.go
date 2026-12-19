@@ -17,24 +17,27 @@ import (
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
-// The two texts of the first message of a resume, word for word.
+// The texts of a resume, word for word: the two of its first message, and the
+// end of a crash loop.
 const (
 	cutTurnWords = "Magos restarted this session, and your last turn was cut. Before you do a step again, check what you " +
 		"already did, such as a commit, a push, a pull request or a comment. Then go on with the task."
-	sentWords = "Before the restart the person sent these messages. Some of them can be in your history already:"
+	sentWords     = "Before the restart the person sent these messages. Some of them can be in your history already:"
+	crashEndWords = "Magos restarted this session 3 times within a minute each, and stopped it"
 )
 
-// runResumed makes the session of r in s, and runs its harness h from the
-// state of r, as a resume does. The session ends with the test, as at a stop
-// of the Servo.
-func runResumed(t *testing.T, s *servo, h harness, r run) {
+// runResumed records a resume fact of the session ses in s, and runs its
+// harness h from the state of its run, as a resume does. The session ends
+// with the test, as at a stop of the Servo.
+func runResumed(t *testing.T, s *servo, h harness, ses *session) {
 	t.Helper()
-	re := resumeOf(r.state)
 	ctx, stop := context.WithCancelCause(t.Context())
-	ses := &session{anytime: true, run: r, got: make(chan struct{}, 1), stop: stop}
 	s.mu.Lock()
-	s.sessions[r.start.Session] = ses
+	ses.stop = stop
+	ok := s.record(ses, fact{Kind: kindResume})
+	re := ses.run.state.resumption()
 	s.mu.Unlock()
+	require.True(t, ok, "the resume fact goes to servo.db")
 	s.running.Go(func() {
 		defer stop(nil)
 		s.runProcess(ctx, ses, h, re)
@@ -45,20 +48,30 @@ func runResumed(t *testing.T, s *servo, h harness, r run) {
 // it with a harnessRun whose lines for stdin wait in its channel.
 func testRun(t *testing.T, s *servo, m protocol.Start) (*session, *harnessRun) {
 	t.Helper()
-	ses := &session{anytime: true, run: newRun(m), got: make(chan struct{}, 1), stop: func(error) {}}
-	s.mu.Lock()
-	s.sessions[m.Session] = ses
-	s.mu.Unlock()
+	ses := addRun(t, s, newRun(m), fact{Kind: kindText, ID: m.ID, Text: m.Prompt})
 	return ses, &harnessRun{s: s, sid: m.Session, in: make(chan []byte, 16)}
 }
 
+// addRun makes the session of r in s, and records the facts of its run: its
+// row and the facts go to servo.db.
+func addRun(t *testing.T, s *servo, r run, facts ...fact) *session {
+	t.Helper()
+	ses := &session{anytime: r.start.Harness != "script", run: r, dirty: true, got: make(chan struct{}, 1), stop: func(error) {}}
+	s.mu.Lock()
+	s.sessions[r.start.Session] = ses
+	ok := s.record(ses, facts...)
+	s.mu.Unlock()
+	require.True(t, ok, "the facts of the run go to servo.db")
+	return ses
+}
+
 // stateOf gives a copy of the state of the run of ses.
-func stateOf(s *servo, ses *session) runState {
+func stateOf(s *servo, ses *session) *factState {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st := ses.run.state
-	st.Texts, st.Asked = slices.Clone(st.Texts), slices.Clone(st.Asked)
-	return st
+	st.waits, st.texts, st.asked = slices.Clone(st.waits), slices.Clone(st.texts), slices.Clone(st.asked)
+	return &st
 }
 
 // rowOf gives the run of the session sid as servo.db holds it.
@@ -73,84 +86,49 @@ func rowOf(t *testing.T, s *servo, sid uuid.UUID) run {
 	return sv.runs[i]
 }
 
-// entryOf gives the open entry of a question text of the call callID, with
-// an option for each label, as the Servo emitted it.
-func entryOf(callID, text string, labels ...string) askedEntry {
+// factsOf gives the count of the facts of the session sid in servo.db.
+func factsOf(t *testing.T, s *servo, sid uuid.UUID) int {
+	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var n int
+	require.NoError(t, s.store.db.QueryRow(`SELECT count(*) FROM facts WHERE session = ?`, sid.String()).Scan(&n))
+	return n
+}
+
+// entryOf gives the fact of a question text of the call callID, with an
+// option for each label, as the Servo emitted it.
+func entryOf(callID, text string, labels ...string) fact {
 	q := askedQuestion{Header: "Pick", Text: text}
 	for _, l := range labels {
 		q.Options = append(q.Options, askedOption{Label: l})
 	}
 	_, evs := newQuestionCall(callID, []askedQuestion{q})
-	return askedEntry{Question: evs[0]}
+	return fact{Kind: kindQuestion, Question: &evs[0]}
 }
 
-// replied gives e with the reply of the options.
-func replied(e askedEntry, options ...int64) askedEntry {
-	e.Reply = &protocol.Reply{ID: uuid.NewV7(), Question: e.Question.ID, Options: options}
-	return e
+// replied gives the fact of the reply of the options to the question of q.
+func replied(q fact, options ...int64) fact {
+	return fact{Kind: kindReply, Reply: &protocol.Reply{ID: uuid.NewV7(), Question: q.Question.ID, Options: options}}
 }
 
-// waiting gives e as a question that the turn that runs waits for.
-func waiting(e askedEntry) askedEntry {
-	e.Waits = true
-	return e
+// waiting gives q as a question that the turn that runs waits for.
+func waiting(q fact) fact {
+	q.InTurn = true
+	return q
 }
 
-func TestResumeOf(t *testing.T) {
-	prompt := keptText{ID: uuid.NewV7(), Text: "Fix the bug.", Wrote: true}
-	send := keptText{ID: uuid.NewV7(), Text: "Also the docs."}
-	open := entryOf("call-1", "Greeting?", "hello (Recommended)", "hi")
-	color, fruit := replied(entryOf("call-2", "Color?", "red", "blue"), 1), replied(entryOf("call-2", "Fruit?", "pear"), 0)
-	tests := []struct {
-		name  string
-		state runState
-		text  string
-		ids   []uuid.UUID
-		calls int
-	}{
-		{"an idle run with no text gives no text", runState{Own: true, Idle: true}, "", nil, 0},
-		{"a cut turn gives the message of a cut turn", runState{Own: true}, cutTurnWords, nil, 0},
-		{"a cut turn with a send gives the message, the line and the send", runState{Own: true, Texts: []keptText{send}},
-			cutTurnWords + "\n\n" + sentWords + "\n\nAlso the docs.", []uuid.UUID{send.ID}, 0},
-		{"an open question with no later send gives no text and its call",
-			runState{Own: true, Asked: []askedEntry{waiting(open)}}, "", nil, 1},
-		{"an open question and a later send give the line and the send",
-			runState{Own: true, Asked: []askedEntry{waiting(open)}, Texts: []keptText{send}},
-			sentWords + "\n\nAlso the docs.", []uuid.UUID{send.ID}, 1},
-		{"an open question that no turn waits for and a later send give the message of a cut turn",
-			runState{Own: true, Asked: []askedEntry{open}, Texts: []keptText{send}},
-			cutTurnWords + "\n\n" + sentWords + "\n\nAlso the docs.", []uuid.UUID{send.ID}, 1},
-		{"an idle run gives a send that no turn read", runState{Own: true, Idle: true, Texts: []keptText{send}},
-			sentWords + "\n\nAlso the docs.", []uuid.UUID{send.ID}, 0},
-		{"a call with each reply gives its answer after the texts",
-			runState{Own: true, Asked: []askedEntry{color, fruit}, Texts: []keptText{send}},
-			cutTurnWords + "\n\n" + sentWords + "\n\nAlso the docs.\n\nColor?: blue\nFruit?: pear",
-			[]uuid.UUID{send.ID, color.Question.ID, fruit.Question.ID}, 0},
-		{"a Codex run with its thread and only its prompt gives the prompt", runState{Own: true, Texts: []keptText{prompt}},
-			cutTurnWords + "\n\n" + sentWords + "\n\nFix the bug.", []uuid.UUID{prompt.ID}, 0},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			re := resumeOf(tc.state)
-			assert.Equal(t, tc.text, re.text)
-			assert.Equal(t, tc.ids, re.ids)
-			assert.Len(t, re.calls, tc.calls)
-		})
-	}
-
-	t.Run("a call with 1 reply of 2 keeps that reply", func(t *testing.T) {
-		first, second := replied(entryOf("call-3", "Color?", "red", "blue"), 1), entryOf("call-3", "Greeting?", "hello (Recommended)", "hi")
-		re := resumeOf(runState{Own: true, Asked: []askedEntry{first, waiting(second)}})
-		assert.Empty(t, re.text)
-		require.Len(t, re.calls, 1)
-		call := re.calls[0]
-		assert.Equal(t, []uuid.UUID{first.Question.ID, second.Question.ID}, call.ids)
-		assert.Equal(t, map[uuid.UUID]protocol.Reply{first.Question.ID: *first.Reply}, call.replies)
-		assert.True(t, call.answer(*replied(second, 0).Reply), "the last reply completes the call")
-		assert.Equal(t, "Color?: blue\nGreeting?: hello (Recommended)", answerText(call),
-			"the full label of a marked option")
-	})
+// claudeStart gives a new start of Claude Code with the prompt "Hello.".
+func claudeStart() protocol.Start {
+	return protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Hello."}
 }
+
+// The facts of a run in a state: a turn that runs, and a run that waits for
+// the person.
+var (
+	cutFact  = fact{Kind: kindActive}
+	idleFact = fact{Kind: kindTurnEnded}
+)
 
 // A text leaves the state at the first turnEnded after the Claude adapter
 // wrote it: a send during a turn at the end of that turn, and the answer of
@@ -180,35 +158,36 @@ func TestTextLeavesAtTheEndOfTheTurnThatGotIt(t *testing.T) {
 		return send
 	}
 
+	// The facts of the run: the prompt is fact 1, and its wrote fact 2.
 	c.begin(r, m, nil)
-	assert.True(t, stateOf(s, ses).Texts[0].Wrote, "the prompt went")
+	assert.True(t, stateOf(s, ses).texts[0].wrote, "the prompt went")
 	feed(initText)
 	first := sendText("First.")
 	c.inbox(r, s.take(ses))
-	assert.Equal(t, []keptText{{ID: m.ID, Text: "Hello.", Wrote: true}, {ID: first.ID, Text: "First.", Wrote: true, Order: 1}},
-		rowOf(t, s, m.Session).state.Texts, "servo.db holds the texts that went")
+	assert.Equal(t, []textItem{{seq: 1, id: m.ID, text: "Hello.", wrote: true}, {seq: 3, id: first.ID, text: "First.", wrote: true}},
+		rowOf(t, s, m.Session).state.texts, "servo.db holds the texts that went")
 	feed(resultText)
-	assert.Empty(t, stateOf(s, ses).Texts, "the turn read the prompt and the send during it")
+	assert.Empty(t, stateOf(s, ses).texts, "the turn read the prompt and the send during it")
 
 	second := sendText("Second.")
 	feed(resultText)
-	assert.Equal(t, []keptText{{ID: second.ID, Text: "Second.", Order: 2}}, stateOf(s, ses).Texts, "a send before its write stays")
+	assert.Equal(t, []textItem{{seq: 6, id: second.ID, text: "Second."}}, stateOf(s, ses).texts, "a send before its write stays")
 	c.inbox(r, s.take(ses))
 	feed(initText, resultText)
-	assert.Empty(t, stateOf(s, ses).Texts, "the send left at the end of its turn")
+	assert.Empty(t, stateOf(s, ses).texts, "the send left at the end of its turn")
 
 	feed(askRequest)
-	asked := stateOf(s, ses).Asked
+	asked := stateOf(s, ses).asked
 	require.Len(t, asked, 2)
-	for _, e := range asked {
-		s.forward(t.Context(), protocol.Reply{ID: uuid.NewV7(), Session: m.Session, Question: e.Question.ID, Options: []int64{0}})
+	for _, q := range asked {
+		s.forward(t.Context(), protocol.Reply{ID: uuid.NewV7(), Session: m.Session, Question: q.question.ID, Options: []int64{0}})
 	}
 	c.inbox(r, s.take(ses))
-	for _, e := range stateOf(s, ses).Asked {
-		assert.True(t, e.Wrote, "the answer of %s went", e.Question.Text)
+	for _, q := range stateOf(s, ses).asked {
+		assert.True(t, q.wrote, "the answer of %s went", q.question.Text)
 	}
 	feed(resultText)
-	assert.Empty(t, stateOf(s, ses).Asked, "the answer left at the end of the turn after it")
+	assert.Empty(t, stateOf(s, ses).asked, "the answer left at the end of the turn after it")
 }
 
 // A question drops the texts and the answers that went to the harness before
@@ -224,36 +203,36 @@ func TestQuestionDropsWhatWentBeforeIt(t *testing.T) {
 	c.begin(r, m, nil)
 	require.True(t, c.line(r, []byte(askRequest)))
 	st := stateOf(s, ses)
-	assert.Empty(t, st.Texts, "the turn that asked read the prompt")
-	re := resumeOf(st)
+	assert.Empty(t, st.texts, "the turn that asked read the prompt")
+	re := st.resumption()
 	assert.Empty(t, re.text, "the first message of a resume")
 	assert.Len(t, re.calls, 1, "the open calls of a resume")
 
 	send := protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: "Also the docs."}
 	s.forward(t.Context(), send)
 	c.inbox(r, s.take(ses))
-	re = resumeOf(stateOf(s, ses))
+	re = stateOf(s, ses).resumption()
 	assert.Equal(t, sentWords+"\n\nAlso the docs.", re.text, "the first message of a resume")
 	assert.Equal(t, []uuid.UUID{send.ID}, re.ids, "the ids of the texts of a resume")
 	assert.Len(t, re.calls, 1, "the open calls of a resume")
 
 	// The answer of the call goes as its control_response, and the model asks
 	// again in the same turn.
-	for _, e := range stateOf(s, ses).Asked {
-		s.forward(t.Context(), protocol.Reply{ID: uuid.NewV7(), Session: m.Session, Question: e.Question.ID, Options: []int64{0}})
+	for _, q := range stateOf(s, ses).asked {
+		s.forward(t.Context(), protocol.Reply{ID: uuid.NewV7(), Session: m.Session, Question: q.question.ID, Options: []int64{0}})
 	}
 	c.inbox(r, s.take(ses))
 	require.True(t, c.line(r, []byte(strings.NewReplacer(`"r1"`, `"r2"`, `"q1"`, `"q2"`).Replace(askRequest))))
-	re = resumeOf(stateOf(s, ses))
+	re = stateOf(s, ses).resumption()
 	assert.Empty(t, re.text, "the first message of a resume after the second call")
 	assert.Len(t, re.calls, 1, "the open calls of a resume after the second call")
 }
 
-// A Codex question ends its turn, so a send after it starts a turn that a
-// restart cuts: the resume gives the message of a cut turn, the send and the
-// open call, and counts as a quick resume. A question of Claude Code waits
-// inside its turn: the resume gives the send and the open call, and no
-// message of a cut turn.
+// A Codex question ends its turn, so a send after it starts a turn once the
+// adapter wrote it, and a restart cuts that turn: the resume gives the message
+// of a cut turn, the send and the open call, and counts as a quick resume. A
+// question of Claude Code waits inside its turn: the resume gives the send and
+// the open call, and no message of a cut turn.
 func TestTurnAfterAQuestionIsCut(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -271,12 +250,13 @@ func TestTurnAfterAQuestionIsCut(t *testing.T) {
 			r.own("h")
 			r.wrote(m.ID)
 			open := entryOf("call-1", "Color?", "red", "blue")
-			require.True(t, s.emit(m.Session, open.Question))
+			require.True(t, s.emit(m.Session, *open.Question))
 			for _, b := range tc.after {
 				require.True(t, s.emit(m.Session, b))
 			}
 			send := protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: "Also the docs."}
 			s.forward(t.Context(), send)
+			r.wrote(send.ID)
 
 			re := prepared(t, s, ses)
 			require.NotNil(t, re, "the resumption")
@@ -294,9 +274,9 @@ func TestTurnAfterAQuestionIsCut(t *testing.T) {
 }
 
 // A resumed Claude Code waits for a user message, not inside its turn: a
-// send after the resume, or the text that the resume wrote, starts a turn
-// that the next restart cuts, and a run that still waits on its question
-// cuts no turn at a second restart. Codex never waits inside its turn: a
+// send after the resume, once written, or the text that the resume wrote,
+// starts a turn that the next restart cuts, and a run that still waits on
+// its question cuts no turn at a second restart. Codex never waits inside its turn: a
 // restart after its question, with no turnEnded, cuts the turn, as the model
 // can work on after the question.
 func TestResumeEndsTheWaitOfAQuestion(t *testing.T) {
@@ -309,7 +289,7 @@ func TestResumeEndsTheWaitOfAQuestion(t *testing.T) {
 		ses, r := testRun(t, s, m)
 		r.own("h")
 		r.wrote(m.ID)
-		require.True(t, s.emit(m.Session, entryOf("call-1", "Color?", "red", "blue").Question))
+		require.True(t, s.emit(m.Session, *entryOf("call-1", "Color?", "red", "blue").Question))
 		return s, ses, r
 	}
 	// resumed resumes ses as a restart does, and gives its first message and
@@ -321,18 +301,20 @@ func TestResumeEndsTheWaitOfAQuestion(t *testing.T) {
 		assert.Len(t, re.calls, 1, "the open calls of the resume")
 		return re.text, rowOf(t, s, ses.run.start.Session).quick
 	}
-	send := func(t *testing.T, s *servo, ses *session, text string) {
+	send := func(t *testing.T, s *servo, ses *session, text string) uuid.UUID {
 		t.Helper()
-		s.forward(t.Context(), protocol.Send{ID: uuid.NewV7(), Session: ses.run.start.Session, Text: text})
+		m := protocol.Send{ID: uuid.NewV7(), Session: ses.run.start.Session, Text: text}
+		s.forward(t.Context(), m)
+		return m.ID
 	}
 	sent := sentWords + "\n\nAlso the docs."
 
 	t.Run("a send after a resume of Claude Code starts a turn that a restart cuts", func(t *testing.T) {
-		s, ses, _ := asked(t, "claude")
+		s, ses, r := asked(t, "claude")
 		text, quick := resumed(t, s, ses)
 		assert.Empty(t, text, "the first message of the first resume")
 		assert.Zero(t, quick, "the quick resumes after the first resume")
-		send(t, s, ses, "Also the docs.")
+		r.wrote(send(t, s, ses, "Also the docs."))
 		text, quick = resumed(t, s, ses)
 		assert.Equal(t, cutTurnWords+"\n\n"+sent, text, "the first message of the second resume")
 		assert.Equal(t, 1, quick, "the quick resumes after the second resume")
@@ -383,12 +365,12 @@ func TestOldQuestionHidesNoCutTurn(t *testing.T) {
 	ses, r := testRun(t, s, m)
 	r.own("h")
 	r.wrote(m.ID)
-	require.True(t, s.emit(m.Session, entryOf("call-1", "Color?", "red", "blue").Question))
+	require.True(t, s.emit(m.Session, *entryOf("call-1", "Color?", "red", "blue").Question))
 	assert.Empty(t, prepared(t, s, ses).text, "the first resume, at which the question stays open")
 	send := protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: "Do the docs."}
 	s.forward(t.Context(), send)
 	r.wrote(send.ID)
-	later := entryOf("call-2", "Size?", "s", "m").Question
+	later := *entryOf("call-2", "Size?", "s", "m").Question
 	require.True(t, s.emit(m.Session, later))
 	s.forward(t.Context(), protocol.Reply{ID: uuid.NewV7(), Session: m.Session, Question: later.ID, Options: []int64{0}})
 	r.wrote(later.ID)
@@ -398,37 +380,38 @@ func TestOldQuestionHidesNoCutTurn(t *testing.T) {
 	assert.Equal(t, 1, rowOf(t, s, m.Session).quick, "the quick resumes")
 }
 
-// A resume that writes a message to a run that waited on its question saves
-// the row as busy, as the turn of the message runs.
+// A resume that writes a message to a run that waited on its question leaves
+// a running turn in servo.db, as the turn of the message runs.
 func TestResumeMessageSavesABusyRow(t *testing.T) {
 	s, _, _ := connected(t, Config{})
 	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Ask me."}
 	ses, r := testRun(t, s, m)
 	r.own("h")
 	r.wrote(m.ID)
-	require.True(t, s.emit(m.Session, entryOf("call-1", "Color?", "red", "blue").Question))
+	require.True(t, s.emit(m.Session, *entryOf("call-1", "Color?", "red", "blue").Question))
 	send := protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: "Also the docs."}
 	s.forward(t.Context(), send)
 	// Claude Code takes a send at once.
 	r.wrote(send.ID)
 	(&claudeHarness{calls: map[string]*askCall{}}).begin(r, m, prepared(t, s, ses))
 	assert.Contains(t, string(<-r.in), "Also the docs.", "the message of the resume")
-	assert.False(t, rowOf(t, s, m.Session).state.Idle, "the row of the run while the turn of the message runs")
+	assert.Equal(t, turnRunning, rowOf(t, s, m.Session).state.turn, "the turn in the row of the run while the turn of the message runs")
 }
 
 // The first message of a resume gives the texts and the answers in the
-// order in which they came: an answer, and then a send that corrects it.
+// order in which they came: an answer, and then a send that corrects it. No
+// harness had either, so no turn was cut.
 func TestResumeKeepsTheOrderOfTheTexts(t *testing.T) {
 	s, _, _ := connected(t, Config{})
 	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Ask me."}
 	ses, r := testRun(t, s, m)
 	r.own("h")
 	r.wrote(m.ID)
-	q := entryOf("call-1", "Color?", "red", "blue").Question
+	q := *entryOf("call-1", "Color?", "red", "blue").Question
 	require.True(t, s.emit(m.Session, q))
 	s.forward(t.Context(), protocol.Reply{ID: uuid.NewV7(), Session: m.Session, Question: q.ID, Options: []int64{1}})
 	s.forward(t.Context(), protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: "Use green, not blue."})
-	assert.Equal(t, cutTurnWords+"\n\n"+sentWords+"\n\nColor?: blue\n\nUse green, not blue.", resumeOf(stateOf(s, ses)).text)
+	assert.Equal(t, sentWords+"\n\nColor?: blue\n\nUse green, not blue.", stateOf(s, ses).resumption().text)
 }
 
 // The first welcome decides the resume of each run before the read loop
@@ -437,7 +420,7 @@ func TestResumeKeepsTheOrderOfTheTexts(t *testing.T) {
 func TestSendAtTheFirstWelcomeCutsNoTurn(t *testing.T) {
 	captureLog(t)
 	dir := t.TempDir()
-	r := savedRun(t, dir, runState{Own: true, Idle: true})
+	r := savedRun(t, dir, claudeStart(), idleFact)
 	s := newTestServo(t, Config{Dir: dir})
 	s.termWait = 200 * time.Millisecond
 	fakeHarness(t, "claude", "chat")(s)
@@ -488,25 +471,24 @@ func restart(t *testing.T, dir string, f *fakeCore, sets ...func(*servo)) restar
 	return restarted{s: s, stop: stop, p: p, hello: h}
 }
 
-// savedRun writes a run of Claude Code with the state st into servo.db of
-// dir, as a Servo that stopped leaves it, and makes the folder of its
-// session.
-func savedRun(t *testing.T, dir string, st runState) run {
+// savedRun writes a run of the start m whose harness has its own session,
+// with its facts, into servo.db of dir, as a Servo that stopped leaves it,
+// and makes the folder of its session.
+func savedRun(t *testing.T, dir string, m protocol.Start, facts ...fact) run {
 	t.Helper()
-	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Hello."}
-	r := run{start: m, hid: uuid.NewV7().String(), state: st}
+	r := run{start: m, hid: uuid.NewV7().String(), own: true}
 	require.NoError(t, os.MkdirAll(sessionFolder(dir, m.Session), 0o700))
-	putRuns(t, dir, r)
+	putRun(t, dir, r, facts...)
 	return r
 }
 
-// putRuns writes the rows of runs into servo.db of dir.
-func putRuns(t *testing.T, dir string, runs ...run) {
+// putRun writes the row of r and its facts into servo.db of dir, after the
+// facts that servo.db holds.
+func putRun(t *testing.T, dir string, r run, facts ...fact) {
 	t.Helper()
 	store := openTestStore(t, dir)
-	for _, r := range runs {
-		require.NoError(t, store.saveRun(r))
-	}
+	rw := runWrite{sid: r.start.Session, row: &r, facts: storedFacts(loaded(t, store).factSeq+1, facts...)}
+	require.NoError(t, store.saveRun(rw))
 	require.NoError(t, store.Close())
 }
 
@@ -530,7 +512,7 @@ func newHarness(t *testing.T, dir string, sid uuid.UUID) func() fakeInfo {
 // run as live.
 func TestCutTurnGetsTheMessage(t *testing.T) {
 	dir := t.TempDir()
-	r := savedRun(t, dir, runState{Own: true})
+	r := savedRun(t, dir, claudeStart(), cutFact)
 	harness := newHarness(t, dir, r.start.Session)
 	got := restart(t, dir, listen(t), fakeHarness(t, "claude", "chat"))
 	assert.Equal(t, []uuid.UUID{r.start.Session}, got.hello.Live, "the live sessions of the hello")
@@ -544,7 +526,7 @@ func TestCutTurnGetsTheMessage(t *testing.T) {
 func TestOpenQuestionStaysOpen(t *testing.T) {
 	dir := t.TempDir()
 	open := entryOf("toolu_1", "Color?", "red", "blue")
-	r := savedRun(t, dir, runState{Own: true, Asked: []askedEntry{waiting(open)}})
+	r := savedRun(t, dir, claudeStart(), waiting(open))
 	harness := newHarness(t, dir, r.start.Session)
 	got := restart(t, dir, listen(t), fakeHarness(t, "claude", "chat"))
 	assert.Equal(t, []uuid.UUID{r.start.Session}, got.hello.Live, "the live sessions of the hello")
@@ -559,18 +541,18 @@ func TestOpenQuestionStaysOpen(t *testing.T) {
 // A run whose stop the Servo took ends as a stop ends it, and starts no
 // process: done when it waited for the person, else cancelled.
 func TestTakenStopEndsWithNoResume(t *testing.T) {
+	stop := fact{Kind: kindStop}
 	for _, tc := range []struct {
 		name  string
-		state runState
+		facts []fact
 		want  protocol.Ended
 	}{
-		{"an idle run ends as done", runState{Own: true, Idle: true, Stopped: true}, protocol.Ended{Outcome: protocol.EndingDone}},
-		{"a cut turn ends as cancelled", runState{Own: true, Stopped: true},
-			protocol.Ended{Outcome: protocol.EndingCancelled, Text: "stopped"}},
+		{"an idle run ends as done", []fact{idleFact, stop}, protocol.Ended{Outcome: protocol.EndingDone}},
+		{"a cut turn ends as cancelled", []fact{cutFact, stop}, protocol.Ended{Outcome: protocol.EndingCancelled, Text: "stopped"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			r := savedRun(t, dir, tc.state)
+			r := savedRun(t, dir, claudeStart(), tc.facts...)
 			got := restart(t, dir, listen(t), fakeHarness(t, "claude", "chat"))
 			got.p.bodies(1, r.start.Session, tc.want)
 			got.stop()
@@ -585,10 +567,9 @@ func TestTakenStopEndsWithNoResume(t *testing.T) {
 // that it kept.
 func TestRunWithNoSessionStartsAgain(t *testing.T) {
 	dir := t.TempDir()
-	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Hello."}
-	send := keptText{ID: uuid.NewV7(), Text: "And the docs."}
-	r := run{start: m, hid: m.Session.String(), state: runState{Texts: []keptText{{ID: m.ID, Text: m.Prompt, Wrote: true}, send}}}
-	putRuns(t, dir, r)
+	m := claudeStart()
+	putRun(t, dir, run{start: m, hid: m.Session.String()}, fact{Kind: kindText, ID: m.ID, Text: m.Prompt},
+		fact{Kind: kindWrote, IDs: []uuid.UUID{m.ID}}, fact{Kind: kindText, ID: uuid.NewV7(), Text: "And the docs."})
 	harness := newHarness(t, dir, m.Session)
 	got := restart(t, dir, listen(t), fakeHarness(t, "claude", "chat"))
 	got.p.bodies(1, m.Session, claudeStarted, protocol.AgentText{Text: "echo: Hello."}, protocol.TurnEnded{},
@@ -599,7 +580,7 @@ func TestRunWithNoSessionStartsAgain(t *testing.T) {
 	assert.NotEqual(t, m.Session.String(), hid, "the session id of the new start")
 	row := rowOf(t, got.s, m.Session)
 	assert.Equal(t, hid, row.hid, "the session id in the row")
-	assert.True(t, row.state.Own, "the run owns its new session")
+	assert.True(t, row.own, "the run owns its new session")
 }
 
 // The third quick resume of a cut turn ends the run as failed. An idle run
@@ -607,7 +588,7 @@ func TestRunWithNoSessionStartsAgain(t *testing.T) {
 func TestCrashLoopEnds(t *testing.T) {
 	t.Run("a cut turn", func(t *testing.T) {
 		dir, f := t.TempDir(), listen(t)
-		r := savedRun(t, dir, runState{Own: true})
+		r := savedRun(t, dir, claudeStart(), cutFact)
 		sid := r.start.Session
 		short := func(s *servo) { s.stopWait = time.Millisecond }
 		for quick := 1; quick < maxQuickResumes; quick++ {
@@ -618,13 +599,13 @@ func TestCrashLoopEnds(t *testing.T) {
 			got.stop()
 		}
 		got := restart(t, dir, f, fakeHarness(t, "claude", "deaf"), short)
-		got.p.bodies(1, sid, failed("Magos restarted this session 3 times within a minute each, and stopped it"))
+		got.p.bodies(1, sid, failed(crashEndWords))
 		got.stop()
 		assert.Empty(t, loaded(t, openTestStore(t, dir)).runs, "the runs")
 	})
 	t.Run("an idle run", func(t *testing.T) {
 		dir, f := t.TempDir(), listen(t)
-		r := savedRun(t, dir, runState{Own: true, Idle: true})
+		r := savedRun(t, dir, claudeStart(), idleFact)
 		sid := r.start.Session
 		var got restarted
 		for i := range 4 {
@@ -650,9 +631,7 @@ func TestResumeMakesTheTreesAgain(t *testing.T) {
 	skill := skills.item(skills.commit(map[string]string{"sketch/SKILL.md": sketchSkill}), "sketch", "sketch")
 	dir := t.TempDir()
 	m := startItems("claude", skill)
-	r := run{start: m, hid: uuid.NewV7().String(), state: runState{Own: true, Idle: true}}
-	require.NoError(t, os.MkdirAll(sessionFolder(dir, m.Session), 0o700))
-	putRuns(t, dir, r)
+	r := savedRun(t, dir, m, idleFact)
 	ext := filepath.Join(dir, "extensions", "sessions", m.Session.String())
 	left := filepath.Join(ext, skill.ID.String(), "left")
 	require.NoError(t, os.MkdirAll(filepath.Dir(left), 0o700))
@@ -669,7 +648,7 @@ func TestResumeMakesTheTreesAgain(t *testing.T) {
 // does not try again.
 func TestResumeWithNoFolderFails(t *testing.T) {
 	dir, f := t.TempDir(), listen(t)
-	r := savedRun(t, dir, runState{Own: true, Idle: true})
+	r := savedRun(t, dir, claudeStart(), idleFact)
 	folder := sessionFolder(dir, r.start.Session)
 	require.NoError(t, os.Remove(folder))
 	got := restart(t, dir, f, fakeHarness(t, "claude", "chat"))
@@ -687,7 +666,7 @@ func TestThreeRunsResume(t *testing.T) {
 	runs := map[uuid.UUID][]protocol.EventBody{}
 	harnesses := make([]func() fakeInfo, 0, 3)
 	for range 3 {
-		r := savedRun(t, dir, runState{Own: true})
+		r := savedRun(t, dir, claudeStart(), cutFact)
 		runs[r.start.Session] = nil
 		harnesses = append(harnesses, newHarness(t, dir, r.start.Session))
 	}
@@ -713,7 +692,7 @@ func TestThreeRunsResume(t *testing.T) {
 // the run never has two harness processes.
 func TestRestartDuringAResumeLeavesOneHarness(t *testing.T) {
 	dir, f := t.TempDir(), listen(t)
-	r := savedRun(t, dir, runState{Own: true})
+	r := savedRun(t, dir, claudeStart(), cutFact)
 	sid := r.start.Session
 	harness := newHarness(t, dir, sid)
 	first := servoProcess(t, dir, f.sock, "deaf")
@@ -827,7 +806,6 @@ func TestHarnessThatEndsAtTheStopOfTheServoResumes(t *testing.T) {
 	s, _, _ := connected(t, Config{})
 	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Hello."}
 	ses, r := testRun(t, s, m)
-	r.wrote(m.ID) // The row of the run goes to servo.db.
 	r.bin = "claude"
 	r.p = harnessProc{wait: func() error { return exitError(1) }, kill: func(syscall.Signal) error { return nil }}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -849,7 +827,6 @@ func TestHarnessThatFailsBeforeTheStopOfTheServoFails(t *testing.T) {
 	s, _, _ := connected(t, Config{})
 	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Hello."}
 	ses, r := testRun(t, s, m)
-	r.wrote(m.ID) // The row of the run goes to servo.db.
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	r.bin = "claude"
@@ -875,7 +852,7 @@ func TestHarnessThatFailsBeforeTheStopOfTheServoFails(t *testing.T) {
 // resumes, and the next hello has no live session.
 func TestWelcomeOfAnotherCoreResumesNoRun(t *testing.T) {
 	dir, f := t.TempDir(), listen(t)
-	r := savedRun(t, dir, runState{Own: true})
+	r := savedRun(t, dir, claudeStart(), cutFact)
 	store := openTestStore(t, dir)
 	require.NoError(t, store.welcomed(uuid.NewV7()))
 	require.NoError(t, store.Close())
@@ -888,20 +865,110 @@ func TestWelcomeOfAnotherCoreResumesNoRun(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(sessionFolder(dir, r.start.Session), "fake.json"), "the run started a harness")
 }
 
+// scriptOf gives a new start of the script of steps.
+func scriptOf(t *testing.T, steps ...Step) protocol.Start {
+	t.Helper()
+	prompt, err := protocol.Marshal(steps)
+	require.NoError(t, err)
+	return protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "script", Prompt: string(prompt)}
+}
+
+// tookSend gives the facts of a script of m that took a send after the turn
+// of its prompt.
+func tookSend(m protocol.Start) []fact {
+	send := uuid.NewV7()
+	return []fact{
+		{Kind: kindText, ID: m.ID, Text: m.Prompt}, {Kind: kindWrote, IDs: []uuid.UUID{m.ID}}, {Kind: kindTurnEnded},
+		{Kind: kindText, ID: send, Text: "Go on."}, {Kind: kindWrote, IDs: []uuid.UUID{send}},
+	}
+}
+
 // A script that took a send after its turn, and marked it as written, goes
 // on at the resume with no new send: the run keeps the send, as no turn
 // ended after it.
 func TestScriptGoesOnWithAWrittenSend(t *testing.T) {
 	dir := t.TempDir()
-	steps := []Step{{Step: "text", Text: "Over to you."}, {Step: "turn"}, {Step: "text", Text: "Thanks."}, {Step: "end"}}
-	prompt, err := protocol.Marshal(steps)
-	require.NoError(t, err)
-	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "script", Prompt: string(prompt)}
-	putRuns(t, dir, run{start: m, state: runState{
-		Step:  2,
-		Texts: []keptText{{ID: m.ID, Text: m.Prompt, Wrote: true}, {ID: uuid.NewV7(), Text: "Go on.", Wrote: true}},
-	}})
+	m := scriptOf(t, Step{Step: "text", Text: "Over to you."}, Step{Step: "turn"}, Step{Step: "text", Text: "Thanks."}, Step{Step: "end"})
+	putRun(t, dir, run{start: m, step: 2}, tookSend(m)...)
 	got := restart(t, dir, listen(t), func(s *servo) { s.cfg.Script = true })
 	assert.Equal(t, []uuid.UUID{m.Session}, got.hello.Live, "the live sessions of the hello")
 	got.p.bodies(1, m.Session, protocol.AgentText{Text: "Thanks."}, protocol.Ended{Outcome: protocol.EndingDone})
+}
+
+// A script that took a send at its first turn, and was killed during a later
+// step of the turn of that send, waits at its second turn for a new send: the
+// send that it took counts for its first turn only.
+func TestScriptAfterACutTurnWaitsForANewSend(t *testing.T) {
+	dir := t.TempDir()
+	m := scriptOf(t, Step{Step: "turn"}, Step{Step: "text", Text: "Working."}, Step{Step: "file", Size: 1}, Step{Step: "turn"},
+		Step{Step: "end"})
+	// The Servo was killed during the file step: the text step was the last
+	// step that ended.
+	putRun(t, dir, run{start: m, step: 2}, tookSend(m)...)
+	got := restart(t, dir, listen(t), func(s *servo) { s.cfg.Script = true })
+	body[protocol.FileRef](got.p, 1, m.Session)
+	got.p.bodies(2, m.Session, protocol.TurnEnded{})
+	send := protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: "Finish."}
+	got.p.send(send)
+	got.p.bodies(3, m.Session, protocol.Taken{Command: send.ID}, protocol.Ended{Outcome: protocol.EndingDone})
+}
+
+// A Servo that is killed after the resume of a cut turn, before the harness
+// got the first message, leaves the turn cut: the next start gives the same
+// first message and counts one more quick resume, and the third quick resume
+// ends the run.
+func TestRestartBeforeTheFirstMessageSendsItAgain(t *testing.T) {
+	dir := t.TempDir()
+	m := claudeStart()
+	savedRun(t, dir, m, fact{Kind: kindText, ID: m.ID, Text: m.Prompt}, fact{Kind: kindWrote, IDs: []uuid.UUID{m.ID}})
+	for quick := 1; quick < maxQuickResumes; quick++ {
+		// The Servo decides the resume, and is killed before a harness runs:
+		// no wrote of the first message is in servo.db.
+		s := newTestServo(t, Config{Dir: dir})
+		re := prepared(t, s, s.loaded[0])
+		assert.Equal(t, cutTurnWords+"\n\n"+sentWords+"\n\nHello.", re.text, "the first message of resume %d", quick)
+		assert.Equal(t, quick, rowOf(t, s, m.Session).quick, "the quick resumes after resume %d", quick)
+	}
+	got := restart(t, dir, listen(t), fakeHarness(t, "claude", "chat"))
+	got.p.bodies(1, m.Session, failed(crashEndWords))
+}
+
+// The facts of a long run stay few: each turnEnded deletes the facts that
+// the state no longer needs.
+func TestFactsStaySmall(t *testing.T) {
+	s, _, p := connected(t, Config{Script: true})
+	steps := make([]Step, 0, 52)
+	for range 51 {
+		steps = append(steps, Step{Step: "turn"})
+	}
+	m := p.start(append(steps, Step{Step: "end"})...)
+	p.bodies(1, m.Session, protocol.Taken{Command: m.ID}, scriptStarted, protocol.TurnEnded{})
+	for i := range int64(50) {
+		send := protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: "Go on."}
+		p.send(send)
+		p.bodies(4+2*i, m.Session, protocol.Taken{Command: send.ID}, protocol.TurnEnded{})
+	}
+	assert.LessOrEqual(t, factsOf(t, s, m.Session), 2, "the facts of the run after 50 turns that each took a send")
+}
+
+// A stop that the Servo took during a turn stays in servo.db when the turn
+// ends: a restart ends the run as the stop does, and does not resume it.
+func TestStopSurvivesTheTrim(t *testing.T) {
+	dir, f := t.TempDir(), listen(t)
+	first := restart(t, dir, f)
+	m := claudeStart()
+	_, r := testRun(t, first.s, m)
+	r.wrote(m.ID)
+	stop := protocol.Stop{ID: uuid.NewV7(), Session: m.Session}
+	first.p.send(stop)
+	first.p.bodies(1, m.Session, protocol.Taken{Command: stop.ID})
+	require.True(t, first.s.emit(m.Session, protocol.TurnEnded{}))
+	assert.Equal(t, 2, factsOf(t, first.s, m.Session), "the facts after the trim: the stop and the turnEnded")
+	first.stop()
+
+	got := restart(t, dir, f, fakeHarness(t, "claude", "chat"))
+	got.p.bodies(3, m.Session, protocol.Ended{Outcome: protocol.EndingDone})
+	got.stop()
+	assert.NoFileExists(t, filepath.Join(sessionFolder(dir, m.Session), "fake.json"), "the run started a process")
+	assert.Empty(t, loaded(t, openTestStore(t, dir)).runs, "the runs")
 }

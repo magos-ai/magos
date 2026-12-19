@@ -39,6 +39,7 @@ type factCase struct {
 func factCases() []factCase {
 	p, s := uuid.NewV7(), uuid.NewV7()
 	q, q1, q2 := factQuestion("c", "Q?"), factQuestion("c1", "Q1?"), factQuestion("c2", "Q2?")
+	r := factQuestion("c", "R?") // a second question of the call of q
 	text := func(id uuid.UUID, words string) fact { return fact{Kind: kindText, ID: id, Text: words} }
 	wrote := func(ids ...uuid.UUID) fact { return fact{Kind: kindWrote, IDs: ids} }
 	ask := func(q protocol.Question, inTurn bool) fact {
@@ -83,6 +84,11 @@ func factCases() []factCase {
 			sentText + "\n\nS\n\nQ?: yes", 0, stopped},
 		{"active while idle", []fact{bare(kindTurnEnded), bare(kindActive)}, true, false, cutTurnText, 0, stopped},
 		{"cut resume", []fact{text(p, "P"), wrote(p), bare(kindResume)}, true, false, cutTurnText + "\n\n" + sentText + "\n\nP", 0, stopped},
+		{"open question", []fact{ask(q, true)}, false, false, "", 1, stopped},
+		{"send after a question that no turn waits for", []fact{ask(q, false), text(s, "S")}, true, false,
+			cutTurnText + "\n\n" + sentText + "\n\nS", 1, stopped},
+		{"call with each reply", []fact{ask(q, true), ask(r, true), text(s, "S"), reply(q), reply(r)}, false, false,
+			sentText + "\n\nS\n\nQ?: yes\nR?: yes", 0, stopped},
 	}
 }
 
@@ -98,6 +104,21 @@ func TestFacts(t *testing.T) {
 			assert.Equal(t, tc.end, s.stopEnd(), "stopEnd")
 		})
 	}
+}
+
+// A call with 1 reply of 2 stays open with that reply, and its last reply
+// gives the answer of the call.
+func TestResumptionKeepsTheReplyOfAnOpenCall(t *testing.T) {
+	first, second := waiting(entryOf("call-3", "Color?", "red", "blue")), waiting(entryOf("call-3", "Greeting?", "hello (Recommended)", "hi"))
+	reply := replied(first, 1)
+	re := foldFacts([]fact{first, second, reply}).resumption()
+	assert.Empty(t, re.text)
+	require.Len(t, re.calls, 1)
+	call := re.calls[0]
+	assert.Equal(t, []uuid.UUID{first.Question.ID, second.Question.ID}, call.ids)
+	assert.Equal(t, map[uuid.UUID]protocol.Reply{first.Question.ID: *reply.Reply}, call.replies)
+	assert.True(t, call.answer(*replied(second, 0).Reply), "the last reply completes the call")
+	assert.Equal(t, "Color?: blue\nGreeting?: hello (Recommended)", answerText(call), "the full label of a marked option")
 }
 
 func TestFactsTrimGivesTheSameState(t *testing.T) {

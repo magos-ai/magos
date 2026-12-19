@@ -29,31 +29,37 @@ func loaded(t *testing.T, st *servoStore) saved {
 	return sv
 }
 
-// sampleRun gives a run with each field set: a question with its reply, an
-// open question, and the prompt as a text. Its slices are not nil, as a load
-// gives them.
+// sampleRun gives a run with each field of its row set, and no fact.
 func sampleRun() run {
 	sid := uuid.NewV7()
 	start := protocol.Start{ID: uuid.NewV7(), Session: sid, Harness: "claude", Prompt: "Fix the bug."}
-	ask := func(text string) protocol.Question {
-		return protocol.Question{
-			ID: uuid.NewV7(), Header: "Pick", Text: text, Form: protocol.FreeText{},
-			Attachments: []protocol.Attachment{}, CallID: new("call-1"),
-		}
+	return run{start: start, hid: sid.String(), own: true, step: 2, pid: 4242, since: "1766000000.123456", quick: 1, resume: 1766000000123}
+}
+
+// storedFacts gives facts as a write stores them: fact i gets the seq
+// from+i.
+func storedFacts(from int64, facts ...fact) []storedFact {
+	out := make([]storedFact, len(facts))
+	for i, f := range facts {
+		out[i] = storedFact{seq: from + int64(i), fact: f}
 	}
-	answered, open := ask("Which file?"), ask("Which branch?")
-	reply := protocol.Reply{ID: uuid.NewV7(), Session: sid, Question: answered.ID, Options: []int64{}, Text: new("main.go")}
-	return run{
-		start: start, hid: sid.String(),
-		state: runState{
-			Own:   true,
-			Asked: []askedEntry{{Question: answered, Reply: &reply, Wrote: true, Order: 1}, {Question: open, Waits: true}},
-			Texts: []keptText{{ID: start.ID, Text: start.Prompt, Wrote: true}},
-			Step:  2,
-			Order: 1,
-		},
-		pid: 4242, since: "1766000000.123456", quick: 1, resume: 1766000000123,
+	return out
+}
+
+// factSeqs gives the seq of each row of the table facts, in order.
+func factSeqs(t *testing.T, st *servoStore) []int64 {
+	t.Helper()
+	rows, err := st.db.Query(`SELECT seq FROM facts ORDER BY seq`)
+	require.NoError(t, err)
+	defer rows.Close()
+	var seqs []int64
+	for rows.Next() {
+		var seq int64
+		require.NoError(t, rows.Scan(&seq))
+		seqs = append(seqs, seq)
 	}
+	require.NoError(t, rows.Err())
+	return seqs
 }
 
 // An event and the row of its run stay after a reopen, with last.
@@ -62,7 +68,7 @@ func TestStoreKeepsAnEventAndItsRun(t *testing.T) {
 	st := openTestStore(t, dir)
 	r := sampleRun()
 	ev := protocol.Event{Seq: 7, Session: r.start.Session, At: 1766000000000, Body: protocol.Taken{Command: r.start.ID}}
-	require.NoError(t, st.numbered(ev, &r))
+	require.NoError(t, st.numbered(ev, &runWrite{sid: r.start.Session, row: &r}))
 	require.NoError(t, st.Close())
 
 	sv := loaded(t, openTestStore(t, dir))
@@ -77,9 +83,11 @@ func TestStoreEndedDeletesTheRun(t *testing.T) {
 	st := openTestStore(t, t.TempDir())
 	r := sampleRun()
 	sid := r.start.Session
-	require.NoError(t, st.numbered(protocol.Event{Seq: 1, Session: sid, Body: protocol.Taken{Command: r.start.ID}}, &r))
+	taken := protocol.Event{Seq: 1, Session: sid, Body: protocol.Taken{Command: r.start.ID}}
+	require.NoError(t, st.numbered(taken, &runWrite{sid: sid, row: &r}))
 	require.Len(t, loaded(t, st).runs, 1, "the runs after the taken")
-	require.NoError(t, st.numbered(protocol.Event{Seq: 2, Session: sid, Body: protocol.Ended{Outcome: protocol.EndingDone}}, &r))
+	ended := protocol.Event{Seq: 2, Session: sid, Body: protocol.Ended{Outcome: protocol.EndingDone}}
+	require.NoError(t, st.numbered(ended, &runWrite{sid: sid, end: true}))
 
 	sv := loaded(t, st)
 	assert.Empty(t, sv.runs, "the runs after the ended")
@@ -108,7 +116,7 @@ func TestStoreDropTo(t *testing.T) {
 func TestStoreReset(t *testing.T) {
 	st := openTestStore(t, t.TempDir())
 	r := sampleRun()
-	require.NoError(t, st.saveRun(r))
+	require.NoError(t, st.saveRun(runWrite{sid: r.start.Session, row: &r}))
 	require.NoError(t, st.numbered(protocol.Event{Seq: 1, Session: uuid.NewV7(), Body: protocol.AgentText{Text: "a"}}, nil))
 	first, second := uuid.NewV7(), uuid.NewV7()
 	require.NoError(t, st.welcomed(first))
@@ -123,6 +131,84 @@ func TestStoreReset(t *testing.T) {
 	assert.Empty(t, sv.queue, "the queue")
 	assert.Zero(t, sv.last, "last")
 	assert.Equal(t, second, sv.core, "the core")
+}
+
+// The facts of a write go in its transaction, and a load folds them into the
+// state of their run, in the order of their seqs.
+func TestFactsGoWithTheirWrite(t *testing.T) {
+	dir := t.TempDir()
+	st := openTestStore(t, dir)
+	r := sampleRun()
+	sid := r.start.Session
+	q := factQuestion("c", "Q?")
+	facts := []fact{
+		{Kind: kindText, ID: r.start.ID, Text: r.start.Prompt},
+		{Kind: kindWrote, IDs: []uuid.UUID{r.start.ID}},
+		{Kind: kindQuestion, Question: &q, InTurn: true},
+	}
+	ev := protocol.Event{Seq: 1, Session: sid, Body: protocol.Taken{Command: r.start.ID}}
+	require.NoError(t, st.numbered(ev, &runWrite{sid: sid, row: &r, facts: storedFacts(1, facts[:2]...)}))
+	require.NoError(t, st.saveRun(runWrite{sid: sid, facts: storedFacts(3, facts[2])}))
+	require.NoError(t, st.Close())
+
+	sv := loaded(t, openTestStore(t, dir))
+	assert.EqualValues(t, 3, sv.factSeq, "the highest seq of a fact")
+	want := r
+	want.state = *foldFacts(facts)
+	assert.Equal(t, []run{want}, sv.runs, "the runs")
+}
+
+// The trim at a turnEnded deletes each earlier fact of the run that keep does
+// not hold, and keeps the turnEnded.
+func TestTrimKeepsWhatTheStateKeeps(t *testing.T) {
+	st := openTestStore(t, t.TempDir())
+	r := sampleRun()
+	sid := r.start.Session
+	q := factQuestion("c", "Q?")
+	s, s2 := uuid.NewV7(), uuid.NewV7()
+	facts := storedFacts(1,
+		fact{Kind: kindQuestion, Question: &q},
+		fact{Kind: kindText, ID: s, Text: "S"},
+		fact{Kind: kindWrote, IDs: []uuid.UUID{s}},
+		fact{Kind: kindText, ID: s2, Text: "S2"},
+		fact{Kind: kindTurnEnded},
+	)
+	require.NoError(t, st.saveRun(runWrite{sid: sid, row: &r, facts: facts, trim: 5, keep: []int64{1, 4}}))
+	assert.Equal(t, []int64{1, 4, 5}, factSeqs(t, st), "the seqs of the facts")
+}
+
+// An Ended deletes the facts of its run with its row.
+func TestEndedDeletesTheFacts(t *testing.T) {
+	st := openTestStore(t, t.TempDir())
+	r := sampleRun()
+	sid := r.start.Session
+	facts := storedFacts(1, fact{Kind: kindText, ID: r.start.ID, Text: r.start.Prompt}, fact{Kind: kindActive})
+	require.NoError(t, st.saveRun(runWrite{sid: sid, row: &r, facts: facts}))
+	ended := protocol.Event{Seq: 1, Session: sid, Body: protocol.Ended{Outcome: protocol.EndingDone}}
+	require.NoError(t, st.numbered(ended, &runWrite{sid: sid, end: true}))
+	assert.Empty(t, factSeqs(t, st), "the facts")
+}
+
+// A reset deletes the facts of each run with the rows.
+func TestResetDeletesTheFacts(t *testing.T) {
+	st := openTestStore(t, t.TempDir())
+	r := sampleRun()
+	facts := storedFacts(1, fact{Kind: kindText, ID: r.start.ID, Text: r.start.Prompt}, fact{Kind: kindActive})
+	require.NoError(t, st.saveRun(runWrite{sid: r.start.Session, row: &r, facts: facts}))
+	require.NoError(t, st.reset(uuid.NewV7()))
+	assert.Empty(t, factSeqs(t, st), "the facts")
+}
+
+// A fact of a kind that this build does not know refuses servo.db, as a later
+// build can have written it.
+func TestUnknownFactRefusesTheStore(t *testing.T) {
+	st := openTestStore(t, t.TempDir())
+	r := sampleRun()
+	require.NoError(t, st.saveRun(runWrite{sid: r.start.Session, row: &r}))
+	_, err := st.db.Exec(`INSERT INTO facts (seq, session, fact) VALUES (1, ?, '{"kind":"later"}')`, r.start.Session.String())
+	require.NoError(t, err)
+	_, err = st.load()
+	require.ErrorContains(t, err, `the fact 1 has the unknown kind "later"`)
 }
 
 // servo.db and its -wal and -shm files have the mode 0600 (ADR 0015).

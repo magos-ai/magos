@@ -231,10 +231,11 @@ func TestClaudeResumeArgs(t *testing.T) {
 func TestClaudeResumedAnswerIsAUserMessage(t *testing.T) {
 	s, _, p := connected(t, Config{}, fakeHarness(t, "claude", "chat"))
 	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Ask me."}
-	color, greeting := replied(entryOf("toolu_1", "Color?", "red", "blue"), 1), entryOf("toolu_1", "Greeting?", "hello (Recommended)", "hi")
+	color := waiting(entryOf("toolu_1", "Color?", "red", "blue"))
+	greeting := waiting(entryOf("toolu_1", "Greeting?", "hello (Recommended)", "hi"))
 	hid := uuid.NewV7().String()
-	st := runState{Own: true, Asked: []askedEntry{color, waiting(greeting)}}
-	runResumed(t, s, &claudeHarness{calls: map[string]*askCall{}}, run{start: m, hid: hid, state: st})
+	ses := addRun(t, s, run{start: m, hid: hid, own: true}, color, greeting, replied(color, 1))
+	runResumed(t, s, &claudeHarness{calls: map[string]*askCall{}}, ses)
 	info := fakeInfoOf(t, s, m.Session)
 	assert.Equal(t, []string{"--resume", hid}, info.Args[len(info.Args)-2:])
 	reply := protocol.Reply{
@@ -244,7 +245,7 @@ func TestClaudeResumedAnswerIsAUserMessage(t *testing.T) {
 	// The fake echoes a user message only.
 	p.bodies(1, m.Session, protocol.Taken{Command: reply.ID}, claudeStarted,
 		protocol.AgentText{Text: "echo: Color?: blue\nGreeting?: hello (Recommended)\nNote: say it twice"}, protocol.TurnEnded{})
-	assert.Empty(t, rowOf(t, s, m.Session).state.Asked, "the answer left at the end of its turn")
+	assert.Empty(t, rowOf(t, s, m.Session).state.asked, "the answer left at the end of its turn")
 }
 
 // The first init line shows that Claude Code has its session: the run owns
@@ -257,10 +258,10 @@ func TestClaudeOwnAtFirstInit(t *testing.T) {
 	_, err := c.command(t.TempDir(), sessionItems{}, "h", nil)
 	require.NoError(t, err)
 	c.begin(r, m, nil)
-	assert.False(t, rowOf(t, s, m.Session).state.Own, "the run owns a session before the init")
+	assert.False(t, rowOf(t, s, m.Session).own, "the run owns a session before the init")
 	require.True(t, c.line(r, []byte(`{"type":"system","subtype":"init","model":"fake","plugins":[],"mcp_servers":[]}`)))
 	row := rowOf(t, s, m.Session)
-	assert.True(t, row.state.Own, "the run owns its session after the init")
+	assert.True(t, row.own, "the run owns its session after the init")
 	assert.Equal(t, "h", row.hid)
 }
 
@@ -269,8 +270,31 @@ func TestClaudeOwnAtFirstInit(t *testing.T) {
 func TestClaudeResumeRefusedFails(t *testing.T) {
 	s, _, p := connected(t, Config{}, fakeHarness(t, "claude", "lost"))
 	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Hello."}
-	runResumed(t, s, &claudeHarness{calls: map[string]*askCall{}}, run{start: m, hid: "gone", state: runState{Own: true}})
+	runResumed(t, s, &claudeHarness{calls: map[string]*askCall{}}, addRun(t, s, run{start: m, hid: "gone", own: true}, cutFact))
 	p.bodies(1, m.Session, failed("claude ended with code 1: No conversation found with session ID: gone"))
+}
+
+// A reply to a question that Claude Code took back changes nothing, as in a
+// live session: the Servo takes it, the adapter writes nothing, and the run
+// waits for the person after the turn.
+func TestReplyToAWithdrawnQuestionChangesNothing(t *testing.T) {
+	s, _, p := connected(t, Config{})
+	m := claudeStart()
+	ses, r := testRun(t, s, m)
+	c := &claudeHarness{calls: map[string]*askCall{}}
+	c.begin(r, m, nil)
+	<-r.in // The prompt.
+	require.True(t, c.line(r, []byte(askRequest)))
+	asked := stateOf(s, ses).asked
+	require.Len(t, asked, 2)
+	require.True(t, c.line(r, []byte(`{"type":"control_cancel_request","request_id":"r1"}`)))
+	reply := protocol.Reply{ID: uuid.NewV7(), Session: m.Session, Question: asked[0].question.ID, Options: []int64{0}}
+	s.forward(t.Context(), reply)
+	c.inbox(r, s.take(ses))
+	assert.Empty(t, r.in, "the lines for Claude Code after the reply")
+	require.True(t, c.line(r, []byte(`{"type":"result","subtype":"success"}`)))
+	p.bodies(1, m.Session, asked[0].question, asked[1].question, protocol.Taken{Command: reply.ID}, protocol.TurnEnded{})
+	assert.True(t, s.waitsForPerson(ses), "the run waits for the person after the turn")
 }
 
 // When the Servo stops, the process of each session ends.

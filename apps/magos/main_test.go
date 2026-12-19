@@ -871,8 +871,8 @@ func waitForAsked(t *testing.T, dir string, id uuid.UUID) {
 	defer db.Close()
 	require.Eventually(t, func() bool {
 		var n int
-		err := db.QueryRow(`SELECT count(*) FROM runs WHERE json_extract(run, '$.start.id') = ?
-			AND json_array_length(run, '$.state.asked') > 0`, id.String()).Scan(&n)
+		err := db.QueryRow(`SELECT count(*) FROM runs JOIN facts USING (session) WHERE json_extract(run, '$.start.id') = ?
+			AND json_extract(fact, '$.kind') = 'question'`, id.String()).Scan(&n)
 		return err == nil && n > 0
 	}, waitLimit, 10*time.Millisecond, "the run of %v with a question in servo.db", id)
 }
