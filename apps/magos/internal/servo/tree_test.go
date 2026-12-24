@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -229,6 +231,36 @@ func TestReadTreeEndsWithItsContext(t *testing.T) {
 	cancel()
 	_, err := readTree(ctx, writeTree(t, map[string]string{"SKILL.md": demoSkill}))
 	require.ErrorIs(t, err, context.Canceled)
+}
+
+// The read of a tree and the check of its links end at treeTimeLimit, and the
+// error names the limit: each step through a chain of 8 links, each of which
+// climbs to the root and comes down 62 folders, takes some ms.
+func TestTreeTimeLimit(t *testing.T) {
+	old := treeTimeLimit
+	treeTimeLimit = 10 * time.Millisecond
+	t.Cleanup(func() { treeTimeLimit = old })
+	deep := strings.Repeat("d/", 62)
+	paths := numbered(500, "./"+deep+"l8/x%d")
+	dir := writeTree(t, map[string]string{
+		manifestFile:      `{"name":"a","skills":["` + strings.Join(paths, `","`) + `"]}`,
+		deep + "l0/a.txt": "",
+	})
+	for i := range 8 {
+		target := strings.Repeat("../", 62) + deep + fmt.Sprintf("l%d", i)
+		require.NoError(t, os.Symlink(target, filepath.Join(dir, deep, fmt.Sprintf("l%d", i+1))))
+	}
+	t.Run("the read", func(t *testing.T) {
+		_, err := readTree(t.Context(), dir)
+		require.ErrorContains(t, err, "ran longer than 10ms")
+	})
+	t.Run("the check of the links", func(t *testing.T) {
+		root, err := os.OpenRoot(dir)
+		require.NoError(t, err)
+		defer root.Close()
+		err = checkLinks(t.Context(), root, slices.Repeat([]string{deep + "l8"}, 500))
+		require.ErrorContains(t, err, "ran longer than 10ms")
+	})
 }
 
 func TestReadTreeLinkOutside(t *testing.T) {

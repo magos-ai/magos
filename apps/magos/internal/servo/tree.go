@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -42,10 +43,15 @@ const (
 // it.
 var treeReadBudget int64 = 32 << 20
 
+// treeTimeLimit is the longest time that the read of a tree takes, and the
+// check of its links: 2 minutes, as a run of git. A variable, so that a test
+// can lower it.
+var treeTimeLimit = 2 * time.Minute
+
 // opCost is the least part of treeReadBudget that one operation of the file
-// system takes, as a Stat, an entry of a folder or an open, in bytes: a Stat
-// through a chain of links costs tens of µs, so the budget allows about
-// 131,000 of them.
+// system takes, as a Stat, an entry of a folder or an open, in bytes: the
+// budget allows about 131,000 of them. It does not bound their time: a Stat
+// through a chain of links can cost 8 ms, so treeTimeLimit does.
 const opCost = 256
 
 // metadataKeys are the manifest keys that load and run nothing.
@@ -59,10 +65,12 @@ var handledKeys = []string{"commands", "agents", "skills", "hooks", "mcpServers"
 
 // readTree lists the parts of the plugin or the lone skill in the tree at
 // root. The tree is untrusted: it is read through an os.Root, so that no path
-// or link leaves it, and the read takes at most treeReadBudget bytes. The end
-// of ctx ends it between two reads. It leaves ID, Commit, Files and Diff
-// unset.
+// or link leaves it, and the read takes at most treeReadBudget bytes and
+// treeTimeLimit. The end of ctx ends it between two reads. It leaves ID,
+// Commit, Files and Diff unset.
 func readTree(ctx context.Context, root string) (protocol.Inspected, error) {
+	ctx, cancel := limitTree(ctx)
+	defer cancel()
 	rt, err := os.OpenRoot(root)
 	if err != nil {
 		return protocol.Inspected{}, fmt.Errorf("open tree %s: %w", root, err)
@@ -76,6 +84,12 @@ func readTree(ctx context.Context, root string) (protocol.Inspected, error) {
 		return readLoneSkill(ctx, t)
 	}
 	return protocol.Inspected{}, errors.New("the tree has neither .claude-plugin/plugin.json nor SKILL.md")
+}
+
+// limitTree gives ctx with treeTimeLimit, and an error that names the limit
+// as its cause.
+func limitTree(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeoutCause(ctx, treeTimeLimit, fmt.Errorf("it ran longer than %v", treeTimeLimit))
 }
 
 // treeFiles is the files of a tree that a read takes, and the bytes that it

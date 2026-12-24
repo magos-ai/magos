@@ -570,8 +570,11 @@ func shortName(name string) string {
 
 // checkLinks gives an error for each of links that leaves root as the kernel
 // resolves it, now that each target is in place: os.Root refuses such a path.
-// A link to nothing is no error. The end of ctx ends it, with its cause.
+// A link to nothing is no error. The end of ctx or treeTimeLimit ends it,
+// with its cause.
 func checkLinks(ctx context.Context, root *os.Root, links []string) error {
+	ctx, cancel := limitTree(ctx)
+	defer cancel()
 	for _, l := range links {
 		if ctx.Err() != nil {
 			return fmt.Errorf("check the links of the tree: %w", context.Cause(ctx))
