@@ -18,11 +18,15 @@ import (
 // emptyTree is the id of the tree with no entry, in a repository of SHA-1.
 const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
+// emptyTree256 is the id of the tree with no entry, in a repository of
+// SHA-256.
+const emptyTree256 = "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"
+
 // gitRunner runs the git of the person, on the PATH of the login shell, with
 // the person's own config and credentials.
 type gitRunner struct {
 	usePath func()        // sets the PATH of the login shell once
-	allow   string        // GIT_ALLOW_PROTOCOL: the transports that git may use, as "https:ssh"
+	allow   string        // GIT_ALLOW_PROTOCOL of the runs that may reach a source: their transports, as "https:ssh"
 	limit   time.Duration // the longest run of one git
 }
 
@@ -54,6 +58,10 @@ func (g *gitRunner) run(ctx context.Context, gitDir string, std gitIO, args ...s
 	}
 	g.usePath()
 	sub := args[0]
+	if sub == "-c" && len(args) > 2 {
+		// A setting of this run comes before the command.
+		sub = args[2]
+	}
 	// No run reads the attributes of a tree of the source: git 2.43 to
 	// 2.45.2 read them from HEAD in a bare repository, and attr.tree of the
 	// person can name a tree. An older git skips the key. A path that git
@@ -70,9 +78,19 @@ func (g *gitRunner) run(ctx context.Context, gitDir string, std gitIO, args ...s
 	ctx, cancel := context.WithTimeoutCause(ctx, g.limit, fmt.Errorf("git ran longer than %v", g.limit))
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", args...)
+	// A mirror can lack blobs, and git fetches each object that it lacks by
+	// itself, one at a time. Only the runs that must reach the source get a
+	// transport; the fetch of diff brings all its blobs at once. In any other
+	// run such a fetch fails at once, with each git: GIT_NO_LAZY_FETCH needs
+	// git 2.45.
+	allow := ""
+	switch sub {
+	case "clone", "ls-remote", "fetch", "diff":
+		allow = g.allow
+	}
 	// GIT_NO_REPLACE_OBJECTS: a refs/replace that the mirror fetched from
 	// the source changes no object of a pinned commit.
-	cmd.Env = append(os.Environ(), "GIT_ALLOW_PROTOCOL="+g.allow, "GIT_TERMINAL_PROMPT=0", "GIT_NO_REPLACE_OBJECTS=1")
+	cmd.Env = append(os.Environ(), "GIT_ALLOW_PROTOCOL="+allow, "GIT_TERMINAL_PROMPT=0", "GIT_NO_REPLACE_OBJECTS=1")
 	cmd.Stdin, cmd.Stdout = std.in, std.out
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

@@ -17,8 +17,8 @@ struct AddSheet: View {
   @State private var folder = ""
   @State private var ref = ""
   @State private var reading = false
-  /// The read takes more than 5 s: the first read of a link copies its
-  /// repository.
+  /// The read takes more than 5 s: the first read of a link clones its
+  /// repository, and gets the files of the link.
   @State private var slow = false
   @State private var failure: String?
   @State private var read: Read?
@@ -80,7 +80,7 @@ struct AddSheet: View {
         HStack(spacing: 6) {
           ProgressView().controlSize(.small)
           Text(
-            slow ? "The first read copies the whole repository…" : "Reading the link on your Mac…"
+            slow ? "The first read of a link takes longer…" : "Reading the link on your Mac…"
           )
           .font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }

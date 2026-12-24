@@ -28,7 +28,8 @@ type testRepo struct {
 }
 
 // gitRepo makes a new repository with the branch main, and skips the test
-// when git is not on the PATH. From then on, git in the test reads no config
+// when git is not on the PATH. As the servers of git hosts, it serves a filter
+// and an object by its id. From then on, git in the test reads no config
 // of the person, nor does the git of a Servo of the test. Nor does it act on
 // the repository of a git hook that runs the tests.
 func gitRepo(t *testing.T) *testRepo {
@@ -49,6 +50,8 @@ func gitRepo(t *testing.T) *testRepo {
 	dir := t.TempDir()
 	r := &testRepo{t: t, dir: dir, url: "file://" + dir}
 	r.git("init", "-q", "-b", "main")
+	r.git("config", "uploadpack.allowFilter", "true")
+	r.git("config", "uploadpack.allowAnySHA1InWant", "true")
 	return r
 }
 

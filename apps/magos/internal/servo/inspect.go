@@ -183,12 +183,8 @@ func (s *servo) inspectPlace(ctx context.Context) (func(), error) {
 // diff gives the diff of m.Path from m.From to commit, cut at maxDiff, and
 // whether it is cut.
 func (s *servo) diff(ctx context.Context, mirror string, m protocol.Inspect, commit string) (string, bool, error) {
-	ok, err := s.hasCommit(ctx, mirror, *m.From)
-	if err != nil {
+	if _, err := s.commitIn(ctx, m.Source, *m.From); err != nil {
 		return "", false, err
-	}
-	if !ok {
-		return "", false, fmt.Errorf("the source has no commit %s", *m.From)
 	}
 	path := "."
 	if m.Path != nil && *m.Path != "" {
@@ -197,7 +193,7 @@ func (s *servo) diff(ctx context.Context, mirror string, m protocol.Inspect, com
 	w := &capWriter{limit: maxDiff}
 	// No external diff or textconv of the person takes the place of the
 	// patch.
-	err = s.git.run(ctx, mirror, gitIO{out: w}, "diff", "--no-color", "--no-ext-diff", "--no-textconv",
+	err := s.git.run(ctx, mirror, gitIO{out: w}, "diff", "--no-color", "--no-ext-diff", "--no-textconv",
 		// The app reads a/ and b/, whatever diff.noprefix of the person says.
 		"--src-prefix=a/", "--dst-prefix=b/", "--end-of-options", *m.From, commit, "--", path)
 	if err != nil {

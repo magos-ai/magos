@@ -161,7 +161,9 @@ func (s *servo) extensionsPath(parts ...string) string {
 
 // mirror gives the bare mirror of source, sources/<key>.git, with key the
 // SHA-256 of source in hex. A missing mirror is cloned, with gc.auto 0, so a
-// pinned commit that a force push left with no ref stays. Git clones into a
+// pinned commit that a force push left with no ref stays. The clone asks for
+// no blobs: fetchBlobs brings the ones of a tree at its first read. A source
+// that knows no filter gives them all. Git clones into a
 // new folder of sources, whose name starts with tempPrefix, and the clone
 // moves to its place when git ends, so a mirror is always a whole clone: a
 // folder that a Servo killed in a clone leaves goes at its next start. With
@@ -173,7 +175,7 @@ func (s *servo) mirror(ctx context.Context, source string, fetch bool) (string, 
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		temp := s.extensionsPath("sources", tempPrefix+uuid.NewV7().String())
-		err = s.git.run(ctx, "", gitIO{}, "clone", "--mirror", "--config", "gc.auto=0", "--", source, temp)
+		err = s.git.run(ctx, "", gitIO{}, "clone", "--mirror", "--filter=blob:none", "--config", "gc.auto=0", "--", source, temp)
 		if err == nil {
 			if rerr := os.Rename(temp, path); rerr != nil {
 				err = fmt.Errorf("move the mirror of %s: %w", source, rerr)
@@ -247,44 +249,73 @@ func (s *servo) commitIn(ctx context.Context, source, commit string) (string, er
 }
 
 // hasCommit reports whether mirror holds the commit id. An id of another
-// object, as a tree, is an error.
+// object, as a tree, is an error, and so is a git that did not answer.
 func (s *servo) hasCommit(ctx context.Context, mirror, id string) (bool, error) {
 	kind, err := s.git.output(ctx, mirror, "cat-file", "-t", "--end-of-options", id)
 	if err == nil && kind != "commit" {
 		return false, fmt.Errorf("%s is not a commit", id)
 	}
-	// cat-file fails for an id that the mirror does not hold.
-	return err == nil, nil
+	if _, answered := errors.AsType[*gitError](err); answered {
+		// cat-file fails for an id that the mirror does not hold.
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// folderTrees gives the id of the tree of the folder path, the root for "",
+// in each of commits, names of commits in mirror, and "" for a commit that
+// is none or has no such folder. One cat-file reads them all, and no blob: a
+// name with a / at its end is a folder or nothing.
+func (s *servo) folderTrees(ctx context.Context, mirror, path string, commits ...string) ([]string, error) {
+	if path != "" {
+		path += "/"
+	}
+	var in, out strings.Builder
+	for _, c := range commits {
+		in.WriteString(c + ":" + path + "\n")
+	}
+	err := s.git.run(ctx, mirror, gitIO{in: strings.NewReader(in.String()), out: &out}, "cat-file", "--batch-check=%(objectname)")
+	if err != nil {
+		return nil, err
+	}
+	trees := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+	if len(trees) != len(commits) {
+		return nil, fmt.Errorf("git cat-file gave %d answers for %d commits", len(trees), len(commits))
+	}
+	for i, t := range trees {
+		// The other answer is "<name> missing".
+		if !commitPattern.MatchString(t) {
+			trees[i] = ""
+		}
+	}
+	return trees, nil
 }
 
 // writeTree writes the folder of item, its Path in its Commit in mirror, or
 // the whole commit with no Path, into the new folder dir, as its root. Each
 // error removes dir. The caller holds lockSource of the source of mirror.
 func (s *servo) writeTree(ctx context.Context, mirror string, item protocol.Extension, dir string) error {
-	tree := item.Commit
-	if item.Path != nil && *item.Path != "" {
-		if slices.ContainsFunc(strings.Split(*item.Path, "/"), dotGit) {
-			return fmt.Errorf("the tree holds .git at %s", shortName(*item.Path))
-		}
-		tree += ":" + *item.Path
-		// Only the answer of git says that the folder is missing: a stop of
-		// cat-file gives its own error.
-		kind, err := s.git.output(ctx, mirror, "cat-file", "-t", "--end-of-options", tree)
-		_, answered := errors.AsType[*gitError](err)
-		switch {
-		case answered || (err == nil && kind != "tree"):
-			return fmt.Errorf("the commit has no folder %s", shortName(*item.Path))
-		case err != nil:
-			return err
-		}
+	path := ""
+	if item.Path != nil {
+		path = *item.Path
 	}
-	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+	if slices.ContainsFunc(strings.Split(path, "/"), dotGit) {
+		return fmt.Errorf("the tree holds .git at %s", shortName(path))
+	}
+	trees, err := s.folderTrees(ctx, mirror, path, item.Commit)
+	if err != nil {
+		return err
+	}
+	if trees[0] == "" {
+		return fmt.Errorf("the commit has no folder %s", shortName(path))
+	}
+	if err = os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
 		return fmt.Errorf("make the folder of the tree %s: %w", dir, err)
 	}
-	if err := os.Mkdir(dir, 0o700); err != nil {
+	if err = os.Mkdir(dir, 0o700); err != nil {
 		return fmt.Errorf("make the tree %s: %w", dir, err)
 	}
-	err := s.fillTree(ctx, mirror, tree, dir)
+	err = s.fillTree(ctx, mirror, trees[0], dir)
 	if err != nil {
 		// The error to give is the one of the tree: a part of a tree that
 		// stays is never used, as each tree is new.
@@ -297,7 +328,8 @@ func (s *servo) writeTree(ctx context.Context, mirror string, item protocol.Exte
 // git byte for byte, from ls-tree and cat-file. Git archive would apply the
 // attributes of the tree and of the person, as export-subst, export-ignore,
 // eol and filters, and git 2.39 has no way to turn them off. The whole list
-// passes listTree before a file is written.
+// passes listTree twice: with no sizes before a blob is fetched, as git
+// reads each blob for its size, and with them before a file is written.
 func (s *servo) fillTree(ctx context.Context, mirror, tree, dir string) error {
 	var entries []treeEntry
 	list := func(r io.Reader) error {
@@ -305,7 +337,13 @@ func (s *servo) fillTree(ctx context.Context, mirror, tree, dir string) error {
 		entries, err = listTree(r, s.treeEntries)
 		return err
 	}
-	err := s.git.run(ctx, mirror, gitIO{read: list}, "ls-tree", "-r", "-t", "-z", "--long", "--end-of-options", tree)
+	err := s.git.run(ctx, mirror, gitIO{read: list}, "ls-tree", "-r", "-t", "-z", "--end-of-options", tree)
+	if err == nil {
+		err = s.fetchBlobs(ctx, mirror, tree)
+	}
+	if err == nil {
+		err = s.git.run(ctx, mirror, gitIO{read: list}, "ls-tree", "-r", "-t", "-z", "--long", "--end-of-options", tree)
+	}
 	if err != nil {
 		return err
 	}
@@ -326,16 +364,50 @@ func (s *servo) fillTree(ctx context.Context, mirror, tree, dir string) error {
 	return s.git.run(ctx, mirror, gitIO{in: strings.NewReader(ids.String()), read: write}, "cat-file", "--batch")
 }
 
+// fetchBlobs fetches the blobs of tree, the id of a tree, that mirror lacks,
+// all in one fetch, and runs no fetch with none missing. The list of tree
+// has passed the limits of listTree. The caller holds lockSource of the
+// source of mirror.
+func (s *servo) fetchBlobs(ctx context.Context, mirror, tree string) error {
+	// With --missing=print, rev-list fetches nothing, gives each object once,
+	// and gives a missing one as ?<id>. It passes over a submodule.
+	out, err := s.git.output(ctx, mirror, "rev-list", "--objects", "--no-object-names", "--missing=print", "--end-of-options", tree)
+	if err != nil {
+		return err
+	}
+	var ids strings.Builder
+	for line := range strings.Lines(out) {
+		id, missing := strings.CutPrefix(strings.TrimSpace(line), "?")
+		if !missing {
+			continue
+		}
+		if !commitPattern.MatchString(id) {
+			return fmt.Errorf("git rev-list gave the id %q", shortName(id))
+		}
+		ids.WriteString(id + "\n")
+	}
+	if ids.Len() == 0 {
+		return nil
+	}
+	// The flags are the ones of the fetch that git itself runs for a missing
+	// object: the ids need no talk about the commits of both sides, and no
+	// ref, tag or submodule comes with them, whatever the person's config
+	// says.
+	return s.git.run(ctx, mirror, gitIO{in: strings.NewReader(ids.String())},
+		"-c", "fetch.negotiationAlgorithm=noop", "fetch", "--no-tags", "--no-write-fetch-head",
+		"--recurse-submodules=no", "--filter=blob:none", "--stdin", "origin")
+}
+
 // treeEntry is an entry of a tree: its mode, its object and its path.
 type treeEntry struct {
 	mode, id, name string
 }
 
-// listTree reads r, the output of ls-tree -r -t -z --long, as it comes, and
+// listTree reads r, the output of ls-tree -r -t -z, as it comes, and
 // gives its entries in order, each checked as readEntry does. More than
-// maxEntries entries, more than maxTreeBytes in all of its blobs, more than
-// maxTreeNames in all of its paths, and a folder that git takes for a
-// repository, are errors at once.
+// maxEntries entries, more than maxTreeBytes in all of its blobs, which only
+// a list with --long shows, more than maxTreeNames in all of its paths, and
+// a folder that git takes for a repository, are errors at once.
 func listTree(r io.Reader, maxEntries int) ([]treeEntry, error) {
 	br := bufio.NewReaderSize(r, maxEntry)
 	dirs := map[string]bool{".": true}
@@ -373,16 +445,16 @@ func listTree(r io.Reader, maxEntries int) ([]treeEntry, error) {
 	}
 }
 
-// readEntry reads line, an entry of ls-tree -r -t -z --long, and gives it
-// and the size of its blob, 0 for a folder. The entry holds copies of its
-// parts, not line. A folder goes into dirs, the folders of the entries before
-// it. An entry goes only into a folder of dirs, never through a link. A path
+// readEntry reads line, an entry of ls-tree -r -t -z, and gives it and the
+// size of its blob, 0 for a folder and in a list with no --long. The entry
+// holds copies of its parts, not line. A folder goes into dirs, the folders
+// of the entries before it. An entry goes only into a folder of dirs, never through a link. A path
 // past maxPath or maxDepth, a name out of the tree, a .git in it and an entry
 // of another mode are errors.
 func readEntry(line string, dirs map[string]bool) (treeEntry, int64, error) {
 	meta, name, ok := strings.Cut(line, "\t")
 	f := strings.Fields(meta)
-	if !ok || len(f) != 4 {
+	if !ok || len(f) != 3 && len(f) != 4 {
 		return treeEntry{}, 0, fmt.Errorf("read the entry %q of the tree", shortName(line))
 	}
 	e := treeEntry{mode: strings.Clone(f[0]), id: strings.Clone(f[2]), name: strings.Clone(filepath.Clean(name))}
@@ -404,6 +476,9 @@ func readEntry(line string, dirs map[string]bool) (treeEntry, int64, error) {
 	case modeSubmodule:
 		// an empty folder, as git archive writes it
 	case modeFile, modeExec, modeLink:
+		if len(f) == 3 {
+			return e, 0, nil
+		}
 		size, err := strconv.ParseInt(f[3], 10, 64)
 		if err != nil || size < 0 {
 			return treeEntry{}, 0, fmt.Errorf("read the entry %q of the tree", shortName(line))

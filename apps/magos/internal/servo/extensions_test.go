@@ -235,18 +235,20 @@ func (r *testRepo) bomb(blob string, width, depth int) string {
 }
 
 // A tree past its count of entries or its size of files is refused, and
-// leaves no tree; a tree at its limits is written.
+// leaves no tree; a tree at its limits is written. Past the count of
+// entries, the Servo fetches no blob.
 func TestTreeLimits(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
 		blob         string
 		width, depth int
 		entries      int // the limit of entries of the Servo, 0 for its own
+		packs        int // the packs of the mirror after the read: 1 with no fetch of blobs
 		want         string
 	}{
-		{"more entries than the limit", "x\n", 10, 3, 1109, "the tree has more than 1109 entries"},
-		{"more bytes than the limit", strings.Repeat("x", 1<<20), 33, 2, 0, "the tree has more than 1 GiB of files"},
-		{"a tree at its limits", "x\n", 10, 3, 1110, ""},
+		{"more entries than the limit", "x\n", 10, 3, 1109, 1, "the tree has more than 1109 entries"},
+		{"more bytes than the limit", strings.Repeat("x", 1<<20), 33, 2, 0, 2, "the tree has more than 1 GiB of files"},
+		{"a tree at its limits", "x\n", 10, 3, 1110, 2, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := gitRepo(t)
@@ -256,6 +258,7 @@ func TestTreeLimits(t *testing.T) {
 				s.treeEntries = tc.entries
 			}
 			dir, err := repo.treeOf(s, commit, "")
+			assert.Equal(t, tc.packs, packsOf(t, s, repo.url))
 			if tc.want == "" {
 				require.NoError(t, err)
 				assert.FileExists(t, filepath.Join(dir, "d9", "d9", "f9"))
@@ -489,8 +492,7 @@ func TestMirrorClonesWhole(t *testing.T) {
 	}()
 	require.Eventually(t, func() bool { _, err := os.Stat(started); return err == nil },
 		waitLimit, 10*time.Millisecond, "the ssh of git starts")
-	key := sha256.Sum256([]byte(source))
-	assert.NoDirExists(t, s.extensionsPath("sources", hex.EncodeToString(key[:])+".git"))
+	assert.NoDirExists(t, mirrorPath(s, source))
 	assert.Len(t, namesIn(t, s.extensionsPath("sources")), 1, "the clone")
 	cancel()
 	require.ErrorIs(t, <-done, context.Canceled)
@@ -558,5 +560,155 @@ func TestSweepAtStart(t *testing.T) {
 		info, err := os.Stat(filepath.Join(ext, p))
 		require.NoError(t, err)
 		assert.Equal(t, fs.ModeDir|0o700, info.Mode(), p)
+	}
+}
+
+// mirrorPath gives the path of the mirror of source in the data folder of s.
+func mirrorPath(s *servo, source string) string {
+	key := sha256.Sum256([]byte(source))
+	return s.extensionsPath("sources", hex.EncodeToString(key[:])+".git")
+}
+
+// packsOf gives the count of the packs in the mirror of source: the clone
+// makes one, and each fetch of blobs makes one more, also a fetch that git
+// starts by itself for one missing blob.
+func packsOf(t *testing.T, s *servo, source string) int {
+	t.Helper()
+	packs, err := filepath.Glob(filepath.Join(mirrorPath(s, source), "objects", "pack", "*.pack"))
+	require.NoError(t, err)
+	return len(packs)
+}
+
+// missingIn gives the count of the blobs of commit that the mirror of source
+// lacks.
+func missingIn(t *testing.T, s *servo, source, commit string) int {
+	t.Helper()
+	out, err := s.git.output(t.Context(), mirrorPath(s, source), "rev-list", "--objects", "--missing=print", "--no-walk", commit)
+	require.NoError(t, err)
+	return strings.Count("\n"+out, "\n?")
+}
+
+// goAway takes the source out of reach.
+func (r *testRepo) goAway() {
+	r.t.Helper()
+	require.NoError(r.t, os.Rename(r.dir, r.dir+"-gone"))
+}
+
+// A new mirror holds no blob. The read of a tree brings its blobs in one
+// fetch, and only the ones of its folder; the next read of the same commit
+// makes no fetch, so it works with the source out of reach.
+func TestTreeFetchesItsBlobsOnce(t *testing.T) {
+	repo := gitRepo(t)
+	commit := repo.commit(map[string]string{
+		"plugin/a.txt": "a\n", "plugin/b.txt": "b\n", "plugin/c/d.txt": "d\n",
+		"other/e.txt": "e\n", "f.txt": "f\n",
+	})
+	s := gitServo(t, repo.allowFile)
+	_, err := s.mirror(t.Context(), repo.url, false)
+	require.NoError(t, err)
+	assert.Equal(t, 5, missingIn(t, s, repo.url, commit), "the blobs that a new mirror lacks")
+	assert.Equal(t, 1, packsOf(t, s, repo.url))
+
+	_, err = repo.treeOf(s, commit, "plugin")
+	require.NoError(t, err)
+	assert.Equal(t, 2, missingIn(t, s, repo.url, commit), "the blobs out of the folder")
+	assert.Equal(t, 2, packsOf(t, s, repo.url), "one fetch for the three blobs")
+
+	_, err = repo.treeOf(s, commit, "")
+	require.NoError(t, err)
+	assert.Equal(t, 3, packsOf(t, s, repo.url), "one fetch for the two others")
+
+	repo.goAway()
+	for path, file := range map[string]string{"plugin": "a.txt", "": "plugin/a.txt"} {
+		dir, err := repo.treeOf(s, commit, path)
+		require.NoError(t, err)
+		assert.FileExists(t, filepath.Join(dir, file))
+	}
+	assert.Equal(t, 3, packsOf(t, s, repo.url))
+}
+
+// A mirror that holds each blob needs no fetch of blobs: the one of a source
+// that serves no filter, and one that a Servo of before the filter cloned,
+// which also takes a new commit with its blobs.
+func TestTreeOfAFullMirror(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(*testRepo, *servo)
+	}{
+		{"a source with no filter", func(r *testRepo, _ *servo) { r.git("config", "uploadpack.allowFilter", "false") }},
+		{"a mirror from before the filter", func(r *testRepo, s *servo) {
+			r.git("clone", "-q", "--mirror", "--config", "gc.auto=0", "--", r.url, mirrorPath(s, r.url))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := gitRepo(t)
+			first := repo.commit(map[string]string{"plugin/a.txt": "one\n", "b.txt": "b\n"})
+			s := gitServo(t, repo.allowFile)
+			tc.setup(repo, s)
+			_, err := repo.treeOf(s, first, "plugin")
+			require.NoError(t, err)
+			assert.Equal(t, 0, missingIn(t, s, repo.url, first))
+			assert.Equal(t, 1, packsOf(t, s, repo.url), "the clone alone")
+
+			second := repo.commit(map[string]string{"plugin/a.txt": "two\n"})
+			_, err = s.mirror(t.Context(), repo.url, true)
+			require.NoError(t, err)
+			assert.Equal(t, 0, missingIn(t, s, repo.url, second))
+			repo.goAway()
+			for commit, want := range map[string]string{first: "one\n", second: "two\n"} {
+				dir, err := repo.treeOf(s, commit, "")
+				require.NoError(t, err)
+				b, err := os.ReadFile(filepath.Join(dir, "plugin", "a.txt"))
+				require.NoError(t, err)
+				assert.Equal(t, want, string(b))
+			}
+		})
+	}
+}
+
+// A submodule is a commit of another repository: it makes an empty folder,
+// and the fetch of the blobs does not ask the source for it.
+func TestTreeWithASubmodule(t *testing.T) {
+	repo := gitRepo(t)
+	blob := repo.gitIn("a\n", "hash-object", "-w", "--stdin")
+	commit := repo.commitTree(repo.mktree("100644 blob "+blob+"\ta.txt", "160000 commit "+strings.Repeat("ab", 20)+"\tsub"))
+	s := gitServo(t, repo.allowFile)
+	dir, err := repo.treeOf(s, commit, "")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]os.FileMode{".": fs.ModeDir | 0o700, "a.txt": 0o600, "sub": fs.ModeDir | 0o700}, modesIn(t, dir))
+	assert.Equal(t, 2, packsOf(t, s, repo.url))
+}
+
+// A commit that no ref of the source reaches is no commit of the source,
+// though a server gives it by its id: git does not fetch it by itself.
+func TestTreeOfACommitWithNoRef(t *testing.T) {
+	repo := gitRepo(t)
+	first := repo.commit(map[string]string{"a.txt": "a\n"})
+	lost := repo.commit(map[string]string{"a.txt": "b\n"})
+	repo.git("reset", "-q", "--hard", first)
+	_, err := repo.treeOf(gitServo(t, repo.allowFile), lost, "")
+	require.EqualError(t, err, "the source has no commit "+lost)
+}
+
+// With the source out of reach, what the mirror lacks gives the error of
+// git, not a wrong commit or a missing folder; what is no folder still says
+// so.
+func TestTreeWithTheSourceOutOfReach(t *testing.T) {
+	repo := gitRepo(t)
+	commit := repo.commit(map[string]string{"plugin/a.txt": "a\n", "README.md": "# demo\n"})
+	s := gitServo(t, repo.allowFile)
+	_, err := s.mirror(t.Context(), repo.url, false)
+	require.NoError(t, err)
+	repo.goAway()
+	for _, tc := range []struct{ name, commit, path, want string }{
+		{"a commit that the mirror lacks", strings.Repeat("ab", 20), "", "git ls-remote: "},
+		{"blobs that the mirror lacks", commit, "plugin", "git fetch: "},
+		{"a path of a file", commit, "README.md", "the commit has no folder README.md"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, err := repo.treeOf(s, tc.commit, tc.path)
+			require.ErrorContains(t, err, tc.want)
+			assert.NoDirExists(t, dir)
+		})
 	}
 }
