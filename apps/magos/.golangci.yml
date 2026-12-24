@@ -152,7 +152,7 @@ linters:
         path: ^internal/(core|servo)/store\.go$
         text: internal/sqlite\.Open
       - linters: [noctx]
-        path: ^internal/(core/store(_workspaces|_agents|_extensions)?|servo/store|sqlite/sqlite)\.go$
+        path: ^internal/(core/store(_workspaces|_agents|_extensions|_tasks)?|servo/store(_tasks)?|sqlite/sqlite)\.go$
         text: database/sql
       # The cause of the ctx of the Servo's run is the error that fail gives,
       # which names its step already.

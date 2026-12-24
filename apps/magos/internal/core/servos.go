@@ -83,12 +83,16 @@ func (c *core) helloServo(sc *servoConn, h protocol.Hello) error {
 	if err != nil {
 		return err
 	}
+	settings, err := c.store.settings()
+	if err != nil {
+		return err
+	}
 	if old := c.servos[sc.id]; old != nil {
 		log.Printf("[INFO] closed: %s: a new connection of it came", old.who)
 		old.close()
 	}
 	c.servos[sc.id] = sc
-	welcome := protocol.Welcome{Version: protocol.Version, Core: c.store.coreID(), Stored: stored}
+	welcome := protocol.Welcome{Version: protocol.Version, Core: c.store.coreID(), Stored: stored, Settings: &settings}
 	if sc.tasks {
 		sessions, tasks := c.pausedOf(sc.id)
 		welcome.PausedSessions, welcome.PausedTasks = &sessions, &tasks

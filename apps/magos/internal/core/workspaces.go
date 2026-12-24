@@ -11,7 +11,8 @@ import (
 )
 
 // manage runs a command that adds a workspace, a project, a grant or an
-// extension, removes a grant or an extension, or changes a grant. It reports
+// extension, removes a grant or an extension, or changes a grant or the
+// settings. It reports
 // false for any other message. Like command, it runs under c.mu and sends the
 // client one result.
 func (c *core) manage(k *conn, m protocol.Message) bool {
@@ -45,6 +46,9 @@ func (c *core) manage(k *conn, m protocol.Message) bool {
 	case protocol.RemoveExtension:
 		id = m.ID
 		outcome, reason, err = c.removeExtension(m)
+	case protocol.ChangeSettings:
+		id = m.ID
+		outcome, reason, err = c.changeSettings(m)
 	default:
 		return false
 	}

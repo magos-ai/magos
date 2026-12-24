@@ -65,6 +65,8 @@ func (p *peer) do(m protocol.Message) protocol.CommandResult {
 		id = m.ID
 	case protocol.ContinueTask:
 		id = m.ID
+	case protocol.ChangeSettings:
+		id = m.ID
 	}
 	p.send(m)
 	r := p.result()

@@ -246,6 +246,12 @@ func (s *store) after(seq int64, limit int) ([]protocol.LogEntry, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read the log after %d: %w", seq, err)
 	}
+	return readEntries(rows)
+}
+
+// readEntries reads the rows of the columns seq, at, servo, session and body,
+// and closes them.
+func readEntries(rows *sql.Rows) ([]protocol.LogEntry, error) {
 	defer rows.Close()
 	var out []protocol.LogEntry
 	for rows.Next() {
@@ -254,16 +260,18 @@ func (s *store) after(seq int64, limit int) ([]protocol.LogEntry, error) {
 			servo, sess sql.NullString
 			body        string
 		)
-		if err = rows.Scan(&e.Seq, &e.At, &servo, &sess, &body); err != nil {
-			return nil, fmt.Errorf("read the log after %d: %w", seq, err)
+		err := rows.Scan(&e.Seq, &e.At, &servo, &sess, &body)
+		if err != nil {
+			return nil, fmt.Errorf("read an entry of the log: %w", err)
 		}
-		if e, err = decodeEntry(e, servo, sess, body); err != nil {
+		e, err = decodeEntry(e, servo, sess, body)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, e)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read the log after %d: %w", seq, err)
+		return nil, fmt.Errorf("read the entries of the log: %w", err)
 	}
 	return out, nil
 }
