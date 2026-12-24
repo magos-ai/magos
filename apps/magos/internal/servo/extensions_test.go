@@ -406,6 +406,16 @@ func TestMakeFoldersEndsWithItsContext(t *testing.T) {
 	assert.Empty(t, namesIn(t, dir))
 }
 
+// A stop ends the check of the links of a tree.
+func TestCheckLinksEndsWithItsContext(t *testing.T) {
+	root, err := os.OpenRoot(linkTree(t, map[string]string{"a": ""}, "a", []string{"b"}))
+	require.NoError(t, err)
+	defer root.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	require.ErrorIs(t, checkLinks(ctx, root, []string{"b"}), context.Canceled)
+}
+
 // The wait for the lock of a source ends with its context.
 func TestLockSourceEndsWithItsContext(t *testing.T) {
 	s := &servo{mirrorLocks: map[string]chan struct{}{}}

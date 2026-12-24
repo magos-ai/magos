@@ -10,6 +10,7 @@
 - 2026-12-18 #94: Decision, *A dispatch records the items*. Was: "and leaves out an item of the workspace that has the source and the path of an item of the project."
 - 2026-12-18 #94: Decision, *The app looks for new versions*, and Options considered. Was: no part on the checks of the app.
 - 2026-12-18 #94: Confirmation. Was: "Tests in `apps/magos/internal/servo`: `git_test.go`, `tree_test.go`, `extensions_test.go` and `inspect_test.go` on a repository that a test makes", with no test of the app.
+- 2026-12-24 #139: Decision, *The checks*. Was: "A stop ends the read.", with no time limit on the read of a tree and on the check of its links.
 
 ## Context
 
@@ -67,6 +68,9 @@ person's git credentials, and a core on a server (#21) has none.
   Servo, as the fold does: dropped on 2026-12-18 (#94). The app only
   offers or does not offer an update by the order; each side tests the
   same cases in its own tests.
+- Only the budget of 32 MiB and a stop bound the read of a tree: dropped
+  on 2026-12-24 (#139). A chain of links in a tree of anybody makes that
+  budget allow 15 to 20 minutes, with the lock of the source held.
 
 ## Decision
 
@@ -201,7 +205,10 @@ We will keep a library in the core and let the Servo fetch it.
     reads, an entry of a folder that it walks, or a folder that it checks
     for a skill, takes at least 256 bytes of it: links in a tree can make
     it read one file or list one folder many
-    times, each within its own cap. A stop ends the read.
+    times, each within its own cap. The read of a tree and the check of
+    its links each take at most 2 minutes, as a run of git: a chain of 8
+    links, each through 62 folders, makes one step cost about 8 ms, so
+    the 32 MiB alone allow 15 to 20 minutes. A stop ends each of the two.
     An inspection lists at most 10,000 files and 4 MiB of diff, and
     marks the cut.
   - An error text that goes to the core, the `error` of `inspected` and
