@@ -68,6 +68,9 @@ person's git credentials, and a core on a server (#21) has none.
   Servo, as the fold does: dropped on 2026-12-18 (#94). The app only
   offers or does not offer an update by the order; each side tests the
   same cases in its own tests.
+- Only the budget of 32 MiB and a stop bound the read of a tree: dropped
+  on 2026-12-24 (#139). A chain of links in a tree of anybody makes that
+  budget allow 15 to 20 minutes, with the lock of the source held.
 
 ## Decision
 
