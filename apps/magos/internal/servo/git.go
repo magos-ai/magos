@@ -67,7 +67,9 @@ func (g *gitRunner) run(ctx context.Context, gitDir string, std gitIO, args ...s
 	// person can name a tree. An older git skips the key. A path that git
 	// prints is quoted when it is not ASCII, as the app reads a diff,
 	// whatever core.quotePath of the person says.
-	global := []string{"-c", "attr.tree=" + emptyTree, "-c", "core.quotePath=true"}
+	// No fetch starts the maintenance of git: git 2.54 runs it also with the
+	// gc.auto=0 of a mirror, and it drops a pinned commit with no ref.
+	global := []string{"-c", "attr.tree=" + emptyTree, "-c", "core.quotePath=true", "-c", "maintenance.auto=false"}
 	if gitDir != "" {
 		// --git-dir, not the folder of the process: a config with
 		// safe.bareRepository=explicit takes a bare repository only so, and

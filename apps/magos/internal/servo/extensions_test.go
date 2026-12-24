@@ -474,6 +474,32 @@ func TestMirrorSettings(t *testing.T) {
 	assert.Equal(t, "0", got)
 }
 
+// Nor does a fetch start the maintenance of git in a mirror, whatever the
+// config of the person says: git 2.54 runs its geometric strategy also with
+// gc.auto=0, and it drops a commit with no ref after 2 weeks.
+func TestMirrorKeepsItsPacks(t *testing.T) {
+	repo := gitRepo(t)
+	repo.git("config", "uploadpack.allowFilter", "false")
+	first := repo.commit(map[string]string{"a.txt": "a\n"})
+	repo.commit(map[string]string{"b.txt": "b\n"})
+	global := filepath.Join(t.TempDir(), "gitconfig")
+	require.NoError(t, os.WriteFile(global, []byte("[fetch]\n\tunpackLimit = 1\n"+
+		"[maintenance]\n\tauto = true\n\tautoDetach = false\n\tstrategy = geometric\n"+
+		"[maintenance \"geometric-repack\"]\n\tauto = -1\n"), 0o600))
+	t.Setenv("GIT_CONFIG_GLOBAL", global)
+	s := gitServo(t, repo.allowFile)
+	_, err := s.mirror(t.Context(), repo.url, false)
+	require.NoError(t, err)
+	repo.git("reset", "-q", "--hard", first)
+	repo.commit(map[string]string{"c.txt": "c\n"})
+	_, err = s.mirror(t.Context(), repo.url, true)
+	require.NoError(t, err)
+	assert.Equal(t, 2, packsOf(t, s, repo.url), "the clone and the fetch")
+	cruft, err := filepath.Glob(filepath.Join(mirrorPath(s, repo.url), "objects", "pack", "*.mtimes"))
+	require.NoError(t, err)
+	assert.Empty(t, cruft, "a pack of objects to drop")
+}
+
 // A first clone moves into its place only when git ends: while git runs, the
 // mirror does not exist, so a Servo that is killed in a clone leaves no
 // mirror with no source. A clone that stops leaves nothing.
