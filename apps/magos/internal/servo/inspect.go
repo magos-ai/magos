@@ -144,10 +144,10 @@ func inspectRef(m protocol.Inspect) (string, error) {
 }
 
 // inspectedRef gives the mirror of m.Source and the ref to read in it. A
-// full commit id that the mirror holds needs no fetch, so Show Contents
-// works with the source out of reach. With no ref, it is the last release
-// that holds the folder of m, else HEAD. The caller holds lockSource of the
-// source.
+// full commit id whose blobs the mirror holds needs no fetch, so Show
+// Contents works with the source out of reach. With no ref, it is the last
+// release that holds the folder of m, else HEAD. The caller holds lockSource
+// of the source.
 func (s *servo) inspectedRef(ctx context.Context, m protocol.Inspect, ref string) (string, string, error) {
 	if commitPattern.MatchString(ref) {
 		mirror, err := s.commitIn(ctx, m.Source, ref)

@@ -163,11 +163,12 @@ func (s *servo) extensionsPath(parts ...string) string {
 // SHA-256 of source in hex. A missing mirror is cloned, with gc.auto 0, so a
 // pinned commit that a force push left with no ref stays. The clone asks for
 // no blobs: fetchBlobs brings the ones of a tree at its first read. A source
-// that knows no filter gives them all. Git clones into a
-// new folder of sources, whose name starts with tempPrefix, and the clone
-// moves to its place when git ends, so a mirror is always a whole clone: a
-// folder that a Servo killed in a clone leaves goes at its next start. With
-// fetch, a mirror that exists fetches. The caller holds lockSource of source.
+// that knows no filter gives them all. The remote is origin, whatever
+// clone.defaultRemoteName of the person says. Git clones into a new folder
+// of sources, whose name starts with tempPrefix, and the clone moves to its
+// place when git ends, so a mirror is always a whole clone: a folder that a
+// Servo killed in a clone leaves goes at its next start. With fetch, a
+// mirror that exists fetches. The caller holds lockSource of source.
 func (s *servo) mirror(ctx context.Context, source string, fetch bool) (string, error) {
 	key := sha256.Sum256([]byte(source))
 	path := s.extensionsPath("sources", hex.EncodeToString(key[:])+".git")
@@ -175,7 +176,8 @@ func (s *servo) mirror(ctx context.Context, source string, fetch bool) (string, 
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		temp := s.extensionsPath("sources", tempPrefix+uuid.NewV7().String())
-		err = s.git.run(ctx, "", gitIO{}, "clone", "--mirror", "--filter=blob:none", "--config", "gc.auto=0", "--", source, temp)
+		err = s.git.run(ctx, "", gitIO{},
+			"clone", "--mirror", "--origin", "origin", "--filter=blob:none", "--config", "gc.auto=0", "--", source, temp)
 		if err == nil {
 			if rerr := os.Rename(temp, path); rerr != nil {
 				err = fmt.Errorf("move the mirror of %s: %w", source, rerr)
@@ -390,9 +392,11 @@ func (s *servo) fetchBlobs(ctx context.Context, mirror, tree string) error {
 		return nil
 	}
 	// The flags are the ones of the fetch that git itself runs for a missing
-	// object: the ids need no talk about the commits of both sides, and no
-	// ref, tag or submodule comes with them, whatever the person's config
-	// says.
+	// object. The negotiation must be noop: else git names the commits of the
+	// mirror to the source, and a server with a bitmap of its pack, as the
+	// ones of git hosts, takes their blobs for sent and leaves them out, so
+	// the fetch fails with "did not send all necessary objects". No ref, tag
+	// or submodule comes with the ids, whatever the person's config says.
 	return s.git.run(ctx, mirror, gitIO{in: strings.NewReader(ids.String())},
 		"-c", "fetch.negotiationAlgorithm=noop", "fetch", "--no-tags", "--no-write-fetch-head",
 		"--recurse-submodules=no", "--filter=blob:none", "--stdin", "origin")
@@ -448,9 +452,9 @@ func listTree(r io.Reader, maxEntries int) ([]treeEntry, error) {
 // readEntry reads line, an entry of ls-tree -r -t -z, and gives it and the
 // size of its blob, 0 for a folder and in a list with no --long. The entry
 // holds copies of its parts, not line. A folder goes into dirs, the folders
-// of the entries before it. An entry goes only into a folder of dirs, never through a link. A path
-// past maxPath or maxDepth, a name out of the tree, a .git in it and an entry
-// of another mode are errors.
+// of the entries before it. An entry goes only into a folder of dirs, never
+// through a link. A path past maxPath or maxDepth, a name out of the tree, a
+// .git in it and an entry of another mode are errors.
 func readEntry(line string, dirs map[string]bool) (treeEntry, int64, error) {
 	meta, name, ok := strings.Cut(line, "\t")
 	f := strings.Fields(meta)

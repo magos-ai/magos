@@ -11,7 +11,7 @@
 - 2026-12-18 #94: Decision, *The app looks for new versions*, and Options considered. Was: no part on the checks of the app.
 - 2026-12-18 #94: Confirmation. Was: "Tests in `apps/magos/internal/servo`: `git_test.go`, `tree_test.go`, `extensions_test.go` and `inspect_test.go` on a repository that a test makes", with no test of the app.
 - 2026-12-24 #139: Decision, *The checks*. Was: "A stop ends the read.", with no time limit on the read of a tree and on the check of its links.
-- 2026-12-24 #146: Decision, *The Servo fetches and inspects*, *A mirror and a new tree* and *The checks*, Options considered and Consequences. Was: "read by one `git cat-file --batch-check`"; a mirror was a full clone, so it held each blob; each run of git had `GIT_ALLOW_PROTOCOL=https:ssh`, and a fetch could start the maintenance of git; the list of `ls-tree --long` gave the sizes with the names, and `cat-file -t` checked the folder.
+- 2026-12-24 #146: Decision, *The Servo fetches and inspects*, *A mirror and a new tree* and *The checks*, Options considered and Consequences. Was: "read by one `git cat-file --batch-check`" and "A full commit id that the mirror holds needs no fetch."; a mirror was a full clone, so it held each blob; each run of git had `GIT_ALLOW_PROTOCOL=https:ssh`, and a fetch could start the maintenance of git; the list of `ls-tree --long` gave the sizes with the names; and "With a path, the Servo also checks with `cat-file -t` that the path is a folder before the write, so a timeout never reads as a wrong pin."
 
 ## Context
 
@@ -120,10 +120,10 @@ We will keep a library in the core and let the Servo fetch it.
   Servo finds the folders of all these tags by one `git cat-file
   --batch-check`, and the file in them by one `git diff-tree --stdin`
   against the empty tree, once for a plugin and once for a skill: both read
-  no blob. A full commit id whose blobs the mirror holds needs no
-  fetch. An inspection makes the checks of a start, so
-  the person never adds an item that each session would refuse. The
-  core keeps only the waiting request.
+  no blob. A full commit id whose blobs the mirror holds needs no fetch.
+  An inspection makes the checks of a start, so the person never adds an
+  item that each session would refuse. The core keeps only the waiting
+  request.
 - **A mirror and a new tree.** The Servo keeps under `extensions/` a
   bare mirror of each source, `sources/<key>.git` with `<key>` the
   SHA-256 of the source, with `gc.auto=0`, so a pinned commit stays. Each
@@ -181,9 +181,10 @@ We will keep a library in the core and let the Servo fetch it.
     that no ref of the source reaches; with no transport this fails at once,
     with each git (`GIT_NO_LAZY_FETCH` needs git 2.45). `diff` brings all
     the blobs that it lacks at once. Git runs with
-    `GIT_TERMINAL_PROMPT=0`, in a session of its own, with `--` before a source and `--end-of-options` before a ref or
-    a commit, for at most 2 minutes. A stop or the limit sends SIGTERM to
-    the group of git, and SIGKILL 1 s later. `GIT_NO_REPLACE_OBJECTS=1`
+    `GIT_TERMINAL_PROMPT=0`, in a session of its own, with `--` before a
+    source and `--end-of-options` before a ref or a commit, for at most 2
+    minutes. A stop or the limit sends SIGTERM to the group of git, and
+    SIGKILL 1 s later. `GIT_NO_REPLACE_OBJECTS=1`
     keeps a `refs/replace` of the source off a pinned commit, and
     `attr.tree` set to the empty tree keeps the attributes of a tree of
     the source out of each run: git 2.43 to 2.45.2 read them from `HEAD`

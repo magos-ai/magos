@@ -474,6 +474,22 @@ func TestMirrorSettings(t *testing.T) {
 	assert.Equal(t, "0", got)
 }
 
+// The config of the person can give the remote of a clone another name: the
+// fetches of a mirror still find its source.
+func TestMirrorNamesItsRemote(t *testing.T) {
+	repo := gitRepo(t)
+	first := repo.commit(map[string]string{"a.txt": "a\n"})
+	global := filepath.Join(t.TempDir(), "gitconfig")
+	require.NoError(t, os.WriteFile(global, []byte("[clone]\n\tdefaultRemoteName = other\n"), 0o600))
+	t.Setenv("GIT_CONFIG_GLOBAL", global)
+	s := gitServo(t, repo.allowFile)
+	_, err := repo.treeOf(s, first, "")
+	require.NoError(t, err)
+	second := repo.commit(map[string]string{"a.txt": "b\n"})
+	_, err = repo.treeOf(s, second, "")
+	require.NoError(t, err)
+}
+
 // Nor does a fetch start the maintenance of git in a mirror, whatever the
 // config of the person says: git 2.54 runs its geometric strategy also with
 // gc.auto=0, and it drops a commit with no ref after 2 weeks.
@@ -622,13 +638,17 @@ func (r *testRepo) goAway() {
 
 // A new mirror holds no blob. The read of a tree brings its blobs in one
 // fetch, and only the ones of its folder; the next read of the same commit
-// makes no fetch, so it works with the source out of reach.
+// makes no fetch, so it works with the source out of reach. The source has a
+// bitmap of its pack, as the servers of git hosts: such a server takes a
+// commit that the mirror names as one with all its blobs, and leaves them
+// out.
 func TestTreeFetchesItsBlobsOnce(t *testing.T) {
 	repo := gitRepo(t)
 	commit := repo.commit(map[string]string{
 		"plugin/a.txt": "a\n", "plugin/b.txt": "b\n", "plugin/c/d.txt": "d\n",
 		"other/e.txt": "e\n", "f.txt": "f\n",
 	})
+	repo.git("repack", "-adbq")
 	s := gitServo(t, repo.allowFile)
 	_, err := s.mirror(t.Context(), repo.url, false)
 	require.NoError(t, err)
@@ -717,11 +737,10 @@ func TestTreeOfACommitWithNoRef(t *testing.T) {
 }
 
 // With the source out of reach, what the mirror lacks gives the error of
-// git, not a wrong commit or a missing folder; what is no folder still says
-// so.
+// git, not a wrong commit or a missing folder.
 func TestTreeWithTheSourceOutOfReach(t *testing.T) {
 	repo := gitRepo(t)
-	commit := repo.commit(map[string]string{"plugin/a.txt": "a\n", "README.md": "# demo\n"})
+	commit := repo.commit(map[string]string{"plugin/a.txt": "a\n"})
 	s := gitServo(t, repo.allowFile)
 	_, err := s.mirror(t.Context(), repo.url, false)
 	require.NoError(t, err)
@@ -729,7 +748,6 @@ func TestTreeWithTheSourceOutOfReach(t *testing.T) {
 	for _, tc := range []struct{ name, commit, path, want string }{
 		{"a commit that the mirror lacks", strings.Repeat("ab", 20), "", "git ls-remote: "},
 		{"blobs that the mirror lacks", commit, "plugin", "git fetch: "},
-		{"a path of a file", commit, "README.md", "the commit has no folder README.md"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir, err := repo.treeOf(s, tc.commit, tc.path)
