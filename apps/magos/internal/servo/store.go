@@ -44,6 +44,7 @@ type runRow struct {
 	Since  string         `json:"since"`
 	Quick  int            `json:"quick"`
 	Resume int64          `json:"resume"`
+	Paused bool           `json:"paused,omitzero"`
 }
 
 // storedFact is a fact with its seq in the table facts.
@@ -235,6 +236,7 @@ func (rw *runWrite) statements() ([]statement, error) {
 	if r := rw.row; r != nil {
 		b, err := protocol.Marshal(runRow{
 			Start: r.start, Hid: r.hid, Own: r.own, Step: r.step, Pid: r.pid, Since: r.since, Quick: r.quick, Resume: r.resume,
+			Paused: r.paused,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("encode the run %v: %w", rw.sid, err)
@@ -269,7 +271,8 @@ func (rw *runWrite) statements() ([]statement, error) {
 }
 
 func (rr *runRow) toRun() run {
-	return run{start: rr.Start, hid: rr.Hid, own: rr.Own, step: rr.Step, pid: rr.Pid, since: rr.Since, quick: rr.Quick, resume: rr.Resume}
+	return run{start: rr.Start, hid: rr.Hid, own: rr.Own, step: rr.Step, pid: rr.Pid, since: rr.Since, quick: rr.Quick, resume: rr.Resume,
+		paused: rr.Paused}
 }
 
 // rowsOf decodes the JSON of each row that query gives, in one column, in

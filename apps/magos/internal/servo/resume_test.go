@@ -35,7 +35,7 @@ func runResumed(t *testing.T, s *servo, h harness, ses *session) {
 	s.mu.Lock()
 	ses.stop = stop
 	ok := s.record(ses, fact{Kind: kindResume})
-	re := ses.run.state.resumption()
+	re := ses.run.state.resumption(afterRestart)
 	s.mu.Unlock()
 	require.True(t, ok, "the resume fact goes to servo.db")
 	s.running.Go(func() {
@@ -56,7 +56,8 @@ func testRun(t *testing.T, s *servo, m protocol.Start) (*session, *harnessRun) {
 // row and the facts go to servo.db.
 func addRun(t *testing.T, s *servo, r run, facts ...fact) *session {
 	t.Helper()
-	ses := &session{anytime: r.start.Harness != "script", run: r, dirty: true, got: make(chan struct{}, 1), stop: func(error) {}}
+	ses := newSession(r)
+	ses.dirty = true
 	s.mu.Lock()
 	s.sessions[r.start.Session] = ses
 	ok := s.record(ses, facts...)
@@ -204,14 +205,14 @@ func TestQuestionDropsWhatWentBeforeIt(t *testing.T) {
 	require.True(t, c.line(r, []byte(askRequest)))
 	st := stateOf(s, ses)
 	assert.Empty(t, st.texts, "the turn that asked read the prompt")
-	re := st.resumption()
+	re := st.resumption(afterRestart)
 	assert.Empty(t, re.text, "the first message of a resume")
 	assert.Len(t, re.calls, 1, "the open calls of a resume")
 
 	send := protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: "Also the docs."}
 	s.forward(t.Context(), send)
 	c.inbox(r, s.take(ses))
-	re = stateOf(s, ses).resumption()
+	re = stateOf(s, ses).resumption(afterRestart)
 	assert.Equal(t, sentWords+"\n\nAlso the docs.", re.text, "the first message of a resume")
 	assert.Equal(t, []uuid.UUID{send.ID}, re.ids, "the ids of the texts of a resume")
 	assert.Len(t, re.calls, 1, "the open calls of a resume")
@@ -223,7 +224,7 @@ func TestQuestionDropsWhatWentBeforeIt(t *testing.T) {
 	}
 	c.inbox(r, s.take(ses))
 	require.True(t, c.line(r, []byte(strings.NewReplacer(`"r1"`, `"r2"`, `"q1"`, `"q2"`).Replace(askRequest))))
-	re = stateOf(s, ses).resumption()
+	re = stateOf(s, ses).resumption(afterRestart)
 	assert.Empty(t, re.text, "the first message of a resume after the second call")
 	assert.Len(t, re.calls, 1, "the open calls of a resume after the second call")
 }
@@ -352,7 +353,7 @@ func prepared(t *testing.T, s *servo, ses *session) *resumption {
 	t.Helper()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	re, ok := s.prepareResume(ses)
+	re, ok := s.prepareResume(ses, afterRestart)
 	require.True(t, ok, "the resume goes on")
 	return re
 }
@@ -411,7 +412,7 @@ func TestResumeKeepsTheOrderOfTheTexts(t *testing.T) {
 	require.True(t, s.emit(m.Session, q))
 	s.forward(t.Context(), protocol.Reply{ID: uuid.NewV7(), Session: m.Session, Question: q.ID, Options: []int64{1}})
 	s.forward(t.Context(), protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: "Use green, not blue."})
-	assert.Equal(t, sentWords+"\n\nColor?: blue\n\nUse green, not blue.", stateOf(s, ses).resumption().text)
+	assert.Equal(t, sentWords+"\n\nColor?: blue\n\nUse green, not blue.", stateOf(s, ses).resumption(afterRestart).text)
 }
 
 // The first welcome decides the resume of each run before the read loop
@@ -632,7 +633,7 @@ func TestSlowResumeResetsTheQuickCount(t *testing.T) {
 	r.quick, r.resume = maxQuickResumes-1, time.Now().Add(-2*time.Minute).UnixMilli()
 	ses := addRun(t, s, r, cutFact)
 	s.mu.Lock()
-	_, ok := s.prepareResume(ses)
+	_, ok := s.prepareResume(ses, afterRestart)
 	s.mu.Unlock()
 	require.True(t, ok, "the run resumes, and does not end as a crash loop")
 	assert.Equal(t, 1, rowOf(t, s, r.start.Session).quick, "the quick resumes")
@@ -648,7 +649,7 @@ func TestEventAfterTheEndOfATurnMakesTheRunActive(t *testing.T) {
 	require.True(t, s.emit(r.start.Session, protocol.AgentText{Text: "More."}))
 	assert.Equal(t, turnRunning, rowOf(t, s, r.start.Session).state.turn, "the turn of the run")
 	s.mu.Lock()
-	re, ok := s.prepareResume(ses)
+	re, ok := s.prepareResume(ses, afterRestart)
 	s.mu.Unlock()
 	require.True(t, ok)
 	assert.True(t, strings.HasPrefix(re.text, cutTurnText), "the first message of the resume")

@@ -96,7 +96,7 @@ func TestFacts(t *testing.T) {
 	for _, tc := range factCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			s := foldAll(tc.facts)
-			re := s.resumption()
+			re := s.resumption(afterRestart)
 			assert.Equal(t, tc.cut, s.cut(), "cut")
 			assert.Equal(t, tc.waits, s.waitsForPerson(), "waitsForPerson")
 			assert.Equal(t, tc.text, re.text, "text")
@@ -111,7 +111,7 @@ func TestFacts(t *testing.T) {
 func TestResumptionKeepsTheReplyOfAnOpenCall(t *testing.T) {
 	first, second := waiting(entryOf("call-3", "Color?", "red", "blue")), waiting(entryOf("call-3", "Greeting?", "hello (Recommended)", "hi"))
 	reply := replied(first, 1)
-	re := foldAll([]fact{first, second, reply}).resumption()
+	re := foldAll([]fact{first, second, reply}).resumption(afterRestart)
 	assert.Empty(t, re.text)
 	require.Len(t, re.calls, 1)
 	call := re.calls[0]
@@ -142,7 +142,7 @@ func TestFactsTrimGivesTheSameState(t *testing.T) {
 				}
 				assert.Equal(t, full.cut(), trimmed.cut())
 				assert.Equal(t, full.waitsForPerson(), trimmed.waitsForPerson())
-				assert.Equal(t, full.resumption(), trimmed.resumption())
+				assert.Equal(t, full.resumption(afterRestart), trimmed.resumption(afterRestart))
 				assert.Equal(t, full.stopEnd(), trimmed.stopEnd())
 			})
 		}

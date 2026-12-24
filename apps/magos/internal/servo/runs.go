@@ -13,5 +13,6 @@ type run struct {
 	since  string         // the start time of the process pid, as procStart gives it
 	quick  int            // the count of quick resumes
 	resume int64          // the time of the last resume, in Unix ms
+	paused bool           // the person paused the run: no harness runs until they go on
 	state  factState      // the state that the facts of the run give; not in the row
 }

@@ -180,7 +180,7 @@ func (s *servo) serve(ctx context.Context, nc net.Conn) (bool, error) {
 			s.mu.Unlock()
 		case protocol.VersionMismatch:
 			return welcomed, fmt.Errorf("the core speaks version %d, and this Servo %d", m.Version, protocol.Version)
-		case protocol.Start, protocol.Send, protocol.Reply, protocol.Stop:
+		case protocol.Start, protocol.Send, protocol.Reply, protocol.Stop, protocol.Pause, protocol.Continue:
 			s.forward(ctx, m)
 		case protocol.Fetch:
 			wg.Go(func() { s.fetch(c, m) })
@@ -196,7 +196,8 @@ func (s *servo) serve(ctx context.Context, nc net.Conn) (bool, error) {
 // welcome of servo.db gives the id of its core. A welcome of another core
 // drops the runs and the queue, and then c must close. The first welcome of
 // the process, or the first after such a drop, gives the next number. Each
-// one drops the events up to stored, and lets c send the rest. Then the runs
+// one drops the events up to stored, and lets c send the rest. The runs that
+// the person paused while the Servo was away pause first, and then the others
 // of servo.db resume, after the events that c sends again.
 func (s *servo) welcome(ctx context.Context, c *conn, w protocol.Welcome) bool {
 	s.mu.Lock()
@@ -225,6 +226,9 @@ func (s *servo) welcome(ctx context.Context, c *conn, w protocol.Welcome) bool {
 	s.settings(w.Settings)
 	if w.PausedTasks != nil {
 		s.setPausedTasks(*w.PausedTasks)
+	}
+	if w.PausedSessions != nil {
+		s.pauseEach(*w.PausedSessions)
 	}
 	s.resumeLoaded(ctx)
 	return true

@@ -183,8 +183,7 @@ func newServo(cfg Config) (*servo, error) {
 	// once when a Servo holds many runs.
 	for _, r := range sv.runs {
 		s.killOld(r)
-		// The first welcome gives the session its stop.
-		ses := &session{anytime: r.start.Harness != "script", run: r, got: make(chan struct{}, 1), stop: func(error) {}}
+		ses := newSession(r)
 		s.sessions[r.start.Session] = ses
 		s.loaded = append(s.loaded, ses)
 	}
