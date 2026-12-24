@@ -1,0 +1,386 @@
+# A task with steps that share one folder (#151)
+
+- Date: 2026-12-25
+- Issue: #151 Keep a task in the core apart from its sessions, with
+  steps that share one folder and branch
+- Status: waits for the owner's approval
+
+## The start of the feature
+
+**Problem:** The owner cannot give one piece of work to two harnesses.
+The reviewer does not see the files that the author left, and the app
+shows two sessions with no link between them.
+
+**Touches:**
+
+- `packages/protocol/schema.json`: `Dispatch`, `Dispatched`, `Start`,
+  `Session`, `Hello`, `Welcome`.
+- `apps/magos/internal/protocol/fold.go` and
+  `packages/protocol/Sources/MagosProtocol/Fold.swift`: one session for
+  each dispatch.
+- `apps/magos/internal/core/commands.go` `check`, and
+  `apps/magos/internal/core/store.go` `after`, which reads the whole
+  log from a number.
+- `apps/magos/internal/servo/folder.go` `sessionDir` and `checkFolder`,
+  and `clone.go` `cloneDir`: one clone for all sessions of a repository.
+- `apps/magos/internal/servo/extensions.go` `lockSource`: a lock by key
+  whose wait ends with the session, to use again.
+- `apps/mac/Sources/Magos/Window/AgentInspector.swift`,
+  `Sessions/SessionRow.swift`, `Tray/TrayMenu.swift`: a session shown as
+  a task. `Settings/AppSettings.swift`: the Settings window.
+
+## The product report
+
+The full depth: two readers, Opus and Codex, each with a web search. The
+owner keeps Fable for the first review of a spec.
+
+**Verdict:** do it (both), in a narrower form (Opus)
+
+**Why:**
+
+- `Done when` of M1 asks for steps "in one folder and branch" and for
+  three tasks at once. #15, #41 and, through them, #17 wait for this.
+- Every session of a repository gets the same clone
+  (`apps/magos/internal/servo/folder.go:18`).
+- The model is cheap to change now: `core.db` of the app on the owner's
+  Mac held 0 sessions on 2026-12-24.
+- One folder for an author and a reviewer is what bb documents
+  (https://getbb.app/guides/orchestrate-coding-agents).
+
+**Rests on:** a process stays in the folder that Magos gave it. Checked
+on 2026-12-25 in a linked worktree with a detached `HEAD`, the folder of
+this design, of a throwaway clone. Claude Code, with a set of
+development skills that makes worktrees, made its branch in the given
+folder and no second worktree. Then Codex saw that branch and the
+uncommitted file in the same folder.
+
+**Touches decisions:** ADR 0012 ("The clone is disposable" gets false),
+ADR 0008 (new fields of a session), PDR 0006 (it still puts the plan in
+M2; the owner moved #41 to M1 on 2026-12-24).
+
+## The owner's decisions
+
+- 2026-12-24: Magos makes the folder, and the process that works in it
+  makes the branch.
+- 2026-12-24: how long a folder stays after its task is a setting, as
+  Magos is a general platform.
+- 2026-12-25: no flow is built into Magos. The person can connect other
+  skills, change a process, and use a connector as a source or as a
+  target. No skill set, as craft, is part of the logic of Magos.
+
+## Goals
+
+- A task holds steps. Each step is one harness session.
+- All steps of a task work in one folder that no other task uses.
+- The state of a task comes from its steps.
+- A client gets the tasks at connect, and reads the entries of one task
+  apart.
+- Each session in an old log shows as a task with one step.
+- The folder of a finished task goes after a time that the person sets.
+
+## Non-goals
+
+- The page of a task (#15), the pick of a repository (#89).
+- The plan, the start of the next step, a fallback, the pick of a model
+  and the cost (#41).
+- Files that move between two computers (M3).
+- Several repositories in one task. `Dispatch.repository` stays one
+  optional value, and a later optional field can add others (#89).
+
+## Anti-goals: no flow in the code
+
+- The protocol, the core and the Servo know a task, a step, a folder and
+  a repository. They know no issue, branch name, pull request, review,
+  specification or merge.
+- The name of a step is free text that Magos shows and never reads. No
+  code branches on it.
+- Magos sets no order of steps and no count of them. Two steps of one
+  task can run at once: who starts a step decides that.
+- A task needs no repository. A task that reads mail and writes a report
+  is the same task, with an empty folder in place of a checkout.
+- A connector gets no role in a task. A step reads from a connector and
+  writes to one through its tools. A repository is the one resource that
+  Magos itself turns into a folder, by the clone address of its
+  connector (ADR 0009).
+- A new invariant keeps this. I-11: no Go code outside the tests names a
+  skill set. Check: grep `[Cc]raft` in `apps/magos` except
+  `apps/magos/AGENTS.md` `apps/magos/.golangci.yml`
+  `apps/magos/internal/core/extensions_test.go`
+  `apps/magos/internal/servo/claude_codex_review_test.go`. The grep
+  guards the one name that is likely to slip in; a review guards the
+  rule.
+
+## Approaches
+
+1. **The folder from Magos, the branch from the process.** Chosen. The
+   Servo makes a git worktree with no branch (a detached `HEAD`) at the
+   newest default branch. Magos needs no name of a branch.
+2. The folder and the branch from Magos, with the name in the dispatch.
+   Dropped: the name must exist before the work, and a process with its
+   own rule for names leaves the first branch empty.
+3. The folder left to the process, with one mark on the sessions.
+   Dropped: the second step does not find the files of the first.
+
+For the place of a task in the core:
+
+1. **The task folded from the log.** Chosen: an old session becomes a
+   task with no migration, and the core and the app keep one rule each,
+   which the case files compare.
+2. A table of tasks beside the log. Dropped: a second truth beside the
+   entries, and #8 already keeps runs out of tables.
+
+For the folder of a repository:
+
+1. **A git worktree of the clone.** Chosen: git refuses to remove one
+   with uncommitted files, and refuses one branch in two folders.
+2. A full clone for each task. Dropped: it downloads the repository for
+   each task, and a process that looks for a worktree would make one
+   inside it.
+
+## The model
+
+- The id of a task is the id of its first session.
+- `Dispatched.task` is on each step that this build starts, also on the
+  first, where it is the id of its own session. A session with none is
+  from an older build: it shows as a task with one step, and takes no
+  second step, as its files are not in the folder of a task.
+- A task has no list of its own in the protocol. A client groups the
+  sessions by their task: the title, the place and the repository are
+  those of the first session. One function of the package
+  `MagosProtocol` does it, so that the iPhone app (#26) gets it too. The
+  core needs no status of a task.
+- **The status**, by the first line that holds:
+
+  | The steps | The task |
+  |---|---|
+  | One has an open question and has not ended | `waiting` |
+  | One is `starting` or `working` | `working` |
+  | The last one started is `failed` or `lost` | that status |
+  | One is `waiting` | `waiting` |
+  | Each one has ended | the status of the last one started |
+
+- **The end of a task.** A session of a real harness does not end after
+  its turn: it waits for the person until a stop (ADR 0012). So a task
+  ends when its steps are stopped, by the person or, with #41, by the
+  plan. Magos never guesses that a task is finished.
+- A new step in a task whose steps have all ended makes it work again.
+- A stop of the task closes it for good: it takes no new step. More work
+  is a new task.
+
+## The protocol
+
+Each new field is optional, within v1 (ADR 0003). An older peer skips a
+new message or body.
+
+- `Dispatch.task`: the task that gets the step. `Dispatch.step`: the name
+  of the step, at most 100 characters.
+- `Dispatched.task`, `Dispatched.step`, and `Start.task`.
+- `Session` gets `task`, `step`, `project`, `connector`, `repository`,
+  from `Dispatched`, and `stopped`, which `TaskStopped` sets on the
+  first session of the task.
+- `StopTask {id, task}`, and the body `TaskStopped {command}`. Its entry
+  has the first session as its session, so a read of the task gives it.
+- `ReadTask {id, task, after}` asks for the entries of the sessions of a
+  task with a number above `after`. The core answers with one
+  `TaskEntry {id, entry}` for each, in their order, and then the
+  `CommandResult`. The client merges them with its stream by the number.
+- `Settings {keepTaskDays}`, `ChangeSettings {id, settings}`, and
+  `Welcome.settings`, for a Servo and for a client that asks for the
+  overview. After a change, the core sends `Settings` to each Servo. A
+  second client sees it at its next connect, as with the workspaces
+  (ADR 0009).
+- `Hello.tasks`: a Servo says that it makes the folders of tasks.
+
+## The core
+
+- A dispatch with a task is refused:
+  - when the task does not exist, is from an older build, or is stopped;
+  - when it names a place or a repository other than the task's. With
+    none, it takes those of the task;
+  - when it names another Servo than the one of the task: the folder is
+    not there. With none, it goes to the Servo of the task. M3 lifts
+    this rule, and no stored value rests on it: each session names its
+    Servo.
+
+  The grants and the skills of the place are read again for each step.
+- Every dispatch to a Servo with no `Hello.tasks` is refused: "update the
+  Servo". An older Servo would run two tasks in one clone, and two steps
+  of a task with no repository in two folders, with no word. The app
+  brings the core and the Servo in one build.
+- `StopTask` stores one `cancelRequested` for each step that has not
+  ended, each with a command id of its own, and `taskStopped` with the id
+  of the command, in one transaction of the store. So a crash leaves a
+  whole stop or none. A Servo that is away gets its stops at its next
+  connect, from `pending`, as today. A resend answers `alreadyDone`.
+- `Cancel` stays, and stops one step.
+- `ReadTask` runs apart from the reader of the connection, in pages, and
+  waits for room in the queue of its client, as the stream does. A new
+  index on the session and the number of an entry serves it. It ends at
+  the last number of the log at the time of the request: each later
+  entry comes in the stream.
+- The setting is a row of a new table `settings` in `core.db`.
+  `keepTaskDays` is 7 by default, and 0 means always. The core refuses a
+  value below 0 or above 365.
+
+## The Servo
+
+**The folder.** Each start with a task runs in `<servo data>/sessions/<task
+id>`, mode 0700: the path of a session with no repository today.
+
+- With no repository, the folder starts empty.
+- The first start that finds no row makes the folder, whichever step it
+  is: so a task whose first start failed at the fetch can go on.
+- With a repository, that start makes it a worktree of the clone:
+  1. clone the repository, when there is no clone (`cloneDir`);
+  2. ask the remote for its default branch (`git ls-remote --symref`),
+     and fetch that branch only. A fetch of every branch can fail for
+     good, as when `feat` became `feat/x` on the remote;
+  3. detach the `HEAD` of the clone, when no older run works in it, so
+     that a task can switch to the default branch;
+  4. `git worktree add --detach` at the fetched commit.
+
+  A git command that fails ends the step as failed with its last line: a
+  silent start on old code is worse. The commands run as the clone does
+  (`runCommand`, with its environment), with a limit of 2 minutes, and
+  not through `gitRunner`: its `attr.tree` turns off the filters of the
+  repository, as those of LFS.
+- A row in a new table `tasks` of `servo.db` is written once the folder
+  is whole: the task, its connector and repository, the time since no
+  session runs in it, and whether the folder is removed.
+- A folder with no row is from a start that a kill cut. No harness ran in
+  it, so the start removes it, and adds the worktree with `-f -f`, which
+  git needs after such a cut.
+- A row whose folder is gone ends the step as failed, also at a resume
+  whose harness has no session yet. The Servo never makes a second folder
+  for a task that has a row.
+- A start that finds the row takes the folder as it is, and fetches
+  nothing.
+- A run from an older build has no `Start.task`, and keeps its folder.
+
+**The locks.** One lock for each task holds while its folder is made,
+checked or removed, and while a session is noted in it. One lock for each
+clone holds around git in the clone. Both are the lock by key of
+`lockSource`.
+
+**A restart.** ADR 0018 holds as it is: a step that ran resumes in the
+folder of its task.
+
+**The removal.** The Servo looks after each welcome, after each change
+of the setting and once an hour, and only while it is connected: the
+setting can change while it is away. It removes a folder when all hold:
+
+- no session has run in it for the days of the setting. The time starts
+  in the transaction that ends its last session, for any cause, as a stop
+  or a failure, or that drops the runs at a welcome of another core;
+- it has a repository. A folder with none can hold the only copy of a
+  result, so it stays;
+- `git status` shows no changed and no untracked file, with
+  `status.showUntrackedFiles=normal` given on the command line: the
+  config of the person can hide untracked files;
+- no other worktree is inside it, of any repository: no file with the
+  name `.git` below its top. A process can make one under an ignored
+  path, and git does not show it. A folder with the name `.git` is a
+  clone, as a build tool makes for its packages, and does not count;
+- `HEAD` is on a branch, or is a commit that a branch or a remote branch
+  holds.
+
+It runs `git worktree remove` with the same config, never with `--force`,
+so git checks the files again. When git refuses, the folder stays, and
+the log gets one line. The commits and the branch stay in the clone.
+Files that git ignores, as a build or an `.env`, go with the folder.
+
+A new step in a task whose folder is removed ends as failed: "Magos
+removed the folder of this task, as no step ran in it for 7 days", with
+the days of the setting.
+
+## The app
+
+The app starts no task yet: that comes with #15. It shows what the core
+holds.
+
+- The Tasks section of the inspector shows the tasks of the agent, the
+  newest first, in the look of today. A task whose last step has a name
+  shows it before the state: "Review · failed".
+- The tray lists the tasks that have not ended.
+- The counts of what waits, the state of an agent and the notifications
+  stay as they are: they come from the sessions and their questions. A
+  notification opens the task of its session.
+- Settings gets a pane Tasks with one pop-up, "Keep folders of finished
+  tasks:", with 1 day, 7 days, 30 days and Always. Under it stands one
+  line: "Magos keeps a folder with uncommitted changes." With no link to
+  the core, or a core that sends no settings, the pane shows one line
+  with the reason in place of the pop-up. A value that is none of the
+  four shows as its number of days.
+- The button that stops a task comes with its page (#15). Until then only
+  the protocol has the stop.
+
+## What changes for the person
+
+Two tasks on one repository no longer share files. A task starts from
+the newest default branch, not from the state of an old clone.
+
+## Known limits
+
+- A task whose harness waits for the person keeps its folder until a
+  stop, as each session waits today.
+- A full clone that a process makes under an ignored path goes with the
+  folder, as the other ignored files do.
+- The tasks of one repository share its clone: a stash, the local
+  branches and the git config are common to them.
+- Git allows one branch in one folder. Two tasks cannot both switch to
+  the default branch, and a task cannot switch to a branch that the
+  folder of another task still holds. Git names that folder in its error.
+- When the person deletes a clone by hand, the task folders of its
+  repository stop working, and commits that were not pushed are lost.
+- Two steps that write at once in one folder can overwrite each other.
+- A build in a task folder can take 2.6 GB, as `apps/mac/.build` does on
+  the owner's Mac, for as long as the setting keeps it.
+- Git refuses to remove a worktree with a submodule that was checked out,
+  so such a folder stays.
+- A new `core.db` starts with 7 days, also when the old one had Always.
+
+## The documents
+
+- A new ADR, "A task is folded from the log, and its steps share a
+  folder of the Servo".
+- ADR 0012, *Decision* and *Consequences*: the folder of a session, and
+  the clone that is not disposable. ADR 0008: the fields of a session.
+  ADR 0018: the new table of `servo.db`.
+- A new PDR, "A task has steps in one folder": the status, the stop, the
+  removal and its setting. PDR 0006: the plan of one task comes in M1.
+- `docs/ARCHITECTURE.md`: the codemap, the data folder, I-11.
+- #142 gets its answer: Terminal opens the folder of the task.
+
+## Tests
+
+- The case files for both folds: an old session, two steps, a stop.
+- The function that groups the sessions, in Swift: one case for each line
+  of the status table, as an author who waits and a review that failed.
+- The core: each refusal; the stop with 0, 1 and 2 steps that run, its
+  resend, and its stops for a Servo that is away; `ReadTask` with an
+  entry that comes during the read.
+- The Servo, with a real git and a local remote: two tasks of one
+  repository see no file of each other; a second step sees an
+  uncommitted file; the base is new after a push to the remote; the
+  remote has `feat/x` in place of `feat`; a failed fetch; a folder, and a
+  registration alone, that a kill cut; a filter of `.gitattributes`
+  runs; a task switches to the default branch.
+- The removal: one case for each condition, with the hidden untracked
+  file and a nested worktree of the same and of another repository, a
+  clone of a build tool that does not count, and a start during it.
+- The resume of a second step in the folder of its task, in
+  `internal/servo` with the fake harness: the script of
+  `TestTwoProcesses` has no folder.
+
+## Acceptance
+
+On one Mac, with the real harnesses: two tasks on one repository at once.
+In the first, Claude Code leaves an uncommitted file, and Codex in the
+next step reads it; the second task does not see it. A `kill -9` of the
+Servo during the second step brings it back. A stop refuses the next
+step.
+
+## Left to the builder
+
+The names of Go and Swift files, the split into files, the texts of the
+other refusals, and the order of the commits.
