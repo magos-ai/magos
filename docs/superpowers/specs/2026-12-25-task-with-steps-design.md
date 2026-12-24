@@ -72,6 +72,10 @@ M2; the owner moved #41 to M1 on 2026-12-24).
   the files. The person comes back to the same talk and goes on. The
   person stops a task by mistake, or to spend no limits now, or to plan
   the steps again or write the specification again.
+- 2026-12-25: the person always talks to one agent, the one that started
+  the task, as the agent of a project. It runs the task, and the harness
+  sessions of the steps are its hands. The person comes back through the
+  project: its agent, and the tasks in the panel on the right.
 
 ## Goals
 
@@ -170,9 +174,12 @@ For the folder of a repository:
   has not ended, and keeps its session. The task takes no new step until
   it goes on. Then each paused step goes on in its own harness session,
   with its whole talk.
-- A message of the person to a paused step wakes that step alone. So the
-  person can talk over a new plan while no other work runs. An answer to
-  an open question wakes nothing: it is kept, and the step gets it when
+- A message wakes only the session that it goes to. The person writes to
+  the agent of the task, so that agent answers in a paused task while no
+  step runs, and the two can talk over a new plan. The protocol does not
+  know which session is the talk of the agent: #15 and #41 decide how the
+  agent runs, as a harness session or in another way. An answer to an
+  open question wakes nothing: it is kept, and the session gets it when
   it goes on.
 - **The end of a task.** A session of a real harness does not end after
   its turn: it waits for the person until a stop (ADR 0012). So a task
