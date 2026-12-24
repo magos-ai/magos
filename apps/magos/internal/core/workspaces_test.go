@@ -315,12 +315,12 @@ func TestDispatchScope(t *testing.T) {
 				clone = &address
 			}
 			same(t, sv.next(), protocol.Start{ID: d.ID, Session: *r.Session, Harness: "script", Prompt: "[]",
-				Repository: wantRepo, Connector: d.Connector, Clone: clone})
+				Repository: wantRepo, Connector: d.Connector, Clone: clone, Task: r.Session})
 
 			es := finalLog(t, dir, stop)
 			require.Equal(t, "ServoConnected Dispatched", kinds(es), "log, want one dispatched")
 			want := protocol.Dispatched{Command: d.ID, Servo: v, Harness: "script", Prompt: "[]",
-				Project: d.Project, Workspace: d.Workspace, Repository: wantRepo, Connector: d.Connector}
+				Project: d.Project, Workspace: d.Workspace, Repository: wantRepo, Connector: d.Connector, Task: r.Session}
 			if row.wantW != "" {
 				want.Workspace = l.ref(row.wantW)
 			}
@@ -355,7 +355,7 @@ func TestDispatchAfterTheGrant(t *testing.T) {
 	require.NotNil(t, r.Session, "the session after the grant")
 	clone, _ := builtIn.cloneAddress(gh, repo)
 	same(t, sv.next(), protocol.Start{ID: d.ID, Session: *r.Session, Harness: "script", Prompt: "[]", Repository: &repo,
-		Connector: &gh, Clone: &clone})
+		Connector: &gh, Clone: &clone, Task: r.Session})
 	require.Equal(t, "ServoConnected Dispatched", kinds(finalLog(t, dir, stop)), "log, want one dispatched")
 }
 

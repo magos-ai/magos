@@ -99,6 +99,55 @@ var errUnreadable = errors.New("the core cannot read the body back")
 // body that after can give back in a line: else it returns errTooLong or
 // errUnreadable, and stores nothing.
 func (s *store) add(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry, bool, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return e, false, fmt.Errorf("add an entry: %w", err)
+	}
+	defer tx.Rollback()
+	stored, added, err := insertEntry(tx, e, servoSeq)
+	if err != nil {
+		return e, false, err
+	}
+	if servoSeq > 0 && e.Servo != nil {
+		err = raiseAcked(tx, *e.Servo, servoSeq)
+		if err != nil {
+			return e, false, err
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		return e, false, fmt.Errorf("add an entry: %w", err)
+	}
+	return stored, added, nil
+}
+
+// addAll stores the entries of one command of the core, each with a new seq,
+// in one transaction, and returns them. An entry that a unique index drops is
+// an error, and then the log takes none of them.
+func (s *store) addAll(es []protocol.LogEntry) ([]protocol.LogEntry, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, fmt.Errorf("add entries: %w", err)
+	}
+	defer tx.Rollback()
+	out := make([]protocol.LogEntry, len(es))
+	for i, e := range es {
+		var added bool
+		if out[i], added, err = insertEntry(tx, e, 0); err != nil {
+			return nil, err
+		}
+		if !added {
+			return nil, fmt.Errorf("add entry %d of %d: a unique index of the log dropped it", i+1, len(es))
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, fmt.Errorf("add entries: %w", err)
+	}
+	return out, nil
+}
+
+// insertEntry inserts e in tx, and returns it with its seq, or false when a
+// unique index drops it. servoSeq is as in add.
+func insertEntry(tx *sql.Tx, e protocol.LogEntry, servoSeq int64) (protocol.LogEntry, bool, error) {
 	body, err := protocol.MarshalBody(e.Body)
 	if err != nil {
 		return e, false, fmt.Errorf("%w: %w", errUnreadable, err)
@@ -110,32 +159,16 @@ func (s *store) add(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry, boo
 	if err != nil {
 		return e, false, err
 	}
-	var command, question any
-	switch b := e.Body.(type) {
-	case protocol.Dispatched:
-		command = b.Command.String()
-	case protocol.Sent:
-		command = b.Command.String()
-	case protocol.CancelRequested:
-		command = b.Command.String()
-	case protocol.Answered:
-		command, question = b.Command.String(), b.Question.String()
-	}
+	command, question := commandOf(e.Body)
 	var seqArg any
 	if servoSeq > 0 {
 		seqArg = servoSeq
 	}
-
-	tx, err := s.db.Begin()
-	if err != nil {
-		return e, false, fmt.Errorf("add an entry: %w", err)
-	}
-	defer tx.Rollback()
 	res, err := tx.Exec(`INSERT OR IGNORE INTO log
 		(at, servo, session, kind, body, servo_seq, command, question)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		e.At, nullable(e.Servo), nullable(e.Session), kind, string(body),
-		seqArg, command, question)
+		seqArg, nullable(command), nullable(question))
 	if err != nil {
 		return e, false, fmt.Errorf("add an entry: %w", err)
 	}
@@ -143,26 +176,37 @@ func (s *store) add(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry, boo
 	if err != nil {
 		return e, false, fmt.Errorf("add an entry: %w", err)
 	}
-	if servoSeq > 0 && e.Servo != nil {
-		err = raiseAcked(tx, *e.Servo, servoSeq)
-		if err != nil {
-			return e, false, err
-		}
-	}
-	var seq int64
-	if n > 0 {
-		if seq, err = res.LastInsertId(); err != nil {
-			return e, false, fmt.Errorf("add an entry: %w", err)
-		}
-	}
-	if err = tx.Commit(); err != nil {
-		return e, false, fmt.Errorf("add an entry: %w", err)
-	}
 	if n == 0 {
 		return e, false, nil
 	}
-	e.Seq = seq
+	if e.Seq, err = res.LastInsertId(); err != nil {
+		return e, false, fmt.Errorf("add an entry: %w", err)
+	}
 	return e, true, nil
+}
+
+// commandOf gives the command that a body of the core records, and the question
+// of an answer: nil for none.
+func commandOf(body protocol.EventBody) (command, question *uuid.UUID) {
+	switch b := body.(type) {
+	case protocol.Dispatched:
+		return &b.Command, nil
+	case protocol.Sent:
+		return &b.Command, nil
+	case protocol.CancelRequested:
+		return &b.Command, nil
+	case protocol.TaskPaused:
+		return &b.Command, nil
+	case protocol.TaskContinued:
+		return &b.Command, nil
+	case protocol.Paused:
+		return &b.Command, nil
+	case protocol.Continued:
+		return &b.Command, nil
+	case protocol.Answered:
+		return &b.Command, &b.Question
+	}
+	return nil, nil
 }
 
 // kindOf gives the kind of a body. Marshal writes the tag of a union first, so

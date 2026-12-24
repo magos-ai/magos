@@ -27,6 +27,9 @@ type servoConn struct {
 	// harnesses holds the harnesses that the hello says can take skills and
 	// plugins, nil for a build that says none.
 	harnesses *[]string
+	// tasks is true when the hello says that the Servo makes one folder for a
+	// task, and can pause a session.
+	tasks bool
 	// replayed is true once the replay after the hello has ended.
 	replayed bool
 	// drained is true once the forwards that waited at the replay have all
@@ -40,7 +43,7 @@ func (c *core) serveServo(ctx context.Context, k *conn, r *protocol.Reader, h pr
 		log.Printf("[WARN] closed: a connection: the hello of a Servo has no servo")
 		return
 	}
-	sc := &servoConn{conn: k, id: *h.Servo, live: h.Live, harnesses: h.Extensions}
+	sc := &servoConn{conn: k, id: *h.Servo, live: h.Live, harnesses: h.Extensions, tasks: h.Tasks != nil && *h.Tasks}
 	k.who = "Servo " + sc.id.String()
 	c.wg.Go(k.write)
 	defer c.servoGone(ctx, sc)
@@ -85,7 +88,12 @@ func (c *core) helloServo(sc *servoConn, h protocol.Hello) error {
 		old.close()
 	}
 	c.servos[sc.id] = sc
-	sc.send(protocol.Welcome{Version: protocol.Version, Core: c.store.coreID(), Stored: stored})
+	welcome := protocol.Welcome{Version: protocol.Version, Core: c.store.coreID(), Stored: stored}
+	if sc.tasks {
+		sessions, tasks := c.pausedOf(sc.id)
+		welcome.PausedSessions, welcome.PausedTasks = &sessions, &tasks
+	}
+	sc.send(welcome)
 	v := sc.id
 	if _, _, err := c.addEntry(protocol.LogEntry{At: now(), Servo: &v, Body: protocol.ServoConnected{Live: h.Live}}, 0); err != nil {
 		return err
@@ -163,6 +171,7 @@ func (c *core) take(sc *servoConn, ev protocol.Event) error {
 func (c *core) refusal(servo uuid.UUID, ev protocol.Event) string {
 	switch b := ev.Body.(type) {
 	case protocol.Dispatched, protocol.Sent, protocol.Answered, protocol.CancelRequested,
+		protocol.TaskPaused, protocol.TaskContinued, protocol.Paused, protocol.Continued,
 		protocol.ServoConnected, protocol.ServoLost, protocol.SessionLost:
 		return "only the core makes a " + protocol.Name(b)
 	case protocol.Ended:
