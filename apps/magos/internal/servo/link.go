@@ -275,7 +275,7 @@ func (s *servo) hello() protocol.Hello {
 			h.Live = append(h.Live, id)
 		}
 	}
-	h.Extensions = new(slices.Clone(extensionHarnesses))
+	h.Extensions, h.Tasks = new(slices.Clone(extensionHarnesses)), new(true)
 	if s.last > 0 {
 		h.Last = new(s.last)
 	}
@@ -385,6 +385,7 @@ func (s *servo) number(session uuid.UUID, body protocol.EventBody, fs ...fact) b
 		}
 		if _, end := body.(protocol.Ended); end {
 			ses.ended, rw.end = true, true
+			rw.task, rw.at = ses.run.start.Task, ev.At
 		}
 	}
 	if err := s.store.numbered(ev, rw); err != nil {

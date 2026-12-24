@@ -72,10 +72,10 @@ type servo struct {
 	gitProtocols string
 	// listWait is the longest run of the list command of a connector: 60 s.
 	listWait time.Duration
-	// mirrorMu guards mirrorLocks: the lock of each source by its link, a
-	// channel of one place, which lockSource gives.
-	mirrorMu    sync.Mutex
-	mirrorLocks map[string]chan struct{}
+	// locksMu guards locks: the lock of each mirror, clone and folder of a
+	// task by its key, a channel of one place, which lockKey gives.
+	locksMu sync.Mutex
+	locks   map[string]chan struct{}
 	// inspections has a place for each inspection that runs: one past its
 	// size waits.
 	inspections chan struct{}
@@ -162,7 +162,7 @@ func newServo(cfg Config) (*servo, error) {
 		cfg: cfg, id: id, uid: os.Getuid(), wake: make(chan struct{}, 1),
 		stopWait: 10 * time.Second, termWait: time.Second, signalWait: quitWait, goneWait: 10 * time.Millisecond, listWait: time.Minute,
 		shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh"), gitProtocols: "https",
-		mirrorLocks: map[string]chan struct{}{}, inspections: make(chan struct{}, maxInspections), treeEntries: maxTreeEntries,
+		locks: map[string]chan struct{}{}, inspections: make(chan struct{}, maxInspections), treeEntries: maxTreeEntries,
 		sessions: map[uuid.UUID]*session{}, seen: map[uuid.UUID]bool{},
 	}
 	s.start = &execStarter{usePath: s.usePath}
@@ -186,11 +186,12 @@ func newServo(cfg Config) (*servo, error) {
 
 // makeDataFolders makes the folders files, logs, repos and sessions of dir: the
 // copies of the files of the sessions, their harness logs, the clones of the
-// repositories, and the folders of the sessions with no repository. In the
+// repositories, and the folders of the tasks. In the
 // folder extensions it makes sources, the mirrors of the sources of skills
 // and plugins, and sessions and inspect, the trees of the sessions and of the
 // inspections, which each start empties first: a Servo that was killed left
-// them. It removes the clones that did not end, in repos and in sources.
+// them. It removes the clones and the worktrees that did not end, in repos, in
+// sources and in sessions.
 func makeDataFolders(dir string) error {
 	for _, sub := range []string{"extensions/sessions", "extensions/inspect"} {
 		if err := removeTree(filepath.Join(dir, sub)); err != nil {
@@ -204,7 +205,7 @@ func makeDataFolders(dir string) error {
 			return fmt.Errorf("make the folder %s: %w", sub, err)
 		}
 	}
-	for _, sub := range []string{"repos", "extensions/sources"} {
+	for _, sub := range []string{"repos", "sessions", "extensions/sources"} {
 		if err := removeClones(filepath.Join(dir, sub)); err != nil {
 			return err
 		}
