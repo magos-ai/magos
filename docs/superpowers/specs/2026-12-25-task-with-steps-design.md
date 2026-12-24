@@ -67,12 +67,18 @@ M2; the owner moved #41 to M1 on 2026-12-24).
 - 2026-12-25: no flow is built into Magos. The person can connect other
   skills, change a process, and use a connector as a source or as a
   target. No skill set, as craft, is part of the logic of Magos.
+- 2026-12-25: a stop of a task is a pause. Everything stays as it is and
+  nothing runs: the talk, the logs of the harnesses, the decisions and
+  the files. The person comes back to the same talk and goes on. The
+  person stops a task by mistake, or to spend no limits now, or to plan
+  the steps again or write the specification again.
 
 ## Goals
 
 - A task holds steps. Each step is one harness session.
 - All steps of a task work in one folder that no other task uses.
 - The state of a task comes from its steps.
+- The person can pause a task and go on later in the same sessions.
 - A client gets the tasks at connect, and reads the entries of one task
   apart.
 - Each session in an old log shows as a task with one step.
@@ -153,19 +159,27 @@ For the folder of a repository:
 
   | The steps | The task |
   |---|---|
+  | The task is paused, and each step has ended or is paused | paused |
   | One has an open question and has not ended | `waiting` |
   | One is `starting` or `working` | `working` |
   | The last one started is `failed` or `lost` | that status |
   | One is `waiting` | `waiting` |
   | Each one has ended | the status of the last one started |
 
+- **The pause.** A pause of a task stops the harness of each step that
+  has not ended, and keeps its session. The task takes no new step until
+  it goes on. Then each paused step goes on in its own harness session,
+  with its whole talk.
+- A message of the person to a paused step wakes that step alone. So the
+  person can talk over a new plan while no other work runs. An answer to
+  an open question wakes nothing: it is kept, and the step gets it when
+  it goes on.
 - **The end of a task.** A session of a real harness does not end after
   its turn: it waits for the person until a stop (ADR 0012). So a task
-  ends when its steps are stopped, by the person or, with #41, by the
-  plan. Magos never guesses that a task is finished.
+  ends when each of its steps is ended with `Cancel`, by the person or,
+  with #41, by the plan. A step that a new plan drops ends in the same
+  way, and the others stay. Magos never guesses that a task is finished.
 - A new step in a task whose steps have all ended makes it work again.
-- A stop of the task closes it for good: it takes no new step. More work
-  is a new task.
 
 ## The protocol
 
@@ -176,10 +190,16 @@ new message or body.
   of the step, at most 100 characters.
 - `Dispatched.task`, `Dispatched.step`, and `Start.task`.
 - `Session` gets `task`, `step`, `project`, `connector`, `repository`,
-  from `Dispatched`, and `stopped`, which `TaskStopped` sets on the
-  first session of the task.
-- `StopTask {id, task}`, and the body `TaskStopped {command}`. Its entry
-  has the first session as its session, so a read of the task gives it.
+  from `Dispatched`; `paused`; and `taskPaused`, on the first session of
+  a task. They are flags beside `status`: a new value of `Status` would
+  not decode in an older app.
+- `PauseTask {id, task}` and `ContinueTask {id, task}`. The bodies
+  `TaskPaused {command}` and `TaskContinued {command}` have the first
+  session as their session, so a read of the task gives them.
+- The bodies `Paused {command}` and `Continued {command}` in the session
+  of each step, and the forwards `Pause {id, session}` and
+  `Continue {id, session}` to its Servo. Both folds clear `paused` at a
+  `continued`, a `sent` and an `ended`.
 - `ReadTask {id, task, after}` asks for the entries of the sessions of a
   task with a number above `after`. The core answers with one
   `TaskEntry {id, entry}` for each, in their order, and then the
@@ -189,12 +209,16 @@ new message or body.
   overview. After a change, the core sends `Settings` to each Servo. A
   second client sees it at its next connect, as with the workspaces
   (ADR 0009).
-- `Hello.tasks`: a Servo says that it makes the folders of tasks.
+- `Welcome.pausedSessions` and `Welcome.pausedTasks`, for a Servo, and
+  the message `PausedTasks {tasks}` to it after a change of the second
+  list.
+- `Hello.tasks`: a Servo says that it makes the folders of tasks
+  and takes a pause.
 
 ## The core
 
 - A dispatch with a task is refused:
-  - when the task does not exist, is from an older build, or is stopped;
+  - when the task does not exist, is from an older build, or is paused;
   - when it names a place or a repository other than the task's. With
     none, it takes those of the task;
   - when it names another Servo than the one of the task: the folder is
@@ -207,12 +231,19 @@ new message or body.
   Servo". An older Servo would run two tasks in one clone, and two steps
   of a task with no repository in two folders, with no word. The app
   brings the core and the Servo in one build.
-- `StopTask` stores one `cancelRequested` for each step that has not
-  ended, each with a command id of its own, and `taskStopped` with the id
-  of the command, in one transaction of the store. So a crash leaves a
-  whole stop or none. A Servo that is away gets its stops at its next
-  connect, from `pending`, as today. A resend answers `alreadyDone`.
-- `Cancel` stays, and stops one step.
+- `PauseTask` stores `taskPaused` with the id of the command, and one
+  `paused` for each step that has not ended, each with a command id of
+  its own, in one transaction of the store. So a crash leaves a whole
+  pause or none. `ContinueTask` does the same with `taskContinued`, and
+  one `continued` for each paused step. A Servo that is away gets them at
+  its next connect, from `pending`, as a stop today. A pause of a paused
+  task pauses each step that a message woke; with none, it answers
+  `alreadyDone`, as a resend does. A pause is refused when the connected
+  Servo of a step has no `Hello.tasks`: it would skip the pause, and the
+  harness would work on.
+- A task can be paused between two steps, with none that runs. It stays
+  paused, and shows so, until it goes on.
+- `Cancel` stays: it ends one step for good, also a paused one.
 - `ReadTask` runs apart from the reader of the connection, in pages, and
   waits for room in the queue of its client, as the stream does. A new
   index on the session and the number of an entry serves it. It ends at
@@ -262,14 +293,45 @@ checked or removed, and while a session is noted in it. One lock for each
 clone holds around git in the clone. Both are the lock by key of
 `lockSource`.
 
-**A restart.** ADR 0018 holds as it is: a step that ran resumes in the
-folder of its task.
+**The pause.** It uses what ADR 0018 built: a stop of the Servo ends a
+harness with no event and keeps the run in `servo.db`, and the next start
+resumes it.
+
+- A `Pause` marks the run as paused in its row, in one transaction with
+  the `taken`, and ends the harness as a stop of the Servo does. The
+  session stays live in the hello, so the core does not call it lost.
+- A `Continue`, or a send, takes the mark away and resumes the run as
+  after a restart: `--resume` of Claude Code, `thread/resume` of Codex.
+  It waits until the harness that the pause stops is gone. After a crash
+  of the Servo, the stop of the old harness is the one of ADR 0018, with
+  its known limits.
+- The person can pause a task while the Servo is away. The Servo resumes
+  its runs at the first welcome, before it gets a `Pause`. So it first
+  marks each run of `Welcome.pausedSessions` as paused: no harness starts,
+  and no limit is spent.
+- A turn that the pause cut goes on with one message: "The person paused
+  this session, and your last turn was cut. Files can have changed since
+  then. Before you do a step again, check what you already did, such as a
+  commit, a push, a pull request or a comment. Then go on with the
+  task." A send that woke the step comes after it. A step that waited for
+  the person waits again, with no message.
+- A resume after a pause does not count for the limit of 3 quick
+  restarts.
+- A step that was paused before its harness had a session, as during the
+  clone, starts again with its prompt.
+- A stop of a paused run ends it at once, as `done` when it waited for
+  the person, else as `cancelled`.
+
+**A restart.** A step that ran resumes in the folder of its task. A
+paused step stays paused.
 
 **The removal.** The Servo looks after each welcome, after each change
 of the setting and once an hour, and only while it is connected: the
 setting can change while it is away. It removes a folder when all hold:
 
-- no session has run in it for the days of the setting. The time starts
+- its task is not paused (`pausedTasks`): a paused task keeps its folder
+  for any time, also with no step that runs;
+- each session in it has ended, for the days of the setting. The time starts
   in the transaction that ends its last session, for any cause, as a stop
   or a failure, or that drops the runs at a welcome of another core;
 - it has a repository. A folder with none can hold the only copy of a
@@ -302,18 +364,21 @@ holds.
 - The Tasks section of the inspector shows the tasks of the agent, the
   newest first, in the look of today. A task whose last step has a name
   shows it before the state: "Review · failed".
-- The tray lists the tasks that have not ended.
+- The tray lists the tasks that have not ended, the paused ones too.
 - The counts of what waits, the state of an agent and the notifications
-  stay as they are: they come from the sessions and their questions. A
+  come from the sessions and their questions, as today. A paused step
+  does not count as working or waiting, and its questions post nothing. A
   notification opens the task of its session.
+- A paused task shows "Paused" as its state, also in the tray.
 - Settings gets a pane Tasks with one pop-up, "Keep folders of finished
   tasks:", with 1 day, 7 days, 30 days and Always. Under it stands one
   line: "Magos keeps a folder with uncommitted changes." With no link to
   the core, or a core that sends no settings, the pane shows one line
   with the reason in place of the pop-up. A value that is none of the
   four shows as its number of days.
-- The button that stops a task comes with its page (#15). Until then only
-  the protocol has the stop.
+- The buttons that pause a task and go on come with its page (#15), and
+  the words "stop" in its talk with the tools of an agent (#41). Until
+  then only the protocol has them.
 
 ## What changes for the person
 
@@ -322,8 +387,13 @@ the newest default branch, not from the state of an old clone.
 
 ## Known limits
 
-- A task whose harness waits for the person keeps its folder until a
-  stop, as each session waits today.
+- A task whose steps nobody ends keeps its folder, paused or not.
+- Claude Code deletes its own sessions after a time, 30 days by default
+  (`cleanupPeriodDays`). A step that was paused for longer ends as failed
+  when it goes on. The files and the thread in Magos stay, and a new step
+  can go on from them.
+- A pause cuts a turn in the middle of a command. What the command did
+  outside the folder, as a push, stays done.
 - A full clone that a process makes under an ignored path goes with the
   folder, as the other ignored files do.
 - The tasks of one repository share its clone: a stash, the local
@@ -343,30 +413,37 @@ the newest default branch, not from the state of an old clone.
 ## The documents
 
 - A new ADR, "A task is folded from the log, and its steps share a
-  folder of the Servo".
+  folder of the Servo", with the pause.
 - ADR 0012, *Decision* and *Consequences*: the folder of a session, and
   the clone that is not disposable. ADR 0008: the fields of a session.
-  ADR 0018: the new table of `servo.db`.
-- A new PDR, "A task has steps in one folder": the status, the stop, the
+  ADR 0018: the new table of `servo.db`, and the resume after a pause.
+- A new PDR, "A task has steps in one folder": the status, the pause, the
   removal and its setting. PDR 0006: the plan of one task comes in M1.
 - `docs/ARCHITECTURE.md`: the codemap, the data folder, I-11.
 - #142 gets its answer: Terminal opens the folder of the task.
 
 ## Tests
 
-- The case files for both folds: an old session, two steps, a stop.
+- The case files for both folds: an old session, two steps, a pause
+  and the ways out of it.
 - The function that groups the sessions, in Swift: one case for each line
   of the status table, as an author who waits and a review that failed.
-- The core: each refusal; the stop with 0, 1 and 2 steps that run, its
-  resend, and its stops for a Servo that is away; `ReadTask` with an
-  entry that comes during the read.
+- The core: each refusal; the pause and the way on with 0, 1 and 2 steps
+  that run, a resend, and a Servo that is away; `ReadTask` with an entry
+  that comes during the read.
+- The pause in the Servo, for Claude Code and Codex: during a turn, at an
+  open question, after a turn, during the clone; a `Continue` before the
+  old harness is gone; a send and an answer to a paused step; a restart
+  while paused; a pause that comes while the Servo is away starts no
+  harness; a stop while paused.
 - The Servo, with a real git and a local remote: two tasks of one
   repository see no file of each other; a second step sees an
   uncommitted file; the base is new after a push to the remote; the
   remote has `feat/x` in place of `feat`; a failed fetch; a folder, and a
   registration alone, that a kill cut; a filter of `.gitattributes`
   runs; a task switches to the default branch.
-- The removal: one case for each condition, with the hidden untracked
+- The removal: one case for each condition, with a task that was paused
+  between two steps, with the hidden untracked
   file and a nested worktree of the same and of another repository, a
   clone and a submodule of a build tool that do not count, and a start
   during it.
@@ -379,8 +456,10 @@ the newest default branch, not from the state of an old clone.
 On one Mac, with the real harnesses: two tasks on one repository at once.
 In the first, Claude Code leaves an uncommitted file, and Codex in the
 next step reads it; the second task does not see it. A `kill -9` of the
-Servo during the second step brings it back. A stop refuses the next
-step.
+Servo during the second step brings it back. A pause during a turn of
+each harness ends its process; after a restart of the Mac app and the
+Servo the task is still paused; then it goes on, and the agent names what
+it was told before the pause.
 
 ## Left to the builder
 
