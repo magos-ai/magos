@@ -3,6 +3,12 @@
 - Status: accepted
 - Date: 2026-12-18
 
+## Updates
+
+- 2026-12-25 #151: Decision, *The store*. Was: "Four tables:", with no `tasks`.
+- 2026-12-25 #151: Decision, *A run*. Was: no mark of a pause in the row.
+- 2026-12-25 #151: Decision, *A resume*. Was: no resume after a pause.
+
 ## Context
 
 Until #14 the Servo kept the events that the core had not acked, and
@@ -73,7 +79,7 @@ Servo.
 
 - **The store.** `servo.db` opens through `internal/sqlite`, with the
   same open and migrations as `core.db` (ADR 0005). The migrations of
-  the Servo are in `internal/servo/migrations`. Four tables:
+  the Servo are in `internal/servo/migrations`. Five tables:
   - `queue`: each event that the core has not acked, by its number, as
     one line of the protocol;
   - `runs`: one row for each session that has not ended, as JSON;
@@ -83,7 +89,8 @@ Servo.
     `runs` with `ON DELETE CASCADE`, and the index `facts_session`
     finds the facts of a session;
   - `numbers`: one row with `last`, the highest number that the Servo
-    gave, and `core`, the id of the core whose welcome it took last.
+    gave, and `core`, the id of the core whose welcome it took last;
+  - `tasks`: one row for each task that has a folder (ADR 0019).
 
   The type `servoStore` in `store.go` is the only code that touches the
   file: `facts.go` holds no SQL.
@@ -93,7 +100,8 @@ Servo.
   harness has its own session (Claude Code from its first `init` line,
   Codex from the answer to `thread/start`), the process id of its
   harness and the start time of that process, the count of its quick
-  resumes and the time of the last one, and for the script of the tests
+  resumes and the time of the last one, whether the person paused it
+  (ADR 0019), and for the script of the tests
   the next step (`runs.go`). The rest of the state that a resume needs
   comes from the facts of the run (`facts.go`). A fact says what
   happened, and nothing of what it means:
@@ -267,6 +275,11 @@ Servo.
     reply, the answer goes to the harness as a user message, in the form
     that Codex gets.
   - A resume that the harness refuses ends the session as failed.
+  - A paused run does not resume at a start of the Servo. A `continue`
+    or a send resumes it in the same way, once its last harness is gone,
+    and with two differences: the text of a cut turn says that the
+    person paused the session, and the resume does not count for the
+    limit of 3 (ADR 0019, `pause.go`).
 - **A harness that a signal stopped**, which the Servo did not send, as
   at a restart or a logout of the Mac, waits up to `quitWait` (5 s) for
   the stop of the Servo. Such a harness ended by the signal, or exited

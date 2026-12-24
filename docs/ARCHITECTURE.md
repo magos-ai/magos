@@ -27,9 +27,10 @@ and pinned at a commit; the Servo fetches and inspects a link, and a
 Claude Code session gets the items of its place and nothing of the
 person's own install (ADR 0017). The Servo runs Claude Code sessions,
 isolated from the person's own setup, and Codex sessions, with the
-person's own setup of Codex, in a folder of their own or in the
-Servo's clone of their repository (ADR 0012), and scripted sessions
-for the tests. The Servo keeps its runs, and the events that the core
+person's own setup of Codex (ADR 0012), and scripted sessions for the
+tests. A session is a step of a task: the steps of one task share one
+folder, a git worktree when the task has a repository, and the person
+can pause a task and go on later (ADR 0019). The Servo keeps its runs, and the events that the core
 has not acked, in SQLite, and at its start it resumes each run that a
 restart cut (ADR 0018). The Mac app
 holds `magos` as its helper, and at its start registers the core and
@@ -59,13 +60,18 @@ and in the centre (ADR 0013).
     of the questions of both;
     `process.go` starts a harness process with the login `PATH` and
     reads its lines; `command.go` runs a command in a process group of
-    its own; `folder.go` gives the folder of a session, and `clone.go`
-    clones its repository; `list.go` runs the list command of a
+    its own; `folder.go` gives the folder of a session, `worktree.go`
+    makes the folder of a task, `clone.go` clones its repository,
+    `sweep.go` removes the folder of a finished task, `store_tasks.go`
+    keeps the row of each folder, and `pause.go` pauses a run and goes on
+    in it (ADR 0019); `list.go` runs the list command of a
     connector; and
     `script.go` is the scripted harness of the tests. In the core,
     `extensions.go` runs the commands of the library,
     `store_extensions.go` keeps its table, and `inspect.go` forwards an
-    inspection to a Servo. In the Servo, `git.go` runs git,
+    inspection to a Servo; `tasks.go` checks a step of a task and pauses
+    a task, `read_task.go` sends the entries of one, `settings.go`
+    changes the settings, and `store_tasks.go` holds the SQL of both. In the Servo, `git.go` runs git,
     `extensions.go` keeps the mirrors and writes a tree, `tree.go` reads
     a tree, and `inspect.go` answers an inspection; `store.go` keeps
     `servo.db`, `runs.go` holds the row of a run, `facts.go` holds the
@@ -74,9 +80,10 @@ and in the centre (ADR 0013).
     left, and `procstart_darwin.go` and `procstart_linux.go` read the
     start time of a process (ADR 0018).
     The data folder of the Servo holds its `id`, `servo.db`, the `files`
-    and the harness `logs` of the sessions, the folders of the sessions
+    and the harness `logs` of the sessions, the folders of the tasks
     in `sessions`, the clones of the repositories in
-    `repos/<connector>/<path>` (ADR 0012), and the mirrors and the trees
+    `repos/<connector>/<path>`, which hold the branches of those folders
+    (ADR 0012, ADR 0019), and the mirrors and the trees
     of the library in `extensions`. The core embeds its connectors in
     `internal/core/connectors.json` (ADR 0009). `internal/sqlite` opens
     a SQLite file and runs its migrations, for `core.db` and `servo.db`
@@ -120,7 +127,7 @@ and in the centre (ADR 0013).
     the groups of the contents (`Contents.swift`), import no SwiftUI.
     `Settings/` holds the Settings window, and the text size of the
     content (`TextSize.swift`): its steps, its one modifier, the grey of
-    a secondary line and its commands.
+    a secondary line and its commands. Its pane Tasks is `TasksPane.swift`.
     `Characters/` plays the Rive characters: `CharacterTheme.swift`
     loads the built-in theme, whose two files `flame/` links from
     `themes/flame/`, `AgentCharacter.swift` is the view of one
@@ -132,7 +139,8 @@ and in the centre (ADR 0013).
     made from its sessions (`AgentStatus.swift`). `Sessions/` holds
     `SessionStore.swift`, the state of the sessions and of the Servos
     online that the views, the badge and `Notifier.swift` read, and the
-    row of a task in the inspector. `CoreLink.swift` is its one connection to the
+    list and the row of a task in the inspector (`TaskList.swift`,
+    `TaskRow.swift`). `CoreLink.swift` is its one connection to the
     core, and it gives the answer of an inspection to the library. `Notices.swift` decides which questions `Notifier.swift` posts
     and takes away, apart from the calls to macOS, so that `Tests/` can
     test it. It depends on
@@ -147,8 +155,9 @@ and in the centre (ADR 0013).
     in `refused.jsonl`; the recorded cases, entries in and state out, in
     `cases/`; and the
     Swift package `MagosProtocol`, with the Swift types generated from
-    the schema (ADR 0004) and two files by hand: `Fold.swift`, the
-    same fold as `fold.go`, and `LineCutter.swift`, which cuts a stream
+    the schema (ADR 0004) and three files by hand: `Fold.swift`, the
+    same fold as `fold.go`, `TaskSummary.swift`, which groups the
+    sessions into tasks (ADR 0019), and `LineCutter.swift`, which cuts a stream
     into lines as `line.go` reads them.
 - `themes/`: the themes that this repository ships, as data (ADR 0007).
   `themes/flame/` is the built-in theme: its Rive source `scene.rml`,
@@ -271,6 +280,9 @@ that touches `servo.db` (ADR 0018). Both open their file through
   `apps/magos/internal/core/connectors.json`.
   Check: grep `[Gg]it[Hh]ub([^.]|$)` in `apps/magos` `apps/mac/Sources` except `apps/magos/internal/core/connectors.json` `apps/magos/internal/core/connectors_test.go` `apps/magos/internal/servo/testdata`.
   ADR: 0009.
+- **I-11.** No Go code outside the tests names a skill set.
+  Check: grep `[Cc]raft` in `apps/magos` except `apps/magos/AGENTS.md` `apps/magos/.golangci.yml` `apps/magos/internal/core/extensions_test.go` `apps/magos/internal/servo/claude_codex_review_test.go`.
+  ADR: 0019.
 
 ## Limits of decomposition
 
@@ -296,3 +308,4 @@ None yet: the code is too small to set them from its own sizes.
 - [0016 Which motion of the apps Rive draws](adr/0016-which-motion-of-the-apps-rive-draws.md)
 - [0017 How a session gets the skills and plugins of Magos's library](adr/0017-how-a-session-gets-skills-and-plugins.md)
 - [0018 The Servo keeps its runs and its events with no ack in SQLite, and resumes its runs at its start](adr/0018-how-the-servo-resumes-its-runs-after-a-restart.md)
+- [0019 A task is folded from the log, and its steps share a folder of the Servo](adr/0019-tasks-and-steps.md)

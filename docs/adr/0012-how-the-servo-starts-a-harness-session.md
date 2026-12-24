@@ -62,6 +62,9 @@
 - 2026-12-18 #14: Options considered. Two options added: `--session-id` at each start, and a harness that a signal ended that fails at once.
 - 2026-12-18 #14: Decision, *Every harness*. One bullet added: the next start of the Servo stops the group of each harness that a dead Servo left, and then resumes its run.
 - 2026-12-18 #14: Decision, *Codex*. One sentence added: a resume sends `thread/resume` in place of `thread/start`.
+- 2026-12-25 #151: Decision, *Every harness*. Was: "A session with no repository runs in a new folder of its own, `<servo data>/sessions/<session id>`, mode 0700. It stays after the session ends. A session with a repository runs in its clone, `<servo data>/repos/<connector>/<path>` (#37).", "A later session of the repository uses the clone as it is. The clone is disposable: when the person deletes it, the next session clones again." and no pause.
+- 2026-12-25 #151: Consequences. Was: "Two sessions of one repository share one clone until craft makes a worktree."
+- 2026-12-25 #151: Options considered. One option added: a session of a repository in the clone itself.
 
 ## Context
 
@@ -137,6 +140,10 @@ and its socket (ADR 0003).
   the person then keeps a folder for each repository on each computer,
   and a session works in the person's own working tree. The person
   names a repository, and the Servo clones it into its data.
+- A session of a repository in the clone of the Servo itself, as #37
+  chose: dropped in #151, as two works on one repository then see the
+  files of each other. The clone stays, and each task gets a worktree of
+  it (ADR 0019).
 - `--session-id <session id>` at each start of Claude Code, as #10
   chose: dropped in #14 for a resume. Claude Code refuses a
   `--session-id` that is in use, so a resume reads the session again
@@ -163,17 +170,19 @@ We will start each harness session this way.
   gives the command line, turns each line of stdout into events, writes
   the sends and replies of the person, and interrupts a turn. A line
   can end the session as failed.
-- A session with no repository runs in a new folder of its own,
-  `<servo data>/sessions/<session id>`, mode 0700. It stays after the
-  session ends. A session with a repository runs in its clone,
-  `<servo data>/repos/<connector>/<path>` (#37). The first session of a
-  repository clones it with `git clone` from the address that the core
+- A session runs in the folder of its task,
+  `<servo data>/sessions/<task id>`, mode 0700, which each step of the
+  task shares (ADR 0019). With no repository it starts empty. With one,
+  it is a git worktree of the clone of the repository,
+  `<servo data>/repos/<connector>/<path>` (#37). A run of an older build
+  has no task, and keeps its folder. The first task of a repository
+  clones it with `git clone` from the address that the core
   sends in `Start` (ADR 0009), into a folder `repos/.clone-<id>` that
   the Servo then renames. So a stop or a failure leaves no half clone,
-  and two first sessions at once end in one clone; the Servo removes an
-  old `.clone-*` at its start. A later session of the repository uses
-  the clone as it is. The clone is disposable: when the person deletes
-  it, the next session clones again. A folder there with no `.git` ends
+  and two first tasks at once end in one clone; the Servo removes an
+  old `.clone-*` at its start. A later task fetches
+  the default branch into the clone. The clone is not disposable: it
+  holds the commits and the branches of each task folder. A folder there with no `.git` ends
   the session as failed, and so does a link on its path: a repository
   can commit a link to the clone of another repository, which the grant
   does not cover. git runs with `GIT_TERMINAL_PROMPT=0` and
@@ -212,6 +221,8 @@ We will start each harness session this way.
   stop or by itself, its group gets SIGTERM, when none went out, and
   SIGKILL 1 s after the SIGTERM, so that its processes can clean up: no
   process that stays in the group outlives its session.
+- A pause ends the harness as a stop of the Servo does, with no event,
+  and the run goes on later as after a restart (ADR 0019).
 - When the Servo dies with no stop, the next start of the Servo stops
   the group of each harness that it left, by the record of its process
   id and its start time, and then resumes its run (ADR 0018).
@@ -321,8 +332,9 @@ Bad: the repository's own setup loads: its `CLAUDE.md`, its skills, its
 hooks and its `.mcp.json`. A new source of plugin in a Claude Code
 release ends sessions as failed, visibly, until the check knows it.
 Only the plan login is checked: a login through the API has no run yet.
-Two sessions of one repository share one clone until
-craft makes a worktree. A clone of a private repository needs the
+The tasks of one repository share its clone, so a stash, the local
+branches and the git config are common to them, and when the person
+deletes the clone, their folders stop working (ADR 0019). A clone of a private repository needs the
 person's credential helper of git, as `gh auth setup-git` writes; with
 none, it fails with "terminal prompts disabled". A grant of an owner
 covers each repository of it, also one made later, so the setup of a
