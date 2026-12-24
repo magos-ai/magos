@@ -76,6 +76,10 @@ func writeSwift(s schema) []byte {
 		params := make([]string, len(t.Value))
 		for i, f := range t.Value {
 			params[i] = swiftName(f.Name) + ": " + swiftType(f.Value)
+			if strings.HasSuffix(f.Value, "?") {
+				// A new optional field changes no call that has no use for it.
+				params[i] += " = nil"
+			}
 			p("  public var %s\n", params[i])
 		}
 		p("\n  public init(%s) {\n", strings.Join(params, ", "))
@@ -88,7 +92,7 @@ func writeSwift(s schema) []byte {
 	for _, u := range s.Unions {
 		p("\npublic enum %s: Codable, Sendable, Equatable {\n", u.Name)
 		for _, c := range u.Value.Cases {
-			p("  case %s(%s)\n", c.Name, c.Value)
+			p("  case %s(%s)\n", swiftName(c.Name), c.Value)
 		}
 		p(swiftDecode, u.Value.Tag)
 		for _, c := range u.Value.Cases {
@@ -103,10 +107,10 @@ func writeSwift(s schema) []byte {
 	return b.Bytes()
 }
 
-// swiftName writes a field name as a Swift identifier: a keyword that a
-// field uses gets backticks.
+// swiftName writes the name of a field or of a case as a Swift identifier: a
+// keyword that one of them uses gets backticks.
 func swiftName(n string) string {
-	if n == "extension" {
+	if n == "extension" || n == "continue" {
 		return "`" + n + "`"
 	}
 	return n

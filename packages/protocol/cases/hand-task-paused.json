@@ -1,0 +1,31 @@
+{
+  "entries": [
+    {"seq": 1, "at": 1795873000000, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000011", "body": {"kind": "dispatched", "command": "019ac6a0-0000-7000-8000-0000000000c1", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "prompt": "Fix the build", "task": "019ac6a0-0000-7000-8000-000000000011"}},
+    {"seq": 2, "at": 1795873000100, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000012", "body": {"kind": "dispatched", "command": "019ac6a0-0000-7000-8000-0000000000c2", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "prompt": "Review the change", "task": "019ac6a0-0000-7000-8000-000000000011"}},
+    {"seq": 3, "at": 1795873000200, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000013", "body": {"kind": "dispatched", "command": "019ac6a0-0000-7000-8000-0000000000c3", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "prompt": "Another task", "task": "019ac6a0-0000-7000-8000-000000000013"}},
+    {"seq": 4, "at": 1795873000300, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000011", "body": {"kind": "started", "harness": "claude", "model": "sonnet"}},
+    {"seq": 5, "at": 1795873000400, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000012", "body": {"kind": "started", "harness": "claude", "model": "sonnet"}},
+    {"seq": 6, "at": 1795873000500, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000013", "body": {"kind": "started", "harness": "claude", "model": "sonnet"}},
+    {"seq": 7, "at": 1795873000600, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000011", "body": {"kind": "question", "id": "019ac6a0-0000-7000-8000-0000000000d1", "header": "Way", "text": "Which way?", "form": {"kind": "text"}, "secret": false, "attachments": []}},
+    {"seq": 8, "at": 1795873000700, "session": "019ac6a0-0000-7000-8000-000000000011", "body": {"kind": "taskPaused", "command": "019ac6a0-0000-7000-8000-0000000000c4"}},
+    {"seq": 9, "at": 1795873000800, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000011", "body": {"kind": "paused", "command": "019ac6a0-0000-7000-8000-0000000000c5"}},
+    {"seq": 10, "at": 1795873000900, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000012", "body": {"kind": "paused", "command": "019ac6a0-0000-7000-8000-0000000000c6"}},
+    {"seq": 11, "at": 1795873001000, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000012", "body": {"kind": "sent", "command": "019ac6a0-0000-7000-8000-0000000000c7", "text": "go on"}},
+    {"seq": 12, "at": 1795873001100, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000011", "body": {"kind": "answered", "command": "019ac6a0-0000-7000-8000-0000000000c8", "question": "019ac6a0-0000-7000-8000-0000000000d1", "options": [], "text": "Left"}},
+    {"seq": 13, "at": 1795873001200, "session": "019ac6a0-0000-7000-8000-000000000013", "body": {"kind": "taskPaused", "command": "019ac6a0-0000-7000-8000-0000000000c9"}},
+    {"seq": 14, "at": 1795873001300, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000013", "body": {"kind": "paused", "command": "019ac6a0-0000-7000-8000-0000000000ca"}},
+    {"seq": 15, "at": 1795873001400, "session": "019ac6a0-0000-7000-8000-000000000013", "body": {"kind": "taskContinued", "command": "019ac6a0-0000-7000-8000-0000000000cb"}},
+    {"seq": 16, "at": 1795873001500, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000013", "body": {"kind": "continued", "command": "019ac6a0-0000-7000-8000-0000000000cc"}},
+    {"seq": 17, "at": 1795873001600, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000014", "body": {"kind": "dispatched", "command": "019ac6a0-0000-7000-8000-0000000000cd", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "prompt": "A paused step that ends", "task": "019ac6a0-0000-7000-8000-000000000014"}},
+    {"seq": 18, "at": 1795873001700, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000014", "body": {"kind": "paused", "command": "019ac6a0-0000-7000-8000-0000000000ce"}},
+    {"seq": 19, "at": 1795873001800, "servo": "019ac6a0-0000-7000-8000-000000000001", "session": "019ac6a0-0000-7000-8000-000000000014", "body": {"kind": "ended", "outcome": "cancelled", "text": "stopped"}}
+  ],
+  "overview": {
+    "sessions": [
+      {"id": "019ac6a0-0000-7000-8000-000000000011", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "working", "connected": true, "title": "Fix the build", "startedAt": 1795873000000, "questions": [], "model": "sonnet", "task": "019ac6a0-0000-7000-8000-000000000011", "paused": true, "taskPaused": true},
+      {"id": "019ac6a0-0000-7000-8000-000000000012", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "working", "connected": true, "title": "Review the change", "startedAt": 1795873000100, "questions": [], "model": "sonnet", "task": "019ac6a0-0000-7000-8000-000000000011"},
+      {"id": "019ac6a0-0000-7000-8000-000000000013", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "working", "connected": true, "title": "Another task", "startedAt": 1795873000200, "questions": [], "model": "sonnet", "task": "019ac6a0-0000-7000-8000-000000000013"},
+      {"id": "019ac6a0-0000-7000-8000-000000000014", "servo": "019ac6a0-0000-7000-8000-000000000001", "harness": "claude", "status": "cancelled", "connected": true, "title": "A paused step that ends", "startedAt": 1795873001600, "questions": [], "endedAt": 1795873001800, "task": "019ac6a0-0000-7000-8000-000000000014"}
+    ]
+  }
+}

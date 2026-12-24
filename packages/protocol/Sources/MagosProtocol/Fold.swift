@@ -12,7 +12,9 @@ public func fold(_ overview: Overview, _ entry: LogEntry) -> Overview {
           id: id, servo: body.servo, harness: body.harness, status: .starting,
           connected: true, questions: [], lastStep: nil, title: firstLine(body.prompt),
           model: nil, startedAt: entry.at, endedAt: nil, workspace: body.workspace,
-          agent: body.agent))
+          agent: body.agent, project: body.project, connector: body.connector,
+          repository: body.repository, task: body.task, step: body.step, paused: nil,
+          taskPaused: nil))
     }
 
   case .servoLost, .servoConnected:
@@ -57,6 +59,16 @@ private func foldSession(_ session: inout Session, _ body: EventBody, at: Int) {
     if session.questions.isEmpty {
       session.status = .working
     }
+    // A message wakes a paused session.
+    session.paused = nil
+  case .taskPaused:
+    session.taskPaused = true
+  case .taskContinued:
+    session.taskPaused = nil
+  case .paused:
+    session.paused = true
+  case .continued:
+    session.paused = nil
   case .ended(let body):
     switch body.outcome {
     case .done: session.status = .done
@@ -67,6 +79,7 @@ private func foldSession(_ session: inout Session, _ body: EventBody, at: Int) {
     // session keeps them: its run can resume and take the answer (#14).
     session.questions = []
     session.endedAt = at
+    session.paused = nil
   case .sessionLost:
     session.status = .lost
     session.endedAt = at
