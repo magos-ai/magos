@@ -184,7 +184,9 @@ We will keep a library in the core and let the Servo fetch it.
     `GIT_TERMINAL_PROMPT=0`, in a session of its own, with `--` before a
     source and `--end-of-options` before a ref or a commit, for at most 2
     minutes. A stop or the limit sends SIGTERM to the group of git, and
-    SIGKILL 1 s later. `GIT_NO_REPLACE_OBJECTS=1`
+    SIGKILL 1 s later. After each run that can fetch into a mirror, the
+    Servo removes the `objects/pack/tmp_*` that a stopped fetch leaves, as no
+    maintenance of git does it. `GIT_NO_REPLACE_OBJECTS=1`
     keeps a `refs/replace` of the source off a pinned commit, and
     `attr.tree` set to the empty tree keeps the attributes of a tree of
     the source out of each run: git 2.43 to 2.45.2 read them from `HEAD`
@@ -199,9 +201,11 @@ We will keep a library in the core and let the Servo fetch it.
   - A ref is not empty, does not start with `-`, has no space or control
     character. A commit and a `from` are 40 or 64 lower-case hex digits.
   - A commit must be a commit: `cat-file -t` says `commit`. The Servo finds
-    the tree of the path with `cat-file --batch-check` before the write.
-    Only an answer of git says that a commit or a folder is missing: a
-    timeout or a source out of reach gives its own error.
+    the tree of the path with `cat-file --batch-check` before the write, and
+    takes only an object of the type `tree`: the entry of a folder can name a
+    commit, whose whole history the fetch of the blobs would bring. Only an
+    answer of git says that a commit or a folder is missing: a timeout or a
+    source out of reach gives its own error.
   - The Servo refuses a tree with a path part that is `.git` in any
     case, also after the code points that HFS+ drops are removed, as
     git's `is_hfs_dotgit` lists them: a `.git/config` can name a

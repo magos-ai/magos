@@ -276,7 +276,8 @@ func (s *servo) folderTrees(ctx context.Context, mirror, path string, commits ..
 	for _, c := range commits {
 		in.WriteString(c + ":" + path + "\n")
 	}
-	err := s.git.run(ctx, mirror, gitIO{in: strings.NewReader(in.String()), out: &out}, "cat-file", "--batch-check=%(objectname)")
+	err := s.git.run(ctx, mirror, gitIO{in: strings.NewReader(in.String()), out: &out},
+		"cat-file", "--batch-check=%(objecttype) %(objectname)")
 	if err != nil {
 		return nil, err
 	}
@@ -285,10 +286,14 @@ func (s *servo) folderTrees(ctx context.Context, mirror, path string, commits ..
 		return nil, fmt.Errorf("git cat-file gave %d answers for %d commits", len(trees), len(commits))
 	}
 	for i, t := range trees {
-		// The other answer is "<name> missing".
-		if !commitPattern.MatchString(t) {
-			trees[i] = ""
+		// The other answers are "<name> missing", and the type and the id of
+		// an object that is no tree: the entry of a folder can name a commit,
+		// and a walk of it would go through its whole history.
+		id, isTree := strings.CutPrefix(t, "tree ")
+		if !isTree || !commitPattern.MatchString(id) {
+			id = ""
 		}
+		trees[i] = id
 	}
 	return trees, nil
 }

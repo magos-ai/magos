@@ -1,7 +1,9 @@
 package servo
 
 import (
+	"bytes"
 	"cmp"
+	"compress/zlib"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -734,6 +736,88 @@ func TestTreeOfACommitWithNoRef(t *testing.T) {
 	repo.git("reset", "-q", "--hard", first)
 	_, err := repo.treeOf(gitServo(t, repo.allowFile), lost, "")
 	require.EqualError(t, err, "the source has no commit "+lost)
+}
+
+// An entry of a folder that names a commit is no folder: the list of the
+// tree would hold the files of that commit alone, and the fetch of its blobs
+// would bring the ones of its whole history.
+func TestTreeOfAFolderThatIsACommit(t *testing.T) {
+	repo := gitRepo(t)
+	repo.commit(map[string]string{"SKILL.md": demoSkill})
+	inner := repo.commit(map[string]string{"SKILL.md": demoSkill + "two\n"})
+	s := gitServo(t, repo.allowFile)
+	_, err := s.mirror(t.Context(), repo.url, false)
+	require.NoError(t, err)
+	// The git of a source gives no such tree, but another server can: it goes
+	// into the mirror itself.
+	mirror := "--git-dir=" + mirrorPath(s, repo.url)
+	id, err := hex.DecodeString(inner)
+	require.NoError(t, err)
+	tree := repo.gitIn("40000 skill\x00"+string(id), mirror, "hash-object", "-t", "tree", "--literally", "-w", "--stdin")
+	commit := repo.git(mirror, "commit-tree", "-m", "a commit", tree)
+	dir, err := repo.treeOf(s, commit, "skill")
+	require.EqualError(t, err, "the commit has no folder skill")
+	assert.NoDirExists(t, dir)
+	assert.Equal(t, 1, packsOf(t, s, repo.url), "the clone alone")
+}
+
+// A fetch into a mirror that stops in the middle of a pack leaves no part of
+// it: nothing else would ever remove it. So do the fetch of blobs, the one
+// of a mirror, and the one that git makes by itself for a diff.
+func TestStoppedFetchLeavesNoPart(t *testing.T) {
+	// A pack of one blob of 1 MiB, cut after 256 KiB: git sends a shorter
+	// start only some seconds later.
+	var pack bytes.Buffer
+	pack.WriteString("PACK\x00\x00\x00\x02\x00\x00\x00\x01\xb0\x80\x80\x04")
+	w, err := zlib.NewWriterLevel(&pack, zlib.NoCompression)
+	require.NoError(t, err)
+	_, err = w.Write(make([]byte, 1<<20))
+	require.NoError(t, err)
+	part := filepath.Join(t.TempDir(), "part")
+	require.NoError(t, os.WriteFile(part, pack.Bytes()[:256<<10], 0o600))
+	for _, tc := range []struct {
+		name string
+		run  func(ctx context.Context, s *servo, m string, repo *testRepo, first, last string) error
+	}{
+		{"the blobs of a tree", func(ctx context.Context, s *servo, m string, repo *testRepo, first, _ string) error {
+			return s.writeTree(ctx, m, protocol.Extension{Source: repo.url, Commit: first}, filepath.Join(repo.t.TempDir(), "tree"))
+		}},
+		{"the mirror", func(ctx context.Context, s *servo, _ string, repo *testRepo, _, _ string) error {
+			repo.commit(map[string]string{"a.txt": "three\n"})
+			_, err := s.mirror(ctx, repo.url, true)
+			return err
+		}},
+		{"a diff", func(ctx context.Context, s *servo, m string, repo *testRepo, first, last string) error {
+			_, _, err := s.diff(ctx, m, protocol.Inspect{Source: repo.url, From: &first}, last)
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := gitRepo(t)
+			first := repo.commit(map[string]string{"a.txt": "one\n"})
+			last := repo.commit(map[string]string{"a.txt": "two\n"})
+			s := gitServo(t, repo.allowFile)
+			m, err := s.mirror(t.Context(), repo.url, false)
+			require.NoError(t, err)
+			// From now on, the source sends the start of a pack, and then
+			// nothing.
+			hook := fakeShell(t, "cat "+part+"\nexec sleep 30")
+			require.NoError(t, os.WriteFile(os.Getenv("GIT_CONFIG_GLOBAL"), []byte("[uploadpack]\n\tpackObjectsHook = "+hook+"\n"), 0o600))
+			parts := func() []string {
+				got, err := filepath.Glob(filepath.Join(m, "objects", "pack", "tmp_*"))
+				require.NoError(t, err)
+				return got
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			done := make(chan error, 1)
+			go func() { done <- tc.run(ctx, s, m, repo, first, last) }()
+			require.Eventually(t, func() bool { return len(parts()) > 0 }, waitLimit, 10*time.Millisecond, "the pack comes")
+			cancel()
+			require.ErrorIs(t, <-done, context.Canceled)
+			assert.Empty(t, parts())
+		})
+	}
 }
 
 // With the source out of reach, what the mirror lacks gives the error of

@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -112,6 +113,9 @@ func (g *gitRunner) run(ctx context.Context, gitDir string, std gitIO, args ...s
 			log.Printf("[WARN] end the group of git %s: %v", sub, kerr)
 		}
 	}
+	if gitDir != "" && allow != "" {
+		removePackParts(gitDir)
+	}
 	if err == nil {
 		return nil
 	}
@@ -125,6 +129,25 @@ func (g *gitRunner) run(ctx context.Context, gitDir string, std gitIO, args ...s
 	}
 	line := strings.TrimSpace(stderr.String())
 	return &gitError{sub: sub, line: cmp.Or(line[strings.LastIndexByte(line, '\n')+1:], exit.Error())}
+}
+
+// removePackParts removes the parts of packs in the mirror gitDir: a fetch
+// that stops leaves its part, and no run of git cleans a mirror up. It runs
+// after each run that can fetch, also one that ends well, so it takes what a
+// killed Servo left too. The caller of run holds the lock of the source, and
+// the group of git has ended, so no fetch of this Servo still writes one.
+func removePackParts(gitDir string) {
+	dir := filepath.Join(gitDir, "objects", "pack")
+	entries, err := os.ReadDir(dir)
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "tmp_") {
+			err = errors.Join(err, os.Remove(filepath.Join(dir, e.Name())))
+		}
+	}
+	if err != nil {
+		// The error to give is the one of git: the next fetch tries again.
+		log.Printf("[WARN] remove the parts of packs: %v", err)
+	}
 }
 
 // output runs git as run does, and gives its stdout with no white space at
