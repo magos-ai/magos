@@ -277,10 +277,11 @@ setting can change while it is away. It removes a folder when all hold:
 - `git status` shows no changed and no untracked file, with
   `status.showUntrackedFiles=normal` given on the command line: the
   config of the person can hide untracked files;
-- no other worktree is inside it, of any repository: no file with the
-  name `.git` below its top. A process can make one under an ignored
-  path, and git does not show it. A folder with the name `.git` is a
-  clone, as a build tool makes for its packages, and does not count;
+- no other worktree is inside it, of any repository: no file `.git`
+  below its top whose git folder holds a `commondir`. A process can make
+  one under an ignored path, and git does not show it. A clone and a
+  submodule have no `commondir` and do not count: `apps/mac/.build` holds
+  two of each, from its Swift packages;
 - `HEAD` is on a branch, or is a commit that a branch or a remote branch
   holds.
 
@@ -367,7 +368,8 @@ the newest default branch, not from the state of an old clone.
   runs; a task switches to the default branch.
 - The removal: one case for each condition, with the hidden untracked
   file and a nested worktree of the same and of another repository, a
-  clone of a build tool that does not count, and a start during it.
+  clone and a submodule of a build tool that do not count, and a start
+  during it.
 - The resume of a second step in the folder of its task, in
   `internal/servo` with the fake harness: the script of
   `TestTwoProcesses` has no folder.
