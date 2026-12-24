@@ -3,7 +3,7 @@
 - Date: 2026-12-25
 - Issue: #151 Keep a task in the core apart from its sessions, with
   steps that share one folder and branch
-- Status: waits for the owner's approval
+- Status: approved by the owner on 2026-12-25
 
 ## The start of the feature
 
@@ -76,6 +76,10 @@ M2; the owner moved #41 to M1 on 2026-12-24).
   the task, as the agent of a project. It runs the task, and the harness
   sessions of the steps are its hands. The person comes back through the
   project: its agent, and the tasks in the panel on the right.
+- 2026-12-25: the panel shows the open tasks always, and under them the
+  finished tasks for the days of the setting. Then a finished task is
+  only on the page of all tasks (#106, which the owner moved to M1). So
+  one setting holds for the panel and for the folder.
 
 ## Goals
 
@@ -210,7 +214,8 @@ new message or body.
 - `ReadTask {id, task, after}` asks for the entries of the sessions of a
   task with a number above `after`. The core answers with one
   `TaskEntry {id, entry}` for each, in their order, and then the
-  `CommandResult`. The client merges them with its stream by the number.
+  `CommandResult`. The client merges them with its stream by the number,
+  once it has the page of a task (#15).
 - `Settings {keepTaskDays}`, `ChangeSettings {id, settings}`, and
   `Welcome.settings`, for a Servo and for a client that asks for the
   overview. After a change, the core sends `Settings` to each Servo. A
@@ -225,7 +230,8 @@ new message or body.
 ## The core
 
 - A dispatch with a task is refused:
-  - when the task does not exist, is from an older build, or is paused;
+  - when the task does not exist, is from an older build, or is paused.
+    A pause of a task from an older build is refused too;
   - when it names a place or a repository other than the task's. With
     none, it takes those of the task;
   - when it names another Servo than the one of the task: the folder is
@@ -275,19 +281,28 @@ id>`, mode 0700: the path of a session with no repository today.
      good, as when `feat` became `feat/x` on the remote;
   3. detach the `HEAD` of the clone, when no older run works in it, so
      that a task can switch to the default branch;
-  4. `git worktree add --detach` at the fetched commit.
+  4. `git worktree add --detach` at the fetched commit, under a temporary
+     name in `sessions`, and then `git worktree move` to the folder.
+
+  So a folder of a task that exists is whole, and Magos never removes one
+  because it looks cut. After a kill of the Servo, its git can still write
+  for some seconds: it writes into the temporary folder, which the next
+  start of the Servo removes.
 
   A git command that fails ends the step as failed with its last line: a
-  silent start on old code is worse. The commands run as the clone does
+  silent start on old code is worse. Only step 3 can fail with no harm: it
+  gives one line of the log. The commands run as the clone does
   (`runCommand`, with its environment), with a limit of 2 minutes, and
   not through `gitRunner`: its `attr.tree` turns off the filters of the
   repository, as those of LFS.
 - A row in a new table `tasks` of `servo.db` is written once the folder
   is whole: the task, its connector and repository, the time since no
   session runs in it, and whether the folder is removed.
-- A folder with no row is from a start that a kill cut. No harness ran in
-  it, so the start removes it, and adds the worktree with `-f -f`, which
-  git needs after such a cut.
+- A folder with no row stays as it is and gets its row: a kill came
+  between the two, or `servo.db` was lost, and then the folder can hold
+  work.
+- An empty repository has no commit to start from: the step ends as
+  failed, and says so.
 - A row whose folder is gone ends the step as failed, also at a resume
   whose harness has no session yet. The Servo never makes a second folder
   for a task that has a row.
@@ -296,7 +311,9 @@ id>`, mode 0700: the path of a session with no repository today.
 - A run from an older build has no `Start.task`, and keeps its folder.
 
 **The locks.** One lock for each task holds while its folder is made,
-checked or removed, and while a session is noted in it. One lock for each
+checked or removed. The removal reads inside it whether a run of the task
+exists: a start that comes later waits for the lock, and finds the folder
+removed. One lock for each
 clone holds around git in the clone. Both are the lock by key of
 `lockSource`.
 
@@ -320,7 +337,8 @@ resumes it.
   this session, and your last turn was cut. Files can have changed since
   then. Before you do a step again, check what you already did, such as a
   commit, a push, a pull request or a comment. Then go on with the
-  task." A send that woke the step comes after it. A step that waited for
+  task." A send that woke the step comes after it, under the line "The person sent
+  these messages. Some of them can be in your history already:". A step that waited for
   the person waits again, with no message.
 - A resume after a pause does not count for the limit of 3 quick
   restarts.
@@ -350,13 +368,15 @@ setting can change while it is away. It removes a folder when all hold:
   below its top whose git folder holds a `commondir`. A process can make
   one under an ignored path, and git does not show it. A clone and a
   submodule have no `commondir` and do not count: `apps/mac/.build` holds
-  two of each, from its Swift packages;
+  two of each, from its Swift packages. When the git folder is gone,
+  nobody can tell, and the folder stays;
 - `HEAD` is on a branch, or is a commit that a branch or a remote branch
   holds.
 
-It runs `git worktree remove` with the same config, never with `--force`,
-so git checks the files again. When git refuses, the folder stays, and
-the log gets one line. The commits and the branch stay in the clone.
+It notes the removal in the row first, so that a kill in the middle leaves
+no half folder to a later step. Then it runs `git worktree remove` with the same config, never with `--force`,
+so git checks the files again. When git refuses, the folder stays, the
+row says so again, and the log gets one line. The commits and the branch stay in the clone.
 Files that git ignores, as a build or an `.env`, go with the folder.
 
 A new step in a task whose folder is removed ends as failed: "Magos
@@ -368,18 +388,31 @@ the days of the setting.
 The app starts no task yet: that comes with #15. It shows what the core
 holds.
 
-- The Tasks section of the inspector shows the tasks of the agent, the
-  newest first, in the look of today. A task whose last step has a name
-  shows it before the state: "Review · failed".
+- The Tasks section of the inspector shows the open tasks of the agent,
+  those with a step that has not ended or with a pause: first those that
+  wait for the person, then those that failed, then those that work, then
+  the paused ones, and the newest first in each group. No time takes them
+  away.
+- Under it, the section Finished shows the tasks whose steps have all
+  ended, for the days of the setting after the end of the last step, the
+  last one that ended first. With Always it shows each one.
+- When finished tasks are older than that, the last row is "Show All
+  Finished Tasks", and a click shows them in place. #106 puts its page in
+  the place of this row.
+- A row keeps the look of today. A task whose last step has a name shows
+  it before the state: "Review · failed".
 - The tray lists the tasks that have not ended, the paused ones too.
 - The counts of what waits, the state of an agent and the notifications
   come from the sessions and their questions, as today. A paused step
   does not count as working or waiting, and its questions post nothing. A
   notification opens the task of its session.
-- A paused task shows "Paused" as its state, also in the tray.
-- Settings gets a pane Tasks with one pop-up, "Keep folders of finished
-  tasks:", with 1 day, 7 days, 30 days and Always. Under it stands one
-  line: "Magos keeps a folder with uncommitted changes." With no link to
+- A paused task shows "Paused" as its state, and "paused" in the tray, whose
+  state words are lower case today.
+- Settings gets a pane Tasks with one pop-up, "Keep finished tasks at
+  hand:", with 1 day, 7 days, 30 days and Always. Under it stand two
+  lines: "Then a task leaves the panel, and its folder is removed. Its
+  talk stays." and "Magos keeps a folder with uncommitted changes." With
+  no link to
   the core, or a core that sends no settings, the pane shows one line
   with the reason in place of the pop-up. A value that is none of the
   four shows as its number of days.
@@ -425,7 +458,8 @@ the newest default branch, not from the state of an old clone.
   the clone that is not disposable. ADR 0008: the fields of a session.
   ADR 0018: the new table of `servo.db`, and the resume after a pause.
 - A new PDR, "A task has steps in one folder": the status, the pause, the
-  removal and its setting. PDR 0006: the plan of one task comes in M1.
+  removal and its setting. PDR 0026: the open and the finished tasks of
+  the panel. PDR 0006: the plan of one task comes in M1.
 - `docs/ARCHITECTURE.md`: the codemap, the data folder, I-11.
 - #142 gets its answer: Terminal opens the folder of the task.
 
@@ -435,6 +469,8 @@ the newest default branch, not from the state of an old clone.
   and the ways out of it.
 - The function that groups the sessions, in Swift: one case for each line
   of the status table, as an author who waits and a review that failed.
+- The panel: the order of the open tasks, an old open task that stays, a
+  finished task before and after its days, Always.
 - The core: each refusal; the pause and the way on with 0, 1 and 2 steps
   that run, a resend, and a Servo that is away; `ReadTask` with an entry
   that comes during the read.
@@ -446,8 +482,8 @@ the newest default branch, not from the state of an old clone.
 - The Servo, with a real git and a local remote: two tasks of one
   repository see no file of each other; a second step sees an
   uncommitted file; the base is new after a push to the remote; the
-  remote has `feat/x` in place of `feat`; a failed fetch; a folder, and a
-  registration alone, that a kill cut; a filter of `.gitattributes`
+  remote has `feat/x` in place of `feat`; a failed fetch; an empty
+  repository; a folder with work and no row; a filter of `.gitattributes`
   runs; a task switches to the default branch.
 - The removal: one case for each condition, with a task that was paused
   between two steps, with the hidden untracked
