@@ -19,6 +19,13 @@ final class SessionStore {
   var linked = false
   /// The Servos that are connected to the core now.
   private(set) var online: Set<UUID> = []
+  /// The days that a finished task stays in the panel, and its folder on disk:
+  /// 0 for always. Nil before a welcome, and with a core from before #151.
+  var keepTaskDays: Int?
+  /// The choice of the person whose result has not come.
+  private(set) var chosenTaskDays: Int?
+  /// Why the core refused the last choice.
+  private(set) var keepRefusal: String?
   /// A session that the tray or a notification asks the window to open,
   /// once: the window takes it and sets it back to nil.
   var request: UUID?
@@ -68,6 +75,28 @@ final class SessionStore {
     }
     tell()
     return true
+  }
+
+  /// Sends the choice of the person for `keepTaskDays`, which changes when the
+  /// core stored it. The task ends with the result.
+  @discardableResult
+  func keepTasks(
+    days: Int, send: @escaping @MainActor (Message, UUID) async -> CommandResult
+  ) -> Task<Void, Never> {
+    chosenTaskDays = days
+    keepRefusal = nil
+    let change = ChangeSettings(id: UUID(), settings: Settings(keepTaskDays: days))
+    return Task {
+      let result = await send(.changeSettings(change), change.id)
+      switch result.outcome {
+      case .done, .alreadyDone: keepTaskDays = days
+      default: keepRefusal = result.reason ?? "The core did not change the setting."
+      }
+      // A later choice can wait for its own result.
+      if chosenTaskDays == days {
+        chosenTaskDays = nil
+      }
+    }
   }
 
   private func tell() {

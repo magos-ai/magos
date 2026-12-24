@@ -78,7 +78,7 @@ struct MainView: View {
         showsChat: agent != nil, showsSettings: agent?.main == true,
         // Each new entry makes the list again, so an idle app keeps a row
         // for longer than its days. That does no harm.
-        tasks: TaskList(taskSummaries(sessions), keepDays: 7, now: .now),
+        tasks: TaskList(taskSummaries(sessions), keepDays: store.keepTaskDays ?? 7, now: .now),
         path: $places[path: key]
       )
       // The choice to see the older tasks is of one agent.

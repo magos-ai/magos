@@ -4,7 +4,7 @@ import SwiftUI
 /// (`Helper.swift`) and connects to the core (`CoreLink.swift`). Its window
 /// shows the open workspace: its main agent and projects on the rail, the
 /// agents of a project as tabs, and an agent's tasks in the inspector; the
-/// tray shows the sessions that run. The window opens at a start by hand, and
+/// tray shows the open tasks. The window opens at a start by hand, and
 /// not at login (`AppDelegate.swift`).
 @main
 struct MagosApp: App {
@@ -33,7 +33,7 @@ struct MagosApp: App {
       TextSizeCommands()
     }
     Settings {
-      AppSettings()
+      AppSettings(store: delegate.store, send: delegate.link.send)
     }
     MenuBarExtra {
       TrayMenu(store: delegate.store)

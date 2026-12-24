@@ -176,6 +176,7 @@ final class CoreLink {
         welcomed = true
         pending.welcomed()
         store.replace(overview, stored: welcome.stored, servos: servos)
+        store.keepTaskDays = welcome.settings?.keepTaskDays
         store.connection = "Connected to the core."
         store.linked = true
         workspaces.replace(list, connectors: welcome.connectors ?? [])
