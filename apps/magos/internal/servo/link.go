@@ -135,7 +135,7 @@ func (s *servo) serve(ctx context.Context, nc net.Conn) (bool, error) {
 	c := &conn{nc: nc, w: protocol.NewWriter(nc), done: make(chan struct{})}
 	var wg sync.WaitGroup
 	defer wg.Wait()
-	// The inspections end with the connection.
+	// The inspections and the sweeper end with the connection.
 	cctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer s.gone(c)
@@ -162,7 +162,18 @@ func (s *servo) serve(ctx context.Context, nc net.Conn) (bool, error) {
 			if !s.welcome(ctx, c, m) {
 				return welcomed, nil
 			}
+			if !welcomed {
+				wg.Go(func() { s.sweeper(cctx) })
+			}
 			welcomed = true
+		case protocol.SettingsChanged:
+			s.mu.Lock()
+			s.settings(&m.Settings)
+			s.mu.Unlock()
+		case protocol.PausedTasks:
+			s.mu.Lock()
+			s.setPausedTasks(m.Tasks)
+			s.mu.Unlock()
 		case protocol.Ack:
 			s.mu.Lock()
 			s.drop(m.Seq)
@@ -211,6 +222,10 @@ func (s *servo) welcome(ctx context.Context, c *conn, w protocol.Welcome) bool {
 	c.welcomed = true
 	s.conn = c
 	s.wakeWriter()
+	s.settings(w.Settings)
+	if w.PausedTasks != nil {
+		s.setPausedTasks(*w.PausedTasks)
+	}
 	s.resumeLoaded(ctx)
 	return true
 }

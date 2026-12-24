@@ -1,0 +1,192 @@
+package servo
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+	"uuid"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/magos-ai/magos/apps/magos/internal/protocol"
+)
+
+// finishedShop is a Servo that keeps a task for 7 days, with one task of a
+// repository whose last session ended 8 days ago, and its folder.
+func finishedShop(t *testing.T) (repo *testRepo, s *servo, m protocol.Start) {
+	t.Helper()
+	repo = gitRepo(t)
+	repo.commit(map[string]string{"README.md": "# shop\n", ".gitignore": "cache/\n"})
+	s = cloneServo(t)
+	s.keepDays = new(int64(7))
+	m = stepIn(uuid.NewV7(), repo.url)
+	folderOf(t, s, m)
+	endedAgo(t, s, *m.Task, 8*24*time.Hour)
+	return repo, s, m
+}
+
+// endedAgo sets the end of the last session of the task to ago before now.
+func endedAgo(t *testing.T, s *servo, task uuid.UUID, ago time.Duration) {
+	t.Helper()
+	row, ok, err := s.store.task(task)
+	require.NoError(t, err)
+	require.True(t, ok)
+	row.ended = time.Now().Add(-ago).UnixMilli()
+	require.NoError(t, s.store.saveTask(row))
+}
+
+func TestServo_sweep_removes(t *testing.T) {
+	_, s, m := finishedShop(t)
+	dir := s.taskPath(*m.Task)
+	in := gitOf(t, dir)
+	in.git("switch", "-q", "-c", "work")
+	commit := in.commit(map[string]string{"a.txt": "a"})
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "cache"), 0o700))
+	write(t, filepath.Join(dir, "cache", "x"), "an ignored file goes too")
+	s.sweep(t.Context())
+	assert.NoDirExists(t, dir)
+	clone := gitOf(t, filepath.Join(s.cfg.Dir, "repos", "acme-git", "acme", "shop"))
+	assert.Equal(t, commit, clone.git("rev-parse", "work"), "the branch stays in the clone")
+	next := stepIn(*m.Task, *m.Clone)
+	_, err := s.sessionDir(t.Context(), next.Session, next)
+	require.EqualError(t, err, removedText(7))
+	s.sweep(t.Context())
+}
+
+func TestServo_sweep_keeps(t *testing.T) {
+	// nested adds a worktree of the repository at from under the ignored folder.
+	nested := func(t *testing.T, from, dir string) {
+		gitOf(t, from).git("worktree", "add", "-q", "--detach", filepath.Join(dir, "cache", "nested"))
+	}
+	for _, row := range []struct {
+		name string
+		do   func(t *testing.T, s *servo, m protocol.Start, dir string)
+	}{
+		{"a run that waits", func(t *testing.T, s *servo, m protocol.Start, _ string) { addRun(t, s, run{start: m}) }},
+		{"a minute less than the days", func(t *testing.T, s *servo, m protocol.Start, _ string) {
+			endedAgo(t, s, *m.Task, 7*24*time.Hour-time.Minute)
+		}},
+		{"a paused task", func(_ *testing.T, s *servo, m protocol.Start, _ string) { s.pausedTasks = []uuid.UUID{*m.Task} }},
+		{"no repository", func(t *testing.T, s *servo, m protocol.Start, _ string) {
+			require.NoError(t, s.store.saveTask(taskRow{task: *m.Task, ended: 1}))
+		}},
+		{"a changed file", func(t *testing.T, _ *servo, _ protocol.Start, dir string) {
+			write(t, filepath.Join(dir, "README.md"), "# new\n")
+		}},
+		{"an untracked file that the config hides", func(t *testing.T, _ *servo, _ protocol.Start, dir string) {
+			gitOf(t, dir).git("config", "status.showUntrackedFiles", "no")
+			write(t, filepath.Join(dir, "new.txt"), "a")
+		}},
+		{"a nested worktree of its repository", func(t *testing.T, _ *servo, _ protocol.Start, dir string) { nested(t, dir, dir) }},
+		{"a nested worktree of another repository", func(t *testing.T, _ *servo, _ protocol.Start, dir string) {
+			other := &testRepo{t: t, dir: t.TempDir()}
+			other.git("init", "-q", "-b", "main")
+			other.commit(map[string]string{"b": "b"})
+			nested(t, other.dir, dir)
+		}},
+		{"a nested worktree whose repository is gone", func(t *testing.T, _ *servo, _ protocol.Start, dir string) {
+			require.NoError(t, os.Mkdir(filepath.Join(dir, "cache"), 0o700))
+			write(t, filepath.Join(dir, "cache", ".git"), "gitdir: "+filepath.Join(dir, "none")+"\n")
+		}},
+		{"a commit on no branch", func(t *testing.T, _ *servo, _ protocol.Start, dir string) {
+			gitOf(t, dir).commit(map[string]string{"a.txt": "a"})
+		}},
+		{"always", func(_ *testing.T, s *servo, _ protocol.Start, _ string) { s.keepDays = new(int64(0)) }},
+		{"no setting yet", func(_ *testing.T, s *servo, _ protocol.Start, _ string) { s.keepDays = nil }},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			_, s, m := finishedShop(t)
+			dir := s.taskPath(*m.Task)
+			row.do(t, s, m, dir)
+			s.sweep(t.Context())
+			assert.DirExists(t, dir)
+			got, _, err := s.store.task(*m.Task)
+			require.NoError(t, err)
+			assert.Zero(t, got.removed, "the mark of the row")
+		})
+	}
+}
+
+// A clone and a submodule hold no work of a worktree: git keeps their folders
+// apart from the worktrees.
+func TestServo_sweep_ignoresClones(t *testing.T) {
+	repo, s, m := finishedShop(t)
+	dir := s.taskPath(*m.Task)
+	in := gitOf(t, dir)
+	in.git("clone", "-q", repo.url, "cache/clone")
+	in.git("clone", "-q", "--separate-git-dir", filepath.Join(dir, "cache", "git"), repo.url, "cache/module")
+	require.FileExists(t, filepath.Join(dir, "cache", "module", ".git"))
+	s.sweep(t.Context())
+	assert.NoDirExists(t, dir)
+}
+
+// A start holds the lock of its task first, and its run keeps the folder. A
+// start that comes after the removal fails.
+func TestServo_sweep_andAStart(t *testing.T) {
+	_, s, m := finishedShop(t)
+	unlock, err := s.lockKey(t.Context(), "task:"+m.Task.String())
+	require.NoError(t, err)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.sweep(t.Context())
+	}()
+	next := stepIn(*m.Task, *m.Clone)
+	ses := addRun(t, s, run{start: next})
+	unlock()
+	<-done
+	assert.DirExists(t, folderOf(t, s, next))
+	s.mu.Lock()
+	s.number(next.Session, failed("x"))
+	s.mu.Unlock()
+	require.True(t, ses.ended)
+	endedAgo(t, s, *m.Task, 8*24*time.Hour)
+	s.sweep(t.Context())
+	_, err = s.sessionDir(t.Context(), next.Session, next)
+	require.EqualError(t, err, removedText(7))
+}
+
+func TestServo_sweep_refusedRemoval(t *testing.T) {
+	_, s, m := finishedShop(t)
+	dir := s.taskPath(*m.Task)
+	gitOf(t, dir).git("worktree", "lock", dir)
+	logs := captureLog(t)
+	s.sweep(t.Context())
+	assert.DirExists(t, dir)
+	assert.Equal(t, 1, logs.count("[WARN] the folder of the task "+m.Task.String()+" stays: "))
+	assert.Equal(t, dir, folderOf(t, s, stepIn(*m.Task, *m.Clone)), "the next step")
+}
+
+// The Servo removes nothing while it is away from the core, and takes each new
+// setting and each list of paused tasks on a live connection.
+func TestServo_sweeper(t *testing.T) {
+	_, made, m := finishedShop(t)
+	dir := made.taskPath(*m.Task)
+	require.NoError(t, made.store.Close())
+	f := listen(t)
+	s, _ := startServo(t, Config{Dir: made.cfg.Dir, Core: f.sock}, loginOn(t, os.Getenv("PATH")))
+	away, _ := f.accept()
+	assert.DirExists(t, dir, "before the welcome")
+	send := func(p *peer, ms ...protocol.Message) {
+		for _, m := range ms {
+			p.send(m)
+		}
+	}
+	// The welcome says always.
+	send(away, protocol.Welcome{Version: protocol.Version, Core: f.core, Settings: &protocol.Settings{}, PausedTasks: &[]uuid.UUID{*m.Task}})
+	send(away, protocol.SettingsChanged{Settings: protocol.Settings{KeepTaskDays: 7}})
+	kept := func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.keepDays != nil && *s.keepDays == 7
+	}
+	require.Eventually(t, kept, waitLimit, time.Millisecond, "the setting")
+	assert.DirExists(t, dir, "a paused task")
+	send(away, protocol.PausedTasks{Tasks: []uuid.UUID{}})
+	require.Eventually(t, func() bool {
+		_, err := os.Stat(dir)
+		return os.IsNotExist(err)
+	}, waitLimit, 10*time.Millisecond, "the folder goes with no wait for the hour")
+}

@@ -82,6 +82,10 @@ type servo struct {
 	// treeEntries is the most entries of a tree, folders too: maxTreeEntries,
 	// lower in the tests.
 	treeEntries int
+	// sweepEvery is the time between two looks for the folders of finished
+	// tasks: 1 hour. sweepNow gets a signal when the sweeper must look now.
+	sweepEvery time.Duration
+	sweepNow   chan struct{}
 
 	mu sync.Mutex
 	// end ends the context of run with a cause: fail calls it.
@@ -107,6 +111,12 @@ type servo struct {
 	// conn is the connection after its welcome, and nil while there is none.
 	// Only the tests read it, to wait until the Servo takes a welcome.
 	conn *conn
+	// keepDays is the setting of the core, how many days the folder of a
+	// finished task stays: 0 for always, and nil, which removes nothing too,
+	// until a core sends it.
+	keepDays *int64
+	// pausedTasks holds the tasks that the core says are paused.
+	pausedTasks []uuid.UUID
 	// sessions holds the sessions of this process by their ids.
 	sessions map[uuid.UUID]*session
 	// loaded holds the sessions of the runs of servo.db until the first
@@ -163,6 +173,7 @@ func newServo(cfg Config) (*servo, error) {
 		stopWait: 10 * time.Second, termWait: time.Second, signalWait: quitWait, goneWait: 10 * time.Millisecond, listWait: time.Minute,
 		shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh"), gitProtocols: "https",
 		locks: map[string]chan struct{}{}, inspections: make(chan struct{}, maxInspections), treeEntries: maxTreeEntries,
+		sweepEvery: time.Hour, sweepNow: make(chan struct{}, 1),
 		sessions: map[uuid.UUID]*session{}, seen: map[uuid.UUID]bool{},
 	}
 	s.start = &execStarter{usePath: s.usePath}

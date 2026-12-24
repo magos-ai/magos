@@ -199,6 +199,12 @@ linters:
       - linters: [gosec]
         path: ^internal/servo/worktree\.go$
         text: "^G302:"
+      # noWorktreeIn reads the .git files of the folder of a task, which a
+      # harness wrote, and only looks whether the folder that one names is
+      # there (G122, G304, G703).
+      - linters: [gosec]
+        path: ^internal/servo/sweep\.go$
+        text: "^G(122|304|703):"
       # The generator writes source files of the repository, which each user
       # may read (G306), at paths that are constants (G703).
       - linters: [gosec]

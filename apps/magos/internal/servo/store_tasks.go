@@ -38,6 +38,38 @@ func (st *servoStore) saveTask(r taskRow) error {
 	})
 }
 
+// finished gives the row of each task whose last session ended at before or
+// sooner and that has no run. A folder with no repository can hold the only
+// copy of a result, so its task never comes, nor does one whose folder went.
+func (st *servoStore) finished(before int64) ([]taskRow, error) {
+	rows, err := st.db.Query(`SELECT task, connector, repository, ended FROM tasks
+		WHERE repository <> '' AND removed = 0 AND ended <= ? AND NOT EXISTS (
+			SELECT 1 FROM runs WHERE json_extract(run, '$.start.task') = task
+		) ORDER BY ended`, before)
+	if err != nil {
+		return nil, fmt.Errorf("read the finished tasks of servo.db: %w", err)
+	}
+	defer rows.Close()
+	var out []taskRow
+	for rows.Next() {
+		var (
+			r  taskRow
+			id string
+		)
+		if err = rows.Scan(&id, &r.connector, &r.repository, &r.ended); err != nil {
+			return nil, fmt.Errorf("read the finished tasks of servo.db: %w", err)
+		}
+		if r.task, err = uuid.Parse(id); err != nil {
+			return nil, fmt.Errorf("read the finished tasks of servo.db: %w", err)
+		}
+		out = append(out, r)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("read the finished tasks of servo.db: %w", err)
+	}
+	return out, nil
+}
+
 // removedText says why the folder of a task is not there: the setting of days
 // removed it.
 func removedText(days int64) string {
