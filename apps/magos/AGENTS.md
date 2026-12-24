@@ -33,6 +33,13 @@ a Servo. The commands run from the root of the repository.
   the hooks that stop a session; read each new recording before its
   commit all the same. A hook of the person that is not trusted fails
   each case.
+- `go -C apps/magos test -count=1 -timeout 15m -v -run TestClaudeCallsCodex ./internal/servo -codex-review https://github.com/kalinichenko88/craft-skills.git`
+  checks that a Claude Code session with craft from the library calls
+  Codex as a craft review does, and gets its report (#13). It runs the
+  person's own `claude`, on Claude Haiku, and `codex` on the person's
+  plans, about 1 minute, with only the environment that launchd gives.
+  Run it after a change of how the Servo starts a harness or gives it a
+  plugin. The check skips it.
 - `go generate` writes the mock of an interface with `go tool moq`, as
   `starter_moq_test.go` of `internal/servo`: after a change of the
   interface, run `go -C apps/magos generate ./...`.
