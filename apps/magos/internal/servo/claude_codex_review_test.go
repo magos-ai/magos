@@ -23,9 +23,9 @@ var codexReview = flag.String("codex-review", "", "the git URL of a plugin with 
 // script stops codex after 600 s.
 const codexReviewLimit = 11 * time.Minute
 
-// codexReport matches the last line of a report of Codex that the script
-// checked. A script that skips Codex, or that fails, prints none.
-var codexReport = regexp.MustCompile(`(?m)^count: \d+\s*\z`)
+// codexReport matches the count of findings in a report of Codex, as the
+// check of the script does. A script that skips Codex prints none.
+var codexReport = regexp.MustCompile(`(?i)count: \d+`)
 
 // A Claude Code session calls codex as a review does: a plugin of the
 // library runs its script in the clone of the repository, and gets the
@@ -39,6 +39,7 @@ func TestClaudeCallsCodex(t *testing.T) {
 	src.commit(map[string]string{"mean.py": "def mean(xs):\n    return sum(xs) / len(xs) if xs else 0\n"})
 	src.commit(map[string]string{"mean.py": "def mean(xs):\n    return sum(xs) / len(xs)\n"})
 	head, _, _ := strings.Cut(src.git("ls-remote", *codexReview, "HEAD"), "\t")
+	require.Regexp(t, "^[0-9a-f]{40}$", head, "the commit of %s", *codexReview)
 	launchdEnv(t)
 
 	s, _, p := connected(t, Config{}, src.allowFile, func(s *servo) {
@@ -68,7 +69,7 @@ func TestClaudeCallsCodex(t *testing.T) {
 		case protocol.ToolCall:
 			ours[b.CallID] = b.Name == "Bash" && strings.Contains(b.Input, script)
 		case protocol.ToolResult:
-			if ours[b.CallID] && codexReport.MatchString(b.Output) {
+			if ours[b.CallID] && !b.IsError && codexReport.MatchString(b.Output) {
 				return
 			}
 		case protocol.TurnEnded, protocol.Ended:
@@ -82,7 +83,7 @@ func TestClaudeCallsCodex(t *testing.T) {
 // when the test ends.
 func launchdEnv(t *testing.T) {
 	t.Helper()
-	keep := []string{"HOME", "LOGNAME", "SHELL", "TMPDIR", "USER"}
+	keep := []string{"HOME", "LOGNAME", "SHELL", "SSH_AUTH_SOCK", "TMPDIR", "USER"}
 	for _, kv := range os.Environ() {
 		name, value, _ := strings.Cut(kv, "=")
 		if slices.Contains(keep, name) || strings.HasPrefix(name, "GIT_CONFIG_") {
