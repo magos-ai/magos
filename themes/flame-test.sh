@@ -48,7 +48,8 @@ differ() {
 	shift
 	n=$(rive "$dir" --viewport=144x144 --fit=contain --screenshot="$tmp/compare.png" --compare="$ref" "$@" 2>&1) ||
 		fail "differ: rive failed ($*)"
-	n=$(sed -n 's/^compare .*(\([0-9]*\) of [0-9]*)$/\1/p' <<<"$n")
+	# Rive CLI 1.16.0 adds ", within <x,y> to <x,y>" when a pixel differs.
+	n=$(sed -n 's/^compare .*(\([0-9]*\) of [0-9]*)\(, within .*\)\{0,1\}$/\1/p' <<<"$n")
 	[ -n "$n" ] || fail "differ: no compare line ($*)"
 	echo "$n"
 }
