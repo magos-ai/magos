@@ -17,8 +17,19 @@ func stateWords(_ status: Status) -> String {
   }
 }
 
-/// The state words with a capital first letter, for a line of their own.
-func stateTitle(_ status: Status) -> String {
-  let words = stateWords(status)
+func stateWords(_ state: TaskState) -> String {
+  switch state {
+  case .paused: "paused"
+  case .status(let status): stateWords(status)
+  }
+}
+
+/// The state words of a task for a line of their own: after the name of its
+/// last step, as "Review · failed", else with a capital first letter.
+func stateTitle(_ task: TaskSummary) -> String {
+  let words = stateWords(task.state)
+  if let step = task.steps.last?.step {
+    return "\(step) · \(words)"
+  }
   return words.prefix(1).uppercased() + words.dropFirst()
 }

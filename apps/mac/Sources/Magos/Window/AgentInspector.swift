@@ -2,15 +2,18 @@ import MagosProtocol
 import SwiftUI
 
 /// The inspector of an agent: Chat, lit while the agent's centre shows, the
-/// settings of a main agent, and its tasks, the newest first. A click on a
-/// row opens its page in the tab.
+/// settings of a main agent, and its tasks: the open ones, and under them the
+/// finished ones. A click on a row opens its page in the tab.
 struct AgentInspector: View {
   /// False at "Other", which has no agent.
   let showsChat: Bool
   /// True for a main agent only.
   let showsSettings: Bool
-  let sessions: [Session]
+  let tasks: TaskList
   @Binding var path: [Page]
+
+  /// True once the person asked for the older finished tasks.
+  @State private var showsOlder = false
 
   private enum Row: Hashable {
     case chat
@@ -44,14 +47,27 @@ struct AgentInspector: View {
       if showsSettings {
         Label("Settings", systemImage: "gearshape").tag(Row.settings)
       }
-      if !sessions.isEmpty {
-        Section("Tasks") {
-          ForEach(sessions, id: \.id) { session in
-            SessionRow(session: session).tag(Row.task(session.id))
+      if !tasks.open.isEmpty {
+        Section("Tasks") { rows(tasks.open) }
+      }
+      if !tasks.finished.isEmpty || !tasks.older.isEmpty {
+        Section("Finished") {
+          rows(tasks.finished)
+          if showsOlder {
+            rows(tasks.older)
+          } else if !tasks.older.isEmpty {
+            Button("Show All Finished Tasks") { showsOlder = true }
+              .buttonStyle(.link)
           }
         }
       }
     }
     .listStyle(.sidebar)
+  }
+
+  private func rows(_ tasks: [TaskSummary]) -> some View {
+    ForEach(tasks) { task in
+      TaskRow(task: task).tag(Row.task(task.id))
+    }
   }
 }

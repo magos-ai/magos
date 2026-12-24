@@ -84,19 +84,14 @@ final class SessionStore {
     wantsWindow = true
   }
 
-  /// Every session, the newest first.
-  var newestFirst: [Session] {
-    overview.sessions.sorted { $0.startedAt > $1.startedAt }
-  }
-
-  /// The sessions that run, the newest first.
-  var running: [Session] {
-    newestFirst.filter { !hasEnded($0.status) }
+  /// The open tasks, the paused ones too, the newest first.
+  var openTasks: [TaskSummary] {
+    taskSummaries(overview.sessions).filter(\.isOpen)
   }
 
   /// The count of the sessions that wait for the person.
   var waitingCount: Int {
-    overview.sessions.count { $0.status == .waiting }
+    overview.sessions.count(where: \.waits)
   }
 
   /// The count of the open questions of the sessions that wait.
@@ -105,11 +100,7 @@ final class SessionStore {
   }
 }
 
-func hasEnded(_ status: Status) -> Bool {
-  [.done, .failed, .cancelled, .lost].contains(status)
-}
-
 /// The count of the open questions of the sessions that wait.
 func countOpenQuestions(_ sessions: [Session]) -> Int {
-  sessions.filter { $0.status == .waiting }.reduce(0) { $0 + $1.questions.count }
+  sessions.filter(\.waits).reduce(0) { $0 + $1.questions.count }
 }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The menu of the tray: the sessions that run, and the window.
+/// The menu of the tray: the open tasks, and the window.
 struct TrayMenu: View {
   let store: SessionStore
 
@@ -9,12 +9,12 @@ struct TrayMenu: View {
     // core still updates it.
     Text(store.connection)
     Divider()
-    if store.loaded && store.running.isEmpty {
-      Text("No session runs.")
+    if store.loaded && store.openTasks.isEmpty {
+      Text("No open tasks.")
     }
-    ForEach(store.running, id: \.id) { session in
-      Button("\(displayTitle(session)) — \(stateWords(session.status))") {
-        store.show(session.id)
+    ForEach(store.openTasks) { task in
+      Button("\(displayTitle(task.steps[0])) — \(stateWords(task.state))") {
+        store.show(task.id)
       }
     }
     Divider()

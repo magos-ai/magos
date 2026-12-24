@@ -62,7 +62,7 @@ struct Notices {
   }
 
   private var waiting: [Session] {
-    overview?.sessions.filter { $0.status == .waiting } ?? []
+    overview?.sessions.filter(\.waits) ?? []
   }
 
   private mutating func decide() -> Actions {

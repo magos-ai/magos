@@ -155,8 +155,8 @@ final class WindowPlaces {
   }
 
   /// Takes a request of the tray or a notification, once the overview holds
-  /// its session: it opens the session's place, rail item, tab and task
-  /// page. Else it takes the select of an add: its workspace, or its
+  /// its session: it opens the session's place, rail item, tab and the page
+  /// of its task. Else it takes the select of an add: its workspace, or its
   /// project's workspace and tile.
   func follow() {
     if let session = sessions.requestedSession {
@@ -167,14 +167,14 @@ final class WindowPlaces {
       guard case .workspace(let id) = location.place, let item = location.item,
         let agent = location.agent
       else {
-        stacks[Self.otherKey] = [.task(session.id)]
+        stacks[Self.otherKey] = [.task(session.taskID)]
         return
       }
       keep(item, in: id)
       if case .project(let project) = item {
         tabs[project] = agent
       }
-      stacks[agent] = [.task(session.id)]
+      stacks[agent] = [.task(session.taskID)]
     } else if let id = workspaces.selectRequest {
       workspaces.selectRequest = nil
       // The id is of a workspace, or of a project, which opens in its own.
@@ -206,6 +206,7 @@ final class WindowPlaces {
 
 /// A page over an agent's chat. Until #15 a task page is a stand-in.
 enum Page: Hashable {
+  /// It holds the id of the task.
   case task(UUID)
   /// The settings of a main agent: the connections of its workspace or its
   /// project.

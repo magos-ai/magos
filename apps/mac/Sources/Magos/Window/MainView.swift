@@ -75,9 +75,14 @@ struct MainView: View {
     }
     .inspector(isPresented: $inspectorShown) {
       AgentInspector(
-        showsChat: agent != nil, showsSettings: agent?.main == true, sessions: sessions,
+        showsChat: agent != nil, showsSettings: agent?.main == true,
+        // Each new entry makes the list again, so an idle app keeps a row
+        // for longer than its days. That does no harm.
+        tasks: TaskList(taskSummaries(sessions), keepDays: 7, now: .now),
         path: $places[path: key]
       )
+      // The choice to see the older tasks is of one agent.
+      .id(key)
       .inspectorColumnWidth(min: 220, ideal: 260, max: 360)
       // In the inspector's part of the toolbar, which stays while it hides.
       // An item of the outer view stands above the inspector while it shows
@@ -157,8 +162,9 @@ struct MainView: View {
   @ViewBuilder private func page(_ page: Page) -> some View {
     switch page {
     case .task(let id):
-      if let session = store.overview.sessions.first(where: { $0.id == id }) {
-        TaskPage(session: session)
+      let steps = store.overview.sessions.filter { $0.taskID == id }
+      if let task = taskSummaries(steps).first {
+        TaskPage(task: task)
       } else {
         Text("This task is gone.").contentFont().foregroundStyle(.contentSecondary)
       }
