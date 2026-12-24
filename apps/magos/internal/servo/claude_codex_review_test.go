@@ -19,9 +19,9 @@ import (
 var codexReview = flag.String("codex-review", "", "the git URL of a plugin with codex-review.sh in its skill review-loop: "+
 	"TestClaudeCallsCodex runs that script in a session of the real claude, with the real codex")
 
-// codexReviewLimit is the longest wait for an event of the session: the
-// script stops codex after 600 s.
-const codexReviewLimit = 11 * time.Minute
+// codexReviewLimit is the longest wait for the report: the script stops
+// codex after 600 s.
+const codexReviewLimit = 12 * time.Minute
 
 // codexReport matches the count of findings in a report of Codex, as the
 // check of the script does. A script that skips Codex prints none.
@@ -58,8 +58,8 @@ func TestClaudeCallsCodex(t *testing.T) {
 		"skills", "review-loop", "scripts", "codex-review.sh")
 	ours := map[string]bool{}
 	p.send(m)
+	require.NoError(t, p.conn.SetReadDeadline(time.Now().Add(codexReviewLimit)))
 	for {
-		require.NoError(t, p.conn.SetReadDeadline(time.Now().Add(codexReviewLimit)))
 		msg, err := p.r.Read()
 		require.NoError(t, err, "no report of Codex")
 		ev, ok := msg.(protocol.Event)
@@ -67,9 +67,10 @@ func TestClaudeCallsCodex(t *testing.T) {
 		t.Logf("%#v", ev.Body)
 		switch b := ev.Body.(type) {
 		case protocol.ToolCall:
-			ours[b.CallID] = b.Name == "Bash" && strings.Contains(b.Input, script)
+			ours[b.CallID] = b.Name == "Bash" && strings.Contains(b.Arg, script)
 		case protocol.ToolResult:
 			if ours[b.CallID] && !b.IsError && codexReport.MatchString(b.Output) {
+				require.Contains(t, b.Output, "mean.py", "the report names the defect of the clone")
 				return
 			}
 		case protocol.TurnEnded, protocol.Ended:
