@@ -755,14 +755,15 @@ func unusualRemoval(t *testing.T, do func(t *testing.T, clone string) string) (*
 func TestServo_settle_unusualClone(t *testing.T) {
 	for _, clone := range unusualClones {
 		for _, row := range []struct {
-			name string
-			do   func(t *testing.T, s *servo, m protocol.Start, note string)
+			name    string
+			unknown bool // nobody can tell whose the note is: only a repair of the person brings the folder back
+			do      func(t *testing.T, s *servo, m protocol.Start, note string)
 		}{
-			{"a removal that stopped", func(*testing.T, *servo, protocol.Start, string) {}},
-			{"a kill before the move back", func(t *testing.T, s *servo, m protocol.Start, note string) {
+			{"a removal that stopped", false, func(*testing.T, *servo, protocol.Start, string) {}},
+			{"a kill before the move back", false, func(t *testing.T, s *servo, m protocol.Start, note string) {
 				write(t, note, filepath.Join(s.taskPath(*m.Task), ".git")+"\n")
 			}},
-			{"a relative note", func(t *testing.T, s *servo, m protocol.Start, note string) {
+			{"a relative note", false, func(t *testing.T, s *servo, m protocol.Start, note string) {
 				// Git writes a path with no link in it.
 				from, err := filepath.EvalSymlinks(filepath.Dir(note))
 				require.NoError(t, err)
@@ -772,7 +773,9 @@ func TestServo_settle_unusualClone(t *testing.T) {
 				require.NoError(t, err)
 				write(t, note, rel+"/.git\n")
 			}},
-			{"a data folder that a person moved", func(t *testing.T, s *servo, _ protocol.Start, _ string) {
+			{"an empty note", true, func(t *testing.T, _ *servo, _ protocol.Start, note string) { write(t, note, "") }},
+			// A copy looks the same while the first data folder is away.
+			{"a data folder that a person moved", true, func(t *testing.T, s *servo, _ protocol.Start, _ string) {
 				away := filepath.Join(t.TempDir(), "data")
 				require.NoError(t, os.Rename(s.cfg.Dir, away))
 				s.cfg.Dir = away
@@ -781,6 +784,11 @@ func TestServo_settle_unusualClone(t *testing.T) {
 			t.Run(clone.name+", "+row.name, func(t *testing.T) {
 				s, m, note := unusualRemoval(t, clone.do)
 				row.do(t, s, m, note)
+				if row.unknown {
+					keepsNote(t, s, m, note)
+					temp := s.removing(*m.Task)
+					gitOf(t, temp).git("worktree", "repair", temp)
+				}
 				dir := folderOf(t, s, stepIn(*m.Task, *m.Clone))
 				gitOf(t, dir).git("worktree", "prune", "--expire=now")
 				assert.Equal(t, "work", gitOf(t, dir).git("branch", "--show-current"))
@@ -797,12 +805,18 @@ func TestServo_settle_unusualClone(t *testing.T) {
 // removal there leaves note, which is on the folder of the first one.
 func copied(t *testing.T, s *servo, m protocol.Start, note string) {
 	t.Helper()
-	before, err := os.ReadFile(note)
-	require.NoError(t, err)
 	away := filepath.Join(t.TempDir(), "copy")
 	require.NoError(t, exec.Command("cp", "-R", s.cfg.Dir, away).Run())
 	s.cfg.Dir = away
-	require.ErrorContains(t, s.settleTask(t.Context(), *m.Task), "can be that of another data folder")
+	keepsNote(t, s, m, note)
+}
+
+// keepsNote checks that the end of the removal fails, and leaves note.
+func keepsNote(t *testing.T, s *servo, m protocol.Start, note string) {
+	t.Helper()
+	before, err := os.ReadFile(note)
+	require.NoError(t, err)
+	require.ErrorContains(t, s.settleTask(t.Context(), *m.Task), "can be that of a copy of this data folder")
 	after, err := os.ReadFile(note)
 	require.NoError(t, err)
 	assert.Equal(t, string(before), string(after))

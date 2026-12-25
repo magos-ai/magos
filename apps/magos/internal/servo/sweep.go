@@ -264,8 +264,7 @@ func (s *servo) settle(ctx context.Context, id uuid.UUID) error {
 		return err
 	}
 	if row.removed == 0 {
-		row.task = id // also with no row
-		return s.moveBack(row)
+		return s.moveBack(id)
 	}
 	// Git gives a branch to one folder only: the folder lets go of its own
 	// before its files go, as a part of it can stay. With no .git in it, git
@@ -287,38 +286,38 @@ func (s *servo) settle(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
-// moveBack puts the folder of the task of row back in its place. It does not use
+// moveBack puts the folder of the task id back in its place. It does not use
 // git worktree move, which moves into a folder that is there, nor git worktree
 // repair, which writes into the folders of other tasks too. The note of git
 // names the place only when it is free, and before the rename, so after a kill
 // between them this runs again. When the folder stays, the note names it where
 // it is: git drops the git data of a folder that is not at its note.
-func (s *servo) moveBack(row taskRow) error {
-	dir, temp := s.taskPath(row.task), s.removing(row.task)
+func (s *servo) moveBack(id uuid.UUID) error {
+	dir, temp := s.taskPath(id), s.removing(id)
 	// A process of an old step can have made its folder again. This removes
 	// only an empty folder, and no file.
 	err := syscall.Rmdir(dir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		err = fmt.Errorf("move it back from %s: something else is at %s: %w", temp, dir, err)
-		return errors.Join(err, s.notePlace(row, temp, temp))
+		return errors.Join(err, s.notePlace(id, temp, temp))
 	}
 	// A folder that lost its file .git is only a part, and stays there.
-	err = s.notePlace(row, temp, dir)
+	err = s.notePlace(id, temp, dir)
 	if err != nil {
 		return fmt.Errorf("move it back from %s: %w", temp, err)
 	}
 	err = os.Rename(temp, dir)
 	if err != nil {
-		return errors.Join(fmt.Errorf("move it back from %s: %w", temp, err), s.notePlace(row, temp, temp))
+		return errors.Join(fmt.Errorf("move it back from %s: %w", temp, err), s.notePlace(id, temp, temp))
 	}
 	return nil
 }
 
-// notePlace writes into the git folder of the task of row, whose folder is at, that
+// notePlace writes into the git folder of the task id, whose folder is at, that
 // its place is dir, as git worktree repair does: the file gitdir holds the path of .git.
 // With no git folder, as after a delete of the clone, it only logs that. A
 // broken file .git does not show that, and gives an error.
-func (s *servo) notePlace(row taskRow, at, dir string) error {
+func (s *servo) notePlace(id uuid.UUID, at, dir string) error {
 	gitDir, err := gitDirOf(filepath.Join(at, ".git"))
 	if err != nil {
 		return err
@@ -330,11 +329,11 @@ func (s *servo) notePlace(row taskRow, at, dir string) error {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	switch id := row.task.String(); {
-	case name == id || name == removePrefix+id:
+	switch {
+	case name == id.String() || name == removePrefix+id.String():
 	case name != "":
 		return fmt.Errorf("the git folder of %s is that of the folder %s", at, name)
-	case !ownGitDir(gitDir, row.task):
+	case !ownGitDir(gitDir, id):
 		return fmt.Errorf("the file .git of %s does not name the git folder of its task", at)
 	}
 	if _, err = os.Stat(gitDir); errors.Is(err, fs.ErrNotExist) {
@@ -342,7 +341,8 @@ func (s *servo) notePlace(row taskRow, at, dir string) error {
 		return nil
 	}
 	if !s.ownNote(gitDir, sessions) {
-		return fmt.Errorf("the git folder of %s can be that of another data folder: %s", at, gitDir)
+		return fmt.Errorf("the git folder %s can be that of a copy of this data folder: if there is none, run git -C '%s' worktree repair '%s'",
+			gitDir, at, at)
 	}
 	// Git writes a path with no link in it.
 	parent, err := filepath.EvalSymlinks(filepath.Dir(dir))
@@ -358,21 +358,16 @@ func (s *servo) notePlace(row taskRow, at, dir string) error {
 
 // ownNote reports whether the note of git in gitDir, which names a folder of
 // sessions, is on a folder of this data folder, and not of the one that a person
-// copied it from. A note that names a folder that is gone is from before a
-// move of the data folder. A note that names none, or that of another data
-// folder, is own only in a clone of this one: a clone with its git folder
-// elsewhere can be that of both.
+// copied it from: it names the sessions of this one, or gitDir is in a clone of
+// this one. Else nobody can tell, also when sessions is gone: a person moved the
+// data folder, or the first one is away for a time.
 func (s *servo) ownNote(gitDir, sessions string) bool {
-	if sessions != "" {
-		named, err := os.Stat(sessions)
-		if errors.Is(err, fs.ErrNotExist) {
-			return true
-		}
-		// A folder that nobody can read gives nil, which is the same as none.
-		own, _ := os.Stat(filepath.Join(s.cfg.Dir, "sessions"))
-		if os.SameFile(named, own) {
-			return true
-		}
+	// A folder that is gone, or that nobody can read, gives nil here and below,
+	// which is the same as none.
+	named, _ := os.Stat(sessions)
+	own, _ := os.Stat(filepath.Join(s.cfg.Dir, "sessions"))
+	if os.SameFile(named, own) {
+		return true
 	}
 	repos, _ := os.Stat(filepath.Join(s.cfg.Dir, "repos"))
 	for dir := filepath.Dir(gitDir); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
@@ -453,14 +448,7 @@ func (s *servo) correctNote(id uuid.UUID) {
 	if name != "" && name != removePrefix+id.String() {
 		return
 	}
-	s.mu.Lock()
-	row, _, err := s.store.task(id)
-	s.mu.Unlock()
-	row.task = id // also with no row
-	if err == nil {
-		err = s.notePlace(row, dir, dir)
-	}
-	if err != nil {
+	if err = s.notePlace(id, dir, dir); err != nil {
 		log.Printf("[WARN] correct the note of git on %s: %v", dir, err)
 	}
 }
