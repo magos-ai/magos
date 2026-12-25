@@ -283,36 +283,44 @@ func (s *servo) settle(ctx context.Context, id uuid.UUID) error {
 // moveBack puts the folder of the task id back in its place. It does not use
 // git worktree move, which moves into a folder that is there, nor git worktree
 // repair, which writes into the folders of other tasks too. The note of git
-// comes before the rename, so after a kill between them this runs again.
+// changes only when the place is free, and before the rename, so after a kill
+// between them this runs again.
 func (s *servo) moveBack(id uuid.UUID) error {
 	dir, temp := s.taskPath(id), s.removing(id)
-	// A folder that lost its file .git is only a part, and stays there.
-	err := notePlace(temp, dir)
-	if err != nil {
-		return fmt.Errorf("move it back from %s: %w", temp, err)
-	}
 	// A process of an old step can have made its folder again. This removes
 	// only an empty folder, and no file.
-	err = syscall.Rmdir(dir)
+	err := syscall.Rmdir(dir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("move it back from %s: something else is at %s: %w", temp, dir, err)
 	}
-	err = os.Rename(temp, dir)
+	// A folder that lost its file .git is only a part, and stays there.
+	err = notePlace(temp, dir)
 	if err != nil {
 		return fmt.Errorf("move it back from %s: %w", temp, err)
+	}
+	err = os.Rename(temp, dir)
+	if err != nil {
+		// Git drops the git data of a folder that is not at its note.
+		return errors.Join(fmt.Errorf("move it back from %s: %w", temp, err), notePlace(temp, temp))
 	}
 	return nil
 }
 
 // notePlace writes into the git folder of the worktree at that its place is
 // dir, as git worktree repair does: the file gitdir holds the path of .git.
+// With no git folder, as after a delete of the clone, it only logs that.
 func notePlace(at, dir string) error {
 	gitDir, err := gitDirOf(filepath.Join(at, ".git"))
 	if err != nil {
 		return err
 	}
 	note := filepath.Join(gitDir, "gitdir")
-	if _, err = os.Stat(note); err != nil {
+	_, err = os.Stat(note)
+	if errors.Is(err, fs.ErrNotExist) {
+		log.Printf("[WARN] the git folder of %s is gone: %v", at, err)
+		return nil
+	}
+	if err != nil {
 		return fmt.Errorf("find the note of git on its place: %w", err)
 	}
 	// Git writes a path with no link in it.
@@ -320,9 +328,32 @@ func notePlace(at, dir string) error {
 	if err != nil {
 		return fmt.Errorf("read the path of the folder: %w", err)
 	}
-	err = os.WriteFile(note, []byte(filepath.Join(parent, filepath.Base(dir), ".git")+"\n"), 0o600)
+	err = replaceFile(note, filepath.Join(parent, filepath.Base(dir), ".git")+"\n")
 	if err != nil {
 		return fmt.Errorf("note its place for git: %w", err)
+	}
+	return nil
+}
+
+// replaceFile gives the file path the content text. A full disk or a power
+// loss leaves the old content or the new one, never a part.
+func replaceFile(path, text string) error {
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*")
+	if err != nil {
+		return fmt.Errorf("make a temporary file: %w", err)
+	}
+	_, err = f.WriteString(text)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(f.Name(), path)
+	}
+	if err != nil {
+		return errors.Join(fmt.Errorf("replace %s: %w", path, err), os.Remove(f.Name()))
 	}
 	return nil
 }

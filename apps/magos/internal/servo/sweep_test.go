@@ -459,8 +459,62 @@ func TestServo_sweep_folderInTheWay(t *testing.T) {
 	require.ErrorContains(t, err, "move it back from "+temp)
 	s.sweep(t.Context())
 	assert.FileExists(t, filepath.Join(temp, "README.md"))
+	pruneClone(t, s, m)
 	require.NoError(t, os.RemoveAll(dir))
-	assert.FileExists(t, filepath.Join(folderOf(t, s, next), "README.md"))
+	assert.Equal(t, "work", gitOf(t, folderOf(t, s, next)).git("branch", "--show-current"))
+}
+
+// pruneClone lets git drop the git data of each folder that is not at its note.
+func pruneClone(t *testing.T, s *servo, m protocol.Start) {
+	t.Helper()
+	row, _, err := s.store.task(*m.Task)
+	require.NoError(t, err)
+	gitOf(t, s.clonePath(row)).git("worktree", "prune", "--expire=now")
+}
+
+// The note of git names the folder where it is, also when its move fails.
+func TestServo_settle_moveFails(t *testing.T) {
+	s, m, temp := stoppedRemoval(t)
+	sessions := filepath.Dir(temp)
+	require.NoError(t, exec.Command("chmod", "500", sessions).Run())
+	t.Cleanup(func() { assert.NoError(t, exec.Command("chmod", "700", sessions).Run()) })
+	require.ErrorContains(t, s.settleTask(t.Context(), *m.Task), "move it back from "+temp)
+	pruneClone(t, s, m)
+	require.NoError(t, exec.Command("chmod", "700", sessions).Run())
+	assert.Equal(t, "work", gitOf(t, folderOf(t, s, stepIn(*m.Task, *m.Clone))).git("branch", "--show-current"))
+}
+
+// A person can delete the clone: the files of the task still come back.
+func TestServo_sweep_movesBackWithNoClone(t *testing.T) {
+	s, m, temp := stoppedRemoval(t)
+	row, _, err := s.store.task(*m.Task)
+	require.NoError(t, err)
+	require.NoError(t, os.RemoveAll(s.clonePath(row)))
+	logs := captureLog(t)
+	s.sweep(t.Context())
+	assert.NoDirExists(t, temp)
+	assert.FileExists(t, filepath.Join(s.taskPath(*m.Task), "README.md"))
+	assert.Equal(t, 1, logs.count("[WARN] the git folder of "+temp+" is gone"))
+	assert.Equal(t, s.taskPath(*m.Task), folderOf(t, s, stepIn(*m.Task, *m.Clone)), "the next step")
+}
+
+// A write in place can leave an empty note, and git then drops the git data. A
+// second link to the old note shows that no write changed it.
+func TestServo_settle_replacesTheNote(t *testing.T) {
+	s, m, temp := stoppedRemoval(t)
+	note := filepath.Join(gitOf(t, temp).git("rev-parse", "--absolute-git-dir"), "gitdir")
+	old := filepath.Join(t.TempDir(), "old")
+	require.NoError(t, os.Link(note, old))
+	require.NoError(t, s.settleTask(t.Context(), *m.Task))
+	b, err := os.ReadFile(old)
+	require.NoError(t, err)
+	assert.Contains(t, string(b), removePrefix, "the old note")
+	b, err = os.ReadFile(note)
+	require.NoError(t, err)
+	assert.NotContains(t, string(b), removePrefix, "the new note")
+	left, err := filepath.Glob(note + "?*")
+	require.NoError(t, err)
+	assert.Empty(t, left, "the temporary files")
 }
 
 // Git can move the folder and then fail to note its new place.
