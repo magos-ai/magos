@@ -145,7 +145,8 @@ Bad:
   a folder whose removal is called off stays at its temporary name. A copy
   of the data folder can share that note, so the person decides: the error
   gives the command. A folder at its temporary name also waits for the
-  person when the clone was replaced by one whose `.git` is a file.
+  person when the clone was replaced by one whose `.git` is a file, until
+  a `git worktree repair`.
 - A folder takes the space of its build for as long as the setting keeps
   it. Files that git ignores go with the folder.
 - Two steps that write at once in one folder can overwrite each other.
