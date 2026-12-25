@@ -98,8 +98,8 @@ private func posted(_ actions: Notices.Actions) -> [UUID] {
 }
 
 /// A read that finds notifications not allowed names each question that gets
-/// none once, until a read finds them allowed; an entry names none. So the log
-/// gets no line for each entry, or for each time the app comes to the front.
+/// none once while it waits; an entry names none. So the log gets no line for
+/// each entry, or for each time the app comes to the front.
 @Test func aSkippedQuestionIsNamedOnce() {
   var notices = Notices(posted: [])
   #expect(notices.read(allowed: false).skipped.isEmpty)
@@ -107,10 +107,19 @@ private func posted(_ actions: Notices.Actions) -> [UUID] {
   #expect(notices.read(allowed: false).skipped == [question.id.uuidString])
   #expect(notices.update(overview(.waiting)).skipped.isEmpty)
   #expect(notices.read(allowed: false).skipped.isEmpty)
+  #expect(notices.read(allowed: false).skipped.isEmpty)
   let allowed = notices.read(allowed: true)
   #expect(allowed.skipped.isEmpty)
   #expect(posted(allowed) == [question.id])
   #expect(notices.read(allowed: false).skipped.isEmpty)
   notices.failed(question.id.uuidString)
   #expect(notices.read(allowed: false).skipped == [question.id.uuidString])
+}
+
+/// A lost session keeps its question, but nothing waits on it: it is not
+/// skipped.
+@Test func aLostSessionSkipsNothing() {
+  var notices = Notices(posted: [])
+  _ = notices.update(overview(.lost))
+  #expect(notices.read(allowed: false).skipped.isEmpty)
 }

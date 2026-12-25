@@ -213,7 +213,7 @@ final class CoreLink {
           // A gap: the fold would miss a change, so the app asks for the
           // overview again. The app ends this connection, not the core, so
           // it counts as no failure.
-          drop("the entries of the core have a gap")
+          drop("entry \(entry.seq) of the core is not the next one")
           store.connection = "Connecting to the core…"
           connectLater()
           return
@@ -270,7 +270,8 @@ final class CoreLink {
   /// to come.
   private func drop(_ reason: String) {
     if ends.isNew(reason) {
-      // Public: the reason holds no text of a thread.
+      // Public: a decode error names the field, and at most the value of an
+      // enum, never the line.
       Self.log.notice("No connection to the core: \(reason, privacy: .public)")
     }
     connection?.cancel()

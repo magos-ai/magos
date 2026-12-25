@@ -15,8 +15,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
   private let center = UNUserNotificationCenter.current()
   private var notices = Notices(
     posted: Set(UserDefaults.standard.stringArray(forKey: Notifier.key) ?? []))
-  /// The status of the last read: the log gets a line when it changes.
-  private var status: UNAuthorizationStatus?
+  /// What the last read gave: the log gets a line when it changes.
+  private var setting: String?
 
   init(store: SessionStore) {
     self.store = store
@@ -49,20 +49,23 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
   /// Reads whether the person allows notifications, and posts what waits.
   private func refresh() async {
-    let status = await center.notificationSettings().authorizationStatus
-    if status != self.status {
-      self.status = status
-      Self.log.notice("Notifications: \(Self.text(status), privacy: .public)")
+    let settings = await center.notificationSettings()
+    let status = settings.authorizationStatus
+    let setting = Self.text(settings)
+    if setting != self.setting {
+      self.setting = setting
+      Self.log.notice("Notifications: \(setting, privacy: .public)")
     }
     run(notices.read(allowed: status == .authorized || status == .provisional))
   }
 
-  private static func text(_ status: UNAuthorizationStatus) -> String {
-    switch status {
+  private static func text(_ settings: UNNotificationSettings) -> String {
+    switch settings.authorizationStatus {
     case .notDetermined: "no answer to the request yet."
     case .denied: "not allowed."
-    case .authorized, .provisional: "allowed."
-    default: "status \(status.rawValue)."
+    case .authorized, .provisional:
+      settings.alertStyle == .none ? "allowed, but with no banner." : "allowed."
+    default: "status \(settings.authorizationStatus.rawValue)."
     }
   }
 
