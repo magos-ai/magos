@@ -298,25 +298,25 @@ func (s *servo) moveBack(id uuid.UUID) error {
 	err := syscall.Rmdir(dir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		err = fmt.Errorf("move it back from %s: something else is at %s: %w", temp, dir, err)
-		return errors.Join(err, notePlace(temp, temp))
+		return errors.Join(err, notePlace(id, temp, temp))
 	}
 	// A folder that lost its file .git is only a part, and stays there.
-	err = notePlace(temp, dir)
+	err = notePlace(id, temp, dir)
 	if err != nil {
 		return fmt.Errorf("move it back from %s: %w", temp, err)
 	}
 	err = os.Rename(temp, dir)
 	if err != nil {
-		return errors.Join(fmt.Errorf("move it back from %s: %w", temp, err), notePlace(temp, temp))
+		return errors.Join(fmt.Errorf("move it back from %s: %w", temp, err), notePlace(id, temp, temp))
 	}
 	return nil
 }
 
-// notePlace writes into the git folder of the worktree at that its place is
-// dir, as git worktree repair does: the file gitdir holds the path of .git.
+// notePlace writes into the git folder of the task id, whose folder is at, that
+// its place is dir, as git worktree repair does: the file gitdir holds the path of .git.
 // With no git folder, as after a delete of the clone, it only logs that. A
 // broken file .git does not show that, and gives an error.
-func notePlace(at, dir string) error {
+func notePlace(id uuid.UUID, at, dir string) error {
 	gitDir, err := gitDirOf(filepath.Join(at, ".git"))
 	if err != nil {
 		return err
@@ -327,8 +327,8 @@ func notePlace(at, dir string) error {
 	note := filepath.Join(gitDir, "gitdir")
 	_, err = os.Stat(note)
 	if errors.Is(err, fs.ErrNotExist) {
-		if !namesWorktree(gitDir) {
-			return fmt.Errorf("the file .git of %s names no worktree of a task", at)
+		if !ownGitDir(gitDir, id) {
+			return fmt.Errorf("the file .git of %s does not name the git folder of its task", at)
 		}
 		// A git folder that lost only its note gets a new one.
 		_, err = os.Stat(gitDir)
@@ -352,12 +352,11 @@ func notePlace(at, dir string) error {
 	return nil
 }
 
-// namesWorktree reports whether gitDir is a whole path of the git folder of a
-// task: makeWorktree gives it a name that ends with a UUID.
-func namesWorktree(gitDir string) bool {
-	name := filepath.Base(gitDir)
-	_, err := uuid.Parse(name[max(0, len(name)-len(uuid.UUID{}.String())):])
-	return err == nil && filepath.Base(filepath.Dir(gitDir)) == "worktrees"
+// ownGitDir reports whether gitDir is the git folder that makeWorktree made for
+// the task id: its name ends with that id. So a file .git that is cut, or that
+// came with a copy of the folder of another task, never counts.
+func ownGitDir(gitDir string, id uuid.UUID) bool {
+	return strings.HasSuffix(filepath.Base(gitDir), "-"+id.String()) && filepath.Base(filepath.Dir(gitDir)) == "worktrees"
 }
 
 // correctNote corrects the note of git on the folder of the task id, which is
@@ -372,7 +371,7 @@ func (s *servo) correctNote(id uuid.UUID) {
 	}
 	dir := s.taskPath(id)
 	gitDir, err := gitDirOf(filepath.Join(dir, ".git"))
-	if err != nil || !namesWorktree(gitDir) {
+	if err != nil || !ownGitDir(gitDir, id) {
 		// A task with no repository has no note.
 		return
 	}
@@ -388,51 +387,12 @@ func (s *servo) correctNote(id uuid.UUID) {
 	// Git ends the note so. One with another end is lost, empty or cut.
 	at, whole := strings.CutSuffix(string(b), "/.git\n")
 	name := filepath.Base(at)
-	if name != removePrefix+id.String() {
-		// Such a note does not say whose it is, and a step can have copied the
-		// folder of another task into this one.
-		if whole && !strings.HasPrefix(name, tempPrefix) {
-			return
-		}
-		if !s.onlyFolderOf(gitDir) {
-			log.Printf("[WARN] the note of git on %s is broken, and another folder can own it: %s", dir, gitDir)
-			return
-		}
+	if whole && !strings.HasPrefix(name, removePrefix) && !strings.HasPrefix(name, tempPrefix) {
+		return
 	}
-	if err = notePlace(dir, dir); err != nil {
+	if err = notePlace(id, dir, dir); err != nil {
 		log.Printf("[WARN] correct the note of git on %s: %v", dir, err)
 	}
-}
-
-// onlyFolderOf reports whether one folder of sessions, and surely not more,
-// names gitDir as its git folder.
-func (s *servo) onlyFolderOf(gitDir string) bool {
-	sessions := filepath.Join(s.cfg.Dir, "sessions")
-	entries, err := os.ReadDir(sessions)
-	if err != nil {
-		return false
-	}
-	n := 0
-	for _, e := range entries {
-		if e.Type().IsRegular() {
-			continue
-		}
-		folder := filepath.Join(sessions, e.Name())
-		other, err := gitDirOf(filepath.Join(folder, ".git"))
-		if err != nil {
-			// A folder with no .git names none. One that moves now, or whose
-			// .git nobody can read, can be the owner.
-			if _, serr := os.Lstat(folder); serr == nil && errors.Is(err, fs.ErrNotExist) {
-				continue
-			}
-			return false
-		}
-		// A cut .git names the start of the path.
-		if other != "" && strings.HasPrefix(gitDir, other) {
-			n++
-		}
-	}
-	return n == 1
 }
 
 // replaceFile gives the file path the content text. A full disk or a power
@@ -523,7 +483,8 @@ func hidden(dir, f string) bool {
 // git status does not show under an ignored path. The file .git of a worktree
 // names a git folder that holds commondir, and that of a submodule names one
 // with none. A link .git can name the git folder itself. When that git folder is
-// gone, nobody can tell. The files .git know dir by its path was.
+// gone, or a cut file .git names a folder that is none or the .git of a
+// repository, nobody can tell. The files .git know dir by its path was.
 func noWorktreeIn(ctx context.Context, dir, was string) error {
 	err := filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
 		switch {
@@ -540,10 +501,13 @@ func noWorktreeIn(ctx context.Context, dir, was string) error {
 		if err != nil || gitDir == "" {
 			return err
 		}
+		if gitDir != path && filepath.Base(gitDir) == ".git" {
+			return fmt.Errorf("the git file %s names the repository %s", path, gitDir)
+		}
 		if in, ok := strings.CutPrefix(gitDir, was+"/"); ok {
 			gitDir = filepath.Join(dir, in)
 		}
-		if _, err = os.Stat(gitDir); err != nil {
+		if _, err = os.Stat(filepath.Join(gitDir, "HEAD")); err != nil {
 			return fmt.Errorf("the git folder of %s: %w", filepath.Dir(path), err)
 		}
 		_, err = os.Stat(filepath.Join(gitDir, "commondir"))

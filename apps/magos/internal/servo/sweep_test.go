@@ -65,6 +65,14 @@ func TestServo_sweep_keeps(t *testing.T) {
 	nested := func(t *testing.T, from, dir string) {
 		gitOf(t, from).git("worktree", "add", "-q", "--detach", filepath.Join(dir, "cache", "nested"))
 	}
+	// cutNested adds one of the repository of the task, whose file .git is text.
+	cutNested := func(text string) func(*testing.T, *servo, protocol.Start, string) {
+		return func(t *testing.T, s *servo, _ protocol.Start, dir string) {
+			nested(t, dir, dir)
+			clone := filepath.Join(s.cfg.Dir, "repos", "acme-git", "acme", "shop")
+			write(t, filepath.Join(dir, "cache", "nested", ".git"), strings.Replace(text, "%clone", clone, 1))
+		}
+	}
 	for _, row := range []struct {
 		name string
 		do   func(t *testing.T, s *servo, m protocol.Start, dir string)
@@ -108,10 +116,10 @@ func TestServo_sweep_keeps(t *testing.T) {
 			require.NoError(t, exec.Command("chmod", "000", gitDir).Run())
 			t.Cleanup(func() { assert.NoError(t, exec.Command("chmod", "700", gitDir).Run()) })
 		}},
-		{"a nested worktree whose file .git is empty", func(t *testing.T, _ *servo, _ protocol.Start, dir string) {
-			nested(t, dir, dir)
-			write(t, filepath.Join(dir, "cache", "nested", ".git"), "")
-		}},
+		{"a nested worktree whose file .git is empty", cutNested("")},
+		{"a nested worktree whose file .git is cut after the clone", cutNested("gitdir: %clone")},
+		{"a nested worktree whose file .git is cut after its .git", cutNested("gitdir: %clone/.git")},
+		{"a nested worktree whose file .git is cut to a relative path", cutNested("gitdir: ..")},
 		{"a changed file that git is told to take as unchanged", func(t *testing.T, _ *servo, _ protocol.Start, dir string) {
 			gitOf(t, dir).git("update-index", "--assume-unchanged", "README.md")
 			write(t, filepath.Join(dir, "README.md"), "# new\n")
@@ -516,7 +524,9 @@ func TestServo_settle_brokenGitFile(t *testing.T) {
 		{"an empty file", func(string) string { return "" }},
 		{"a file that names nothing", func(string) string { return "gitdir: \n" }},
 		{"a file cut in the path", func(whole string) string { return whole[:len(whole)-5] }},
-		{"another name", func(whole string) string { return filepath.Dir(whole) + "/wrong\n" }},
+		{"the name of another task", func(whole string) string {
+			return filepath.Dir(whole) + "/-clone-x-" + uuid.NewV7().String() + "\n"
+		}},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			s, m, temp := stoppedRemoval(t)
@@ -611,37 +621,28 @@ func TestServo_correctNote(t *testing.T) {
 }
 
 // A step can copy the folder of another task into its own, with its file .git.
-// The note of the other task never names the copy.
+// A broken note never gets the place of the copy, and still gets the right one.
 func TestServo_correctNote_copyInAnotherTask(t *testing.T) {
-	for _, row := range []struct {
-		name string
-		note string // replaces the note when it is not empty
-		cut  bool   // cuts the file .git of the other task
-	}{
-		{"the other one waits at its temporary place", "", false},
-		{"a cut note", "/x", false},
-		{"a cut note and a cut file .git", "/x", true},
-	} {
-		t.Run(row.name, func(t *testing.T) {
-			s, m, temp := stoppedRemoval(t)
-			s.keepDays = new(int64(0))
-			note := filepath.Join(gitOf(t, temp).git("rev-parse", "--absolute-git-dir"), "gitdir")
-			// Something in the way keeps the first folder at its temporary place.
-			require.NoError(t, os.MkdirAll(filepath.Join(s.taskPath(*m.Task), "cache"), 0o700))
-			other := uuid.NewV7()
-			require.NoError(t, exec.Command("cp", "-R", temp, s.taskPath(other)).Run())
-			if row.note != "" {
-				write(t, note, row.note)
-			}
-			if row.cut {
-				write(t, filepath.Join(temp, ".git"), "gitdir: "+filepath.Dir(filepath.Dir(note)))
-			}
-			s.correctNote(other)
-			b, err := os.ReadFile(note)
-			require.NoError(t, err)
-			assert.NotContains(t, string(b), other.String())
-		})
+	s, m, temp := stoppedRemoval(t)
+	s.keepDays = new(int64(0))
+	note := filepath.Join(gitOf(t, temp).git("rev-parse", "--absolute-git-dir"), "gitdir")
+	other := uuid.NewV7()
+	require.NoError(t, exec.Command("cp", "-R", temp, s.taskPath(other)).Run())
+	for _, text := range []string{"", "/x", filepath.Join(s.cfg.Dir, "sessions", tempPrefix+"1", ".git") + "\n"} {
+		write(t, note, text)
+		s.correctNote(other)
+		b, err := os.ReadFile(note)
+		require.NoError(t, err)
+		assert.Equal(t, text, string(b), "the note after a look at the copy")
 	}
+	require.NoError(t, s.settleTask(t.Context(), *m.Task))
+	write(t, note, "")
+	s.sweep(t.Context())
+	pruneClone(t, s, m)
+	assert.Equal(t, "work", gitOf(t, s.taskPath(*m.Task)).git("branch", "--show-current"))
+	b, err := os.ReadFile(note)
+	require.NoError(t, err)
+	assert.Contains(t, string(b), filepath.Join("sessions", m.Task.String(), ".git"))
 }
 
 // A copy of the folder at its place is not the one that git knows.
