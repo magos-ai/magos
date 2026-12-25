@@ -352,6 +352,8 @@ func TestServo_sweep_changeMeanwhile(t *testing.T) {
 		{"a saved file", move, nil, false, "echo new > '%dir/README.md'", "new\n"},
 		{"a commit", move, nil, false, "(cd '%dir' && " + commit + ")", "new\n"},
 		{"a nested worktree", move, nil, false, "(cd '%dir' && '%s' worktree add -q --detach cache/nested)", "# shop\n"},
+		{"a nested worktree with a cut file .git", move, nil, false, "(cd '%dir' && '%s' worktree add -q --detach cache/nested) && " +
+			"printf 'gitdir: %clone/.git' > '%dir/cache/nested/.git'", "# shop\n"},
 		{"an empty folder in its place", status, nil, false, "echo new > README.md; mkdir '%dir'", "new\n"},
 		{"a commit between the last checks", status, nil, false, commit, "new\n"},
 		{"a pause", move, func(_ *testing.T, s *servo, m protocol.Start) { s.setPausedTasks([]uuid.UUID{*m.Task}) }, false, "", "# shop\n"},
@@ -369,7 +371,8 @@ func TestServo_sweep_changeMeanwhile(t *testing.T) {
 			dir := s.taskPath(*m.Task)
 			git, err := exec.LookPath("git")
 			require.NoError(t, err)
-			script := strings.NewReplacer("%dir", dir, "%s", git).Replace(row.script)
+			clone := filepath.Join(s.cfg.Dir, "repos", "acme-git", "acme", "shop")
+			script := strings.NewReplacer("%dir", dir, "%s", git, "%clone", clone).Replace(row.script)
 			wait := filepath.Join(t.TempDir(), "wait")
 			if row.do != nil {
 				script = "mkdir '" + wait + "'; while [ -d '" + wait + "' ]; do sleep 0.01; done"
@@ -712,26 +715,118 @@ func TestServo_settle_gitFileOfAnotherTask(t *testing.T) {
 	gitOf(t, dir).git("status")
 }
 
+// unusualClones are the clones that a person can leave in place of the one that
+// the Servo made. Each do changes the one at clone, and gives its git folder.
+var unusualClones = []struct {
+	name string
+	do   func(t *testing.T, clone string) string
+}{
+	{"a separate git folder", func(t *testing.T, clone string) string {
+		gitDir := filepath.Join(t.TempDir(), "shop.git")
+		gitOf(t, clone).git("init", "-q", "--separate-git-dir", gitDir)
+		return gitDir
+	}},
+	{"a worktree", func(t *testing.T, clone string) string {
+		repo := filepath.Join(t.TempDir(), "repo")
+		require.NoError(t, os.Rename(clone, repo))
+		gitOf(t, repo).git("worktree", "add", "-q", "--detach", clone)
+		return filepath.Join(repo, ".git")
+	}},
+	{"a clone that is elsewhere", func(t *testing.T, clone string) string {
+		moved := filepath.Join(t.TempDir(), "moved")
+		require.NoError(t, os.Rename(clone, moved))
+		return filepath.Join(moved, ".git")
+	}},
+}
+
+// unusualRemoval is stoppedRemoval with a clone that do of unusualClones
+// changed, and a repair of the folder of the task. It gives the note of git too.
+func unusualRemoval(t *testing.T, do func(t *testing.T, clone string) string) (*servo, protocol.Start, string) {
+	t.Helper()
+	s, m, temp := stoppedRemoval(t)
+	row, _, err := s.store.task(*m.Task)
+	require.NoError(t, err)
+	gitOf(t, filepath.Dir(temp)).git("--git-dir="+do(t, s.clonePath(row)), "worktree", "repair", temp)
+	return s, m, filepath.Join(gitOf(t, temp).git("rev-parse", "--absolute-git-dir"), "gitdir")
+}
+
+// The folder comes back also when its git folder is not in the clone that the
+// Servo made: the note of git says whose folder it is.
+func TestServo_settle_unusualClone(t *testing.T) {
+	for _, clone := range unusualClones {
+		for _, row := range []struct {
+			name string
+			do   func(t *testing.T, s *servo, m protocol.Start, note string)
+		}{
+			{"a removal that stopped", func(*testing.T, *servo, protocol.Start, string) {}},
+			{"a kill before the move back", func(t *testing.T, s *servo, m protocol.Start, note string) {
+				write(t, note, filepath.Join(s.taskPath(*m.Task), ".git")+"\n")
+			}},
+			{"a relative note", func(t *testing.T, s *servo, m protocol.Start, note string) {
+				// Git writes a path with no link in it.
+				from, err := filepath.EvalSymlinks(filepath.Dir(note))
+				require.NoError(t, err)
+				to, err := filepath.EvalSymlinks(s.removing(*m.Task))
+				require.NoError(t, err)
+				rel, err := filepath.Rel(from, to)
+				require.NoError(t, err)
+				write(t, note, rel+"/.git\n")
+			}},
+			{"a data folder that a person moved", func(t *testing.T, s *servo, _ protocol.Start, _ string) {
+				away := filepath.Join(t.TempDir(), "data")
+				require.NoError(t, os.Rename(s.cfg.Dir, away))
+				s.cfg.Dir = away
+			}},
+		} {
+			t.Run(clone.name+", "+row.name, func(t *testing.T) {
+				s, m, note := unusualRemoval(t, clone.do)
+				row.do(t, s, m, note)
+				dir := folderOf(t, s, stepIn(*m.Task, *m.Clone))
+				gitOf(t, dir).git("worktree", "prune", "--expire=now")
+				assert.Equal(t, "work", gitOf(t, dir).git("branch", "--show-current"))
+			})
+		}
+		t.Run(clone.name+", a copy of the data folder", func(t *testing.T) {
+			s, m, note := unusualRemoval(t, clone.do)
+			copied(t, s, m, note)
+		})
+	}
+}
+
+// copied moves s to a copy of its data folder, and checks that the end of the
+// removal there leaves note, which is on the folder of the first one.
+func copied(t *testing.T, s *servo, m protocol.Start, note string) {
+	t.Helper()
+	before, err := os.ReadFile(note)
+	require.NoError(t, err)
+	away := filepath.Join(t.TempDir(), "copy")
+	require.NoError(t, exec.Command("cp", "-R", s.cfg.Dir, away).Run())
+	s.cfg.Dir = away
+	require.ErrorContains(t, s.settleTask(t.Context(), *m.Task), "can be that of another data folder")
+	after, err := os.ReadFile(note)
+	require.NoError(t, err)
+	assert.Equal(t, string(before), string(after))
+}
+
 // A Servo on a copy of the data folder leaves the notes of the first one, also a
-// broken one: the files .git of the copy still name its clone.
+// broken one, and also with no servo.db: the files .git of the copy still name
+// its clone.
 func TestServo_settle_copiedDataFolder(t *testing.T) {
 	for _, broken := range []bool{false, true} {
-		t.Run(fmt.Sprintf("a broken note %v", broken), func(t *testing.T) {
-			s, m, temp := stoppedRemoval(t)
-			note := filepath.Join(gitOf(t, temp).git("rev-parse", "--absolute-git-dir"), "gitdir")
-			if broken {
-				write(t, note, "")
-			}
-			before, err := os.ReadFile(note)
-			require.NoError(t, err)
-			away := filepath.Join(t.TempDir(), "copy")
-			require.NoError(t, exec.Command("cp", "-R", s.cfg.Dir, away).Run())
-			s.cfg.Dir = away
-			require.ErrorContains(t, s.settleTask(t.Context(), *m.Task), "is not in the clone of its task")
-			after, err := os.ReadFile(note)
-			require.NoError(t, err)
-			assert.Equal(t, string(before), string(after))
-		})
+		for _, noRow := range []bool{false, true} {
+			t.Run(fmt.Sprintf("a broken note %v, no row %v", broken, noRow), func(t *testing.T) {
+				s, m, temp := stoppedRemoval(t)
+				note := filepath.Join(gitOf(t, temp).git("rev-parse", "--absolute-git-dir"), "gitdir")
+				if broken {
+					write(t, note, "")
+				}
+				if noRow {
+					_, err := s.store.db.Exec(`DELETE FROM tasks`)
+					require.NoError(t, err)
+				}
+				copied(t, s, m, note)
+			})
+		}
 	}
 }
 
