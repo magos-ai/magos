@@ -137,7 +137,6 @@ func (s *servo) makeWorktree(ctx context.Context, m protocol.Start, dir string) 
 			log.Printf("[WARN] remove the folder %s: %v", temp, rerr)
 		}
 	}()
-	s.pruneWorktrees(ctx, clone)
 	if _, err = s.repoGit(ctx, clone, "worktree", "add", "--quiet", "--detach", temp, commit); err != nil {
 		return err
 	}
@@ -159,14 +158,6 @@ func (s *servo) showNewest(ctx context.Context, clone, address, branch string) {
 	}
 	if _, err := s.repoGit(ctx, clone, "update-ref", "refs/remotes/origin/"+branch, baseRef); err != nil {
 		log.Printf("[WARN] origin/%s of the clone %s stays: %v", branch, clone, err)
-	}
-}
-
-// pruneWorktrees makes git forget the worktrees of the clone whose folders are
-// gone: each one still holds its branch.
-func (s *servo) pruneWorktrees(ctx context.Context, clone string) {
-	if _, err := s.repoGit(ctx, clone, "worktree", "prune"); err != nil {
-		log.Printf("[WARN] prune the worktrees of %s: %v", clone, err)
 	}
 }
 

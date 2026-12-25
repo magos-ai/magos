@@ -381,8 +381,10 @@ setting can change while it is away. It removes a folder when all hold:
   `refs/magos/base` holds.
 
 It moves the folder to a temporary name in `sessions` with `git worktree
-move`, then notes the removal in the row, then deletes the files and runs
-`git worktree prune`. So a kill or a file that nobody can delete leaves no
+move`, notes the removal in the row, detaches the `HEAD` of the folder, so
+that its branch is free, deletes the files, and then removes this one
+worktree from the list of git. It never runs `git worktree prune`, which
+drops the git data of each folder that a person moved. So a kill or a file that nobody can delete leaves no
 half folder to a later step: the next start of the Servo removes the rest.
 `git worktree remove` can stop half way and leave a folder that is no
 repository. When git refuses the move, the folder stays, and the log gets

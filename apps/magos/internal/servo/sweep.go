@@ -30,6 +30,9 @@ func (s *servo) settings(v *protocol.Settings) {
 // caller holds s.mu.
 func (s *servo) setPausedTasks(tasks []uuid.UUID) {
 	s.pausedTasks = tasks
+	if err := s.store.markPaused(tasks, time.Now().UnixMilli()); err != nil {
+		log.Printf("[WARN] %v", err)
+	}
 	s.wakeSweeper()
 }
 
@@ -139,11 +142,19 @@ func (s *servo) sweepTask(ctx context.Context, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
+	// Git gives a branch to one folder only: the folder lets go of its own
+	// before its files go, as a kill can leave a part of it.
+	if _, err = s.repoGit(ctx, temp, "update-ref", "--no-deref", "HEAD", "HEAD"); err != nil {
+		log.Printf("[WARN] the folder %s keeps its branch: %v", temp, err)
+	}
 	err = removeTree(temp)
 	if err != nil {
 		return err
 	}
-	s.pruneWorktrees(ctx, clone)
+	// Not a prune: it drops the git data of each folder that a person moved.
+	if _, err = s.repoGit(ctx, clone, "worktree", "remove", temp); err != nil {
+		log.Printf("[WARN] git still lists the folder %s: %v", temp, err)
+	}
 	log.Printf("[INFO] removed the folder of the task %v", id)
 	return nil
 }
@@ -161,6 +172,21 @@ func (s *servo) markTask(row taskRow) error {
 // is no work. Git counts the untracked files also when the config of the person
 // hides them.
 func (s *servo) removable(ctx context.Context, dir string) error {
+	err := noWorktreeIn(ctx, dir)
+	if err != nil {
+		return err
+	}
+	// The command fails for a HEAD that is no branch.
+	if _, err = s.repoGit(ctx, dir, "symbolic-ref", "-q", "HEAD"); err != nil {
+		holds, herr := s.repoGit(ctx, dir, "for-each-ref", "--contains", "HEAD", "--count=1", "refs/heads", "refs/remotes", baseRef)
+		if herr != nil {
+			return herr
+		}
+		if holds == "" {
+			return errors.New("no branch holds its commit")
+		}
+	}
+	// The last check, right before the folder goes: a process can still write.
 	changed, err := s.repoGit(ctx, dir, "status", "--porcelain", "--untracked-files=normal")
 	if err != nil {
 		return err
@@ -168,17 +194,7 @@ func (s *servo) removable(ctx context.Context, dir string) error {
 	if changed != "" {
 		return errors.New("it has files that no commit holds")
 	}
-	// The command fails for a HEAD that is no branch.
-	if _, err = s.repoGit(ctx, dir, "symbolic-ref", "-q", "HEAD"); err != nil {
-		holds, err := s.repoGit(ctx, dir, "for-each-ref", "--contains", "HEAD", "--count=1", "refs/heads", "refs/remotes", baseRef)
-		if err != nil {
-			return err
-		}
-		if holds == "" {
-			return errors.New("no branch holds its commit")
-		}
-	}
-	return noWorktreeIn(ctx, dir)
+	return nil
 }
 
 // noWorktreeIn gives an error when a folder below dir is a git worktree, which

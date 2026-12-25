@@ -234,3 +234,27 @@ func TestServo_sweep_readOnlyFolder(t *testing.T) {
 	assert.Empty(t, left)
 	gitOf(t, folderOf(t, s, stepIn(uuid.NewV7(), *m.Clone))).git("switch", "-q", "work")
 }
+
+// A pause that starts and ends between two sweeps moves the days too.
+func TestServo_setPausedTasks_shortPause(t *testing.T) {
+	_, s, m := finishedShop(t)
+	s.mu.Lock()
+	s.setPausedTasks([]uuid.UUID{*m.Task})
+	s.setPausedTasks([]uuid.UUID{})
+	s.mu.Unlock()
+	s.sweep(t.Context())
+	assert.DirExists(t, s.taskPath(*m.Task))
+}
+
+// A person can move the folder of a task to keep it: a new task and a sweep in
+// the same repository leave its git data.
+func TestServo_sweep_keepsAMovedFolder(t *testing.T) {
+	repo, s, m := finishedShop(t)
+	kept := stepIn(uuid.NewV7(), repo.url)
+	moved := filepath.Join(t.TempDir(), "kept")
+	require.NoError(t, os.Rename(folderOf(t, s, kept), moved))
+	folderOf(t, s, stepIn(uuid.NewV7(), repo.url))
+	s.sweep(t.Context())
+	assert.NoDirExists(t, s.taskPath(*m.Task))
+	assert.Empty(t, gitOf(t, moved).git("status", "--porcelain"))
+}
