@@ -17,9 +17,9 @@ slowest one.
 ## Rests on
 
 - The owner's choice in an earlier session, recorded in #2 and #40.
-- Every app draws the cards and the dashboards in one view language,
-  A2UI: a test drew one board on the Mac and in the simulator of an
-  iPhone (ADR 0020). A messenger gets a picture or text.
+- Assumption: every app draws the cards and the dashboards in one view
+  language, A2UI. A test app drew one board on the Mac and in the
+  simulator of an iPhone (ADR 0020). A messenger gets a picture or text.
 
 ## Revisit when
 
