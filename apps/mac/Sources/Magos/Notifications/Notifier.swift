@@ -1,6 +1,7 @@
 import AppKit
 import MagosProtocol
 import UserNotifications
+import os
 
 /// Posts one notification for each question of a waiting session, and takes
 /// it away when the session no longer waits on it. `Notices` decides; this
@@ -8,10 +9,14 @@ import UserNotifications
 @MainActor
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
   private static let key = "notifiedQuestions"
+  private nonisolated static let log = Logger(
+    subsystem: "dev.kalinichenko.magos", category: "notifications")
   private let store: SessionStore
   private let center = UNUserNotificationCenter.current()
   private var notices = Notices(
     posted: Set(UserDefaults.standard.stringArray(forKey: Notifier.key) ?? []))
+  /// What the last read gave: the log gets a line when it changes.
+  private var setting: String?
 
   init(store: SessionStore) {
     self.store = store
@@ -25,7 +30,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
     // The Dock badge shows only when the person allows badges too.
     Task {
-      _ = try? await center.requestAuthorization(options: [.alert, .badge])
+      do {
+        _ = try await center.requestAuthorization(options: [.alert, .badge])
+      } catch {
+        Self.log.error(
+          "The request to allow notifications failed: \(error, privacy: .public)")
+      }
       await refresh()
     }
     NotificationCenter.default.addObserver(
@@ -39,8 +49,24 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
   /// Reads whether the person allows notifications, and posts what waits.
   private func refresh() async {
-    let status = await center.notificationSettings().authorizationStatus
+    let settings = await center.notificationSettings()
+    let status = settings.authorizationStatus
+    let setting = Self.text(settings)
+    if setting != self.setting {
+      self.setting = setting
+      Self.log.notice("Notifications: \(setting, privacy: .public)")
+    }
     run(notices.read(allowed: status == .authorized || status == .provisional))
+  }
+
+  private static func text(_ settings: UNNotificationSettings) -> String {
+    switch settings.authorizationStatus {
+    case .notDetermined: "no answer to the request yet."
+    case .denied: "not allowed."
+    case .authorized, .provisional:
+      settings.alertStyle == .none ? "allowed, but with no banner." : "allowed."
+    default: "status \(settings.authorizationStatus.rawValue)."
+    }
   }
 
   private func run(_ actions: Notices.Actions) {
@@ -49,6 +75,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
     for (question, session) in actions.post {
       post(question, of: session)
+    }
+    for id in actions.skipped {
+      Self.log.notice(
+        "Question \(id, privacy: .public) not posted: notifications are not allowed now.")
     }
     remove(actions.remove)
     save()
@@ -75,6 +105,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     let id = question.id.uuidString
     center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) {
       [weak self] error in
+      if let error {
+        Self.log.error(
+          "Question \(id, privacy: .public) not posted: \(error, privacy: .public)")
+      } else {
+        Self.log.notice("Question \(id, privacy: .public) posted.")
+      }
       let failed = error != nil
       Task { @MainActor in
         guard let self else { return }

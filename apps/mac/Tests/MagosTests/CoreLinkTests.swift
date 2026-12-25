@@ -145,3 +145,14 @@ import Testing
   answers.add(.answer(id: id, commit: "b"))
   #expect(answers.take(id)?.commit == "b")
 }
+
+/// The app connects again each second while the core is down: the log gets
+/// one line for each reason in a row, and one again after a welcome.
+@Test func anEndWithTheSameReasonIsLoggedOnce() {
+  var ends = LinkEnds()
+  let row = ["refused", "refused", "closed", "refused"].map { ends.isNew($0) }
+  #expect(row == [true, false, true, true])
+  ends.connected()
+  let afterWelcome = ends.isNew("refused")
+  #expect(afterWelcome)
+}

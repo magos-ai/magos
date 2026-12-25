@@ -1,6 +1,7 @@
 import Foundation
 import MagosProtocol
 import Network
+import os
 
 /// The one connection of the app to the core. At each connect it asks for the
 /// overview of the sessions, and then folds each entry into the store
@@ -20,6 +21,8 @@ final class CoreLink {
     return FileManager.default.homeDirectoryForCurrentUser
       .appending(path: "Library/Application Support/Magos/core")
   }()
+  private nonisolated static let log = Logger(
+    subsystem: "dev.kalinichenko.magos", category: "core-link")
   private let store: SessionStore
   private let workspaces: WorkspaceStore
   private let agents: Agents
@@ -30,6 +33,7 @@ final class CoreLink {
   private var generation = 0
   private var welcomed = false
   private var registeredAgain = false
+  private var ends = LinkEnds()
   private var pending = PendingCommands()
   private var parts = FetchParts()
   private var answers = InspectAnswers()
@@ -96,15 +100,17 @@ final class CoreLink {
       case .ready:
         reader.ready = true
         Self.sendHello(on: connection)
-        Self.receive(on: connection, reader) { [weak self] result in
+        Self.receive(on: connection, reader) { [weak self] received in
           DispatchQueue.main.async {
-            MainActor.assumeIsolated { self?.take(result, generation) }
+            MainActor.assumeIsolated { self?.take(received, generation) }
           }
         }
-      case .waiting, .failed:
-        let ready = reader.ready
+      case .waiting(let error), .failed(let error):
+        // Once the connection is ready, its read gives the end. The state can
+        // come first, with "Network is down" for a socket that the core closed.
+        guard !reader.ready else { return }
         DispatchQueue.main.async {
-          MainActor.assumeIsolated { self?.ended(generation, ready: ready) }
+          MainActor.assumeIsolated { self?.ended(generation, ready: false, "\(error)") }
         }
       default:
         break
@@ -131,10 +137,10 @@ final class CoreLink {
   }
 
   /// Reads the connection until it ends: each chunk gives the messages of the
-  /// lines that it ends, and the end gives nil.
+  /// lines that it ends, and the end gives its reason.
   private nonisolated static func receive(
     on connection: NWConnection, _ reader: Reader,
-    _ deliver: @escaping @Sendable ([Message]?) -> Void
+    _ deliver: @escaping @Sendable (Received) -> Void
   ) {
     connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) {
       data, _, isComplete, error in
@@ -144,26 +150,30 @@ final class CoreLink {
             try JSONDecoder().decode(Message.self, from: $0)
           }
           if !messages.isEmpty {
-            deliver(messages)
+            deliver(.messages(messages))
           }
         } catch {
           // A line past the limit, or a line that is no message.
-          deliver(nil)
+          deliver(.ended("a line of the core is not readable: \(error)"))
           return
         }
       }
       if isComplete || error != nil {
-        deliver(nil)
+        deliver(.ended(error.map { "\($0)" } ?? "the core closed the connection"))
         return
       }
       receive(on: connection, reader, deliver)
     }
   }
 
-  private func take(_ messages: [Message]?, _ generation: Int) {
+  private func take(_ received: Received, _ generation: Int) {
     guard generation == self.generation else { return }
-    guard let messages else {
-      ended(generation, ready: true)
+    let messages: [Message]
+    switch received {
+    case .messages(let list):
+      messages = list
+    case .ended(let reason):
+      ended(generation, ready: true, reason)
       return
     }
     for message in messages {
@@ -175,6 +185,8 @@ final class CoreLink {
         }
         welcomed = true
         pending.welcomed()
+        ends.connected()
+        Self.log.notice("Connected to the core.")
         store.replace(overview, stored: welcome.stored, servos: servos)
         store.keepTaskDays = welcome.settings?.keepTaskDays
         store.connection = "Connected to the core."
@@ -202,7 +214,7 @@ final class CoreLink {
           // A gap: the fold would miss a change, so the app asks for the
           // overview again. The app ends this connection, not the core, so
           // it counts as no failure.
-          drop()
+          drop("entry \(entry.seq) of the core is not the next one")
           store.connection = "Connecting to the core…"
           connectLater()
           return
@@ -218,7 +230,7 @@ final class CoreLink {
   /// again, so launchd runs the helper of this copy (#12); then it says so, and
   /// tries again each minute, as only a new build or start changes the core.
   private func mismatch(_ reason: String) {
-    drop()
+    drop(reason)
     guard registeredAgain else {
       registeredAgain = true
       store.connection = "Starting the core of this copy of the app…"
@@ -232,10 +244,10 @@ final class CoreLink {
     connectLater(after: 60)
   }
 
-  private func ended(_ generation: Int, ready: Bool) {
+  private func ended(_ generation: Int, ready: Bool, _ reason: String) {
     guard generation == self.generation else { return }
     let welcomed = welcomed
-    drop()
+    drop(reason)
     var delay = 1.0
     if !ready {
       store.connection = "The core does not answer."
@@ -255,8 +267,14 @@ final class CoreLink {
     connectLater(after: delay)
   }
 
-  /// Cancels the connection, and drops each callback that is still to come.
-  private func drop() {
+  /// Cancels the connection, logs why, and drops each callback that is still
+  /// to come.
+  private func drop(_ reason: String) {
+    if ends.isNew(reason) {
+      // Public: a decode error names the field, and at most the value of an
+      // enum, never the line.
+      Self.log.notice("No connection to the core: \(reason, privacy: .public)")
+    }
     connection?.cancel()
     connection = nil
     generation += 1
@@ -272,6 +290,30 @@ final class CoreLink {
         }
       }
     }
+  }
+}
+
+/// What the reader of a connection gives.
+private enum Received: Sendable {
+  case messages([Message])
+  /// The connection ended, for this reason.
+  case ended(String)
+}
+
+/// Which ends of the connection to log. The app connects again each second
+/// while the core is down: only the first end of a row with the same reason is
+/// new.
+struct LinkEnds {
+  private var last: String?
+
+  mutating func isNew(_ reason: String) -> Bool {
+    defer { last = reason }
+    return reason != last
+  }
+
+  /// A welcome ends the row.
+  mutating func connected() {
+    last = nil
   }
 }
 
