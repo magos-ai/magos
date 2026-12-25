@@ -249,8 +249,8 @@ func readID(path string) (uuid.UUID, error) {
 	return id, nil
 }
 
-// removeClones removes each clone in dir that did not end, and what is left of
-// the folder of a finished task: a folder whose name starts with tempPrefix.
+// removeClones removes each clone and each worktree in dir that did not end: a
+// folder whose name starts with tempPrefix.
 func removeClones(dir string) error {
 	// Not a glob: the data folder can hold the characters of a pattern.
 	entries, err := os.ReadDir(dir)

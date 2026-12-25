@@ -108,13 +108,18 @@ the Servo.
   when all hold: the task is not paused; its last session, and its last
   pause, ended longer ago than the setting says; it has a repository; git shows no changed
   and no untracked file; no other worktree is inside it; and `HEAD` is
-  on a branch, or at a commit that a branch holds. Else it stays, and
+  on a branch, or at a commit that a branch holds. A file whose changes
+  git is told to hide keeps it too. Else it stays, and
   the log says why. The commits and the branch stay in the clone. The
-  folder moves to a temporary name first, and its files go from there, so
-  a kill or a failure leaves no half folder to a later step. `git
-  worktree remove` deletes in place, and can leave one.
-- **The setting** `keepTaskDays` is a row of the table `settings` of
-  `core.db`: 7 by default, 0 for always, at most 365. The core sends it
+  folder moves to a temporary name first. There git checks it once more,
+  and then the row of the task gets its mark, unless a step, a pause or a
+  new setting came first. With no mark the folder moves back, with one
+  its files go, also after a kill, so a later step finds no half folder.
+  `git worktree remove` deletes in place, and can leave one.
+- **The setting** `keepTaskDays` is in the last row of the table
+  `settings` of `core.db`: 7 by default, 0 for always, at most 365. Each
+  change adds a row with the id of its command, so a resend never undoes
+  a newer choice. The core sends it
   to each Servo and, in the welcome, to a client.
 
 ## Consequences

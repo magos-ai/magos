@@ -65,4 +65,14 @@ struct KeepTaskDaysTests {
     #expect(store.keepTaskDays == 1)
     #expect(store.chosenTaskDays == nil)
   }
+
+  /// The core took the choice before the link broke. The value of the welcome
+  /// after it can be a newer one of another client.
+  @Test func aResendKeepsTheValueOfTheWelcome() async {
+    core.answer(.alreadyDone)
+    await store.keepTasks(days: 1).value
+    #expect(store.keepTaskDays == 7)
+    #expect(store.chosenTaskDays == nil)
+    #expect(store.keepRefusal == nil)
+  }
 }

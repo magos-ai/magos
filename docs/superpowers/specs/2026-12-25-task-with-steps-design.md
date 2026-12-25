@@ -218,7 +218,9 @@ new message or body.
   once it has the page of a task (#15).
 - `Settings {keepTaskDays}`, `ChangeSettings {id, settings}`, and
   `Welcome.settings`, for a Servo and for a client that asks for the
-  overview. After a change, the core sends `Settings` to each Servo. A
+  overview. The core keeps the id of each `ChangeSettings`, so one that
+  comes again undoes no newer choice. After a change, the core sends
+  `Settings` to each Servo. A
   second client sees it at its next connect, as with the workspaces
   (ADR 0009).
 - `Welcome.pausedSessions` and `Welcome.pausedTasks`, for a Servo, and
@@ -263,7 +265,7 @@ new message or body.
   index on the session and the number of an entry serves it. It ends at
   the last number of the log at the time of the request: each later
   entry comes in the stream.
-- The setting is a row of a new table `settings` in `core.db`.
+- The setting is the last row of a new table `settings` in `core.db`.
   `keepTaskDays` is 7 by default, and 0 means always. The core refuses a
   value below 0 or above 365.
 
@@ -371,7 +373,9 @@ setting can change while it is away. It removes a folder when all hold:
   result, so it stays;
 - `git status` shows no changed and no untracked file, with
   `status.showUntrackedFiles=normal` given on the command line: the
-  config of the person can hide untracked files;
+  config of the person can hide untracked files. A file that git is told
+  to take as unchanged, or to skip while it is there, keeps the folder
+  too: git shows no change of it;
 - no other worktree is inside it, of any repository: no file `.git`
   below its top whose git folder holds a `commondir`. A process can make
   one under an ignored path, and git does not show it. A clone and a
@@ -381,12 +385,19 @@ setting can change while it is away. It removes a folder when all hold:
 - `HEAD` is on a branch, or is a commit that a branch, a remote branch or
   `refs/magos/base` holds.
 
-It moves the folder to a temporary name in `sessions` with `git worktree
-move`, notes the removal in the row, detaches the `HEAD` of the folder, so
+It moves the folder to `sessions/.remove-<task id>` with `git worktree
+move`, so that nothing that names its path writes into it any more, and
+asks git for work once more there. Then it notes the removal in the row,
+under the lock that a step, a pause and a setting take too: when one of
+them came first, or git shows work, the folder moves back. Only a process
+that already works inside the folder can still write there after the last
+check. After the mark, the Servo detaches the `HEAD` of the folder, so
 that its branch is free, deletes the files, and then removes this one
 worktree from the list of git. It never runs `git worktree prune`, which
-drops the git data of each folder that a person moved. So a kill or a file that nobody can delete leaves no
-half folder to a later step: the next start of the Servo removes the rest.
+drops the git data of each folder that a person moved. The row decides
+after a kill too: the next look, or the next step of the task, moves the
+folder back when the row has no mark, and the next look removes the rest
+when it has one.
 `git worktree remove` can stop half way and leave a folder that is no
 repository. When git refuses the move, the folder stays, and the log gets
 one line. The commits and the branch stay in the clone.

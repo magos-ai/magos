@@ -33,3 +33,20 @@ func TestSettings(t *testing.T) {
 	_, w = overviewClient(t, sock, nil)
 	assert.Equal(t, &protocol.Settings{KeepTaskDays: 365}, w.Settings, "after a new start")
 }
+
+// A client sends a command again when it lost the answer: the choice that
+// another client made meanwhile stays.
+func TestSettings_resend(t *testing.T) {
+	dir := shortDir(t)
+	sock, stop := runCore(t, Config{Dir: dir})
+	c, _ := overviewClient(t, sock, nil)
+	old := protocol.ChangeSettings{ID: uuid.NewV7(), Settings: protocol.Settings{KeepTaskDays: 1}}
+	require.Equal(t, "done", show(c.do(old)))
+	require.Equal(t, "done", show(c.do(protocol.ChangeSettings{ID: uuid.NewV7(), Settings: protocol.Settings{}})))
+	stop()
+	sock, _ = runCore(t, Config{Dir: dir})
+	c, _ = overviewClient(t, sock, nil)
+	require.Equal(t, "alreadyDone", show(c.do(old)))
+	_, w := overviewClient(t, sock, nil)
+	assert.Equal(t, &protocol.Settings{}, w.Settings)
+}

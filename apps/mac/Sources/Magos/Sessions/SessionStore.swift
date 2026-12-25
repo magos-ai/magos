@@ -96,7 +96,10 @@ final class SessionStore {
     return Task {
       let result = await send(.changeSettings(change), change.id)
       switch result.outcome {
-      case .done, .alreadyDone: keepTaskDays = days
+      case .done: keepTaskDays = days
+      // The link broke before the result: the welcome after it gave the value,
+      // which another client can have changed since.
+      case .alreadyDone: break
       default: keepRefusal = result.reason ?? "The core did not change the setting."
       }
       // A later choice can wait for its own result.

@@ -11,17 +11,25 @@ import (
 // settings gives the settings of the core.
 func (s *store) settings() (protocol.Settings, error) {
 	var v protocol.Settings
-	if err := s.db.QueryRow(`SELECT keep_task_days FROM settings`).Scan(&v.KeepTaskDays); err != nil {
+	if err := s.db.QueryRow(`SELECT keep_task_days FROM settings ORDER BY id DESC LIMIT 1`).Scan(&v.KeepTaskDays); err != nil {
 		return v, fmt.Errorf("read the settings: %w", err)
 	}
 	return v, nil
 }
 
-func (s *store) setSettings(v protocol.Settings) error {
-	if _, err := s.db.Exec(`UPDATE settings SET keep_task_days = ?`, v.KeepTaskDays); err != nil {
-		return fmt.Errorf("store the settings: %w", err)
+// setSettings stores the settings v of the command, and gives false when it
+// stored the command before.
+func (s *store) setSettings(command uuid.UUID, v protocol.Settings) (bool, error) {
+	res, err := s.db.Exec(`INSERT INTO settings (command, keep_task_days) VALUES (?, ?) ON CONFLICT (command) DO NOTHING`,
+		command.String(), v.KeepTaskDays)
+	if err != nil {
+		return false, fmt.Errorf("store the settings: %w", err)
 	}
-	return nil
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("store the settings: %w", err)
+	}
+	return n == 1, nil
 }
 
 // span is a part of the log: up to limit entries with a seq above after, and

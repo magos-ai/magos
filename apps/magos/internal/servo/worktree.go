@@ -43,6 +43,14 @@ func (s *servo) taskDir(ctx context.Context, m protocol.Start) (string, error) {
 	}
 	dir := s.taskPath(*m.Task)
 	_, err = os.Stat(dir)
+	if found && errors.Is(err, fs.ErrNotExist) {
+		// A removal that stopped on its way can hold it.
+		err = s.bringBack(ctx, row)
+		if err != nil {
+			return "", err
+		}
+		_, err = os.Stat(dir)
+	}
 	switch gone := errors.Is(err, fs.ErrNotExist); {
 	case gone && found:
 		return "", fmt.Errorf("the folder %s of the task is gone", dir)
@@ -63,6 +71,17 @@ func (s *servo) taskDir(ctx context.Context, m protocol.Start) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return dir, s.store.saveTask(row)
+}
+
+// bringBack puts the folder of the task of row back in its place, when a
+// removal stopped on its way. The caller holds the lock of the task.
+func (s *servo) bringBack(ctx context.Context, row taskRow) error {
+	unlock, err := s.lockKey(ctx, cloneKey(row.connector, row.repository))
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return s.settle(ctx, row.task)
 }
 
 // taskPath is the folder of the task id.

@@ -1,9 +1,13 @@
 package servo
 
 import (
+	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 	"uuid"
@@ -91,6 +95,20 @@ func TestServo_sweep_keeps(t *testing.T) {
 			require.NoError(t, os.Mkdir(filepath.Join(dir, "cache"), 0o700))
 			write(t, filepath.Join(dir, "cache", ".git"), "gitdir: "+filepath.Join(dir, "none")+"\n")
 		}},
+		{"a nested worktree whose git folder nobody can read", func(t *testing.T, _ *servo, _ protocol.Start, dir string) {
+			nested(t, dir, dir)
+			gitDir := gitOf(t, filepath.Join(dir, "cache", "nested")).git("rev-parse", "--absolute-git-dir")
+			require.NoError(t, exec.Command("chmod", "000", gitDir).Run())
+			t.Cleanup(func() { assert.NoError(t, exec.Command("chmod", "700", gitDir).Run()) })
+		}},
+		{"a changed file that git is told to take as unchanged", func(t *testing.T, _ *servo, _ protocol.Start, dir string) {
+			gitOf(t, dir).git("update-index", "--assume-unchanged", "README.md")
+			write(t, filepath.Join(dir, "README.md"), "# new\n")
+		}},
+		{"a changed file that git is told to skip", func(t *testing.T, _ *servo, _ protocol.Start, dir string) {
+			gitOf(t, dir).git("update-index", "--skip-worktree", "README.md")
+			write(t, filepath.Join(dir, "README.md"), "# new\n")
+		}},
 		{"a commit on no branch", func(t *testing.T, _ *servo, _ protocol.Start, dir string) {
 			gitOf(t, dir).commit(map[string]string{"a.txt": "a"})
 		}},
@@ -119,6 +137,9 @@ func TestServo_sweep_ignoresClones(t *testing.T) {
 	in.git("clone", "-q", repo.url, "cache/clone")
 	in.git("clone", "-q", "--separate-git-dir", filepath.Join(dir, "cache", "git"), repo.url, "cache/module")
 	require.FileExists(t, filepath.Join(dir, "cache", "module", ".git"))
+	// A pipe holds no text, and a read of it would never end.
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "cache", "pipe"), 0o700))
+	require.NoError(t, syscall.Mkfifo(filepath.Join(dir, "cache", "pipe", ".git"), 0o600))
 	s.sweep(t.Context())
 	assert.NoDirExists(t, dir)
 }
@@ -257,4 +278,136 @@ func TestServo_sweep_keepsAMovedFolder(t *testing.T) {
 	s.sweep(t.Context())
 	assert.NoDirExists(t, s.taskPath(*m.Task))
 	assert.Empty(t, gitOf(t, moved).git("status", "--porcelain"))
+}
+
+// beforeGit puts a git first on the PATH that runs the shell script once, before
+// the first git whose "<folder> <arguments>" matches the pattern when.
+func beforeGit(t *testing.T, when, script string) {
+	t.Helper()
+	git, err := exec.LookPath("git")
+	require.NoError(t, err)
+	bin := t.TempDir()
+	text := "#!/bin/sh\ncase \"$PWD $*\" in " + when + ") if mkdir '" + bin + "/ran' 2>/dev/null; then\n" + script +
+		"\nfi;; esac\nexec '" + git + "' \"$@\"\n"
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(text), 0o600))
+	require.NoError(t, exec.Command("chmod", "700", filepath.Join(bin, "git")).Run())
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	t.Cleanup(func() { assert.DirExists(t, filepath.Join(bin, "ran"), "the script ran") })
+}
+
+// Work or a word of the person that comes while a removal runs keeps the
+// folder, whole and in its place.
+func TestServo_sweep_changeMeanwhile(t *testing.T) {
+	const (
+		move   = "*'worktree move'*"
+		status = "*/.remove-*' status '*"
+		commit = "echo new > README.md && '%s' -c user.name=T -c user.email=t@example.com commit -qam new"
+	)
+	for _, row := range []struct {
+		name, when string
+		do         func(t *testing.T, s *servo, m protocol.Start)
+		away       bool // the connection ends too
+		script     string
+		file       string
+	}{
+		{"a saved file", move, nil, false, "echo new > '%dir/README.md'", "new\n"},
+		{"a commit", move, nil, false, "(cd '%dir' && " + commit + ")", "new\n"},
+		{"a commit between the last checks", status, nil, false, commit, "new\n"},
+		{"a pause", move, func(_ *testing.T, s *servo, m protocol.Start) { s.setPausedTasks([]uuid.UUID{*m.Task}) }, false, "", "# shop\n"},
+		{"always", move, func(_ *testing.T, s *servo, _ protocol.Start) { s.settings(&protocol.Settings{}) }, false, "", "# shop\n"},
+		{"the end of the connection", move, func(*testing.T, *servo, protocol.Start) {}, true, "", "# shop\n"},
+		{"a new step", move, func(t *testing.T, s *servo, m protocol.Start) {
+			ses := newSession(run{start: stepIn(*m.Task, *m.Clone)})
+			ses.dirty = true
+			s.sessions[ses.run.start.Session] = ses
+			require.True(t, s.record(ses))
+		}, false, "", "# shop\n"},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			_, s, m := finishedShop(t)
+			dir := s.taskPath(*m.Task)
+			git, err := exec.LookPath("git")
+			require.NoError(t, err)
+			script := strings.NewReplacer("%dir", dir, "%s", git).Replace(row.script)
+			wait := filepath.Join(t.TempDir(), "wait")
+			if row.do != nil {
+				script = "mkdir '" + wait + "'; while [ -d '" + wait + "' ]; do sleep 0.01; done"
+			}
+			beforeGit(t, row.when, script)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				s.sweep(ctx)
+			}()
+			if row.do != nil {
+				require.Eventually(t, func() bool { return dirThere(wait) }, waitLimit, time.Millisecond)
+				s.mu.Lock()
+				row.do(t, s, m)
+				s.mu.Unlock()
+				if row.away {
+					cancel()
+				}
+				require.NoError(t, os.Remove(wait))
+			}
+			<-done
+			b, err := os.ReadFile(filepath.Join(dir, "README.md"))
+			require.NoError(t, err)
+			assert.Equal(t, row.file, string(b))
+			gitOf(t, dir).git("status")
+			left, err := os.ReadDir(filepath.Dir(dir))
+			require.NoError(t, err)
+			assert.Len(t, left, 1, "the folders of sessions")
+			got, _, err := s.store.task(*m.Task)
+			require.NoError(t, err)
+			assert.Zero(t, got.removed, "the mark of the row")
+		})
+	}
+}
+
+func dirThere(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// A Servo that was killed in a removal leaves the folder at its temporary name.
+// Before the mark of the row, the folder comes back; after it, the rest goes.
+func TestServo_sweep_afterAKill(t *testing.T) {
+	setup := func(t *testing.T) (*servo, protocol.Start, string) {
+		_, s, m := finishedShop(t)
+		dir := s.taskPath(*m.Task)
+		gitOf(t, dir).git("switch", "-q", "-c", "work")
+		temp := filepath.Join(filepath.Dir(dir), ".remove-"+m.Task.String())
+		gitOf(t, filepath.Join(s.cfg.Dir, "repos", "acme-git", "acme", "shop")).git("worktree", "move", dir, temp)
+		require.NoError(t, makeDataFolders(s.cfg.Dir))
+		return s, m, temp
+	}
+	t.Run("the next step", func(t *testing.T) {
+		s, m, _ := setup(t)
+		assert.Equal(t, "work", gitOf(t, folderOf(t, s, stepIn(*m.Task, *m.Clone))).git("branch", "--show-current"))
+	})
+	t.Run("the next sweep", func(t *testing.T) {
+		s, m, temp := setup(t)
+		s.keepDays = new(int64(0))
+		s.sweep(t.Context())
+		assert.NoDirExists(t, temp)
+		gitOf(t, s.taskPath(*m.Task)).git("status")
+	})
+	for _, half := range []bool{false, true} {
+		t.Run(fmt.Sprintf("after the mark, half gone %v", half), func(t *testing.T) {
+			s, m, temp := setup(t)
+			row, _, err := s.store.task(*m.Task)
+			require.NoError(t, err)
+			row.removed = 7
+			require.NoError(t, s.store.saveTask(row))
+			if half {
+				gitOf(t, temp).git("update-ref", "--no-deref", "HEAD", "HEAD")
+				require.NoError(t, os.Remove(filepath.Join(temp, ".git")))
+			}
+			s.sweep(t.Context())
+			assert.NoDirExists(t, temp)
+			gitOf(t, folderOf(t, s, stepIn(uuid.NewV7(), *m.Clone))).git("switch", "-q", "work")
+		})
+	}
 }
