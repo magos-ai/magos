@@ -120,6 +120,12 @@ func TestServo_sweep_keeps(t *testing.T) {
 		{"a nested worktree whose file .git is cut after the clone", cutNested("gitdir: %clone")},
 		{"a nested worktree whose file .git is cut after its .git", cutNested("gitdir: %clone/.git")},
 		{"a nested worktree whose file .git is cut to a relative path", cutNested("gitdir: ..")},
+		{"a nested worktree of a bare repository whose file .git is cut", func(t *testing.T, s *servo, _ protocol.Start, dir string) {
+			bare := filepath.Join(t.TempDir(), "lib.git")
+			gitOf(t, dir).git("clone", "-q", "--bare", filepath.Join(s.cfg.Dir, "repos", "acme-git", "acme", "shop"), bare)
+			nested(t, bare, dir)
+			write(t, filepath.Join(dir, "cache", "nested", ".git"), "gitdir: "+bare)
+		}},
 		{"a changed file that git is told to take as unchanged", func(t *testing.T, _ *servo, _ protocol.Start, dir string) {
 			gitOf(t, dir).git("update-index", "--assume-unchanged", "README.md")
 			write(t, filepath.Join(dir, "README.md"), "# new\n")
@@ -155,7 +161,9 @@ func TestServo_sweep_ignoresClones(t *testing.T) {
 	in := gitOf(t, dir)
 	in.git("clone", "-q", repo.url, "cache/clone")
 	in.git("clone", "-q", "--separate-git-dir", filepath.Join(dir, "cache", "git"), repo.url, "cache/module")
-	// JGit and an old libgit2 end the file with no new line.
+	// JGit and an old libgit2 end the file with no new line, and name the
+	// folder in the config.
+	in.git("-C", "cache/module", "config", "core.worktree", filepath.Join(dir, "cache", "module"))
 	module := filepath.Join(dir, "cache", "module", ".git")
 	b, err := os.ReadFile(module)
 	require.NoError(t, err)
@@ -525,8 +533,9 @@ func TestServo_settle_brokenGitFile(t *testing.T) {
 		{"a file that names nothing", func(string) string { return "gitdir: \n" }},
 		{"a file cut in the path", func(whole string) string { return whole[:len(whole)-5] }},
 		{"the name of another task", func(whole string) string {
-			return filepath.Dir(whole) + "/-clone-x-" + uuid.NewV7().String() + "\n"
+			return filepath.Dir(whole) + "/-clone-" + uuid.NewV7().String() + "-" + uuid.NewV7().String() + "\n"
 		}},
+		{"a file cut after the id of the task", func(whole string) string { return whole[:len(whole)-len("-\n")-36] }},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			s, m, temp := stoppedRemoval(t)
@@ -643,6 +652,56 @@ func TestServo_correctNote_copyInAnotherTask(t *testing.T) {
 	b, err := os.ReadFile(note)
 	require.NoError(t, err)
 	assert.Contains(t, string(b), filepath.Join("sessions", m.Task.String(), ".git"))
+}
+
+// The git folder of the worktree has another name when an older build made it,
+// or when a step made it again at the place of the task.
+func TestServo_settle_otherNames(t *testing.T) {
+	for _, row := range []struct {
+		name string
+		of   func(task uuid.UUID) string
+	}{
+		{"an older build", func(uuid.UUID) string { return "-clone-" + uuid.NewV7().String() }},
+		{"a step", func(task uuid.UUID) string { return task.String() }},
+	} {
+		// rename gives a stopped removal whose git folder has the name of row.
+		rename := func(t *testing.T) (*servo, protocol.Start, string) {
+			s, m, temp := stoppedRemoval(t)
+			old := gitOf(t, temp).git("rev-parse", "--absolute-git-dir")
+			gitDir := filepath.Join(filepath.Dir(old), row.of(*m.Task))
+			require.NoError(t, os.Rename(old, gitDir))
+			write(t, filepath.Join(temp, ".git"), "gitdir: "+gitDir+"\n")
+			return s, m, gitDir
+		}
+		t.Run(row.name+", an empty note", func(t *testing.T) {
+			s, m, gitDir := rename(t)
+			require.NoError(t, s.settleTask(t.Context(), *m.Task))
+			write(t, filepath.Join(gitDir, "gitdir"), "")
+			dir := folderOf(t, s, stepIn(*m.Task, *m.Clone))
+			pruneClone(t, s, m)
+			assert.Equal(t, "work", gitOf(t, dir).git("branch", "--show-current"))
+		})
+		t.Run(row.name+", no clone", func(t *testing.T) {
+			s, m, gitDir := rename(t)
+			require.NoError(t, os.RemoveAll(gitDir))
+			require.NoError(t, s.settleTask(t.Context(), *m.Task))
+			assert.FileExists(t, filepath.Join(s.taskPath(*m.Task), "README.md"))
+		})
+	}
+}
+
+// A process can copy the folder of another task over the one that waits. The
+// note of the other task stays as it is.
+func TestServo_settle_gitFileOfAnotherTask(t *testing.T) {
+	s, m, temp := stoppedRemoval(t)
+	other := stepIn(uuid.NewV7(), *m.Clone)
+	dir := folderOf(t, s, other)
+	b, err := os.ReadFile(filepath.Join(dir, ".git"))
+	require.NoError(t, err)
+	write(t, filepath.Join(temp, ".git"), string(b))
+	require.ErrorContains(t, s.settleTask(t.Context(), *m.Task), "is that of the folder "+other.Task.String())
+	pruneClone(t, s, m)
+	gitOf(t, dir).git("status")
 }
 
 // A copy of the folder at its place is not the one that git knows.

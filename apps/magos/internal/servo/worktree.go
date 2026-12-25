@@ -153,9 +153,9 @@ func (s *servo) makeWorktree(ctx context.Context, m protocol.Start, dir string) 
 			log.Printf("[WARN] the clone of %s keeps its branch: %v", *m.Repository, err)
 		}
 	}
-	// Git names its folder of the worktree after temp: ownGitDir finds the task
-	// by the end of the name.
-	temp := filepath.Join(filepath.Dir(dir), tempPrefix+uuid.NewV7().String()+"-"+m.Task.String())
+	// Git names its folder of the worktree after temp, and ownGitDir finds the
+	// task in that name.
+	temp := filepath.Join(filepath.Dir(dir), tempPrefix+m.Task.String()+"-"+uuid.NewV7().String())
 	defer func() {
 		// Nothing is left to remove after the move.
 		if rerr := os.RemoveAll(temp); rerr != nil {

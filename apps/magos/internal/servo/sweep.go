@@ -161,7 +161,7 @@ func (s *servo) sweepTask(ctx context.Context, row taskRow) error {
 	if err != nil {
 		return err
 	}
-	err = noWorktreeIn(ctx, dir, dir)
+	err = s.noWorktreeIn(ctx, dir, dir)
 	if err != nil {
 		return err
 	}
@@ -174,7 +174,7 @@ func (s *servo) sweepTask(ctx context.Context, row taskRow) error {
 	// the folder and its note of the new place.
 	_, err = s.repoGit(context.WithoutCancel(ctx), s.clonePath(row), "worktree", "move", dir, temp)
 	if err == nil {
-		err = noWorktreeIn(ctx, temp, was)
+		err = s.noWorktreeIn(ctx, temp, was)
 	}
 	if err == nil {
 		err = s.holdsNoWork(ctx, temp)
@@ -324,39 +324,65 @@ func notePlace(id uuid.UUID, at, dir string) error {
 	if gitDir == "" {
 		return fmt.Errorf("the file .git of %s is a pipe or a socket", at)
 	}
-	note := filepath.Join(gitDir, "gitdir")
-	_, err = os.Stat(note)
-	if errors.Is(err, fs.ErrNotExist) {
-		if !ownGitDir(gitDir, id) {
-			return fmt.Errorf("the file .git of %s does not name the git folder of its task", at)
-		}
-		// A git folder that lost only its note gets a new one.
-		_, err = os.Stat(gitDir)
-		if errors.Is(err, fs.ErrNotExist) {
-			log.Printf("[WARN] the git folder of %s is gone: %v", at, err)
-			return nil
-		}
+	name, err := noteOf(gitDir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
 	}
-	if err != nil {
-		return fmt.Errorf("find the note of git on its place: %w", err)
+	switch {
+	case name == id.String() || name == removePrefix+id.String():
+	case name != "":
+		return fmt.Errorf("the git folder of %s is that of the folder %s", at, name)
+	case !ownGitDir(gitDir, id):
+		return fmt.Errorf("the file .git of %s does not name the git folder of its task", at)
+	}
+	if _, err = os.Stat(gitDir); errors.Is(err, fs.ErrNotExist) {
+		log.Printf("[WARN] the git folder of %s is gone: %v", at, err)
+		return nil
 	}
 	// Git writes a path with no link in it.
 	parent, err := filepath.EvalSymlinks(filepath.Dir(dir))
 	if err != nil {
 		return fmt.Errorf("read the path of the folder: %w", err)
 	}
-	err = replaceFile(note, filepath.Join(parent, filepath.Base(dir), ".git")+"\n")
+	err = replaceFile(filepath.Join(gitDir, "gitdir"), filepath.Join(parent, filepath.Base(dir), ".git")+"\n")
 	if err != nil {
 		return fmt.Errorf("note its place for git: %w", err)
 	}
 	return nil
 }
 
-// ownGitDir reports whether gitDir is the git folder that makeWorktree made for
-// the task id: its name ends with that id. So a file .git that is cut, or that
-// came with a copy of the folder of another task, never counts.
+// noteOf gives the name of the folder that the note of git in gitDir names, and
+// "" for a note that does not say whose it is: an empty or a cut one, as git
+// ends each with /.git and a new line, or one that names the temporary folder
+// of makeWorktree.
+func noteOf(gitDir string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(gitDir, "gitdir"))
+	if err != nil {
+		return "", fmt.Errorf("read the note of git on a place: %w", err)
+	}
+	at, whole := strings.CutSuffix(string(b), "/.git\n")
+	if name := filepath.Base(at); whole && !strings.HasPrefix(name, tempPrefix) {
+		return name, nil
+	}
+	return "", nil
+}
+
+// ownGitDir reports whether the name of gitDir is one that git gives to the
+// worktree of the task id. So a file .git that is cut, or that came with a copy
+// of the folder of another task, does not count.
 func ownGitDir(gitDir string, id uuid.UUID) bool {
-	return strings.HasSuffix(filepath.Base(gitDir), "-"+id.String()) && filepath.Base(filepath.Dir(gitDir)) == "worktrees"
+	if filepath.Base(filepath.Dir(gitDir)) != "worktrees" {
+		return false
+	}
+	name, made := strings.CutPrefix(filepath.Base(gitDir), "-clone-")
+	if !made {
+		// A step made the worktree again at its place.
+		return strings.HasPrefix(name, id.String())
+	}
+	end, whole := strings.CutPrefix(name, id.String()+"-")
+	// An older build gave no id of the task: such a name can be that of any.
+	_, err := uuid.Parse(end)
+	return err == nil && (whole || name != id.String())
 }
 
 // correctNote corrects the note of git on the folder of the task id, which is
@@ -379,15 +405,12 @@ func (s *servo) correctNote(id uuid.UUID) {
 		// The clone is away.
 		return
 	}
-	b, err := os.ReadFile(filepath.Join(gitDir, "gitdir"))
+	name, err := noteOf(gitDir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		log.Printf("[WARN] read the note of git on %s: %v", dir, err)
+		log.Printf("[WARN] %s: %v", dir, err)
 		return
 	}
-	// Git ends the note so. One with another end is lost, empty or cut.
-	at, whole := strings.CutSuffix(string(b), "/.git\n")
-	name := filepath.Base(at)
-	if whole && !strings.HasPrefix(name, removePrefix) && !strings.HasPrefix(name, tempPrefix) {
+	if name != "" && name != removePrefix+id.String() {
 		return
 	}
 	if err = notePlace(id, dir, dir); err != nil {
@@ -483,9 +506,9 @@ func hidden(dir, f string) bool {
 // git status does not show under an ignored path. The file .git of a worktree
 // names a git folder that holds commondir, and that of a submodule names one
 // with none. A link .git can name the git folder itself. When that git folder is
-// gone, or a cut file .git names a folder that is none or the .git of a
-// repository, nobody can tell. The files .git know dir by its path was.
-func noWorktreeIn(ctx context.Context, dir, was string) error {
+// gone, or the file .git is cut, nobody can tell. The files .git know dir by its
+// path was.
+func (s *servo) noWorktreeIn(ctx context.Context, dir, was string) error {
 	err := filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
 		switch {
 		case err != nil:
@@ -501,9 +524,6 @@ func noWorktreeIn(ctx context.Context, dir, was string) error {
 		if err != nil || gitDir == "" {
 			return err
 		}
-		if gitDir != path && filepath.Base(gitDir) == ".git" {
-			return fmt.Errorf("the git file %s names the repository %s", path, gitDir)
-		}
 		if in, ok := strings.CutPrefix(gitDir, was+"/"); ok {
 			gitDir = filepath.Join(dir, in)
 		}
@@ -515,12 +535,36 @@ func noWorktreeIn(ctx context.Context, dir, was string) error {
 		case err == nil:
 			return fmt.Errorf("the worktree %s is in it", filepath.Dir(path))
 		case errors.Is(err, fs.ErrNotExist):
-			return nil
+			return s.notCut(ctx, path, gitDir)
 		}
 		return fmt.Errorf("the git folder of %s: %w", filepath.Dir(path), err)
 	})
 	if err != nil {
 		return fmt.Errorf("look for worktrees: %w", err)
+	}
+	return nil
+}
+
+// notCut gives an error when the file .git at path can be the start of a longer
+// one. Git ends the file with a new line. JGit and an old libgit2 do not, but
+// they write the folder into the config of gitDir, its git folder.
+func (s *servo) notCut(ctx context.Context, path, gitDir string) error {
+	if gitDir == path {
+		return nil
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("read a git file: %w", err)
+	}
+	if strings.HasSuffix(string(b), "\n") {
+		return nil
+	}
+	folder := filepath.Dir(path)
+	// The command fails for a config with no such key. Git does not run in the
+	// folder itself, whose .git can name the place from before the move.
+	tree, err := s.repoGit(ctx, s.cfg.Dir, "config", "--file", filepath.Join(gitDir, "config"), "core.worktree")
+	if err != nil || filepath.Base(tree) != filepath.Base(folder) {
+		return fmt.Errorf("the git file %s can be cut", path)
 	}
 	return nil
 }
