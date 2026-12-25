@@ -69,10 +69,10 @@ func TestRoleRunsUntilSignal(t *testing.T) {
 			line, err := out.ReadString('\n')
 			require.NoError(t, err, "first line %q", line)
 			require.Equal(t, tc.role+" runs.\n", line, "first line")
+			line, err = out.ReadString('\n')
+			require.NoError(t, err, "second line %q", line)
+			require.Equal(t, "Stop it with Ctrl-C.\n", line, "second line")
 			if tc.command == "servo" {
-				line, err = out.ReadString('\n')
-				require.NoError(t, err, "second line %q", line)
-				require.Equal(t, "Stop it with Ctrl-C.\n", line, "second line")
 				// The signal comes after this line, so the first dial is over.
 				line, err = out.ReadString('\n')
 				require.NoError(t, err, "third line %q", line)
@@ -97,12 +97,8 @@ func TestRoleRunsUntilSignal(t *testing.T) {
 			// one still ends it when another process holds the pipe open.
 			require.NoError(t, r.SetReadDeadline(time.Now().Add(waitLimit)))
 			rest, err := io.ReadAll(out)
-			require.NoError(t, err, "read after the first line")
-			want := tc.role + " stopped.\n"
-			if tc.command == "serve" {
-				want = "Stop it with Ctrl-C.\n" + want
-			}
-			assert.Equal(t, want, string(rest), "output at the end")
+			require.NoError(t, err, "read the rest of the output")
+			assert.Equal(t, tc.role+" stopped.\n", string(rest), "output at the end")
 		})
 	}
 }
