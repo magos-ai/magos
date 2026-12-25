@@ -328,11 +328,8 @@ func (s *servo) notePlace(id uuid.UUID, at, dir string) error {
 		return fmt.Errorf("the file .git of %s is a pipe or a socket", at)
 	}
 	name, sessions, err := noteOf(gitDir)
-	if errors.Is(err, syscall.ENOTDIR) {
-		// Its git folder can be there still, with a note that names at.
-		return fmt.Errorf("the clone of %s was replaced: run git worktree repair %s in the repository with its git folder", at, shellQuote(at))
-	}
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	replaced := errors.Is(err, syscall.ENOTDIR) // the .git of the clone is a file now
+	if err != nil && !replaced && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	switch {
@@ -341,6 +338,11 @@ func (s *servo) notePlace(id uuid.UUID, at, dir string) error {
 		return fmt.Errorf("the git folder of %s is that of the folder %s", at, name)
 	case !ownGitDir(gitDir, id):
 		return fmt.Errorf("the file .git of %s does not name the git folder of its task", at)
+	case replaced:
+		// Its git folder can be elsewhere, with a note that names at.
+		from, to := shellQuote(at), shellQuote(s.taskPath(id))
+		return fmt.Errorf("the clone of %s was replaced: run git worktree repair %s in the repository with its git folder,"+
+			" or, when that is gone, mv %s %s", at, from, from, to)
 	}
 	if _, err = os.Stat(gitDir); errors.Is(err, fs.ErrNotExist) {
 		log.Printf("[WARN] the git folder of %s is gone: %v", at, err)

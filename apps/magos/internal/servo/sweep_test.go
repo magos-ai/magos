@@ -835,6 +835,35 @@ func TestServo_taskDir_copiedDataFolder(t *testing.T) {
 	assert.Equal(t, string(before), string(after))
 }
 
+// With no git folder left to repair, the error says how to go on. A file .git of
+// another task gets no word of a repair, which would take its git folder.
+func TestServo_settle_replacedClone(t *testing.T) {
+	// replace puts a clone whose .git is a file in place of the one of the Servo.
+	replace := func(t *testing.T, s *servo, m protocol.Start) {
+		row, _, err := s.store.task(*m.Task)
+		require.NoError(t, err)
+		clone := s.clonePath(row)
+		require.NoError(t, os.RemoveAll(clone))
+		gitOf(t, s.cfg.Dir).git("clone", "-q", "--separate-git-dir", filepath.Join(t.TempDir(), "shop.git"), *m.Clone, clone)
+	}
+	t.Run("a deleted clone", func(t *testing.T) {
+		s, m, _ := stoppedRemoval(t)
+		replace(t, s, m)
+		_, command, ok := strings.Cut(s.settleTask(t.Context(), *m.Task).Error(), "or, when that is gone, ")
+		require.True(t, ok)
+		require.NoError(t, exec.Command("sh", "-c", command).Run())
+		assert.FileExists(t, filepath.Join(folderOf(t, s, stepIn(*m.Task, *m.Clone)), "README.md"))
+	})
+	t.Run("the file .git of another task", func(t *testing.T) {
+		s, m, temp := stoppedRemoval(t)
+		b, err := os.ReadFile(filepath.Join(folderOf(t, s, stepIn(uuid.NewV7(), *m.Clone)), ".git"))
+		require.NoError(t, err)
+		write(t, filepath.Join(temp, ".git"), string(b))
+		replace(t, s, m)
+		require.ErrorContains(t, s.settleTask(t.Context(), *m.Task), "does not name the git folder of its task")
+	})
+}
+
 // A person can put a clone whose .git is a file in place of the one of the Servo,
 // with no repair. A folder in its place stays usable. One that waits at its
 // hidden name stays there, where its note names it: a prune keeps its git data.
