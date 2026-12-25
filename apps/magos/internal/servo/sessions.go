@@ -110,8 +110,8 @@ func (s *servo) forward(ctx context.Context, m protocol.Message) {
 			s.goOn(ctx, ses)
 		}
 	case protocol.Pause:
-		ses.run.paused, ses.dirty = true, true
-		if s.number(sid, taken) {
+		paused := ses.pause()
+		if s.number(sid, taken) && paused {
 			ses.stop(errPaused)
 		}
 	case protocol.Continue:

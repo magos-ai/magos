@@ -86,7 +86,11 @@ func (f *Folder) Copy() Overview {
 func foldSession(s *Session, body EventBody, at int64) {
 	switch b := body.(type) {
 	case Started:
+		// A run that resumes can still wait for an answer.
 		s.Status = StatusWorking
+		if len(s.Questions) > 0 {
+			s.Status = StatusWaiting
+		}
 		s.Model = &b.Model
 	case AgentText:
 		step := firstLine(b.Text)

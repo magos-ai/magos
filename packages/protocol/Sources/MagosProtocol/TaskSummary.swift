@@ -52,7 +52,13 @@ public enum TaskState: Equatable, Sendable {
 public func taskSummaries(_ sessions: [Session]) -> [TaskSummary] {
   Dictionary(grouping: sessions, by: \.taskID)
     .map { id, steps in
-      TaskSummary(id: id, steps: steps.sorted { $0.startedAt < $1.startedAt })
+      // The clock of the core can go back between two steps: the first one is
+      // the one with the id of the task.
+      TaskSummary(
+        id: id,
+        steps: steps.sorted {
+          ($0.id == id ? 0 : 1, $0.startedAt) < ($1.id == id ? 0 : 1, $1.startedAt)
+        })
     }
     .sorted { $0.steps[0].startedAt > $1.steps[0].startedAt }
 }

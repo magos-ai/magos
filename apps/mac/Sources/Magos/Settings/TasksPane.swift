@@ -1,4 +1,3 @@
-import MagosProtocol
 import SwiftUI
 
 /// The pane Tasks of the Settings window: how long a finished task stays in
@@ -6,7 +5,6 @@ import SwiftUI
 /// value, so with no link the pane says so in place of the pop-up.
 struct TasksPane: View {
   let store: SessionStore
-  let send: @MainActor (Message, UUID) async -> CommandResult
 
   var body: some View {
     Form {
@@ -16,7 +14,7 @@ struct TasksPane: View {
         let days = store.chosenTaskDays ?? stored
         Picker(
           "Keep finished tasks at hand:",
-          selection: Binding(get: { days }, set: { store.keepTasks(days: $0, send: send) })
+          selection: Binding(get: { days }, set: { store.keepTasks(days: $0) })
         ) {
           ForEach(keepChoices(days), id: \.days) { choice in
             Text(choice.title).tag(choice.days)

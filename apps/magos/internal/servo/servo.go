@@ -72,6 +72,9 @@ type servo struct {
 	gitProtocols string
 	// listWait is the longest run of the list command of a connector: 60 s.
 	listWait time.Duration
+	// gitLimit is the longest run of one git in a clone or in the folder of a
+	// task: 2 minutes.
+	gitLimit time.Duration
 	// locksMu guards locks: the lock of each mirror, clone and folder of a
 	// task by its key, a channel of one place, which lockKey gives.
 	locksMu sync.Mutex
@@ -171,7 +174,7 @@ func newServo(cfg Config) (*servo, error) {
 		store: store, last: sv.last, core: sv.core, queue: sv.queue, factSeq: sv.factSeq,
 		cfg: cfg, id: id, uid: os.Getuid(), wake: make(chan struct{}, 1),
 		stopWait: 10 * time.Second, termWait: time.Second, signalWait: quitWait, goneWait: 10 * time.Millisecond, listWait: time.Minute,
-		shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh"), gitProtocols: "https",
+		gitLimit: 2 * time.Minute, shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh"), gitProtocols: "https",
 		locks: map[string]chan struct{}{}, inspections: make(chan struct{}, maxInspections), treeEntries: maxTreeEntries,
 		sweepEvery: time.Hour, sweepNow: make(chan struct{}, 1),
 		sessions: map[uuid.UUID]*session{}, seen: map[uuid.UUID]bool{},
@@ -246,8 +249,8 @@ func readID(path string) (uuid.UUID, error) {
 	return id, nil
 }
 
-// removeClones removes each clone in dir that did not end: a folder whose
-// name starts with tempPrefix.
+// removeClones removes each clone in dir that did not end, and what is left of
+// the folder of a finished task: a folder whose name starts with tempPrefix.
 func removeClones(dir string) error {
 	// Not a glob: the data folder can hold the characters of a pattern.
 	entries, err := os.ReadDir(dir)
@@ -258,9 +261,10 @@ func removeClones(dir string) error {
 		if !strings.HasPrefix(e.Name(), tempPrefix) {
 			continue
 		}
-		err = os.RemoveAll(filepath.Join(dir, e.Name()))
+		err = removeTree(filepath.Join(dir, e.Name()))
 		if err != nil {
-			return fmt.Errorf("remove the clone %s that did not end: %w", e.Name(), err)
+			// It has a name that nothing uses, so it stops no start.
+			log.Printf("[WARN] a clone that did not end stays: %v", err)
 		}
 	}
 	return nil

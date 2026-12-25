@@ -104,3 +104,9 @@ private func only(_ steps: Session...) throws -> TaskSummary {
   #expect(step(.starting).works)
   #expect(!step(.working, paused: true).works)
 }
+
+/// The clock of the core can go back between two steps.
+@Test func theFirstStepHasTheIdOfTheTask() throws {
+  let summary = try only(step(.working, at: -5), step(.done, first: true, endedAt: 1))
+  #expect(summary.steps[0].id == task)
+}

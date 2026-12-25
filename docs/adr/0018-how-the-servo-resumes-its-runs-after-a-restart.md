@@ -8,6 +8,7 @@
 - 2026-12-25 #151: Decision, *The store*. Was: "Four tables:", with no `tasks`.
 - 2026-12-25 #151: Decision, *A run*. Was: no mark of a pause in the row.
 - 2026-12-25 #151: Decision, *A resume*. Was: no resume after a pause.
+- 2026-12-25 #151: Decision, *The writes*. Was: no write of the row at a pause.
 
 ## Context
 
@@ -174,7 +175,9 @@ Servo.
   row is written when it changes: with the `taken` of a start, when the
   harness gets its own session, when a harness process starts, with its
   process id and start time, with the event of the script that moves
-  its step, and with a `resume`. A `wrote`, a `withdrawn` and a
+  its step, with a `resume`, and when the mark of a pause changes: with
+  the `taken` of a pause, a continue, a send or a stop, and at a welcome
+  that names the run in `pausedSessions` (ADR 0019). A `wrote`, a `withdrawn` and a
   `resume` go in a transaction of their own. The Servo applies a fact
   and stores it in the same hold of the lock that a forward takes.
 

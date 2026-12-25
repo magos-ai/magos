@@ -72,9 +72,8 @@ func (c *core) taskSteps(task uuid.UUID) ([]protocol.Session, string) {
 }
 
 // pauseTask pauses a task, and each step of it that has not ended and is not
-// paused. A message wakes one step of a paused task, so a second pause can find
-// a step to pause: its entry then holds the id of the command, for a resend.
-// The caller holds c.mu.
+// paused. A pause of a paused task stores its entry too, so a resend of its id
+// never runs again: it could undo a newer command. The caller holds c.mu.
 func (c *core) pauseTask(k *conn, m protocol.PauseTask) error {
 	if done, err := c.repeated(k, m.ID); err != nil || done {
 		return err
@@ -84,12 +83,7 @@ func (c *core) pauseTask(k *conn, m protocol.PauseTask) error {
 		k.send(refused(m.ID, why))
 		return nil
 	}
-	var es []protocol.LogEntry
-	command := m.ID
-	if steps[0].TaskPaused == nil {
-		es = append(es, protocol.LogEntry{At: now(), Session: &m.Task, Body: protocol.TaskPaused{Command: command}})
-		command = uuid.NewV7()
-	}
+	es := []protocol.LogEntry{{At: now(), Session: &m.Task, Body: protocol.TaskPaused{Command: m.ID}}}
 	for _, s := range steps {
 		if ended(s.Status) || s.Paused != nil {
 			continue
@@ -98,14 +92,14 @@ func (c *core) pauseTask(k *conn, m protocol.PauseTask) error {
 			k.send(refused(m.ID, updateServo))
 			return nil
 		}
-		es = append(es, protocol.LogEntry{At: now(), Servo: &s.Servo, Session: &s.ID, Body: protocol.Paused{Command: command}})
-		command = uuid.NewV7()
+		es = append(es, protocol.LogEntry{At: now(), Servo: &s.Servo, Session: &s.ID,
+			Body: protocol.Paused{Command: uuid.NewV7()}})
 	}
 	return c.changeTask(k, m.ID, es)
 }
 
-// continueTask lets a paused task go on, with each paused step of it. The
-// caller holds c.mu.
+// continueTask lets a paused task go on, with each paused step of it. For a
+// task that is not paused it stores its entry too, as pauseTask does. The caller holds c.mu.
 func (c *core) continueTask(k *conn, m protocol.ContinueTask) error {
 	if done, err := c.repeated(k, m.ID); err != nil || done {
 		return err
@@ -115,27 +109,19 @@ func (c *core) continueTask(k *conn, m protocol.ContinueTask) error {
 		k.send(refused(m.ID, why))
 		return nil
 	}
-	var es []protocol.LogEntry
-	if steps[0].TaskPaused != nil {
-		es = append(es, protocol.LogEntry{At: now(), Session: &m.Task, Body: protocol.TaskContinued{Command: m.ID}})
-		for _, s := range steps {
-			if s.Paused != nil {
-				es = append(es, protocol.LogEntry{At: now(), Servo: &s.Servo, Session: &s.ID,
-					Body: protocol.Continued{Command: uuid.NewV7()}})
-			}
+	es := []protocol.LogEntry{{At: now(), Session: &m.Task, Body: protocol.TaskContinued{Command: m.ID}}}
+	for _, s := range steps {
+		if s.Paused != nil {
+			es = append(es, protocol.LogEntry{At: now(), Servo: &s.Servo, Session: &s.ID,
+				Body: protocol.Continued{Command: uuid.NewV7()}})
 		}
 	}
 	return c.changeTask(k, m.ID, es)
 }
 
 // changeTask stores the entries of the command id, a pause or a way on, all or
-// none, and gives them to the Servos. With no entry, the task is in that state
-// already. The caller holds c.mu.
+// none, and gives them to the Servos. The caller holds c.mu.
 func (c *core) changeTask(k *conn, id uuid.UUID, es []protocol.LogEntry) error {
-	if len(es) == 0 {
-		k.send(protocol.CommandResult{ID: id, Outcome: protocol.OutcomeAlreadyDone})
-		return nil
-	}
 	es, err := c.addEntries(es)
 	if err != nil {
 		return err

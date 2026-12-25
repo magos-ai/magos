@@ -42,6 +42,7 @@
 - 2026-12-18 #94: Decision, *Connectors are data*. Was: "the address of the web page of a path, with `{path}`, for "Open in <title>" in a client, the address that the Servo clones a repository from".
 - 2026-12-18 #94: Decision, *The scope of a dispatch*. Was: "the live items of the project, then those of its workspace that the project does not repeat,".
 - 2026-12-18 #94: Decision, *Connectors are data*. Was: "or with an address that is not `https://` or has no `{path}`."
+- 2026-12-25 #151: Decision, *The scope of a dispatch*. Was: "The Go fold and the Swift fold read the workspace and the agent into the session (ADR 0008)."
 
 ## Context
 
@@ -278,8 +279,9 @@ threads in the log.
   `Dispatched` records the workspace of the project. `Dispatched` also
   records the agent: the main agent of the project, or of the workspace
   when the dispatch names no project. A dispatch with neither has no
-  agent. The Go fold and the Swift fold read the workspace and the
-  agent into the session (ADR 0008). A `Dispatched` entry from before
+  agent. The Go fold and the Swift fold read the workspace, the
+  project, the connector, the repository, the agent, the task and the
+  step into the session (ADR 0008). A `Dispatched` entry from before
   #104 has no agent, and its session has none.
 - **The refusal is narrow** (PDR 0009). It is in `scope` only. So it
   can become a question to the person, or more freedom for an agent, in

@@ -158,7 +158,6 @@ func TestPauseTask(t *testing.T) {
 			m := pause(task)
 			require.Equal(t, "done", show(c.do(m)))
 			require.Equal(t, "alreadyDone", show(c.do(m)), "a resend")
-			require.Equal(t, "alreadyDone", show(c.do(pause(task))), "a second pause")
 			tasks, ok := sv.next().(protocol.PausedTasks)
 			require.True(t, ok, "the Servo gets the list first")
 			assert.Equal(t, []uuid.UUID{task}, tasks.Tasks)
@@ -184,7 +183,7 @@ func TestPauseTask_afterAMessage(t *testing.T) {
 	require.Equal(t, "done", show(c.do(protocol.Send{ID: uuid.NewV7(), Session: second, Text: "go"})))
 	require.Equal(t, "done", show(c.do(pause(task))))
 	es := finalLog(t, dir, stop)
-	require.Equal(t, "TaskPaused Paused Paused Sent Paused", kinds(es[len(es)-5:]))
+	require.Equal(t, "TaskPaused Paused Paused Sent TaskPaused Paused", kinds(es[len(es)-6:]))
 	assert.Equal(t, second, *es[len(es)-1].Session)
 }
 
@@ -210,8 +209,11 @@ func TestContinueTask(t *testing.T) {
 	sock, stop := runCore(t, Config{Dir: dir})
 	c, sv, task := dispatchOne(t, sock)
 	on := protocol.ContinueTask{ID: uuid.NewV7(), Task: task}
-	require.Equal(t, "alreadyDone", show(c.do(on)), "a task that is not paused")
+	early := protocol.ContinueTask{ID: uuid.NewV7(), Task: task}
+	require.Equal(t, "done", show(c.do(early)), "a task that is not paused")
+	sv.next() // the paused tasks
 	require.Equal(t, "done", show(c.do(pause(task))))
+	require.Equal(t, "alreadyDone", show(c.do(early)), "a resend, which ends no later pause")
 	sv.next() // the paused tasks
 	sv.next() // the pause
 	require.Equal(t, "done", show(c.do(on)))

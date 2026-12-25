@@ -39,7 +39,8 @@ public func fold(_ overview: Overview, _ entry: LogEntry) -> Overview {
 private func foldSession(_ session: inout Session, _ body: EventBody, at: Int) {
   switch body {
   case .started(let body):
-    session.status = .working
+    // A run that resumes can still wait for an answer.
+    session.status = session.questions.isEmpty ? .working : .waiting
     session.model = body.model
   case .text(let body):
     session.lastStep = firstLine(body.text)

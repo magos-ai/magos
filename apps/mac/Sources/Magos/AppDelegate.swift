@@ -6,8 +6,9 @@ import AppKit
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
   let agents = Agents()
-  let store = SessionStore()
-  /// Its commands go through the link, which is made after it.
+  /// The commands of the stores go through the link, which is made after them.
+  private(set) lazy var store: SessionStore = SessionStore(
+    send: { [unowned self] in await self.link.send($0, id: $1) })
   private(set) lazy var workspaces: WorkspaceStore = WorkspaceStore(
     send: { [unowned self] in await self.link.send($0, id: $1) },
     fetch: { [unowned self] in await self.link.fetch($0) })

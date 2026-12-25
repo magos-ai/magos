@@ -73,17 +73,24 @@ the Servo.
   0700. The first start that finds no row in the table `tasks` of
   `servo.db` makes it, and writes the row once the folder is whole. With
   no repository it starts empty. With one, the Servo fetches the default
-  branch of the remote into the clone and adds a worktree at that
+  branch of the address in the start, not of a remote that a step can
+  change, into the ref `refs/magos/base` of the clone, and adds a
+  worktree at that
   commit with no branch (a detached `HEAD`), under a temporary name that
   it then moves. A git command that fails ends the step as failed: a
   silent start on old code is worse. A folder with no row stays as it is
   and gets its row, as it can hold work. A row whose folder is gone ends
-  the step as failed: a task never gets a second folder.
+  the step as failed: a task never gets a second folder. This git runs
+  through `runCommand` and not through `gitRunner`, which reads the
+  mirrors of the library: `gitRunner` turns off the filters of a
+  repository, as those of LFS.
 - **The locks.** One lock for each task holds while its folder is made,
   checked or removed, and one for each clone holds around git in it.
 - **The pause.** `PauseTask` stores `taskPaused`, and `paused` for each
   step that has not ended, in one transaction; `ContinueTask` stores
-  `taskContinued` and `continued` in the same way. `paused` is a flag
+  `taskContinued` and `continued` in the same way. Each stores its entry
+  also when the task is in that state already, so a resend never undoes a
+  newer command. `paused` is a flag
   beside `status`, as a new value of `Status` does not decode in an
   older app. The Servo marks the run as paused in its row and ends the
   harness as its own stop does: with no event, and the run stays. A
@@ -91,17 +98,21 @@ the Servo.
   restart (ADR 0018), once the old harness is gone. An answer to an open
   question is kept and wakes nothing. `Welcome.pausedSessions` names the
   paused sessions, so a pause made while the Servo was away starts no
-  harness. `Cancel` still ends one step for good.
+  harness. `Cancel` still ends one step for good, also when a pause comes
+  after it.
 - **The removal.** The Servo looks after each welcome, after each change
-  of the setting and once an hour, only while it is connected. It
-  removes a folder with `git worktree remove`, never with `--force`,
-  when all hold: the task is not paused; its last session ended longer
-  ago than the setting says; it has a repository; git shows no changed
+  of the setting or of the paused tasks and once an hour, only while it
+  is connected. `Welcome.pausedTasks` and the message `pausedTasks` give
+  it those tasks, also the ones with no step that runs. It
+  removes a folder
+  when all hold: the task is not paused; its last session, and its last
+  pause, ended longer ago than the setting says; it has a repository; git shows no changed
   and no untracked file; no other worktree is inside it; and `HEAD` is
   on a branch, or at a commit that a branch holds. Else it stays, and
   the log says why. The commits and the branch stay in the clone. The
-  row notes the removal first, so a kill leaves no half folder to a
-  later step.
+  folder moves to a temporary name first, and its files go from there, so
+  a kill or a failure leaves no half folder to a later step. `git
+  worktree remove` deletes in place, and can leave one.
 - **The setting** `keepTaskDays` is a row of the table `settings` of
   `core.db`: 7 by default, 0 for always, at most 365. The core sends it
   to each Servo and, in the welcome, to a client.
@@ -123,7 +134,7 @@ Bad:
 - The clone is not disposable: when a person deletes it, the task folders
   of its repository stop working, and commits with no push are lost.
 - A task whose steps nobody ends keeps its folder. So does a task with a
-  submodule that was checked out: git refuses to remove it.
+  submodule that was checked out: git refuses to move it.
 - A folder takes the space of its build for as long as the setting keeps
   it. Files that git ignores go with the folder.
 - Two steps that write at once in one folder can overwrite each other.

@@ -88,14 +88,21 @@ func (x *pausable) starts(t *testing.T) func() fakeInfo {
 	return newHarness(t, x.dir, x.sid)
 }
 
-// noHarness checks that no harness starts in the folder of the run.
+// noHarness checks that no harness started in the folder of the run, once the
+// welcome, which can start one, is done and the last runner of the run ended.
 func (x *pausable) noHarness(t *testing.T) {
 	t.Helper()
-	path := filepath.Join(sessionFolder(x.dir, x.sid), "fake.json")
-	require.Never(t, func() bool {
-		_, err := os.Stat(path)
-		return err == nil
-	}, 200*time.Millisecond, 10*time.Millisecond, "a harness runs")
+	require.Eventually(t, func() bool {
+		x.s.mu.Lock()
+		defer x.s.mu.Unlock()
+		select {
+		case <-x.s.sessions[x.sid].done:
+			return x.s.conn != nil
+		default:
+			return false
+		}
+	}, waitLimit, time.Millisecond, "the end of the last runner")
+	assert.NoFileExists(t, filepath.Join(sessionFolder(x.dir, x.sid), "fake.json"), "a harness ran")
 }
 
 func eachHarness(t *testing.T, f func(t *testing.T, harness string)) {
@@ -116,9 +123,9 @@ func TestServo_pause_endsTheHarness(t *testing.T) {
 		assert.True(t, rowOf(t, x.s, x.sid).paused, "the row of the run")
 		x.starts(t)
 		x.stop()
-		next := restart(t, x.dir, x.f, fakeHarness(t, harness, "chat"))
-		assert.Equal(t, []uuid.UUID{x.sid}, next.hello.Live, "the live sessions of the hello")
-		assert.EqualValues(t, 1, *next.hello.Last, "no event but the taken")
+		x.restarted = restart(t, x.dir, x.f, fakeHarness(t, harness, "chat"))
+		assert.Equal(t, []uuid.UUID{x.sid}, x.hello.Live, "the live sessions of the hello")
+		assert.EqualValues(t, 1, *x.hello.Last, "no event but the taken")
 		x.noHarness(t)
 	})
 }
@@ -329,5 +336,28 @@ func TestServo_forward_stopOfAPausedRun(t *testing.T) {
 		x.p.stopSession(3, x.sid)
 		x.p.bodies(4, x.sid, protocol.Ended{Outcome: protocol.EndingCancelled, Text: "stopped"})
 		ended(t, pid)
+	})
+}
+
+// A stop is final: no pause that comes after it keeps the run.
+func TestServo_pause_afterAStop(t *testing.T) {
+	cancelled := protocol.Ended{Outcome: protocol.EndingCancelled, Text: "stopped"}
+	t.Run("while its harness ends", func(t *testing.T) {
+		x := liveRun(t, "claude", "numb", cutFact)
+		fakeInfoOf(t, x.s, x.sid)
+		x.p.conn.Close()
+		x.p, _ = x.f.accept()
+		x.p.send(protocol.Welcome{Version: protocol.Version, Core: x.f.core, PausedSessions: &[]uuid.UUID{x.sid}})
+		x.p.stopSession(1, x.sid)
+		x.pause(2)
+		x.p.bodies(3, x.sid, cancelled)
+	})
+	t.Run("after a restart", func(t *testing.T) {
+		dir, f := t.TempDir(), listen(t)
+		r := savedRun(t, dir, claudeStart(), cutFact, fact{Kind: kindStop})
+		_, _ = startServo(t, Config{Dir: dir, Core: f.sock}, fakeHarness(t, "claude", "chat"))
+		p, _ := f.accept()
+		p.send(protocol.Welcome{Version: protocol.Version, Core: f.core, PausedSessions: &[]uuid.UUID{r.start.Session}})
+		p.bodies(1, r.start.Session, cancelled)
 	})
 }

@@ -250,8 +250,9 @@ new message or body.
   pause or none. `ContinueTask` does the same with `taskContinued`, and
   one `continued` for each paused step. A Servo that is away gets them at
   its next connect, from `pending`, as a stop today. A pause of a paused
-  task pauses each step that a message woke; with none, it answers
-  `alreadyDone`, as a resend does. A pause is refused when the connected
+  task pauses each step that a message woke. It stores its entry also with
+  none, as `ContinueTask` does for a task that is not paused: else a resend
+  would run as a new command, and could undo a newer one. A pause is refused when the connected
   Servo of a step has no `Hello.tasks`: it would skip the pause, and the
   harness would work on.
 - A task can be paused between two steps, with none that runs. It stays
@@ -276,9 +277,13 @@ id>`, mode 0700: the path of a session with no repository today.
   is: so a task whose first start failed at the fetch can go on.
 - With a repository, that start makes it a worktree of the clone:
   1. clone the repository, when there is no clone (`cloneDir`);
-  2. ask the remote for its default branch (`git ls-remote --symref`),
-     and fetch that branch only. A fetch of every branch can fail for
-     good, as when `feat` became `feat/x` on the remote;
+  2. ask the address of the start, not a remote of the clone, for its
+     default branch (`git ls-remote --symref`), and fetch that branch only,
+     into the ref `refs/magos/base`. A fetch of every branch can fail for
+     good, as when `feat` became `feat/x` on the remote. A step can change
+     the remotes, and its git can hold their refs. When `origin` has that
+     address, `origin/<branch>` moves to the commit too, and a failure of
+     that gives one line of the log;
   3. detach the `HEAD` of the clone, when no older run works in it, so
      that a task can switch to the default branch;
   4. `git worktree add --detach` at the fetched commit, under a temporary
@@ -290,7 +295,8 @@ id>`, mode 0700: the path of a session with no repository today.
   start of the Servo removes.
 
   A git command that fails ends the step as failed with its last line: a
-  silent start on old code is worse. Only step 3 can fail with no harm: it
+  silent start on old code is worse. Only step 3 and the move of
+  `origin/<branch>` can fail with no harm: it
   gives one line of the log. The commands run as the clone does
   (`runCommand`, with its environment), with a limit of 2 minutes, and
   not through `gitRunner`: its `attr.tree` turns off the filters of the
@@ -355,7 +361,8 @@ of the setting and once an hour, and only while it is connected: the
 setting can change while it is away. It removes a folder when all hold:
 
 - its task is not paused (`pausedTasks`): a paused task keeps its folder
-  for any time, also with no step that runs;
+  for any time, also with no step that runs. The days count again from the
+  end of the pause, which `servo.db` holds, so also when the Servo was away;
 - each session in it has ended, for the days of the setting. The time starts
   in the transaction that ends its last session, for any cause, as a stop
   or a failure, or that drops the runs at a welcome of another core;
@@ -370,13 +377,16 @@ setting can change while it is away. It removes a folder when all hold:
   submodule have no `commondir` and do not count: `apps/mac/.build` holds
   two of each, from its Swift packages. When the git folder is gone,
   nobody can tell, and the folder stays;
-- `HEAD` is on a branch, or is a commit that a branch or a remote branch
-  holds.
+- `HEAD` is on a branch, or is a commit that a branch, a remote branch or
+  `refs/magos/base` holds.
 
-It notes the removal in the row first, so that a kill in the middle leaves
-no half folder to a later step. Then it runs `git worktree remove` with the same config, never with `--force`,
-so git checks the files again. When git refuses, the folder stays, the
-row says so again, and the log gets one line. The commits and the branch stay in the clone.
+It moves the folder to a temporary name in `sessions` with `git worktree
+move`, then notes the removal in the row, then deletes the files and runs
+`git worktree prune`. So a kill or a file that nobody can delete leaves no
+half folder to a later step: the next start of the Servo removes the rest.
+`git worktree remove` can stop half way and leave a folder that is no
+repository. When git refuses the move, the folder stays, and the log gets
+one line. The commits and the branch stay in the clone.
 Files that git ignores, as a build or an `.env`, go with the folder.
 
 A new step in a task whose folder is removed ends as failed: "Magos
@@ -447,7 +457,7 @@ the newest default branch, not from the state of an old clone.
 - Two steps that write at once in one folder can overwrite each other.
 - A build in a task folder can take 2.6 GB, as `apps/mac/.build` does on
   the owner's Mac, for as long as the setting keeps it.
-- Git refuses to remove a worktree with a submodule that was checked out,
+- Git refuses to move a worktree with a submodule that was checked out,
   so such a folder stays.
 - A new `core.db` starts with 7 days, also when the old one had Always.
 

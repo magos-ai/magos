@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/stretchr/testify/assert"
@@ -242,4 +243,48 @@ func TestServoStore_endOfATask(t *testing.T) {
 func TestServo_hello_tasks(t *testing.T) {
 	s := newTestServo(t, Config{Dir: t.TempDir()})
 	assert.Equal(t, new(true), s.hello().Tasks)
+}
+
+// The refs of the clone belong to the steps too: what one leaves there, or
+// what it does now, stops no new task.
+func TestServo_taskDir_whateverTheRefsOfTheClone(t *testing.T) {
+	for name, do := range map[string]func(repo *testRepo, clone *testRepo){
+		"a step fetches now": func(_, clone *testRepo) {
+			write(clone.t, filepath.Join(clone.dir, ".git", "refs", "remotes", "origin", "main.lock"), "")
+		},
+		"the default branch became a folder": func(repo, _ *testRepo) {
+			repo.git("branch", "-m", "main", "next")
+			repo.git("branch", "-m", "next", "main/next")
+		},
+		"another name of the remote": func(_, clone *testRepo) { clone.git("remote", "rename", "origin", "upstream") },
+		"a fork is origin": func(_, clone *testRepo) {
+			clone.git("remote", "set-url", "origin", "file://"+clone.t.TempDir())
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, s := shop(t)
+			clone, err := s.cloneDir(t.Context(), "acme-git", "acme/shop", repo.url)
+			require.NoError(t, err)
+			do(repo, gitOf(t, clone))
+			newest := repo.commit(map[string]string{"b.txt": "b"})
+			in := gitOf(t, folderOf(t, s, stepIn(uuid.NewV7(), repo.url)))
+			assert.Equal(t, newest, in.git("rev-parse", "HEAD"))
+		})
+	}
+}
+
+func TestServo_taskDir_repositoryWithNoConnector(t *testing.T) {
+	repo, s := shop(t)
+	m := stepIn(uuid.NewV7(), repo.url)
+	m.Connector, m.Clone = nil, nil
+	_, err := s.sessionDir(t.Context(), m.Session, m)
+	require.EqualError(t, err, "the core sent no clone address: update the core")
+	assert.NoDirExists(t, s.taskPath(*m.Task))
+}
+
+func TestServo_repoGit_limit(t *testing.T) {
+	repo, s := shop(t)
+	s.gitLimit = time.Nanosecond
+	_, err := s.repoGit(t.Context(), repo.dir, "status")
+	require.EqualError(t, err, "git status: git ran longer than 1ns")
 }

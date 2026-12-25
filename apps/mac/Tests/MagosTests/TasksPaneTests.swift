@@ -15,15 +15,16 @@ import Testing
 @MainActor
 struct KeepTaskDaysTests {
   let core = FakeCore()
-  let store = SessionStore()
+  let store: SessionStore
 
   init() {
+    store = SessionStore(send: core.send)
     store.keepTaskDays = 7
   }
 
   /// The pop-up shows the choice at once, and the panel follows the core.
   @Test func aChoiceHoldsAfterItsResult() async {
-    let change = store.keepTasks(days: 30, send: core.send)
+    let change = store.keepTasks(days: 30)
     while core.sent.isEmpty { await Task.yield() }
     guard case .changeSettings(let sent) = core.sent[0] else {
       Issue.record("sent \(core.sent)")
@@ -41,20 +42,20 @@ struct KeepTaskDaysTests {
 
   @Test func aRefusalKeepsTheOldValue() async {
     core.answer(.refused, reason: "keep the tasks for 0 to 365 days")
-    await store.keepTasks(days: 30, send: core.send).value
+    await store.keepTasks(days: 30).value
     #expect(store.keepTaskDays == 7)
     #expect(store.chosenTaskDays == nil)
     #expect(store.keepRefusal == "keep the tasks for 0 to 365 days")
     core.answer(.done)
-    await store.keepTasks(days: 1, send: core.send).value
+    await store.keepTasks(days: 1).value
     #expect(store.keepRefusal == nil)
   }
 
   /// Of two quick choices, the last one stays on the pop-up.
   @Test func theLastOfTwoChoicesShows() async {
-    let first = store.keepTasks(days: 30, send: core.send)
+    let first = store.keepTasks(days: 30)
     while core.sent.count < 1 { await Task.yield() }
-    let second = store.keepTasks(days: 1, send: core.send)
+    let second = store.keepTasks(days: 1)
     while core.sent.count < 2 { await Task.yield() }
     core.answer(.done)
     await first.value

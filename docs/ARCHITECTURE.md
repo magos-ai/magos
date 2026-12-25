@@ -40,8 +40,8 @@ sessions in its welcome and each new entry after it (ADR 0008). Its
 window has three levels (#103): a switcher of the workspaces on top of
 a rail, the main agent and the projects of the open workspace on the
 rail, and the agents of the open project as tabs. The open agent shows
-in the centre, and its sessions as tasks in an inspector. The running sessions are in the
-tray, the open questions on the Dock badge, and each question has a
+in the centre, and its tasks, each with its sessions as steps, in an
+inspector. The open tasks are in the tray, the open questions on the Dock badge, and each question has a
 notification (#16). The window plays the agents' characters of the
 built-in theme (ADR 0007) in the Rive runtime, on the rail, the tabs
 and in the centre (ADR 0013).
@@ -71,7 +71,8 @@ and in the centre (ADR 0013).
     `store_extensions.go` keeps its table, and `inspect.go` forwards an
     inspection to a Servo; `tasks.go` checks a step of a task and pauses
     a task, `read_task.go` sends the entries of one, `settings.go`
-    changes the settings, and `store_tasks.go` holds the SQL of both. In the Servo, `git.go` runs git,
+    changes the settings, and `store_tasks.go` holds the SQL of both. In the Servo, `git.go` runs git in the
+    mirrors of the library, and `worktree.go` in a clone and a task folder,
     `extensions.go` keeps the mirrors and writes a tree, `tree.go` reads
     a tree, and `inspect.go` answers an inspection; `store.go` keeps
     `servo.db`, `runs.go` holds the row of a run, `facts.go` holds the

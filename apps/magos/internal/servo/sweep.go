@@ -16,10 +16,6 @@ import (
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
-// showUntracked is the config that makes git count the untracked files, also
-// when the config of the person hides them.
-const showUntracked = "status.showUntrackedFiles=normal"
-
 // settings takes the setting of the core, nil from a core that sends none, and
 // looks for folders to remove. The caller holds s.mu.
 func (s *servo) settings(v *protocol.Settings) {
@@ -83,24 +79,26 @@ func (s *servo) sweep(ctx context.Context) {
 
 // finished gives the row of each task whose folder can go by the setting, and
 // the days of the setting: no run and no pause, and its last session ended
-// that long ago. With no setting, or with 0 days, it gives none.
+// that long ago, or its last pause. With no setting, or with 0 days, it gives
+// none.
 func (s *servo) finished() ([]taskRow, int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.keepDays == nil || *s.keepDays == 0 {
-		return nil, 0, nil
+	err := s.store.markPaused(s.pausedTasks, time.Now().UnixMilli())
+	if err != nil || s.keepDays == nil || *s.keepDays == 0 {
+		return nil, 0, err
 	}
 	days := *s.keepDays
 	rows, err := s.store.finished(time.Now().Add(-time.Duration(days) * 24 * time.Hour).UnixMilli())
-	rows = slices.DeleteFunc(rows, func(r taskRow) bool { return slices.Contains(s.pausedTasks, r.task) })
 	return rows, days, err
 }
 
 // sweepTask removes the folder of the task id, when it holds no work. It reads
 // the state of the task again under its lock: a start that took the lock first
-// keeps the folder, and one that waits finds it removed. The row gets its mark
-// before git removes the folder, so no kill leaves half a folder to a step. The
-// error says why the folder stays.
+// keeps the folder, and one that waits finds it removed. The folder leaves its
+// place whole before its files go, so no kill and no failure leaves half a
+// folder to a step: the next start of the Servo removes what is left. The error
+// says why the folder stays, or what is left of it.
 func (s *servo) sweepTask(ctx context.Context, id uuid.UUID) error {
 	unlock, err := s.lockKey(ctx, "task:"+id.String())
 	if err != nil {
@@ -120,33 +118,34 @@ func (s *servo) sweepTask(ctx context.Context, id uuid.UUID) error {
 		// Someone else removed it: the next step says that it is gone.
 		return nil
 	}
-	err = s.removable(ctx, dir)
-	if err != nil {
-		return err
-	}
 	unlockClone, err := s.lockKey(ctx, cloneKey(row.connector, row.repository))
 	if err != nil {
 		return err
 	}
 	defer unlockClone()
+	err = s.removable(ctx, dir)
+	if err != nil {
+		return err
+	}
+	// The end of the connection does not stop a removal.
+	ctx = context.WithoutCancel(ctx)
+	clone := filepath.Join(s.cfg.Dir, "repos", row.connector, filepath.FromSlash(row.repository))
+	temp := filepath.Join(filepath.Dir(dir), tempPrefix+uuid.NewV7().String())
+	if _, err = s.repoGit(ctx, clone, "worktree", "move", dir, temp); err != nil {
+		return err
+	}
 	row.removed = days
 	err = s.markTask(row)
 	if err != nil {
 		return err
 	}
-	// The end of the connection stops no git that removes a folder. Git checks
-	// the files again, as it gets no --force.
-	clone := filepath.Join(s.cfg.Dir, "repos", row.connector, filepath.FromSlash(row.repository))
-	_, err = s.repoGit(context.WithoutCancel(ctx), clone, "-c", showUntracked, "worktree", "remove", dir)
-	if err == nil {
-		log.Printf("[INFO] removed the folder of the task %v", id)
-		return nil
+	err = removeTree(temp)
+	if err != nil {
+		return err
 	}
-	if _, serr := os.Stat(dir); errors.Is(serr, fs.ErrNotExist) {
-		return nil
-	}
-	row.removed = 0
-	return errors.Join(err, s.markTask(row))
+	s.pruneWorktrees(ctx, clone)
+	log.Printf("[INFO] removed the folder of the task %v", id)
+	return nil
 }
 
 // markTask stores the row of a task, with s.mu held.
@@ -159,9 +158,10 @@ func (s *servo) markTask(row taskRow) error {
 // removable gives nil when the folder dir of a task holds no work that goes
 // with it, and else the reason why it stays: a file that git does not hold, a
 // commit on no branch, or another worktree in it. An ignored file, as a build,
-// is no work.
+// is no work. Git counts the untracked files also when the config of the person
+// hides them.
 func (s *servo) removable(ctx context.Context, dir string) error {
-	changed, err := s.repoGit(ctx, dir, "-c", showUntracked, "status", "--porcelain")
+	changed, err := s.repoGit(ctx, dir, "status", "--porcelain", "--untracked-files=normal")
 	if err != nil {
 		return err
 	}
@@ -170,7 +170,7 @@ func (s *servo) removable(ctx context.Context, dir string) error {
 	}
 	// The command fails for a HEAD that is no branch.
 	if _, err = s.repoGit(ctx, dir, "symbolic-ref", "-q", "HEAD"); err != nil {
-		holds, err := s.repoGit(ctx, dir, "for-each-ref", "--contains", "HEAD", "--count=1", "refs/heads", "refs/remotes")
+		holds, err := s.repoGit(ctx, dir, "for-each-ref", "--contains", "HEAD", "--count=1", "refs/heads", "refs/remotes", baseRef)
 		if err != nil {
 			return err
 		}

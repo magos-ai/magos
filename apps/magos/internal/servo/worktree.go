@@ -17,9 +17,10 @@ import (
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
-// repoGitLimit is the longest run of one git in a clone or in the folder of a
-// task.
-const repoGitLimit = 2 * time.Minute
+// baseRef is the ref of a clone that holds the commit that the last task
+// started from. Only the Servo writes it: the refs of the remotes belong to the
+// steps too, whose git can hold them.
+const baseRef = "refs/magos/base"
 
 // taskDir gives the folder of the task of m, <Dir>/sessions/<task id>, which
 // each step of the task shares. The first step makes it, and a row in servo.db
@@ -72,7 +73,7 @@ func (s *servo) taskPath(id uuid.UUID) string {
 // makeTaskDir makes dir, the folder of the task of m: a worktree of its
 // repository, or an empty folder.
 func (s *servo) makeTaskDir(ctx context.Context, m protocol.Start, dir string) error {
-	if hasRepository(m) {
+	if m.Repository != nil && *m.Repository != "" {
 		return s.makeWorktree(ctx, m, dir)
 	}
 	if err := os.Mkdir(dir, 0o700); err != nil {
@@ -82,7 +83,8 @@ func (s *servo) makeTaskDir(ctx context.Context, m protocol.Start, dir string) e
 }
 
 // makeWorktree makes dir a git worktree of the clone of the repository of m,
-// with no branch, at the newest commit of the default branch of the remote. It
+// with no branch, at the newest commit of the default branch of its address,
+// not of a remote of the clone, which a step can change. It
 // fetches that branch only: a fetch of each branch can fail for good, as when
 // feat became feat/x. Git writes into a temporary folder of sessions, which
 // moves to dir when it is whole: a git that outlives a killed Servo writes
@@ -97,7 +99,7 @@ func (s *servo) makeWorktree(ctx context.Context, m protocol.Start, dir string) 
 		return err
 	}
 	defer unlock()
-	heads, err := s.repoGit(ctx, clone, "ls-remote", "--symref", "origin", "HEAD")
+	heads, err := s.repoGit(ctx, clone, "ls-remote", "--symref", "--", *m.Clone, "HEAD")
 	if err != nil {
 		return err
 	}
@@ -105,18 +107,21 @@ func (s *servo) makeWorktree(ctx context.Context, m protocol.Start, dir string) 
 		return errors.New("the repository has no commit yet: push a first commit")
 	}
 	// A remote whose HEAD is no branch gives no line of a ref.
-	refspec := "HEAD"
+	from, branch := "HEAD", ""
 	if ref, ok := strings.CutPrefix(heads, "ref: refs/heads/"); ok {
-		branch, _, _ := strings.Cut(ref, "\t")
-		refspec = "+refs/heads/" + branch + ":refs/remotes/origin/" + branch
+		branch, _, _ = strings.Cut(ref, "\t")
+		from = "refs/heads/" + branch
 	}
-	_, err = s.repoGit(ctx, clone, "fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "origin", refspec)
+	_, err = s.repoGit(ctx, clone, "fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--", *m.Clone, "+"+from+":"+baseRef)
 	if err != nil {
 		return err
 	}
-	commit, err := s.repoGit(ctx, clone, "rev-parse", "FETCH_HEAD^{commit}")
+	commit, err := s.repoGit(ctx, clone, "rev-parse", baseRef+"^{commit}")
 	if err != nil {
 		return err
+	}
+	if branch != "" {
+		s.showNewest(ctx, clone, *m.Clone, branch)
 	}
 	// The clone holds the default branch, and git gives a branch to one folder
 	// only: with no branch in the clone, a task can switch to it.
@@ -132,6 +137,7 @@ func (s *servo) makeWorktree(ctx context.Context, m protocol.Start, dir string) 
 			log.Printf("[WARN] remove the folder %s: %v", temp, rerr)
 		}
 	}()
+	s.pruneWorktrees(ctx, clone)
 	if _, err = s.repoGit(ctx, clone, "worktree", "add", "--quiet", "--detach", temp, commit); err != nil {
 		return err
 	}
@@ -140,6 +146,28 @@ func (s *servo) makeWorktree(ctx context.Context, m protocol.Start, dir string) 
 	}
 	_, err = s.repoGit(ctx, clone, "worktree", "move", temp, dir)
 	return err
+}
+
+// showNewest moves origin/<branch> of the clone to the commit of baseRef, so a
+// step that compares its work with the branch sees the newest one. It moves
+// nothing when origin is not at address. A git of a step can hold the ref, and
+// the next fetch of a step moves it too, so an error only goes to the log.
+func (s *servo) showNewest(ctx context.Context, clone, address, branch string) {
+	// The command fails for a clone with no origin.
+	if origin, err := s.repoGit(ctx, clone, "config", "--get", "remote.origin.url"); err != nil || origin != address {
+		return
+	}
+	if _, err := s.repoGit(ctx, clone, "update-ref", "refs/remotes/origin/"+branch, baseRef); err != nil {
+		log.Printf("[WARN] origin/%s of the clone %s stays: %v", branch, clone, err)
+	}
+}
+
+// pruneWorktrees makes git forget the worktrees of the clone whose folders are
+// gone: each one still holds its branch.
+func (s *servo) pruneWorktrees(ctx context.Context, clone string) {
+	if _, err := s.repoGit(ctx, clone, "worktree", "prune"); err != nil {
+		log.Printf("[WARN] prune the worktrees of %s: %v", clone, err)
+	}
 }
 
 // worksInClone reports whether a run of an older build, which has no task,
@@ -171,7 +199,7 @@ func cloneKey(connector, repository string) string {
 // config and the filters of the person, as LFS. It gives its stdout with no
 // white space at its ends, or an error with the last line of its stderr.
 func (s *servo) repoGit(ctx context.Context, dir string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeoutCause(ctx, repoGitLimit, fmt.Errorf("git ran longer than %v", repoGitLimit))
+	ctx, cancel := context.WithTimeoutCause(ctx, s.gitLimit, fmt.Errorf("git ran longer than %v", s.gitLimit))
 	defer cancel()
 	return s.runGit(ctx, dir, args...)
 }

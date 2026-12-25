@@ -2,6 +2,7 @@ package servo
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -15,13 +16,13 @@ import (
 
 // finishedShop is a Servo that keeps a task for 7 days, with one task of a
 // repository whose last session ended 8 days ago, and its folder.
-func finishedShop(t *testing.T) (repo *testRepo, s *servo, m protocol.Start) {
+func finishedShop(t *testing.T) (*testRepo, *servo, protocol.Start) {
 	t.Helper()
-	repo = gitRepo(t)
+	repo := gitRepo(t)
 	repo.commit(map[string]string{"README.md": "# shop\n", ".gitignore": "cache/\n"})
-	s = cloneServo(t)
+	s := cloneServo(t)
 	s.keepDays = new(int64(7))
-	m = stepIn(uuid.NewV7(), repo.url)
+	m := stepIn(uuid.NewV7(), repo.url)
 	folderOf(t, s, m)
 	endedAgo(t, s, *m.Task, 8*24*time.Hour)
 	return repo, s, m
@@ -184,9 +185,52 @@ func TestServo_sweeper(t *testing.T) {
 	}
 	require.Eventually(t, kept, waitLimit, time.Millisecond, "the setting")
 	assert.DirExists(t, dir, "a paused task")
+	// The days count again from the end of the pause.
 	send(away, protocol.PausedTasks{Tasks: []uuid.UUID{}})
+	require.Eventually(t, func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		row, _, err := s.store.task(*m.Task)
+		return err == nil && time.Since(time.UnixMilli(row.ended)) < 24*time.Hour
+	}, waitLimit, time.Millisecond, "the end of the pause")
+	assert.DirExists(t, dir, "a task that goes on")
+	s.mu.Lock()
+	endedAgo(t, s, *m.Task, 8*24*time.Hour)
+	s.mu.Unlock()
+	send(away, protocol.SettingsChanged{Settings: protocol.Settings{KeepTaskDays: 7}})
 	require.Eventually(t, func() bool {
 		_, err := os.Stat(dir)
 		return os.IsNotExist(err)
 	}, waitLimit, 10*time.Millisecond, "the folder goes with no wait for the hour")
+}
+
+// A pause that ends while the Servo is away counts too: servo.db holds it.
+func TestServo_sweep_afterAPause(t *testing.T) {
+	_, s, m := finishedShop(t)
+	dir := s.taskPath(*m.Task)
+	s.pausedTasks = []uuid.UUID{*m.Task}
+	s.sweep(t.Context())
+	require.NoError(t, s.store.Close())
+	next := newTestServo(t, Config{Dir: s.cfg.Dir})
+	loginOn(t, os.Getenv("PATH"))(next)
+	next.keepDays = s.keepDays
+	next.sweep(t.Context())
+	assert.DirExists(t, dir)
+}
+
+// A folder that nobody can write, as of a Go module cache, goes too, and
+// nothing of the task keeps its branch.
+func TestServo_sweep_readOnlyFolder(t *testing.T) {
+	_, s, m := finishedShop(t)
+	dir := s.taskPath(*m.Task)
+	gitOf(t, dir).git("switch", "-q", "-c", "work")
+	locked := filepath.Join(dir, "cache", "mod")
+	require.NoError(t, os.MkdirAll(locked, 0o700))
+	write(t, filepath.Join(locked, "x"), "x")
+	require.NoError(t, exec.Command("chmod", "500", locked).Run())
+	s.sweep(t.Context())
+	left, err := os.ReadDir(filepath.Dir(dir))
+	require.NoError(t, err)
+	assert.Empty(t, left)
+	gitOf(t, folderOf(t, s, stepIn(uuid.NewV7(), *m.Clone))).git("switch", "-q", "work")
 }

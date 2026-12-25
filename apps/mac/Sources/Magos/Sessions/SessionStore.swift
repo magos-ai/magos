@@ -47,6 +47,15 @@ final class SessionStore {
 
   /// The number of the last entry in the overview.
   private var last = 0
+  private let send: @MainActor (Message, UUID) async -> CommandResult
+
+  init(
+    send: @escaping @MainActor (Message, UUID) async -> CommandResult = { _, id in
+      CommandResult(id: id, outcome: .unavailable)
+    }
+  ) {
+    self.send = send
+  }
 
   func replace(_ overview: Overview, stored: Int, servos: [UUID]) {
     self.overview = overview
@@ -80,9 +89,7 @@ final class SessionStore {
   /// Sends the choice of the person for `keepTaskDays`, which changes when the
   /// core stored it. The task ends with the result.
   @discardableResult
-  func keepTasks(
-    days: Int, send: @escaping @MainActor (Message, UUID) async -> CommandResult
-  ) -> Task<Void, Never> {
+  func keepTasks(days: Int) -> Task<Void, Never> {
     chosenTaskDays = days
     keepRefusal = nil
     let change = ChangeSettings(id: UUID(), settings: Settings(keepTaskDays: days))

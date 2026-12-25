@@ -25,15 +25,25 @@ var errPaused = errors.New("paused")
 func (s *servo) pauseEach(sids []uuid.UUID) {
 	for _, sid := range sids {
 		ses := s.sessions[sid]
-		if ses == nil || ses.ended || ses.run.paused {
+		if ses == nil || ses.ended || !ses.pause() {
 			continue
 		}
-		ses.run.paused, ses.dirty = true, true
 		if !s.record(ses) {
 			return
 		}
 		ses.stop(errPaused)
 	}
+}
+
+// pause marks the run of ses as paused, and reports whether it was not. A run
+// whose stop the Servo took ends, so it gets no mark. The next write of the run
+// stores the mark. The caller holds s.mu.
+func (ses *session) pause() bool {
+	if ses.run.paused || ses.run.state.stopSeq > 0 {
+		return false
+	}
+	ses.run.paused, ses.dirty = true, true
+	return true
 }
 
 // wake takes the mark of a pause from the run of ses, and reports whether it

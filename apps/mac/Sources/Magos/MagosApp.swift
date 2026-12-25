@@ -33,7 +33,7 @@ struct MagosApp: App {
       TextSizeCommands()
     }
     Settings {
-      AppSettings(store: delegate.store, send: delegate.link.send)
+      AppSettings(store: delegate.store)
     }
     MenuBarExtra {
       TrayMenu(store: delegate.store)

@@ -1,12 +1,9 @@
-import MagosProtocol
 import SwiftUI
 
 /// The `Settings` scene, Magos › Settings… (⌘,): the panes Appearance and
 /// Tasks.
 struct AppSettings: View {
   let store: SessionStore
-  /// Sends a command to the core.
-  let send: @MainActor (Message, UUID) async -> CommandResult
   @AppStorage(AppAppearance.key) private var appearance = AppAppearance.auto
   @AppStorage(TextSize.key) private var textSize = TextSize.normal
   @AppStorage(AgentIcons.key) private var icons = AgentIcons.characters
@@ -56,7 +53,7 @@ struct AppSettings: View {
         .frame(width: 440)
       }
       Tab("Tasks", systemImage: "checklist") {
-        TasksPane(store: store, send: send)
+        TasksPane(store: store)
       }
     }
     .onChange(of: appearance) { NSApp.appearance = appearance.appearance }
