@@ -313,3 +313,4 @@ None yet: the code is too small to set them from its own sizes.
 - [0017 How a session gets the skills and plugins of Magos's library](adr/0017-how-a-session-gets-skills-and-plugins.md)
 - [0018 The Servo keeps its runs and its events with no ack in SQLite, and resumes its runs at its start](adr/0018-how-the-servo-resumes-its-runs-after-a-restart.md)
 - [0019 A task is folded from the log, and its steps share a folder of the Servo](adr/0019-tasks-and-steps.md)
+- [0020 Agents describe screens and cards in A2UI, with a catalog of Magos](adr/0020-the-view-language-of-screens-and-cards.md)

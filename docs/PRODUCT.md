@@ -157,12 +157,6 @@ The closest products, checked again on 2026-11-28:
 - Blocks: #34, PDR 0019
 - Since: 2026-11-27
 
-### Q-5 Which view language draws the dashboards and the cards?
-
-- Answers: person, after the research of #20
-- Blocks: #20, PDR 0011, PDR 0014
-- Since: 2026-11-27
-
 ### Q-6 What do the add-ons for a team and a hosted cloud cost?
 
 - Answers: person
@@ -199,10 +193,10 @@ The closest products, checked again on 2026-11-28:
 - [0008 Only the router, Home, search and the memory of the whole of Magos stand above the workspaces](pdr/0008-above-workspaces.md) — accepted; revisit when: #35 is settled, or the test of routing models runs (M4)
 - [0009 Access is granted per resource](pdr/0009-access.md) — accepted; revisit when: a service cannot grant one resource only
 - [0010 A routine proposes, and a tap applies](pdr/0010-routines.md) — accepted; revisit when: most kinds of action run by themselves, or a core with a public address comes (M3)
-- [0011 An agent assembles its dashboards from primitives](pdr/0011-dashboards.md) — accepted; revisit when: #20 chooses the view language
+- [0011 An agent assembles its dashboards from primitives](pdr/0011-dashboards.md) — accepted; revisit when: an agent needs a screen that the catalog cannot draw, or A2UI stops its Swift renderer
 - [0012 Read, listen and talk on every document, question and task](pdr/0012-voice.md) — accepted; revisit when: #49 moves from Later into M1 to M6
 - [0013 The settings of an agent are a page in its tab, changed in place or in words](pdr/0013-settings.md) — accepted; revisit when: the page is built (#115) and the owner walks it
-- [0014 A feature reaches every client at once](pdr/0014-client-releases.md) — accepted; revisit when: a client cannot draw the view language (#20)
+- [0014 A feature reaches every client at once](pdr/0014-client-releases.md) — accepted; revisit when: a client cannot draw the view language (ADR 0020)
 - [0015 Native apps for Apple devices only](pdr/0015-clients.md) — accepted; revisit when: people from outside ask for another platform, or a commercial version comes
 - [0016 Shared workspaces lead the commercial version](pdr/0016-commercial-version.md) — accepted; revisit when: the add-ons are planned (#29)
 - [0017 The Constructor creates agents and workspaces through chat](pdr/0017-constructor.md) — accepted; revisit when: the spec of the Constructor (#108) starts
