@@ -29,6 +29,14 @@ const (
 	maxQuickResumes = 3
 )
 
+// resumeCause is why a run resumes.
+type resumeCause int
+
+const (
+	afterRestart resumeCause = iota // the Servo started again
+	afterPause                      // the person went on after a pause
+)
+
 // resumption is what the adapter of a harness gets at a resume, from the
 // state of its run.
 type resumption struct {
@@ -37,31 +45,28 @@ type resumption struct {
 	ids   []uuid.UUID     // the ids of the texts and of the questions in text
 }
 
-// resumeLoaded resumes each run of servo.db. The first welcome calls it,
+// resumeLoaded resumes each run of servo.db that is not paused. The first welcome calls it,
 // under s.mu, so it decides each resume before the read loop forwards a
 // message that the core held while the Servo was down. The harness of each
 // run that resumes runs in a goroutine of its own, whose ctx is the ctx of
 // the session.
 func (s *servo) resumeLoaded(ctx context.Context) {
 	for _, ses := range s.loaded {
-		re, ok := s.prepareResume(ses)
+		if ses.run.paused {
+			continue
+		}
+		re, ok := s.prepareResume(ses, afterRestart)
 		if !ok {
 			continue
 		}
-		sctx, stop := context.WithCancelCause(ctx)
-		ses.stop = stop
-		s.running.Go(func() {
-			defer stop(nil)
-			s.resume(sctx, ses, re)
-		})
+		s.launch(ctx, ses, func(sctx context.Context) { s.resume(sctx, ses, re) })
 	}
 	s.loaded = nil
 }
 
 // resume runs the harness of the session ses again, from the resumption re
 // that prepareResume gave. A harness session resumes in the folder of the
-// session, which must exist. #143 can call prepareResume and resume too, for
-// a harness that ends while the Servo runs.
+// session, which must exist.
 func (s *servo) resume(ctx context.Context, ses *session, re *resumption) {
 	m := ses.run.start
 	if re != nil {
@@ -73,10 +78,10 @@ func (s *servo) resume(ctx context.Context, ses *session, re *resumption) {
 	s.runHarness(ctx, ses, m, re)
 }
 
-// prepareResume decides the resume of ses as a restart cut its harness. A
-// run whose stop the Servo took ends as stopEnd says, and a cut turn that
-// resumes quickly for the maxQuickResumes-th time ends as failed:
-// prepareResume numbers the Ended. Else it records the resume fact with the
+// prepareResume decides the resume of ses as a restart or a pause, which why
+// tells, cut its harness. A run whose stop the Servo took ends as stopEnd
+// says, and a cut turn that a restart resumes quickly for the
+// maxQuickResumes-th time ends as failed: prepareResume numbers the Ended. Else it records the resume fact with the
 // row of the run, which holds the count of quick resumes and a new harness
 // id, and gives the resumption of the harness session of the run: nil for
 // the script, which resumes from its step, and for a harness that has no
@@ -85,7 +90,7 @@ func (s *servo) resume(ctx context.Context, ses *session, re *resumption) {
 // not resume: it ended already or now, or a write failed. It empties the
 // inbox: the texts and the replies in it are in the state. The caller holds
 // s.mu.
-func (s *servo) prepareResume(ses *session) (*resumption, bool) {
+func (s *servo) prepareResume(ses *session, why resumeCause) (*resumption, bool) {
 	if s.failed || ses.ended {
 		return nil, false
 	}
@@ -96,7 +101,7 @@ func (s *servo) prepareResume(ses *session) (*resumption, bool) {
 		s.number(sid, st.stopEnd())
 		return nil, false
 	}
-	if st.cut() {
+	if why == afterRestart && st.cut() {
 		// A cut turn: a crash loop has one.
 		now := time.Now().UnixMilli()
 		if now-rn.resume < quickResume.Milliseconds() {
@@ -126,7 +131,7 @@ func (s *servo) prepareResume(ses *session) (*resumption, bool) {
 	case rn.start.Harness == "script":
 		return nil, true
 	case rn.own:
-		return st.resumption(), true
+		return st.resumption(why), true
 	}
 	// The harness starts again with its prompt, and then the texts that the
 	// run keeps.

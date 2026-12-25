@@ -72,16 +72,23 @@ type servo struct {
 	gitProtocols string
 	// listWait is the longest run of the list command of a connector: 60 s.
 	listWait time.Duration
-	// mirrorMu guards mirrorLocks: the lock of each source by its link, a
-	// channel of one place, which lockSource gives.
-	mirrorMu    sync.Mutex
-	mirrorLocks map[string]chan struct{}
+	// gitLimit is the longest run of one git in a clone or in the folder of a
+	// task: 2 minutes.
+	gitLimit time.Duration
+	// locksMu guards locks: the lock of each mirror, clone and folder of a
+	// task by its key, a channel of one place, which lockKey gives.
+	locksMu sync.Mutex
+	locks   map[string]chan struct{}
 	// inspections has a place for each inspection that runs: one past its
 	// size waits.
 	inspections chan struct{}
 	// treeEntries is the most entries of a tree, folders too: maxTreeEntries,
 	// lower in the tests.
 	treeEntries int
+	// sweepEvery is the time between two looks for the folders of finished
+	// tasks: 1 hour. sweepNow gets a signal when the sweeper must look now.
+	sweepEvery time.Duration
+	sweepNow   chan struct{}
 
 	mu sync.Mutex
 	// end ends the context of run with a cause: fail calls it.
@@ -107,6 +114,12 @@ type servo struct {
 	// conn is the connection after its welcome, and nil while there is none.
 	// Only the tests read it, to wait until the Servo takes a welcome.
 	conn *conn
+	// keepDays is the setting of the core, how many days the folder of a
+	// finished task stays: 0 for always, and nil, which removes nothing too,
+	// until a core sends it.
+	keepDays *int64
+	// pausedTasks holds the tasks that the core says are paused.
+	pausedTasks []uuid.UUID
 	// sessions holds the sessions of this process by their ids.
 	sessions map[uuid.UUID]*session
 	// loaded holds the sessions of the runs of servo.db until the first
@@ -161,8 +174,9 @@ func newServo(cfg Config) (*servo, error) {
 		store: store, last: sv.last, core: sv.core, queue: sv.queue, factSeq: sv.factSeq,
 		cfg: cfg, id: id, uid: os.Getuid(), wake: make(chan struct{}, 1),
 		stopWait: 10 * time.Second, termWait: time.Second, signalWait: quitWait, goneWait: 10 * time.Millisecond, listWait: time.Minute,
-		shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh"), gitProtocols: "https",
-		mirrorLocks: map[string]chan struct{}{}, inspections: make(chan struct{}, maxInspections), treeEntries: maxTreeEntries,
+		gitLimit: 2 * time.Minute, shell: cmp.Or(os.Getenv("SHELL"), "/bin/zsh"), gitProtocols: "https",
+		locks: map[string]chan struct{}{}, inspections: make(chan struct{}, maxInspections), treeEntries: maxTreeEntries,
+		sweepEvery: time.Hour, sweepNow: make(chan struct{}, 1),
 		sessions: map[uuid.UUID]*session{}, seen: map[uuid.UUID]bool{},
 	}
 	s.start = &execStarter{usePath: s.usePath}
@@ -172,8 +186,7 @@ func newServo(cfg Config) (*servo, error) {
 	// once when a Servo holds many runs.
 	for _, r := range sv.runs {
 		s.killOld(r)
-		// The first welcome gives the session its stop.
-		ses := &session{anytime: r.start.Harness != "script", run: r, got: make(chan struct{}, 1), stop: func(error) {}}
+		ses := newSession(r)
 		s.sessions[r.start.Session] = ses
 		s.loaded = append(s.loaded, ses)
 	}
@@ -186,11 +199,12 @@ func newServo(cfg Config) (*servo, error) {
 
 // makeDataFolders makes the folders files, logs, repos and sessions of dir: the
 // copies of the files of the sessions, their harness logs, the clones of the
-// repositories, and the folders of the sessions with no repository. In the
+// repositories, and the folders of the tasks. In the
 // folder extensions it makes sources, the mirrors of the sources of skills
 // and plugins, and sessions and inspect, the trees of the sessions and of the
 // inspections, which each start empties first: a Servo that was killed left
-// them. It removes the clones that did not end, in repos and in sources.
+// them. It removes the clones and the worktrees that did not end, in repos, in
+// sources and in sessions.
 func makeDataFolders(dir string) error {
 	for _, sub := range []string{"extensions/sessions", "extensions/inspect"} {
 		if err := removeTree(filepath.Join(dir, sub)); err != nil {
@@ -204,7 +218,7 @@ func makeDataFolders(dir string) error {
 			return fmt.Errorf("make the folder %s: %w", sub, err)
 		}
 	}
-	for _, sub := range []string{"repos", "extensions/sources"} {
+	for _, sub := range []string{"repos", "sessions", "extensions/sources"} {
 		if err := removeClones(filepath.Join(dir, sub)); err != nil {
 			return err
 		}
@@ -235,8 +249,8 @@ func readID(path string) (uuid.UUID, error) {
 	return id, nil
 }
 
-// removeClones removes each clone in dir that did not end: a folder whose
-// name starts with tempPrefix.
+// removeClones removes each clone and each worktree in dir that did not end: a
+// folder whose name starts with tempPrefix.
 func removeClones(dir string) error {
 	// Not a glob: the data folder can hold the characters of a pattern.
 	entries, err := os.ReadDir(dir)
@@ -247,9 +261,10 @@ func removeClones(dir string) error {
 		if !strings.HasPrefix(e.Name(), tempPrefix) {
 			continue
 		}
-		err = os.RemoveAll(filepath.Join(dir, e.Name()))
+		err = removeTree(filepath.Join(dir, e.Name()))
 		if err != nil {
-			return fmt.Errorf("remove the clone %s that did not end: %w", e.Name(), err)
+			// It has a name that nothing uses, so it stops no start.
+			log.Printf("[WARN] a clone that did not end stays: %v", err)
 		}
 	}
 	return nil

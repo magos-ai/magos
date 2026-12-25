@@ -18,6 +18,7 @@
 - 2026-12-18 #14: Decision, *`hello` and `welcome`*. Two sentences added: the Servo keeps the id of the core of its welcome, and a welcome of another core makes it drop its runs and its queue.
 - 2026-12-18 #14: Decision, *The replay*. One sentence added: the forwards go in turns, and a new send, reply or stop of a client goes after them.
 - 2026-12-18 #94: Decision, *Items stay in v1*. Was: "`Hello.extensions`, the `extensions` of `Workspace`, `Project`, `Dispatched` and `Start`, and the messages `addExtension`, `removeExtension`, `inspect` and `inspected` are new optional fields and kinds, which an older peer skips."
+- 2026-12-25 #151: Decision, *The log and the cursors*, *The command ids and their outcomes* and *The forwards*. Was: no entry, command or forward of a pause, no `readTask` and no `changeSettings`; "The core forwards each command that it stored to the Servo of its session: `start`, `send`, `reply` or `stop`, with the id of the command." and "A send, a reply or a stop waits in the core until its taken".
 
 ## Context
 
@@ -121,20 +122,25 @@ v1.
 - **The log and the cursors.** The core numbers its log from 1. The log
   holds the events of the Servos and the entries that the core makes:
   `dispatched`, `sent`, `answered`, `cancelRequested`,
-  `servoConnected`, `servoLost` and `sessionLost`. The core sends a
+  `servoConnected`, `servoLost` and `sessionLost`, and for a pause
+  `taskPaused`, `taskContinued`, `paused` and `continued` (ADR 0019).
+  The core sends a
   client each entry after its cursor, and then each new entry. So a
   client that connects again gets each entry once, with no gap.
 - **The command ids and their outcomes.** A client sends `dispatch`,
   `send`, `answer`, `cancel`, `fetch` and `inspect`, and the commands
   of ADR 0009 and ADR 0017: `addWorkspace`, `addProject`, `addGrant`,
-  `removeGrant`, `changeGrant`, `addExtension` and `removeExtension`.
-  Each
+  `removeGrant`, `changeGrant`, `addExtension` and `removeExtension`,
+  and those of ADR 0019: `pauseTask`, `continueTask`, `readTask` and
+  `changeSettings`. Each
   command has an id that the client makes. Each command gets one
   `result`, with one of these outcomes:
   - `alreadyDone`: the log holds the id. A dispatch gets its session
     again. For an add of ADR 0009, the table of its kind holds the id.
     For `removeGrant`, the grant is removed already. For `changeGrant`,
-    the grant has that hint already.
+    the grant has that hint already. For `changeSettings`, the table of
+    the settings holds the id, and another client can have changed them
+    since: the client keeps the value of the welcome.
   - `alreadyAnswered`: the question has an answer.
   - `refused`: the core cannot take the command now. It stores nothing,
     and the result gives the reason. So the same id can be done later.
@@ -142,7 +148,9 @@ v1.
     a fetch got its last part. It does not say that the Servo has the
     command. For an add of ADR 0009, the core stored its row. For
     `removeGrant`, the core removed the grant. For `changeGrant`, the
-    core set the hint.
+    core set the hint. For `changeSettings`, the core stored the settings.
+    For `readTask`, the client has each entry up to the request; the core
+    stores nothing, and the same id runs again.
   - `unavailable`: a fetch did not get all its bytes (below). An
     `inspect` has it too, when no Servo can answer: none connected, or
     one whose hello has no `extensions`.
@@ -160,10 +168,12 @@ v1.
   a fetch with the same id runs again.
 - **The forwards.** The core forwards each command that it stored to
   the Servo of its session: `start`, `send`, `reply` or `stop`, with
-  the id of the command. The Servo sends `taken` with that id, and
+  the id of the command. A pause of a task gives one `pause` for each of
+  its steps that has not ended, and its end one `continue`, each with an
+  id that the core makes. The Servo sends `taken` with that id, and
   skips an id that its process has seen. A `start` goes once, right
-  after the core stores its dispatch, and never again. A send, a reply
-  or a stop waits in the core until its taken, and the replay sends it
+  after the core stores its dispatch, and never again. A send, a
+  reply, a stop, a pause or a continue waits in the core until its taken, and the replay sends it
   again (below).
 - **The replay.** After a welcome, the replay of a Servo ends when the
   core has stored, refused or skipped each event up to the `last` of

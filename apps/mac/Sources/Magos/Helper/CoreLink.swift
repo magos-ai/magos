@@ -188,6 +188,7 @@ final class CoreLink {
         ends.connected()
         Self.log.notice("Connected to the core.")
         store.replace(overview, stored: welcome.stored, servos: servos)
+        store.keepTaskDays = welcome.settings?.keepTaskDays
         store.connection = "Connected to the core."
         store.linked = true
         workspaces.replace(list, connectors: welcome.connectors ?? [])

@@ -33,35 +33,51 @@ type session struct {
 	// got gets a signal when inbox gets a message. It holds one, so the
 	// goroutine that reads never waits for the session.
 	got chan struct{}
-	// stop ends the context of the session with errStopped.
+	// stop ends the context of the session with errStopped or errPaused.
 	stop context.CancelCauseFunc
+	// done closes when the last runner of the session ended, and its harness
+	// with it: the next runner waits for it.
+	done chan struct{}
 }
 
 // errStopped is the cause that ends the context of a session at a stop.
 var errStopped = errors.New("stopped")
 
-// forward takes a forward of the core: a start, a send, a reply or a stop. It
-// logs it, and skips an id that this process has seen. Else it numbers taken
-// for it with its fact, so both go to servo.db in one transaction: the text
-// of a start or of a send, a reply or a stop. A send or a reply that the
-// session does not wait for gets its taken alone. Once the taken is stored,
-// it hands the forward on: a start runs the harness of its session in a
-// goroutine, a stop stops the session, and a send or a reply goes to the
-// session. The goroutine that reads calls forward, so forward never waits for
-// a session.
-func (s *servo) forward(ctx context.Context, m protocol.Message) {
-	var kind string
-	var id, sid uuid.UUID
-	switch m := m.(type) {
-	case protocol.Start:
-		kind, id, sid = "start", m.ID, m.Session
-	case protocol.Send:
-		kind, id, sid = "send", m.ID, m.Session
-	case protocol.Reply:
-		kind, id, sid = "reply", m.ID, m.Session
-	case protocol.Stop:
-		kind, id, sid = "stop", m.ID, m.Session
+// newSession gives the session of the run r, with no runner yet.
+func newSession(r run) *session {
+	done := make(chan struct{})
+	close(done)
+	return &session{
+		anytime: r.start.Harness != "script", run: r, got: make(chan struct{}, 1), stop: func(error) {}, done: done,
 	}
+}
+
+// launch runs the runner f of ses in a goroutine of its own, with the context
+// of the session, which ctx ends too. The last runner of ses must have ended.
+// The caller holds s.mu.
+func (s *servo) launch(ctx context.Context, ses *session, f func(context.Context)) {
+	sctx, stop := context.WithCancelCause(ctx)
+	done := make(chan struct{})
+	ses.stop, ses.done = stop, done
+	s.running.Go(func() {
+		defer close(done)
+		defer stop(nil)
+		f(sctx)
+	})
+}
+
+// forward takes a forward of the core: a start, a send, a reply, a stop, a
+// pause or a continue. It logs it, and skips an id that this process has
+// seen. Else it numbers taken for it with its fact, so both go to servo.db in
+// one transaction: the text of a start or of a send, a reply or a stop. A
+// send or a reply that the session does not wait for gets its taken alone.
+// Once the taken is stored, it hands the forward on: a start runs the harness
+// of its session in a goroutine, a stop stops the session, a pause ends its
+// harness, and a send or a reply goes to the session. A paused run goes on at
+// a continue, a send or a stop, and keeps a reply until then. The goroutine
+// that reads calls forward, so forward never waits for a session.
+func (s *servo) forward(ctx context.Context, m protocol.Message) {
+	kind, id, sid := idsOf(m)
 	log.Printf("[INFO] got %s %v", kind, id)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -77,43 +93,90 @@ func (s *servo) forward(ctx context.Context, m protocol.Message) {
 	taken := protocol.Taken{Command: id}
 	switch m := m.(type) {
 	case protocol.Start:
-		sctx, stop := context.WithCancelCause(ctx)
-		ses = &session{anytime: m.Harness != "script", run: newRun(m), dirty: true, got: make(chan struct{}, 1), stop: stop}
+		ses = newSession(newRun(m))
+		ses.dirty = true
 		s.sessions[sid] = ses
 		if !s.number(sid, taken, fact{Kind: kindText, ID: m.ID, Text: m.Prompt}) {
 			return
 		}
-		s.running.Go(func() {
-			defer stop(nil)
-			s.runHarness(sctx, ses, m, nil)
-		})
+		s.launch(ctx, ses, func(sctx context.Context) { s.runHarness(sctx, ses, m, nil) })
 	case protocol.Stop:
+		paused := ses.wake()
 		if !s.number(sid, taken, fact{Kind: kindStop}) {
 			return
 		}
 		ses.stop(errStopped)
+		if paused {
+			s.goOn(ctx, ses)
+		}
+	case protocol.Pause:
+		paused := ses.pause()
+		if s.number(sid, taken) && paused {
+			ses.stop(errPaused)
+		}
+	case protocol.Continue:
+		paused := ses.wake()
+		if s.number(sid, taken) && paused {
+			s.goOn(ctx, ses)
+		}
 	default:
-		if !ses.awaits(m) {
-			s.number(sid, taken)
-			log.Printf("[INFO] %s %v changes nothing: the session %v does not wait for it", kind, id, sid)
-			return
-		}
-		var f fact
-		switch m := m.(type) {
-		case protocol.Send:
-			f = fact{Kind: kindText, ID: m.ID, Text: m.Text}
-		case protocol.Reply:
-			f = fact{Kind: kindReply, Reply: &m}
-		}
-		if !s.number(sid, taken, f) {
-			return
-		}
-		ses.inbox = append(ses.inbox, m)
-		select {
-		case ses.got <- struct{}{}:
-		default:
-			// A signal waits already: the loop takes each message at it.
-		}
+		s.hand(ctx, ses, m)
+	}
+}
+
+// idsOf gives the kind of the forward m for the log, its id and its session.
+func idsOf(m protocol.Message) (kind string, id, sid uuid.UUID) {
+	switch m := m.(type) {
+	case protocol.Start:
+		return "start", m.ID, m.Session
+	case protocol.Send:
+		return "send", m.ID, m.Session
+	case protocol.Reply:
+		return "reply", m.ID, m.Session
+	case protocol.Stop:
+		return "stop", m.ID, m.Session
+	case protocol.Pause:
+		return "pause", m.ID, m.Session
+	case protocol.Continue:
+		return "continue", m.ID, m.Session
+	}
+	return "", id, sid
+}
+
+// hand takes the send or the reply m to ses, as forward says. The caller holds
+// s.mu.
+func (s *servo) hand(ctx context.Context, ses *session, m protocol.Message) {
+	kind, id, sid := idsOf(m)
+	taken := protocol.Taken{Command: id}
+	if !ses.awaits(m) {
+		s.number(sid, taken)
+		log.Printf("[INFO] %s %v changes nothing: the session %v does not wait for it", kind, id, sid)
+		return
+	}
+	var f fact
+	woken := false
+	switch m := m.(type) {
+	case protocol.Send:
+		woken = ses.wake()
+		f = fact{Kind: kindText, ID: m.ID, Text: m.Text}
+	case protocol.Reply:
+		f = fact{Kind: kindReply, Reply: &m}
+	}
+	if !s.number(sid, taken, f) {
+		return
+	}
+	if woken {
+		s.goOn(ctx, ses)
+	}
+	if woken || ses.run.paused {
+		// The harness gets it from the state of the run when it resumes.
+		return
+	}
+	ses.inbox = append(ses.inbox, m)
+	select {
+	case ses.got <- struct{}{}:
+	default:
+		// A signal waits already: the loop takes each message at it.
 	}
 }
 

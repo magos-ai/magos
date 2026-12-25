@@ -40,14 +40,15 @@ public enum Ending: String, Codable, Sendable {
 public struct Hello: Codable, Sendable, Equatable {
   public var role: Role
   public var version: Int
-  public var servo: UUID?
+  public var servo: UUID? = nil
   public var live: [UUID]
-  public var last: Int?
-  public var cursor: Cursor?
-  public var overview: Bool?
-  public var extensions: [String]?
+  public var last: Int? = nil
+  public var cursor: Cursor? = nil
+  public var overview: Bool? = nil
+  public var extensions: [String]? = nil
+  public var tasks: Bool? = nil
 
-  public init(role: Role, version: Int, servo: UUID?, live: [UUID], last: Int?, cursor: Cursor?, overview: Bool?, extensions: [String]?) {
+  public init(role: Role, version: Int, servo: UUID? = nil, live: [UUID], last: Int? = nil, cursor: Cursor? = nil, overview: Bool? = nil, extensions: [String]? = nil, tasks: Bool? = nil) {
     self.role = role
     self.version = version
     self.servo = servo
@@ -56,6 +57,7 @@ public struct Hello: Codable, Sendable, Equatable {
     self.cursor = cursor
     self.overview = overview
     self.extensions = extensions
+    self.tasks = tasks
   }
 }
 
@@ -64,12 +66,15 @@ public struct Welcome: Codable, Sendable, Equatable {
   public var core: UUID
   public var stored: Int
   public var reset: Bool
-  public var overview: Overview?
-  public var workspaces: [Workspace]?
-  public var servos: [UUID]?
-  public var connectors: [Connector]?
+  public var overview: Overview? = nil
+  public var workspaces: [Workspace]? = nil
+  public var servos: [UUID]? = nil
+  public var connectors: [Connector]? = nil
+  public var settings: Settings? = nil
+  public var pausedSessions: [UUID]? = nil
+  public var pausedTasks: [UUID]? = nil
 
-  public init(version: Int, core: UUID, stored: Int, reset: Bool, overview: Overview?, workspaces: [Workspace]?, servos: [UUID]?, connectors: [Connector]?) {
+  public init(version: Int, core: UUID, stored: Int, reset: Bool, overview: Overview? = nil, workspaces: [Workspace]? = nil, servos: [UUID]? = nil, connectors: [Connector]? = nil, settings: Settings? = nil, pausedSessions: [UUID]? = nil, pausedTasks: [UUID]? = nil) {
     self.version = version
     self.core = core
     self.stored = stored
@@ -78,6 +83,9 @@ public struct Welcome: Codable, Sendable, Equatable {
     self.workspaces = workspaces
     self.servos = servos
     self.connectors = connectors
+    self.settings = settings
+    self.pausedSessions = pausedSessions
+    self.pausedTasks = pausedTasks
   }
 }
 
@@ -116,11 +124,11 @@ public struct Ack: Codable, Sendable, Equatable {
 public struct LogEntry: Codable, Sendable, Equatable {
   public var seq: Int
   public var at: Int
-  public var servo: UUID?
-  public var session: UUID?
+  public var servo: UUID? = nil
+  public var session: UUID? = nil
   public var body: EventBody
 
-  public init(seq: Int, at: Int, servo: UUID?, session: UUID?, body: EventBody) {
+  public init(seq: Int, at: Int, servo: UUID? = nil, session: UUID? = nil, body: EventBody) {
     self.seq = seq
     self.at = at
     self.servo = servo
@@ -133,13 +141,15 @@ public struct Dispatch: Codable, Sendable, Equatable {
   public var id: UUID
   public var harness: String
   public var prompt: String
-  public var servo: UUID?
-  public var workspace: UUID?
-  public var project: UUID?
-  public var repository: String?
-  public var connector: String?
+  public var servo: UUID? = nil
+  public var workspace: UUID? = nil
+  public var project: UUID? = nil
+  public var repository: String? = nil
+  public var connector: String? = nil
+  public var task: UUID? = nil
+  public var step: String? = nil
 
-  public init(id: UUID, harness: String, prompt: String, servo: UUID?, workspace: UUID?, project: UUID?, repository: String?, connector: String?) {
+  public init(id: UUID, harness: String, prompt: String, servo: UUID? = nil, workspace: UUID? = nil, project: UUID? = nil, repository: String? = nil, connector: String? = nil, task: UUID? = nil, step: String? = nil) {
     self.id = id
     self.harness = harness
     self.prompt = prompt
@@ -148,6 +158,8 @@ public struct Dispatch: Codable, Sendable, Equatable {
     self.project = project
     self.repository = repository
     self.connector = connector
+    self.task = task
+    self.step = step
   }
 }
 
@@ -167,9 +179,9 @@ public struct Answer: Codable, Sendable, Equatable {
   public var id: UUID
   public var question: UUID
   public var options: [Int]
-  public var text: String?
+  public var text: String? = nil
 
-  public init(id: UUID, question: UUID, options: [Int], text: String?) {
+  public init(id: UUID, question: UUID, options: [Int], text: String? = nil) {
     self.id = id
     self.question = question
     self.options = options
@@ -189,12 +201,12 @@ public struct Cancel: Codable, Sendable, Equatable {
 
 public struct Fetch: Codable, Sendable, Equatable {
   public var id: UUID
-  public var file: UUID?
-  public var session: UUID?
-  public var connector: String?
-  public var command: [String]?
+  public var file: UUID? = nil
+  public var session: UUID? = nil
+  public var connector: String? = nil
+  public var command: [String]? = nil
 
-  public init(id: UUID, file: UUID?, session: UUID?, connector: String?, command: [String]?) {
+  public init(id: UUID, file: UUID? = nil, session: UUID? = nil, connector: String? = nil, command: [String]? = nil) {
     self.id = id
     self.file = file
     self.session = session
@@ -206,10 +218,10 @@ public struct Fetch: Codable, Sendable, Equatable {
 public struct AddWorkspace: Codable, Sendable, Equatable {
   public var id: UUID
   public var name: String
-  public var color: String?
-  public var glyph: String?
+  public var color: String? = nil
+  public var glyph: String? = nil
 
-  public init(id: UUID, name: String, color: String?, glyph: String?) {
+  public init(id: UUID, name: String, color: String? = nil, glyph: String? = nil) {
     self.id = id
     self.name = name
     self.color = color
@@ -221,10 +233,10 @@ public struct AddProject: Codable, Sendable, Equatable {
   public var id: UUID
   public var workspace: UUID
   public var name: String
-  public var color: String?
-  public var detail: String?
+  public var color: String? = nil
+  public var detail: String? = nil
 
-  public init(id: UUID, workspace: UUID, name: String, color: String?, detail: String?) {
+  public init(id: UUID, workspace: UUID, name: String, color: String? = nil, detail: String? = nil) {
     self.id = id
     self.workspace = workspace
     self.name = name
@@ -235,13 +247,13 @@ public struct AddProject: Codable, Sendable, Equatable {
 
 public struct AddGrant: Codable, Sendable, Equatable {
   public var id: UUID
-  public var workspace: UUID?
-  public var project: UUID?
+  public var workspace: UUID? = nil
+  public var project: UUID? = nil
   public var connector: String
   public var resource: String
   public var hint: String
 
-  public init(id: UUID, workspace: UUID?, project: UUID?, connector: String, resource: String, hint: String) {
+  public init(id: UUID, workspace: UUID? = nil, project: UUID? = nil, connector: String, resource: String, hint: String) {
     self.id = id
     self.workspace = workspace
     self.project = project
@@ -276,10 +288,10 @@ public struct ChangeGrant: Codable, Sendable, Equatable {
 public struct CommandResult: Codable, Sendable, Equatable {
   public var id: UUID
   public var outcome: Outcome
-  public var reason: String?
-  public var session: UUID?
+  public var reason: String? = nil
+  public var session: UUID? = nil
 
-  public init(id: UUID, outcome: Outcome, reason: String?, session: UUID?) {
+  public init(id: UUID, outcome: Outcome, reason: String? = nil, session: UUID? = nil) {
     self.id = id
     self.outcome = outcome
     self.reason = reason
@@ -292,12 +304,13 @@ public struct Start: Codable, Sendable, Equatable {
   public var session: UUID
   public var harness: String
   public var prompt: String
-  public var repository: String?
-  public var connector: String?
-  public var clone: String?
-  public var extensions: [Extension]?
+  public var repository: String? = nil
+  public var connector: String? = nil
+  public var clone: String? = nil
+  public var extensions: [Extension]? = nil
+  public var task: UUID? = nil
 
-  public init(id: UUID, session: UUID, harness: String, prompt: String, repository: String?, connector: String?, clone: String?, extensions: [Extension]?) {
+  public init(id: UUID, session: UUID, harness: String, prompt: String, repository: String? = nil, connector: String? = nil, clone: String? = nil, extensions: [Extension]? = nil, task: UUID? = nil) {
     self.id = id
     self.session = session
     self.harness = harness
@@ -306,6 +319,7 @@ public struct Start: Codable, Sendable, Equatable {
     self.connector = connector
     self.clone = clone
     self.extensions = extensions
+    self.task = task
   }
 }
 
@@ -314,9 +328,9 @@ public struct Reply: Codable, Sendable, Equatable {
   public var session: UUID
   public var question: UUID
   public var options: [Int]
-  public var text: String?
+  public var text: String? = nil
 
-  public init(id: UUID, session: UUID, question: UUID, options: [Int], text: String?) {
+  public init(id: UUID, session: UUID, question: UUID, options: [Int], text: String? = nil) {
     self.id = id
     self.session = session
     self.question = question
@@ -339,9 +353,9 @@ public struct Part: Codable, Sendable, Equatable {
   public var id: UUID
   public var data: Data
   public var last: Bool
-  public var error: String?
+  public var error: String? = nil
 
-  public init(id: UUID, data: Data, last: Bool, error: String?) {
+  public init(id: UUID, data: Data, last: Bool, error: String? = nil) {
     self.id = id
     self.data = data
     self.last = last
@@ -399,9 +413,9 @@ public struct FileRef: Codable, Sendable, Equatable {
   public var mediaType: String
   public var size: Int
   public var sha256: String
-  public var callId: String?
+  public var callId: String? = nil
 
-  public init(id: UUID, name: String, mediaType: String, size: Int, sha256: String, callId: String?) {
+  public init(id: UUID, name: String, mediaType: String, size: Int, sha256: String, callId: String? = nil) {
     self.id = id
     self.name = name
     self.mediaType = mediaType
@@ -415,9 +429,9 @@ public struct LinkRef: Codable, Sendable, Equatable {
   public var id: UUID
   public var url: String
   public var title: String
-  public var callId: String?
+  public var callId: String? = nil
 
-  public init(id: UUID, url: String, title: String, callId: String?) {
+  public init(id: UUID, url: String, title: String, callId: String? = nil) {
     self.id = id
     self.url = url
     self.title = title
@@ -432,9 +446,9 @@ public struct Question: Codable, Sendable, Equatable {
   public var form: QuestionForm
   public var secret: Bool
   public var attachments: [Attachment]
-  public var callId: String?
+  public var callId: String? = nil
 
-  public init(id: UUID, header: String, text: String, form: QuestionForm, secret: Bool, attachments: [Attachment], callId: String?) {
+  public init(id: UUID, header: String, text: String, form: QuestionForm, secret: Bool, attachments: [Attachment], callId: String? = nil) {
     self.id = id
     self.header = header
     self.text = text
@@ -472,14 +486,16 @@ public struct Dispatched: Codable, Sendable, Equatable {
   public var servo: UUID
   public var harness: String
   public var prompt: String
-  public var workspace: UUID?
-  public var project: UUID?
-  public var repository: String?
-  public var agent: UUID?
-  public var connector: String?
-  public var extensions: [Extension]?
+  public var workspace: UUID? = nil
+  public var project: UUID? = nil
+  public var repository: String? = nil
+  public var agent: UUID? = nil
+  public var connector: String? = nil
+  public var extensions: [Extension]? = nil
+  public var task: UUID? = nil
+  public var step: String? = nil
 
-  public init(command: UUID, servo: UUID, harness: String, prompt: String, workspace: UUID?, project: UUID?, repository: String?, agent: UUID?, connector: String?, extensions: [Extension]?) {
+  public init(command: UUID, servo: UUID, harness: String, prompt: String, workspace: UUID? = nil, project: UUID? = nil, repository: String? = nil, agent: UUID? = nil, connector: String? = nil, extensions: [Extension]? = nil, task: UUID? = nil, step: String? = nil) {
     self.command = command
     self.servo = servo
     self.harness = harness
@@ -490,6 +506,8 @@ public struct Dispatched: Codable, Sendable, Equatable {
     self.agent = agent
     self.connector = connector
     self.extensions = extensions
+    self.task = task
+    self.step = step
   }
 }
 
@@ -507,9 +525,9 @@ public struct Answered: Codable, Sendable, Equatable {
   public var command: UUID
   public var question: UUID
   public var options: [Int]
-  public var text: String?
+  public var text: String? = nil
 
-  public init(command: UUID, question: UUID, options: [Int], text: String?) {
+  public init(command: UUID, question: UUID, options: [Int], text: String? = nil) {
     self.command = command
     self.question = question
     self.options = options
@@ -586,15 +604,22 @@ public struct Session: Codable, Sendable, Equatable {
   public var status: Status
   public var connected: Bool
   public var questions: [Question]
-  public var lastStep: String?
+  public var lastStep: String? = nil
   public var title: String
-  public var model: String?
+  public var model: String? = nil
   public var startedAt: Int
-  public var endedAt: Int?
-  public var workspace: UUID?
-  public var agent: UUID?
+  public var endedAt: Int? = nil
+  public var workspace: UUID? = nil
+  public var agent: UUID? = nil
+  public var project: UUID? = nil
+  public var connector: String? = nil
+  public var repository: String? = nil
+  public var task: UUID? = nil
+  public var step: String? = nil
+  public var paused: Bool? = nil
+  public var taskPaused: Bool? = nil
 
-  public init(id: UUID, servo: UUID, harness: String, status: Status, connected: Bool, questions: [Question], lastStep: String?, title: String, model: String?, startedAt: Int, endedAt: Int?, workspace: UUID?, agent: UUID?) {
+  public init(id: UUID, servo: UUID, harness: String, status: Status, connected: Bool, questions: [Question], lastStep: String? = nil, title: String, model: String? = nil, startedAt: Int, endedAt: Int? = nil, workspace: UUID? = nil, agent: UUID? = nil, project: UUID? = nil, connector: String? = nil, repository: String? = nil, task: UUID? = nil, step: String? = nil, paused: Bool? = nil, taskPaused: Bool? = nil) {
     self.id = id
     self.servo = servo
     self.harness = harness
@@ -608,6 +633,13 @@ public struct Session: Codable, Sendable, Equatable {
     self.endedAt = endedAt
     self.workspace = workspace
     self.agent = agent
+    self.project = project
+    self.connector = connector
+    self.repository = repository
+    self.task = task
+    self.step = step
+    self.paused = paused
+    self.taskPaused = taskPaused
   }
 }
 
@@ -622,14 +654,14 @@ public struct Overview: Codable, Sendable, Equatable {
 public struct Workspace: Codable, Sendable, Equatable {
   public var id: UUID
   public var name: String
-  public var color: String?
-  public var glyph: String?
+  public var color: String? = nil
+  public var glyph: String? = nil
   public var grants: [Grant]
   public var projects: [Project]
-  public var agent: Agent?
-  public var extensions: [Extension]?
+  public var agent: Agent? = nil
+  public var extensions: [Extension]? = nil
 
-  public init(id: UUID, name: String, color: String?, glyph: String?, grants: [Grant], projects: [Project], agent: Agent?, extensions: [Extension]?) {
+  public init(id: UUID, name: String, color: String? = nil, glyph: String? = nil, grants: [Grant], projects: [Project], agent: Agent? = nil, extensions: [Extension]? = nil) {
     self.id = id
     self.name = name
     self.color = color
@@ -645,10 +677,10 @@ public struct Project: Codable, Sendable, Equatable {
   public var id: UUID
   public var name: String
   public var grants: [Grant]
-  public var agents: [Agent]?
-  public var extensions: [Extension]?
+  public var agents: [Agent]? = nil
+  public var extensions: [Extension]? = nil
 
-  public init(id: UUID, name: String, grants: [Grant], agents: [Agent]?, extensions: [Extension]?) {
+  public init(id: UUID, name: String, grants: [Grant], agents: [Agent]? = nil, extensions: [Extension]? = nil) {
     self.id = id
     self.name = name
     self.grants = grants
@@ -661,10 +693,10 @@ public struct Agent: Codable, Sendable, Equatable {
   public var id: UUID
   public var name: String
   public var main: Bool
-  public var color: String?
-  public var detail: String?
+  public var color: String? = nil
+  public var detail: String? = nil
 
-  public init(id: UUID, name: String, main: Bool, color: String?, detail: String?) {
+  public init(id: UUID, name: String, main: Bool, color: String? = nil, detail: String? = nil) {
     self.id = id
     self.name = name
     self.main = main
@@ -690,17 +722,17 @@ public struct Grant: Codable, Sendable, Equatable {
 public struct Connector: Codable, Sendable, Equatable {
   public var id: String
   public var title: String
-  public var resource: String?
-  public var example: String?
-  public var help: String?
-  public var many: String?
-  public var one: String?
-  public var list: Bool?
-  public var web: String?
-  public var webCommit: String?
-  public var webTag: String?
+  public var resource: String? = nil
+  public var example: String? = nil
+  public var help: String? = nil
+  public var many: String? = nil
+  public var one: String? = nil
+  public var list: Bool? = nil
+  public var web: String? = nil
+  public var webCommit: String? = nil
+  public var webTag: String? = nil
 
-  public init(id: String, title: String, resource: String?, example: String?, help: String?, many: String?, one: String?, list: Bool?, web: String?, webCommit: String?, webTag: String?) {
+  public init(id: String, title: String, resource: String? = nil, example: String? = nil, help: String? = nil, many: String? = nil, one: String? = nil, list: Bool? = nil, web: String? = nil, webCommit: String? = nil, webTag: String? = nil) {
     self.id = id
     self.title = title
     self.resource = resource
@@ -718,13 +750,13 @@ public struct Connector: Codable, Sendable, Equatable {
 public struct Extension: Codable, Sendable, Equatable {
   public var id: UUID
   public var source: String
-  public var path: String?
+  public var path: String? = nil
   public var commit: String
   public var name: String
-  public var ref: String?
-  public var kind: String?
+  public var ref: String? = nil
+  public var kind: String? = nil
 
-  public init(id: UUID, source: String, path: String?, commit: String, name: String, ref: String?, kind: String?) {
+  public init(id: UUID, source: String, path: String? = nil, commit: String, name: String, ref: String? = nil, kind: String? = nil) {
     self.id = id
     self.source = source
     self.path = path
@@ -737,16 +769,16 @@ public struct Extension: Codable, Sendable, Equatable {
 
 public struct AddExtension: Codable, Sendable, Equatable {
   public var id: UUID
-  public var workspace: UUID?
-  public var project: UUID?
+  public var workspace: UUID? = nil
+  public var project: UUID? = nil
   public var source: String
-  public var path: String?
+  public var path: String? = nil
   public var commit: String
   public var name: String
-  public var ref: String?
-  public var kind: String?
+  public var ref: String? = nil
+  public var kind: String? = nil
 
-  public init(id: UUID, workspace: UUID?, project: UUID?, source: String, path: String?, commit: String, name: String, ref: String?, kind: String?) {
+  public init(id: UUID, workspace: UUID? = nil, project: UUID? = nil, source: String, path: String? = nil, commit: String, name: String, ref: String? = nil, kind: String? = nil) {
     self.id = id
     self.workspace = workspace
     self.project = project
@@ -772,12 +804,12 @@ public struct RemoveExtension: Codable, Sendable, Equatable {
 public struct Inspect: Codable, Sendable, Equatable {
   public var id: UUID
   public var source: String
-  public var path: String?
-  public var ref: String?
-  public var from: String?
-  public var servo: UUID?
+  public var path: String? = nil
+  public var ref: String? = nil
+  public var from: String? = nil
+  public var servo: UUID? = nil
 
-  public init(id: UUID, source: String, path: String?, ref: String?, from: String?, servo: UUID?) {
+  public init(id: UUID, source: String, path: String? = nil, ref: String? = nil, from: String? = nil, servo: UUID? = nil) {
     self.id = id
     self.source = source
     self.path = path
@@ -789,27 +821,27 @@ public struct Inspect: Codable, Sendable, Equatable {
 
 public struct Inspected: Codable, Sendable, Equatable {
   public var id: UUID
-  public var commit: String?
-  public var kind: String?
-  public var name: String?
-  public var description: String?
-  public var version: String?
-  public var skills: [Skill]?
-  public var commands: [String]?
-  public var agents: [String]?
-  public var hooks: [Hook]?
-  public var servers: [Server]?
-  public var lsp: [Server]?
-  public var other: [String]?
-  public var files: [ExtensionFile]?
-  public var filesCut: Bool?
-  public var diff: String?
-  public var diffCut: Bool?
-  public var error: String?
-  public var ref: String?
-  public var ahead: Bool?
+  public var commit: String? = nil
+  public var kind: String? = nil
+  public var name: String? = nil
+  public var description: String? = nil
+  public var version: String? = nil
+  public var skills: [Skill]? = nil
+  public var commands: [String]? = nil
+  public var agents: [String]? = nil
+  public var hooks: [Hook]? = nil
+  public var servers: [Server]? = nil
+  public var lsp: [Server]? = nil
+  public var other: [String]? = nil
+  public var files: [ExtensionFile]? = nil
+  public var filesCut: Bool? = nil
+  public var diff: String? = nil
+  public var diffCut: Bool? = nil
+  public var error: String? = nil
+  public var ref: String? = nil
+  public var ahead: Bool? = nil
 
-  public init(id: UUID, commit: String?, kind: String?, name: String?, description: String?, version: String?, skills: [Skill]?, commands: [String]?, agents: [String]?, hooks: [Hook]?, servers: [Server]?, lsp: [Server]?, other: [String]?, files: [ExtensionFile]?, filesCut: Bool?, diff: String?, diffCut: Bool?, error: String?, ref: String?, ahead: Bool?) {
+  public init(id: UUID, commit: String? = nil, kind: String? = nil, name: String? = nil, description: String? = nil, version: String? = nil, skills: [Skill]? = nil, commands: [String]? = nil, agents: [String]? = nil, hooks: [Hook]? = nil, servers: [Server]? = nil, lsp: [Server]? = nil, other: [String]? = nil, files: [ExtensionFile]? = nil, filesCut: Bool? = nil, diff: String? = nil, diffCut: Bool? = nil, error: String? = nil, ref: String? = nil, ahead: Bool? = nil) {
     self.id = id
     self.commit = commit
     self.kind = kind
@@ -836,9 +868,9 @@ public struct Inspected: Codable, Sendable, Equatable {
 public struct Skill: Codable, Sendable, Equatable {
   public var name: String
   public var description: String
-  public var tools: [String]?
+  public var tools: [String]? = nil
 
-  public init(name: String, description: String, tools: [String]?) {
+  public init(name: String, description: String, tools: [String]? = nil) {
     self.name = name
     self.description = description
     self.tools = tools
@@ -871,13 +903,141 @@ public struct ExtensionFile: Codable, Sendable, Equatable {
   public var path: String
   public var size: Int
   public var executable: Bool
-  public var link: String?
+  public var link: String? = nil
 
-  public init(path: String, size: Int, executable: Bool, link: String?) {
+  public init(path: String, size: Int, executable: Bool, link: String? = nil) {
     self.path = path
     self.size = size
     self.executable = executable
     self.link = link
+  }
+}
+
+public struct Settings: Codable, Sendable, Equatable {
+  public var keepTaskDays: Int
+
+  public init(keepTaskDays: Int) {
+    self.keepTaskDays = keepTaskDays
+  }
+}
+
+public struct SettingsChanged: Codable, Sendable, Equatable {
+  public var settings: Settings
+
+  public init(settings: Settings) {
+    self.settings = settings
+  }
+}
+
+public struct ChangeSettings: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var settings: Settings
+
+  public init(id: UUID, settings: Settings) {
+    self.id = id
+    self.settings = settings
+  }
+}
+
+public struct PauseTask: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var task: UUID
+
+  public init(id: UUID, task: UUID) {
+    self.id = id
+    self.task = task
+  }
+}
+
+public struct ContinueTask: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var task: UUID
+
+  public init(id: UUID, task: UUID) {
+    self.id = id
+    self.task = task
+  }
+}
+
+public struct ReadTask: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var task: UUID
+  public var after: Int
+
+  public init(id: UUID, task: UUID, after: Int) {
+    self.id = id
+    self.task = task
+    self.after = after
+  }
+}
+
+public struct TaskEntry: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var entry: LogEntry
+
+  public init(id: UUID, entry: LogEntry) {
+    self.id = id
+    self.entry = entry
+  }
+}
+
+public struct PausedTasks: Codable, Sendable, Equatable {
+  public var tasks: [UUID]
+
+  public init(tasks: [UUID]) {
+    self.tasks = tasks
+  }
+}
+
+public struct Pause: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var session: UUID
+
+  public init(id: UUID, session: UUID) {
+    self.id = id
+    self.session = session
+  }
+}
+
+public struct Continue: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var session: UUID
+
+  public init(id: UUID, session: UUID) {
+    self.id = id
+    self.session = session
+  }
+}
+
+public struct TaskPaused: Codable, Sendable, Equatable {
+  public var command: UUID
+
+  public init(command: UUID) {
+    self.command = command
+  }
+}
+
+public struct TaskContinued: Codable, Sendable, Equatable {
+  public var command: UUID
+
+  public init(command: UUID) {
+    self.command = command
+  }
+}
+
+public struct Paused: Codable, Sendable, Equatable {
+  public var command: UUID
+
+  public init(command: UUID) {
+    self.command = command
+  }
+}
+
+public struct Continued: Codable, Sendable, Equatable {
+  public var command: UUID
+
+  public init(command: UUID) {
+    self.command = command
   }
 }
 
@@ -907,6 +1067,15 @@ public enum Message: Codable, Sendable, Equatable {
   case removeExtension(RemoveExtension)
   case inspect(Inspect)
   case inspected(Inspected)
+  case settings(SettingsChanged)
+  case changeSettings(ChangeSettings)
+  case pauseTask(PauseTask)
+  case continueTask(ContinueTask)
+  case readTask(ReadTask)
+  case taskEntry(TaskEntry)
+  case pausedTasks(PausedTasks)
+  case pause(Pause)
+  case `continue`(Continue)
   /// A tag that this side does not know.
   case unknown(String)
 
@@ -944,6 +1113,15 @@ public enum Message: Codable, Sendable, Equatable {
     case "removeExtension": self = try .removeExtension(RemoveExtension(from: decoder))
     case "inspect": self = try .inspect(Inspect(from: decoder))
     case "inspected": self = try .inspected(Inspected(from: decoder))
+    case "settings": self = try .settings(SettingsChanged(from: decoder))
+    case "changeSettings": self = try .changeSettings(ChangeSettings(from: decoder))
+    case "pauseTask": self = try .pauseTask(PauseTask(from: decoder))
+    case "continueTask": self = try .continueTask(ContinueTask(from: decoder))
+    case "readTask": self = try .readTask(ReadTask(from: decoder))
+    case "taskEntry": self = try .taskEntry(TaskEntry(from: decoder))
+    case "pausedTasks": self = try .pausedTasks(PausedTasks(from: decoder))
+    case "pause": self = try .pause(Pause(from: decoder))
+    case "continue": self = try .continue(Continue(from: decoder))
     default: self = .unknown(tag)
     }
   }
@@ -1027,6 +1205,33 @@ public enum Message: Codable, Sendable, Equatable {
     case .inspected(let value):
       try container.encode("inspected", forKey: .tag)
       try value.encode(to: encoder)
+    case .settings(let value):
+      try container.encode("settings", forKey: .tag)
+      try value.encode(to: encoder)
+    case .changeSettings(let value):
+      try container.encode("changeSettings", forKey: .tag)
+      try value.encode(to: encoder)
+    case .pauseTask(let value):
+      try container.encode("pauseTask", forKey: .tag)
+      try value.encode(to: encoder)
+    case .continueTask(let value):
+      try container.encode("continueTask", forKey: .tag)
+      try value.encode(to: encoder)
+    case .readTask(let value):
+      try container.encode("readTask", forKey: .tag)
+      try value.encode(to: encoder)
+    case .taskEntry(let value):
+      try container.encode("taskEntry", forKey: .tag)
+      try value.encode(to: encoder)
+    case .pausedTasks(let value):
+      try container.encode("pausedTasks", forKey: .tag)
+      try value.encode(to: encoder)
+    case .pause(let value):
+      try container.encode("pause", forKey: .tag)
+      try value.encode(to: encoder)
+    case .continue(let value):
+      try container.encode("continue", forKey: .tag)
+      try value.encode(to: encoder)
     case .unknown(let tag):
       throw EncodingError.invalidValue(
         tag,
@@ -1055,6 +1260,10 @@ public enum EventBody: Codable, Sendable, Equatable {
   case servoConnected(ServoConnected)
   case servoLost(ServoLost)
   case sessionLost(SessionLost)
+  case taskPaused(TaskPaused)
+  case taskContinued(TaskContinued)
+  case paused(Paused)
+  case continued(Continued)
   /// A tag that this side does not know.
   case unknown(String)
 
@@ -1084,6 +1293,10 @@ public enum EventBody: Codable, Sendable, Equatable {
     case "servoConnected": self = try .servoConnected(ServoConnected(from: decoder))
     case "servoLost": self = try .servoLost(ServoLost(from: decoder))
     case "sessionLost": self = try .sessionLost(SessionLost(from: decoder))
+    case "taskPaused": self = try .taskPaused(TaskPaused(from: decoder))
+    case "taskContinued": self = try .taskContinued(TaskContinued(from: decoder))
+    case "paused": self = try .paused(Paused(from: decoder))
+    case "continued": self = try .continued(Continued(from: decoder))
     default: self = .unknown(tag)
     }
   }
@@ -1142,6 +1355,18 @@ public enum EventBody: Codable, Sendable, Equatable {
       try value.encode(to: encoder)
     case .sessionLost(let value):
       try container.encode("sessionLost", forKey: .tag)
+      try value.encode(to: encoder)
+    case .taskPaused(let value):
+      try container.encode("taskPaused", forKey: .tag)
+      try value.encode(to: encoder)
+    case .taskContinued(let value):
+      try container.encode("taskContinued", forKey: .tag)
+      try value.encode(to: encoder)
+    case .paused(let value):
+      try container.encode("paused", forKey: .tag)
+      try value.encode(to: encoder)
+    case .continued(let value):
+      try container.encode("continued", forKey: .tag)
       try value.encode(to: encoder)
     case .unknown(let tag):
       throw EncodingError.invalidValue(

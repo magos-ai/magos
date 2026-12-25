@@ -62,6 +62,7 @@ type Hello struct {
 	Cursor     *Cursor     `json:"cursor,omitzero"`
 	Overview   *bool       `json:"overview,omitzero"`
 	Extensions *[]string   `json:"extensions,omitzero"`
+	Tasks      *bool       `json:"tasks,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Hello that misses a field that is not
@@ -87,14 +88,17 @@ func (v Hello) MarshalJSONTo(enc *jsontext.Encoder) error {
 }
 
 type Welcome struct {
-	Version    int64        `json:"version"`
-	Core       uuid.UUID    `json:"core"`
-	Stored     int64        `json:"stored"`
-	Reset      bool         `json:"reset"`
-	Overview   *Overview    `json:"overview,omitzero"`
-	Workspaces *[]Workspace `json:"workspaces,omitzero"`
-	Servos     *[]uuid.UUID `json:"servos,omitzero"`
-	Connectors *[]Connector `json:"connectors,omitzero"`
+	Version        int64        `json:"version"`
+	Core           uuid.UUID    `json:"core"`
+	Stored         int64        `json:"stored"`
+	Reset          bool         `json:"reset"`
+	Overview       *Overview    `json:"overview,omitzero"`
+	Workspaces     *[]Workspace `json:"workspaces,omitzero"`
+	Servos         *[]uuid.UUID `json:"servos,omitzero"`
+	Connectors     *[]Connector `json:"connectors,omitzero"`
+	Settings       *Settings    `json:"settings,omitzero"`
+	PausedSessions *[]uuid.UUID `json:"pausedSessions,omitzero"`
+	PausedTasks    *[]uuid.UUID `json:"pausedTasks,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Welcome that misses a field that is not
@@ -240,6 +244,8 @@ type Dispatch struct {
 	Project    *uuid.UUID `json:"project,omitzero"`
 	Repository *string    `json:"repository,omitzero"`
 	Connector  *string    `json:"connector,omitzero"`
+	Task       *uuid.UUID `json:"task,omitzero"`
+	Step       *string    `json:"step,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Dispatch that misses a field that is not
@@ -561,6 +567,7 @@ type Start struct {
 	Connector  *string      `json:"connector,omitzero"`
 	Clone      *string      `json:"clone,omitzero"`
 	Extensions *[]Extension `json:"extensions,omitzero"`
+	Task       *uuid.UUID   `json:"task,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Start that misses a field that is not
@@ -954,6 +961,8 @@ type Dispatched struct {
 	Agent      *uuid.UUID   `json:"agent,omitzero"`
 	Connector  *string      `json:"connector,omitzero"`
 	Extensions *[]Extension `json:"extensions,omitzero"`
+	Task       *uuid.UUID   `json:"task,omitzero"`
+	Step       *string      `json:"step,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Dispatched that misses a field that is not
@@ -1187,19 +1196,26 @@ func (v *Option) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 }
 
 type Session struct {
-	ID        uuid.UUID  `json:"id"`
-	Servo     uuid.UUID  `json:"servo"`
-	Harness   string     `json:"harness"`
-	Status    Status     `json:"status"`
-	Connected bool       `json:"connected"`
-	Questions []Question `json:"questions"`
-	LastStep  *string    `json:"lastStep,omitzero"`
-	Title     string     `json:"title"`
-	Model     *string    `json:"model,omitzero"`
-	StartedAt int64      `json:"startedAt"`
-	EndedAt   *int64     `json:"endedAt,omitzero"`
-	Workspace *uuid.UUID `json:"workspace,omitzero"`
-	Agent     *uuid.UUID `json:"agent,omitzero"`
+	ID         uuid.UUID  `json:"id"`
+	Servo      uuid.UUID  `json:"servo"`
+	Harness    string     `json:"harness"`
+	Status     Status     `json:"status"`
+	Connected  bool       `json:"connected"`
+	Questions  []Question `json:"questions"`
+	LastStep   *string    `json:"lastStep,omitzero"`
+	Title      string     `json:"title"`
+	Model      *string    `json:"model,omitzero"`
+	StartedAt  int64      `json:"startedAt"`
+	EndedAt    *int64     `json:"endedAt,omitzero"`
+	Workspace  *uuid.UUID `json:"workspace,omitzero"`
+	Agent      *uuid.UUID `json:"agent,omitzero"`
+	Project    *uuid.UUID `json:"project,omitzero"`
+	Connector  *string    `json:"connector,omitzero"`
+	Repository *string    `json:"repository,omitzero"`
+	Task       *uuid.UUID `json:"task,omitzero"`
+	Step       *string    `json:"step,omitzero"`
+	Paused     *bool      `json:"paused,omitzero"`
+	TaskPaused *bool      `json:"taskPaused,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Session that misses a field that is not
@@ -1557,6 +1573,367 @@ func (v *ExtensionFile) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	return json.Unmarshal(val, (*plain)(v), options)
 }
 
+type Settings struct {
+	KeepTaskDays int64 `json:"keepTaskDays"`
+}
+
+// UnmarshalJSONFrom refuses a Settings that misses a field that is not
+// optional, or gives it as null.
+func (v *Settings) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Settings", "keepTaskDays")
+	if err != nil {
+		return err
+	}
+	type plain Settings
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+type SettingsChanged struct {
+	Settings Settings `json:"settings"`
+}
+
+// UnmarshalJSONFrom refuses a SettingsChanged that misses a field that is not
+// optional, or gives it as null.
+func (v *SettingsChanged) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "SettingsChanged", "settings")
+	if err != nil {
+		return err
+	}
+	type plain SettingsChanged
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+func (SettingsChanged) isMessage() {}
+
+// MarshalJSONTo writes the tag of SettingsChanged first, and then its fields.
+func (v SettingsChanged) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain SettingsChanged
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"settings", plain(v)})
+}
+
+type ChangeSettings struct {
+	ID       uuid.UUID `json:"id"`
+	Settings Settings  `json:"settings"`
+}
+
+// UnmarshalJSONFrom refuses a ChangeSettings that misses a field that is not
+// optional, or gives it as null.
+func (v *ChangeSettings) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "ChangeSettings", "id", "settings")
+	if err != nil {
+		return err
+	}
+	type plain ChangeSettings
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+func (ChangeSettings) isMessage() {}
+
+// MarshalJSONTo writes the tag of ChangeSettings first, and then its fields.
+func (v ChangeSettings) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain ChangeSettings
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"changeSettings", plain(v)})
+}
+
+type PauseTask struct {
+	ID   uuid.UUID `json:"id"`
+	Task uuid.UUID `json:"task"`
+}
+
+// UnmarshalJSONFrom refuses a PauseTask that misses a field that is not
+// optional, or gives it as null.
+func (v *PauseTask) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "PauseTask", "id", "task")
+	if err != nil {
+		return err
+	}
+	type plain PauseTask
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+func (PauseTask) isMessage() {}
+
+// MarshalJSONTo writes the tag of PauseTask first, and then its fields.
+func (v PauseTask) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain PauseTask
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"pauseTask", plain(v)})
+}
+
+type ContinueTask struct {
+	ID   uuid.UUID `json:"id"`
+	Task uuid.UUID `json:"task"`
+}
+
+// UnmarshalJSONFrom refuses a ContinueTask that misses a field that is not
+// optional, or gives it as null.
+func (v *ContinueTask) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "ContinueTask", "id", "task")
+	if err != nil {
+		return err
+	}
+	type plain ContinueTask
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+func (ContinueTask) isMessage() {}
+
+// MarshalJSONTo writes the tag of ContinueTask first, and then its fields.
+func (v ContinueTask) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain ContinueTask
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"continueTask", plain(v)})
+}
+
+type ReadTask struct {
+	ID    uuid.UUID `json:"id"`
+	Task  uuid.UUID `json:"task"`
+	After int64     `json:"after"`
+}
+
+// UnmarshalJSONFrom refuses a ReadTask that misses a field that is not
+// optional, or gives it as null.
+func (v *ReadTask) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "ReadTask", "id", "task", "after")
+	if err != nil {
+		return err
+	}
+	type plain ReadTask
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+func (ReadTask) isMessage() {}
+
+// MarshalJSONTo writes the tag of ReadTask first, and then its fields.
+func (v ReadTask) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain ReadTask
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"readTask", plain(v)})
+}
+
+type TaskEntry struct {
+	ID    uuid.UUID `json:"id"`
+	Entry LogEntry  `json:"entry"`
+}
+
+// UnmarshalJSONFrom refuses a TaskEntry that misses a field that is not
+// optional, or gives it as null.
+func (v *TaskEntry) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "TaskEntry", "id", "entry")
+	if err != nil {
+		return err
+	}
+	type plain TaskEntry
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+func (TaskEntry) isMessage() {}
+
+// MarshalJSONTo writes the tag of TaskEntry first, and then its fields.
+func (v TaskEntry) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain TaskEntry
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"taskEntry", plain(v)})
+}
+
+type PausedTasks struct {
+	Tasks []uuid.UUID `json:"tasks"`
+}
+
+// UnmarshalJSONFrom refuses a PausedTasks that misses a field that is not
+// optional, or gives it as null.
+func (v *PausedTasks) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "PausedTasks", "tasks")
+	if err != nil {
+		return err
+	}
+	type plain PausedTasks
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+func (PausedTasks) isMessage() {}
+
+// MarshalJSONTo writes the tag of PausedTasks first, and then its fields.
+func (v PausedTasks) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain PausedTasks
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"pausedTasks", plain(v)})
+}
+
+type Pause struct {
+	ID      uuid.UUID `json:"id"`
+	Session uuid.UUID `json:"session"`
+}
+
+// UnmarshalJSONFrom refuses a Pause that misses a field that is not
+// optional, or gives it as null.
+func (v *Pause) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Pause", "id", "session")
+	if err != nil {
+		return err
+	}
+	type plain Pause
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+func (Pause) isMessage() {}
+
+// MarshalJSONTo writes the tag of Pause first, and then its fields.
+func (v Pause) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Pause
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"pause", plain(v)})
+}
+
+type Continue struct {
+	ID      uuid.UUID `json:"id"`
+	Session uuid.UUID `json:"session"`
+}
+
+// UnmarshalJSONFrom refuses a Continue that misses a field that is not
+// optional, or gives it as null.
+func (v *Continue) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Continue", "id", "session")
+	if err != nil {
+		return err
+	}
+	type plain Continue
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+func (Continue) isMessage() {}
+
+// MarshalJSONTo writes the tag of Continue first, and then its fields.
+func (v Continue) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Continue
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"continue", plain(v)})
+}
+
+type TaskPaused struct {
+	Command uuid.UUID `json:"command"`
+}
+
+// UnmarshalJSONFrom refuses a TaskPaused that misses a field that is not
+// optional, or gives it as null.
+func (v *TaskPaused) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "TaskPaused", "command")
+	if err != nil {
+		return err
+	}
+	type plain TaskPaused
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+func (TaskPaused) isEventBody() {}
+
+// MarshalJSONTo writes the tag of TaskPaused first, and then its fields.
+func (v TaskPaused) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain TaskPaused
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"kind"`
+		V   plain  `json:",embed"`
+	}{"taskPaused", plain(v)})
+}
+
+type TaskContinued struct {
+	Command uuid.UUID `json:"command"`
+}
+
+// UnmarshalJSONFrom refuses a TaskContinued that misses a field that is not
+// optional, or gives it as null.
+func (v *TaskContinued) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "TaskContinued", "command")
+	if err != nil {
+		return err
+	}
+	type plain TaskContinued
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+func (TaskContinued) isEventBody() {}
+
+// MarshalJSONTo writes the tag of TaskContinued first, and then its fields.
+func (v TaskContinued) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain TaskContinued
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"kind"`
+		V   plain  `json:",embed"`
+	}{"taskContinued", plain(v)})
+}
+
+type Paused struct {
+	Command uuid.UUID `json:"command"`
+}
+
+// UnmarshalJSONFrom refuses a Paused that misses a field that is not
+// optional, or gives it as null.
+func (v *Paused) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Paused", "command")
+	if err != nil {
+		return err
+	}
+	type plain Paused
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+func (Paused) isEventBody() {}
+
+// MarshalJSONTo writes the tag of Paused first, and then its fields.
+func (v Paused) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Paused
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"kind"`
+		V   plain  `json:",embed"`
+	}{"paused", plain(v)})
+}
+
+type Continued struct {
+	Command uuid.UUID `json:"command"`
+}
+
+// UnmarshalJSONFrom refuses a Continued that misses a field that is not
+// optional, or gives it as null.
+func (v *Continued) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "Continued", "command")
+	if err != nil {
+		return err
+	}
+	type plain Continued
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+func (Continued) isEventBody() {}
+
+// MarshalJSONTo writes the tag of Continued first, and then its fields.
+func (v Continued) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain Continued
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"kind"`
+		V   plain  `json:",embed"`
+	}{"continued", plain(v)})
+}
+
 // Message is a union by its tag.
 type Message interface{ isMessage() }
 
@@ -1687,6 +2064,42 @@ func unmarshalMessage(dec *jsontext.Decoder, v *Message) error {
 		var c Inspected
 		err = json.Unmarshal(val, &c, options)
 		*v = c
+	case "settings":
+		var c SettingsChanged
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "changeSettings":
+		var c ChangeSettings
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "pauseTask":
+		var c PauseTask
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "continueTask":
+		var c ContinueTask
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "readTask":
+		var c ReadTask
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "taskEntry":
+		var c TaskEntry
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "pausedTasks":
+		var c PausedTasks
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "pause":
+		var c Pause
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "continue":
+		var c Continue
+		err = json.Unmarshal(val, &c, options)
+		*v = c
 	default:
 		*v = UnknownMessage{Tag: *head.Tag}
 	}
@@ -1789,6 +2202,22 @@ func unmarshalEventBody(dec *jsontext.Decoder, v *EventBody) error {
 		*v = c
 	case "sessionLost":
 		var c SessionLost
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "taskPaused":
+		var c TaskPaused
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "taskContinued":
+		var c TaskContinued
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "paused":
+		var c Paused
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "continued":
+		var c Continued
 		err = json.Unmarshal(val, &c, options)
 		*v = c
 	default:

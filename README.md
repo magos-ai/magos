@@ -36,8 +36,10 @@ piece by piece; an earlier private prototype is its reference.
 - The core keeps workspaces, projects, grants and the log of each
   session in SQLite. It refuses a dispatch whose repository no grant
   covers.
-- The Servo runs Claude Code and Codex sessions, in a folder of the
-  session's own or in its clone of the session's repository. A Claude
+- The Servo runs Claude Code and Codex sessions as the steps of a task.
+  The steps share one folder, a git worktree when the task has a
+  repository, and no other task uses it. A task can be paused, and goes
+  on later in the same sessions. A Claude
   Code session runs the person's own `claude`, with none of the
   person's plugins, skills or MCP servers: it gets the skills and
   plugins of its workspace and project from Magos's library, each from
@@ -50,10 +52,10 @@ piece by piece; an earlier private prototype is its reference.
   two LaunchAgents, so launchd keeps them running.
 - The app's window has three levels: a switcher of workspaces on top
   of a rail, the main agent and the projects of the open workspace on
-  the rail, and the agents of a project as tabs. The sessions of the
-  open agent are its tasks, in an inspector. The menu bar shows the
-  running
-  sessions, and each question of an agent gives a notification.
+  the rail, and the agents of a project as tabs. The tasks of the open
+  agent are in an inspector, the finished ones for the days of a
+  setting. The menu bar shows the open tasks, and each question of an
+  agent gives a notification.
 - The settings page of a main agent connects repositories and
   organizations to its workspace or project, with suggestions from the
   person's own `gh`. It also adds a skill or a plugin from its git link,

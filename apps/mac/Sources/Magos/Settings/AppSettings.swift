@@ -1,7 +1,9 @@
 import SwiftUI
 
-/// The `Settings` scene, Magos › Settings… (⌘,): one pane, Appearance.
+/// The `Settings` scene, Magos › Settings… (⌘,): the panes Appearance and
+/// Tasks.
 struct AppSettings: View {
+  let store: SessionStore
   @AppStorage(AppAppearance.key) private var appearance = AppAppearance.auto
   @AppStorage(TextSize.key) private var textSize = TextSize.normal
   @AppStorage(AgentIcons.key) private var icons = AgentIcons.characters
@@ -49,6 +51,9 @@ struct AppSettings: View {
         }
         .padding(20)
         .frame(width: 440)
+      }
+      Tab("Tasks", systemImage: "checklist") {
+        TasksPane(store: store)
       }
     }
     .onChange(of: appearance) { NSApp.appearance = appearance.appearance }

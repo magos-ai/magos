@@ -418,7 +418,7 @@ func TestCheckLinksEndsWithItsContext(t *testing.T) {
 
 // The wait for the lock of a source ends with its context.
 func TestLockSourceEndsWithItsContext(t *testing.T) {
-	s := &servo{mirrorLocks: map[string]chan struct{}{}}
+	s := &servo{locks: map[string]chan struct{}{}}
 	const source = "https://example.com/demo.git"
 	unlock, err := s.lockSource(t.Context(), source)
 	require.NoError(t, err)

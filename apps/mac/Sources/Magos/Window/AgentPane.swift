@@ -50,29 +50,30 @@ struct AgentPane: View {
   }
 }
 
-/// The page of a task until #15 fills it: its title, and the fields that the
-/// row of a session showed.
+/// The page of a task until #15 fills it: its title, its state, and the fields
+/// of its last step.
 struct TaskPage: View {
-  let session: Session
+  let task: TaskSummary
 
   var body: some View {
+    let session = task.steps[task.steps.count - 1]
     Form {
       Section {
-        LabeledContent("State", value: stateTitle(session.status))
+        LabeledContent("State", value: stateTitle(task))
         LabeledContent("Harness", value: session.harness)
         if let model = session.model {
           LabeledContent("Model", value: model)
         }
         LabeledContent("Time") { SessionTime(session: session) }
-        if let step = session.lastStep {
-          LabeledContent("Last step", value: step)
+        if let action = session.lastStep {
+          LabeledContent("Last action", value: action)
         }
         if !session.connected && !hasEnded(session.status) {
           Label("Its computer is not connected", systemImage: "bolt.horizontal.circle")
             .foregroundStyle(.contentSecondary)
         }
       } header: {
-        Text(displayTitle(session))
+        Text(displayTitle(task.steps[0]))
           .contentFont(.title2, weight: .semibold)
           .foregroundStyle(.primary)
       }

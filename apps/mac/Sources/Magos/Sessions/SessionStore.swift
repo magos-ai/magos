@@ -19,6 +19,13 @@ final class SessionStore {
   var linked = false
   /// The Servos that are connected to the core now.
   private(set) var online: Set<UUID> = []
+  /// The days that a finished task stays in the panel, and its folder on disk:
+  /// 0 for always. Nil before a welcome, and with a core from before #151.
+  var keepTaskDays: Int?
+  /// The choice of the person whose result has not come.
+  private(set) var chosenTaskDays: Int?
+  /// Why the core refused the last choice.
+  private(set) var keepRefusal: String?
   /// A session that the tray or a notification asks the window to open,
   /// once: the window takes it and sets it back to nil.
   var request: UUID?
@@ -40,6 +47,15 @@ final class SessionStore {
 
   /// The number of the last entry in the overview.
   private var last = 0
+  private let send: @MainActor (Message, UUID) async -> CommandResult
+
+  init(
+    send: @escaping @MainActor (Message, UUID) async -> CommandResult = { _, id in
+      CommandResult(id: id, outcome: .unavailable)
+    }
+  ) {
+    self.send = send
+  }
 
   func replace(_ overview: Overview, stored: Int, servos: [UUID]) {
     self.overview = overview
@@ -70,6 +86,29 @@ final class SessionStore {
     return true
   }
 
+  /// Sends the choice of the person for `keepTaskDays`, which changes when the
+  /// core stored it. The task ends with the result.
+  @discardableResult
+  func keepTasks(days: Int) -> Task<Void, Never> {
+    chosenTaskDays = days
+    keepRefusal = nil
+    let change = ChangeSettings(id: UUID(), settings: Settings(keepTaskDays: days))
+    return Task {
+      let result = await send(.changeSettings(change), change.id)
+      switch result.outcome {
+      case .done: keepTaskDays = days
+      // The link broke before the result: the welcome after it gave the value,
+      // which another client can have changed since.
+      case .alreadyDone: break
+      default: keepRefusal = result.reason ?? "The core did not change the setting."
+      }
+      // A later choice can wait for its own result.
+      if chosenTaskDays == days {
+        chosenTaskDays = nil
+      }
+    }
+  }
+
   private func tell() {
     for hook in changed {
       hook(overview)
@@ -84,19 +123,14 @@ final class SessionStore {
     wantsWindow = true
   }
 
-  /// Every session, the newest first.
-  var newestFirst: [Session] {
-    overview.sessions.sorted { $0.startedAt > $1.startedAt }
-  }
-
-  /// The sessions that run, the newest first.
-  var running: [Session] {
-    newestFirst.filter { !hasEnded($0.status) }
+  /// The open tasks, the paused ones too, the newest first.
+  var openTasks: [TaskSummary] {
+    taskSummaries(overview.sessions).filter(\.isOpen)
   }
 
   /// The count of the sessions that wait for the person.
   var waitingCount: Int {
-    overview.sessions.count { $0.status == .waiting }
+    overview.sessions.count(where: \.waits)
   }
 
   /// The count of the open questions of the sessions that wait.
@@ -105,11 +139,7 @@ final class SessionStore {
   }
 }
 
-func hasEnded(_ status: Status) -> Bool {
-  [.done, .failed, .cancelled, .lost].contains(status)
-}
-
 /// The count of the open questions of the sessions that wait.
 func countOpenQuestions(_ sessions: [Session]) -> Int {
-  sessions.filter { $0.status == .waiting }.reduce(0) { $0 + $1.questions.count }
+  sessions.filter(\.waits).reduce(0) { $0 + $1.questions.count }
 }

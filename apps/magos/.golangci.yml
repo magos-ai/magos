@@ -152,7 +152,7 @@ linters:
         path: ^internal/(core|servo)/store\.go$
         text: internal/sqlite\.Open
       - linters: [noctx]
-        path: ^internal/(core/store(_workspaces|_agents|_extensions)?|servo/store|sqlite/sqlite)\.go$
+        path: ^internal/(core/store(_workspaces|_agents|_extensions|_tasks)?|servo/store(_tasks)?|sqlite/sqlite)\.go$
         text: database/sql
       # The cause of the ctx of the Servo's run is the error that fail gives,
       # which names its step already.
@@ -194,6 +194,17 @@ linters:
       - linters: [gosec]
         path: ^internal/servo/(process|tree)_test\.go$
         text: "^G306:"
+      # The folder of a task needs its x bit, and 0700 keeps other users out
+      # (G302).
+      - linters: [gosec]
+        path: ^internal/servo/worktree\.go$
+        text: "^G302:"
+      # noWorktreeIn reads the .git files of the folder of a task, which a
+      # harness wrote, and only looks whether the folder that one names is
+      # there (G122, G304, G703).
+      - linters: [gosec]
+        path: ^internal/servo/sweep\.go$
+        text: "^G(122|304|703):"
       # The generator writes source files of the repository, which each user
       # may read (G306), at paths that are constants (G703).
       - linters: [gosec]

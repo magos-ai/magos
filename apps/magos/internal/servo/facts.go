@@ -248,13 +248,14 @@ func (s *factState) stopEnd() protocol.Ended {
 	return protocol.Ended{Outcome: protocol.EndingCancelled, Text: "stopped"}
 }
 
-// resumption gives the resumption of the state, as a restart left it. Its first
-// message starts with cutTurnText when the restart cuts a turn. Then, after
-// sentText, come the texts of the person that the harness can lack, in the
+// resumption gives the resumption of the state, as a restart or a pause, which
+// why tells, left it. Its first message starts with cutTurnText or
+// pausedTurnText when a turn was cut. Then, after sentText or
+// sentWhilePausedText, come the texts of the person that the harness can lack, in the
 // order of their seq: each text, and the answer of each call whose questions
 // all have their replies, at its last reply. The parts are joined with a blank
 // line. A call with an open question stays open.
-func (s *factState) resumption() *resumption {
+func (s *factState) resumption(why resumeCause) *resumption {
 	type text struct {
 		seq  int64
 		text string
@@ -274,11 +275,15 @@ func (s *factState) resumption() *resumption {
 	}
 	slices.SortStableFunc(texts, func(a, b text) int { return cmp.Compare(a.seq, b.seq) })
 	parts := make([]string, 0, len(texts)+2)
+	cut, sent := cutTurnText, sentText
+	if why == afterPause {
+		cut, sent = pausedTurnText, sentWhilePausedText
+	}
 	if s.cut() {
-		parts = append(parts, cutTurnText)
+		parts = append(parts, cut)
 	}
 	if len(texts) > 0 {
-		parts = append(parts, sentText)
+		parts = append(parts, sent)
 	}
 	for _, t := range texts {
 		parts = append(parts, t.text)

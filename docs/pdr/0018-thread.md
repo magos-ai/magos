@@ -7,6 +7,7 @@
 ## Updates
 
 - 2026-12-18 #14: Decision. Was: "goes wrong (#14)."
+- 2026-12-25 #151: Decision. Was: "Terminal in its worktree".
 
 ## Decision
 
@@ -21,7 +22,7 @@
   #15).
 - A message can carry images, such as a pasted screenshot (#15).
 - The id of a session can be copied, and the session opened in
-  Terminal in its worktree, as a way out when Magos hangs or a session
+  Terminal in the folder of its task (PDR 0029), as a way out when Magos hangs or a session
   goes wrong (#142).
 - The checks and the review verdicts on the merge question come in M2.
 - One macOS notification for each question that waits, and a badge on

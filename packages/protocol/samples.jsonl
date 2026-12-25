@@ -58,3 +58,21 @@
 {"t":"welcome","version":1,"core":"019ac6a0-0000-7000-8000-000000000002","stored":0,"reset":false,"connectors":[{"id":"github","title":"GitHub","resource":"Organization, user or repository","example":"acme, or acme/shop","help":"An organization or a user covers all of its repositories.","many":"all repositories","one":"one repository","list":true,"web":"https://github.com/{path}","webCommit":"https://github.com/{path}/commit/{commit}","webTag":"https://github.com/{path}/releases/tag/{tag}"},{"id":"plain","title":"Plain"}]}
 {"t":"fetch","id":"019ac6a0-0000-7000-8000-000000000070","connector":"github"}
 {"t":"fetch","id":"019ac6a0-0000-7000-8000-000000000070","command":["gh","api","--paginate","user/repos?per_page=100","--jq",".[].full_name"]}
+{"t":"dispatch","id":"019ac6a0-0000-7000-8000-000000000080","harness":"codex","prompt":"Review the change.","task":"019ac6a0-0000-7000-8000-000000000011","step":"Review"}
+{"t":"entry","seq":25,"at":1795873033900,"session":"019ac6a0-0000-7000-8000-000000000012","body":{"kind":"dispatched","command":"019ac6a0-0000-7000-8000-000000000080","servo":"019ac6a0-0000-7000-8000-000000000001","harness":"codex","prompt":"Review the change.","task":"019ac6a0-0000-7000-8000-000000000011","step":"Review"}}
+{"t":"start","id":"019ac6a0-0000-7000-8000-000000000080","session":"019ac6a0-0000-7000-8000-000000000012","harness":"codex","prompt":"Review the change.","task":"019ac6a0-0000-7000-8000-000000000011"}
+{"t":"hello","role":"servo","version":1,"servo":"019ac6a0-0000-7000-8000-000000000001","live":[],"tasks":true}
+{"t":"welcome","version":1,"core":"019ac6a0-0000-7000-8000-000000000002","stored":0,"reset":false,"settings":{"keepTaskDays":7},"pausedSessions":["019ac6a0-0000-7000-8000-000000000012"],"pausedTasks":["019ac6a0-0000-7000-8000-000000000011"]}
+{"t":"pauseTask","id":"019ac6a0-0000-7000-8000-000000000081","task":"019ac6a0-0000-7000-8000-000000000011"}
+{"t":"continueTask","id":"019ac6a0-0000-7000-8000-000000000082","task":"019ac6a0-0000-7000-8000-000000000011"}
+{"t":"readTask","id":"019ac6a0-0000-7000-8000-000000000083","task":"019ac6a0-0000-7000-8000-000000000011","after":0}
+{"t":"taskEntry","id":"019ac6a0-0000-7000-8000-000000000083","entry":{"t":"entry","seq":26,"at":1795873034000,"session":"019ac6a0-0000-7000-8000-000000000011","body":{"kind":"taskPaused","command":"019ac6a0-0000-7000-8000-000000000081"}}}
+{"t":"changeSettings","id":"019ac6a0-0000-7000-8000-000000000084","settings":{"keepTaskDays":30}}
+{"t":"settings","settings":{"keepTaskDays":30}}
+{"t":"pausedTasks","tasks":["019ac6a0-0000-7000-8000-000000000011"]}
+{"t":"pause","id":"019ac6a0-0000-7000-8000-000000000085","session":"019ac6a0-0000-7000-8000-000000000012"}
+{"t":"continue","id":"019ac6a0-0000-7000-8000-000000000086","session":"019ac6a0-0000-7000-8000-000000000012"}
+{"t":"entry","seq":27,"at":1795873034100,"session":"019ac6a0-0000-7000-8000-000000000012","body":{"kind":"taskContinued","command":"019ac6a0-0000-7000-8000-000000000087"}}
+{"t":"entry","seq":28,"at":1795873034100,"session":"019ac6a0-0000-7000-8000-000000000012","body":{"kind":"paused","command":"019ac6a0-0000-7000-8000-000000000088"}}
+{"t":"entry","seq":29,"at":1795873034100,"session":"019ac6a0-0000-7000-8000-000000000012","body":{"kind":"continued","command":"019ac6a0-0000-7000-8000-000000000089"}}
+{"t":"entry","seq":30,"at":1795873034200,"session":"019ac6a0-0000-7000-8000-000000000011","body":{"kind":"taskPaused","command":"019ac6a0-0000-7000-8000-000000000081"}}

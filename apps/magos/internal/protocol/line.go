@@ -9,9 +9,9 @@ import (
 )
 
 // MaxBodyBytes is the largest JSON of an event body. An entry adds fewer
-// than 200 bytes of fields around its body (the tag, a seq and an at of
-// 19 digits, two ids). 256 leaves room for them, so each entry fits in
-// one line of MaxMessageBytes.
+// than 170 bytes of fields around its body (the tag, a seq and an at of
+// 19 digits, two ids), and a TaskEntry fewer than 75 around its entry. 256
+// leaves room for them, so each entry fits in one line of MaxMessageBytes.
 const MaxBodyBytes = MaxMessageBytes - 256
 
 // MarshalBody encodes b, and decodes the result back, as the reader of the

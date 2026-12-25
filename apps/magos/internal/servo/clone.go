@@ -1,14 +1,12 @@
 package servo
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -49,7 +47,6 @@ func (s *servo) cloneDir(ctx context.Context, connector, repository, address str
 		return dir, err
 	}
 
-	s.usePath()
 	temp := tempPrefix + uuid.NewV7().String()
 	// Nothing is left to remove after the move. A folder that stays goes at
 	// the next start of the Servo.
@@ -58,15 +55,9 @@ func (s *servo) cloneDir(ctx context.Context, connector, repository, address str
 			log.Printf("[WARN] remove the clone %s: %v", temp, rerr)
 		}
 	}()
-	env := append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL="+s.gitProtocols)
-	_, stderr, err := runCommand(ctx, repos, []string{"git", "clone", "--quiet", "--", address, temp}, env)
-	switch {
-	case ctx.Err() != nil:
-		return "", fmt.Errorf("clone %s: %w", repository, ctx.Err())
-	case errors.Is(err, exec.ErrNotFound):
-		return "", errors.New("git is not on the PATH of the login shell")
-	case err != nil:
-		return "", errors.New(cmp.Or(lastLine(stderr), err.Error()))
+	_, err = s.runGit(ctx, repos, "clone", "--quiet", "--", address, temp)
+	if err != nil {
+		return "", err
 	}
 	err = root.MkdirAll(path.Dir(rel), 0o700)
 	if err != nil {

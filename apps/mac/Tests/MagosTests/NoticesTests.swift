@@ -8,13 +8,13 @@ private let question = Question(
   id: UUID(), header: "", text: "Merge it?", form: .text(FreeText()), secret: false,
   attachments: [], callId: nil)
 
-private func overview(_ status: Status) -> Overview {
+private func overview(_ status: Status, paused: Bool? = nil) -> Overview {
   Overview(sessions: [
     Session(
       id: UUID(uuidString: "01a23626-0000-7000-8000-000000000001")!, servo: UUID(),
       harness: "claude", status: status, connected: true, questions: [question],
       lastStep: nil, title: "Fix the login bug", model: nil, startedAt: 0, endedAt: nil,
-      workspace: nil, agent: nil)
+      workspace: nil, agent: nil, paused: paused)
   ])
 }
 
@@ -122,4 +122,16 @@ private func posted(_ actions: Notices.Actions) -> [UUID] {
   var notices = Notices(posted: [])
   _ = notices.update(overview(.lost))
   #expect(notices.read(allowed: false).skipped.isEmpty)
+}
+
+/// A paused session asks nothing, and a question that was posted before the
+/// pause is not posted again after it.
+@Test func aPausedSessionPostsNothing() {
+  var notices = Notices(posted: [])
+  #expect(!notices.update(overview(.waiting, paused: true)).read)
+  _ = notices.update(overview(.waiting))
+  #expect(posted(notices.read(allowed: true)) == [question.id])
+  #expect(notices.update(overview(.waiting, paused: true)).remove == [question.id.uuidString])
+  #expect(!notices.update(overview(.waiting)).read)
+  #expect(posted(notices.read(allowed: true)).isEmpty)
 }
