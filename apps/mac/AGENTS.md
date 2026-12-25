@@ -32,7 +32,7 @@ root of the repository.
   core whose data folder `MAGOS_CORE_DATA` names, when it is set: a
   scratch core, as `magos serve --data <folder>`, with made-up data for
   a walk. A release build ignores it.
-- `/usr/bin/log show --last 1h --predicate 'subsystem == "dev.kalinichenko.magos"'`
+- `/usr/bin/log show --last 1d --predicate 'subsystem == "dev.kalinichenko.magos"'`
   shows the log of the app: its link to the core (category `core-link`),
   its notifications (`notifications`) and its characters (`characters`).
   Keep the path: `log` alone is a builtin of zsh in a script.

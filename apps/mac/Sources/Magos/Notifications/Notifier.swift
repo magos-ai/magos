@@ -59,7 +59,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
   private static func text(_ status: UNAuthorizationStatus) -> String {
     switch status {
-    case .notDetermined: "the person has not answered the request yet."
+    case .notDetermined: "no answer to the request yet."
     case .denied: "not allowed."
     case .authorized, .provisional: "allowed."
     default: "status \(status.rawValue)."
