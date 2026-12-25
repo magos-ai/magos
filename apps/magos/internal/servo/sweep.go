@@ -321,14 +321,11 @@ func notePlace(at, dir string) error {
 	if err != nil {
 		return err
 	}
-	if gitDir == "" {
-		return fmt.Errorf("the file .git of %s is broken", at)
-	}
 	note := filepath.Join(gitDir, "gitdir")
 	_, err = os.Stat(note)
 	if errors.Is(err, fs.ErrNotExist) {
 		if !namesWorktree(gitDir) {
-			return fmt.Errorf("the file .git of %s is broken", at)
+			return fmt.Errorf("the file .git of %s names no worktree", at)
 		}
 		// A git folder that lost only its note gets a new one.
 		_, err = os.Stat(gitDir)
@@ -352,19 +349,17 @@ func notePlace(at, dir string) error {
 	return nil
 }
 
-// namesWorktree reports whether gitDir is a whole path of the git folder of a
-// task: makeWorktree gives it a name that ends with a UUID.
+// namesWorktree reports whether gitDir is the path of the git folder of a
+// worktree, and not that of a repository.
 func namesWorktree(gitDir string) bool {
-	name := filepath.Base(gitDir)
-	_, err := uuid.Parse(name[max(0, len(name)-len(uuid.UUID{}.String())):])
-	return err == nil && filepath.Base(filepath.Dir(gitDir)) == "worktrees"
+	return filepath.Base(filepath.Dir(gitDir)) == "worktrees"
 }
 
 // correctNote corrects the note of git on the folder of the task id, which is
-// in its place, when the note is lost or names a temporary place: the folder
+// in its place, when the note is broken or names a temporary place: the folder
 // came back while its clone was away, or a git was killed in its move. It needs
-// no lock: only the sweep takes a folder away, and each other move of it ends
-// with the same note.
+// no lock: only the sweep takes a folder away, each other move of it ends with
+// the same note, and git moves no folder whose note is wrong.
 func (s *servo) correctNote(id uuid.UUID) {
 	if _, err := os.Lstat(s.removing(id)); !errors.Is(err, fs.ErrNotExist) {
 		// The note names that one, and another folder is in its place.
@@ -385,14 +380,37 @@ func (s *servo) correctNote(id uuid.UUID) {
 		log.Printf("[WARN] read the note of git on %s: %v", dir, err)
 		return
 	}
-	// The name is "." for a note that is lost or empty.
-	name := filepath.Base(filepath.Dir(string(b)))
-	if name != "." && !strings.HasPrefix(name, removePrefix) && !strings.HasPrefix(name, tempPrefix) {
-		return
+	at, whole := strings.CutSuffix(string(b), "/.git\n")
+	name := filepath.Base(at)
+	if name != removePrefix+id.String() {
+		// Such a note does not say whose it is, and a step can have copied the
+		// folder of another task into this one.
+		if whole && !strings.HasPrefix(name, tempPrefix) || !s.onlyFolderOf(gitDir) {
+			return
+		}
 	}
 	if err = notePlace(dir, dir); err != nil {
 		log.Printf("[WARN] correct the note of git on %s: %v", dir, err)
 	}
+}
+
+// onlyFolderOf reports whether one folder of sessions, and not more, names
+// gitDir as its git folder.
+func (s *servo) onlyFolderOf(gitDir string) bool {
+	sessions := filepath.Join(s.cfg.Dir, "sessions")
+	entries, err := os.ReadDir(sessions)
+	if err != nil {
+		log.Printf("[WARN] look for the folders of %s: %v", gitDir, err)
+		return false
+	}
+	n := 0
+	for _, e := range entries {
+		// A folder with no file .git names none.
+		if other, gerr := gitDirOf(filepath.Join(sessions, e.Name(), ".git")); gerr == nil && other == gitDir {
+			n++
+		}
+	}
+	return n == 1
 }
 
 // replaceFile gives the file path the content text. A full disk or a power
@@ -522,7 +540,9 @@ func noWorktreeIn(ctx context.Context, dir, was string) error {
 }
 
 // gitDirOf gives the git folder that path names, a file .git or a link, and ""
-// for an empty file, and for a pipe or a socket, whose read can wait for good.
+// for a pipe or a socket, whose read can wait for good. Git ends the file with
+// a new line, so one with none is empty or cut, and gives an error: nobody can
+// tell what it named.
 func gitDirOf(path string) (string, error) {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -538,8 +558,11 @@ func gitDirOf(path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("read a git file: %w", err)
 	}
+	if !strings.HasSuffix(string(b), "\n") {
+		return "", fmt.Errorf("the git file %s is cut", path)
+	}
 	gitDir := strings.TrimSpace(strings.TrimPrefix(string(b), "gitdir:"))
-	if gitDir != "" && !filepath.IsAbs(gitDir) {
+	if !filepath.IsAbs(gitDir) {
 		gitDir = filepath.Join(filepath.Dir(path), gitDir)
 	}
 	return gitDir, nil

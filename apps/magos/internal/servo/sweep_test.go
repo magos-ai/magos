@@ -108,6 +108,10 @@ func TestServo_sweep_keeps(t *testing.T) {
 			require.NoError(t, exec.Command("chmod", "000", gitDir).Run())
 			t.Cleanup(func() { assert.NoError(t, exec.Command("chmod", "700", gitDir).Run()) })
 		}},
+		{"a nested worktree whose file .git is empty", func(t *testing.T, _ *servo, _ protocol.Start, dir string) {
+			nested(t, dir, dir)
+			write(t, filepath.Join(dir, "cache", "nested", ".git"), "")
+		}},
 		{"a changed file that git is told to take as unchanged", func(t *testing.T, _ *servo, _ protocol.Start, dir string) {
 			gitOf(t, dir).git("update-index", "--assume-unchanged", "README.md")
 			write(t, filepath.Join(dir, "README.md"), "# new\n")
@@ -555,8 +559,8 @@ func TestServo_sweep_movesBackWithNoClone(t *testing.T) {
 }
 
 // A sweep corrects the note of git on the folder of each task, also of one that
-// stays for good, so that a prune drops no git data.
-func TestServo_sweep_correctsNotes(t *testing.T) {
+// stays for good, and a step that of its own, so that a prune drops no git data.
+func TestServo_correctNote(t *testing.T) {
 	for _, row := range []struct {
 		name string
 		do   func(t *testing.T, s *servo, m protocol.Start, note string) // brings the folder back with a wrong note
@@ -582,15 +586,54 @@ func TestServo_sweep_correctsNotes(t *testing.T) {
 			require.NoError(t, s.settleTask(t.Context(), *m.Task))
 			require.NoError(t, os.Remove(note))
 		}},
+		{"a cut note", func(t *testing.T, s *servo, m protocol.Start, note string) {
+			require.NoError(t, s.settleTask(t.Context(), *m.Task))
+			write(t, note, filepath.Join(s.cfg.Dir, "sess"))
+		}},
+	} {
+		for _, step := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, a step %v", row.name, step), func(t *testing.T) {
+				s, m, temp := stoppedRemoval(t)
+				s.keepDays = new(int64(0))
+				note := filepath.Join(gitOf(t, temp).git("rev-parse", "--absolute-git-dir"), "gitdir")
+				row.do(t, s, m, note)
+				if step {
+					folderOf(t, s, stepIn(*m.Task, *m.Clone))
+				} else {
+					s.sweep(t.Context())
+				}
+				pruneClone(t, s, m)
+				assert.Equal(t, "work", gitOf(t, s.taskPath(*m.Task)).git("branch", "--show-current"))
+			})
+		}
+	}
+}
+
+// A step can copy the folder of another task into its own, with its file .git.
+// The note of the other task never names the copy.
+func TestServo_correctNote_copyInAnotherTask(t *testing.T) {
+	for _, row := range []struct {
+		name string
+		note string // replaces the note when it is not empty
+	}{
+		{"the other one waits at its temporary place", ""},
+		{"a cut note", "/x"},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			s, m, temp := stoppedRemoval(t)
 			s.keepDays = new(int64(0))
 			note := filepath.Join(gitOf(t, temp).git("rev-parse", "--absolute-git-dir"), "gitdir")
-			row.do(t, s, m, note)
-			s.sweep(t.Context())
-			pruneClone(t, s, m)
-			assert.Equal(t, "work", gitOf(t, s.taskPath(*m.Task)).git("branch", "--show-current"))
+			// Something in the way keeps the first folder at its temporary place.
+			require.NoError(t, os.MkdirAll(filepath.Join(s.taskPath(*m.Task), "cache"), 0o700))
+			other := uuid.NewV7()
+			require.NoError(t, exec.Command("cp", "-R", temp, s.taskPath(other)).Run())
+			if row.note != "" {
+				write(t, note, row.note)
+			}
+			s.correctNote(other)
+			b, err := os.ReadFile(note)
+			require.NoError(t, err)
+			assert.NotContains(t, string(b), other.String())
 		})
 	}
 }
