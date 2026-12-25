@@ -11,6 +11,7 @@
 - 2026-12-18 #94: Decision, *The app looks for new versions*, and Options considered. Was: no part on the checks of the app.
 - 2026-12-18 #94: Confirmation. Was: "Tests in `apps/magos/internal/servo`: `git_test.go`, `tree_test.go`, `extensions_test.go` and `inspect_test.go` on a repository that a test makes", with no test of the app.
 - 2026-12-24 #139: Decision, *The checks*. Was: "A stop ends the read.", with no time limit on the read of a tree and on the check of its links.
+- 2026-12-24 #146: Decision, *The Servo fetches and inspects*, *A mirror and a new tree* and *The checks*, Options considered and Consequences. Was: "read by one `git cat-file --batch-check`" and "A full commit id that the mirror holds needs no fetch."; a mirror was a full clone, so it held each blob; each run of git had `GIT_ALLOW_PROTOCOL=https:ssh`, and a fetch could start the maintenance of git; the list of `ls-tree --long` gave the sizes with the names; and "With a path, the Servo also checks with `cat-file -t` that the path is a folder before the write, so a timeout never reads as a wrong pin."
 
 ## Context
 
@@ -71,6 +72,15 @@ person's git credentials, and a core on a server (#21) has none.
 - Only the budget of 32 MiB and a stop bound the read of a tree: dropped
   on 2026-12-24 (#139). A chain of links in a tree of anybody makes that
   budget allow 15 to 20 minutes, with the lock of the source held.
+- A new mirror is a full clone: dropped on 2026-12-24 (#146). For craft,
+  with 1,356 files, it takes 15 to 36 s, and a clone with no blobs 5 to 8 s.
+- Only the flag `--filter=blob:none` at the clone: dropped on 2026-12-24
+  (#146). Git then fetches each blob by its own request: `ls-tree --long`
+  of craft ran for more than 50 s, and one fetch of its blobs takes 8 s.
+- A mirror with no `refs/pull`: dropped on 2026-12-24 (#146). With all its
+  refs and no blobs, the clone of craft takes only the 5 to 8 s.
+- One mirror for the two spellings of a source, with `.git` and with none:
+  dropped on 2026-12-24 (#146). It saves one clone, of 5 to 8 s for craft.
 
 ## Decision
 
@@ -106,19 +116,35 @@ We will keep a library in the core and let the Servo fetch it.
   With no ref, the Servo reads the last release: of the tags whose names
   are versions, `v` or none and then numbers joined by dots, the
   greatest by its numbers that names a commit whose tree holds a plugin
-  or a skill at the path, read by one `git cat-file --batch-check`; with
-  none, the head of the default branch. A full commit id that the mirror holds needs no
-  fetch. An inspection makes the checks of a start, so
-  the person never adds an item that each session would refuse. The
-  core keeps only the waiting request.
+  or a skill at the path; with none, the head of the default branch. The
+  Servo finds the folders of all these tags by one `git cat-file
+  --batch-check`, and the file in them by one `git diff-tree --stdin`
+  against the empty tree, once for a plugin and once for a skill: both read
+  no blob. A full commit id whose blobs the mirror holds needs no fetch.
+  An inspection makes the checks of a start, so the person never adds an
+  item that each session would refuse. The core keeps only the waiting
+  request.
 - **A mirror and a new tree.** The Servo keeps under `extensions/` a
   bare mirror of each source, `sources/<key>.git` with `<key>` the
-  SHA-256 of the source, with `gc.auto=0`, so a pinned commit stays. Git
+  SHA-256 of the source, with `gc.auto=0`, so a pinned commit stays. Each
+  run of git has `maintenance.auto=false` too: git 2.54 starts its geometric
+  strategy after a fetch also with `gc.auto=0`, and that drops a commit with
+  no ref after 2 weeks. The clone has `--mirror --filter=blob:none`: it
+  brings each ref, commit and tree, and no blob. Before the Servo reads the
+  sizes and the blobs of a tree, it fetches the blobs that the mirror lacks,
+  in one fetch: `rev-list --objects --missing=print` lists them, and `git
+  fetch --stdin` gets their ids, with the flags that git itself uses for a
+  missing object. With none missing it runs no fetch, so a tree that was
+  read once needs no source. A mirror from before #146 holds each blob, and
+  so does one of a source that knows no filter: both work as they are. Git
   clones a new mirror into `sources/.clone-<id>`, and the clone moves to
   its place only when git ends, so a mirror is always a whole clone; the
   start of the Servo removes a `.clone-` folder that a killed Servo left.
   A fetch runs `git fetch --prune`, so a ref that the source deleted
-  leaves the mirror, and its commit stays for a pin by `gc.auto=0`. Then
+  leaves the mirror, and its commit stays for a pin by `gc.auto=0`, with its
+  trees and the blobs that the Servo read. Its other blobs are not kept: a
+  first read of another folder of it needs a source that still gives them.
+  A fetch keeps the filter of the clone. Then
   `HEAD` of the mirror points at the branch that `git ls-remote --symref
   origin HEAD` gave before the fetch: a fetch of git before 2.48, or with
   `fetch.followRemoteHEAD=never`, leaves `HEAD` where the clone set it,
@@ -149,10 +175,18 @@ We will keep a library in the core and let the Servo fetch it.
     first, and no host that starts with `-`. Magos reads no login (I-4):
     git uses the credentials of the person.
   - Git runs with `GIT_ALLOW_PROTOCOL=https:ssh`, so `ext::`, `file` and
-    a local path fail, with `GIT_TERMINAL_PROMPT=0`, in a session of its
-    own, with `--` before a source and `--end-of-options` before a ref or
-    a commit, for at most 2 minutes. A stop or the limit sends SIGTERM to
-    the group of git, and SIGKILL 1 s later. `GIT_NO_REPLACE_OBJECTS=1`
+    a local path fail. Only `clone`, `ls-remote`, `fetch` and `diff` get
+    these two; each other command gets no transport. Git fetches an object
+    that a mirror lacks by itself, one at a time, and so could take a commit
+    that no ref of the source reaches; with no transport this fails at once,
+    with each git (`GIT_NO_LAZY_FETCH` needs git 2.45). `diff` brings all
+    the blobs that it lacks at once. Git runs with
+    `GIT_TERMINAL_PROMPT=0`, in a session of its own, with `--` before a
+    source and `--end-of-options` before a ref or a commit, for at most 2
+    minutes. A stop or the limit sends SIGTERM to the group of git, and
+    SIGKILL 1 s later. After each run that can fetch into a mirror, the
+    Servo removes the `objects/pack/tmp_*` that a stopped fetch leaves, as no
+    maintenance of git does it. `GIT_NO_REPLACE_OBJECTS=1`
     keeps a `refs/replace` of the source off a pinned commit, and
     `attr.tree` set to the empty tree keeps the attributes of a tree of
     the source out of each run: git 2.43 to 2.45.2 read them from `HEAD`
@@ -166,9 +200,12 @@ We will keep a library in the core and let the Servo fetch it.
     environment neither breaks it nor redirects it.
   - A ref is not empty, does not start with `-`, has no space or control
     character. A commit and a `from` are 40 or 64 lower-case hex digits.
-  - A commit must be a commit: `cat-file -t` says `commit`. With a path,
-    the Servo also checks with `cat-file -t` that the path is a folder
-    before the write, so a timeout never reads as a wrong pin.
+  - A commit must be a commit: `cat-file -t` says `commit`. The Servo finds
+    the tree of the path with `cat-file --batch-check` before the write, and
+    takes only an object of the type `tree`: the entry of a folder can name a
+    commit, whose whole history the fetch of the blobs would bring. Only an
+    answer of git says that a commit or a folder is missing: a timeout or a
+    source out of reach gives its own error.
   - The Servo refuses a tree with a path part that is `.git` in any
     case, also after the code points that HFS+ drops are removed, as
     git's `is_hfs_dotgit` lists them: a `.git/config` can name a
@@ -181,8 +218,16 @@ We will keep a library in the core and let the Servo fetch it.
     of its `config`, as `core.fsmonitor`. It refuses a tree of more
     than 100,000 entries, more than 1 GiB of files or more than 16 MiB
     of paths, and a path of more than 64 parts or 1,024 bytes (`PATH_MAX`
-    of macOS), by the list of `ls-tree --long` as it comes, and ends git
-    at once: a pack of a few KB can hold trees that share subtrees, with
+    of macOS), by the list of `ls-tree` as it comes, and ends git
+    at once. The list comes twice: with no sizes before the fetch of the
+    blobs, which `ls-tree --long` would read, and with them after it. So
+    each limit but the 1 GiB holds before a blob is fetched, and all of them
+    before a file is written. Of the download itself, the Servo bounds the
+    count of blobs, 100,000, and the time, 2 minutes for each run of git. It
+    does not bound the bytes: git has no such limit for a fetch, and a
+    source knows the sizes before the Servo does. Neither does it bound the
+    count of blobs that a `diff` from the pinned commit brings, only its
+    time. A pack of a few KB can hold trees that share subtrees, with
     10^10 paths, and each write and each removal of an entry walks each
     folder above it. Each check runs on the whole list before a file is
     written, an entry of the list is at most 4,224 bytes, and the list
@@ -245,7 +290,11 @@ works, as the Servo holds the person's credentials. A late resend never
 brings back an old commit or a removed item. The same fetch serves the
 inspection and the start.
 
-Bad: the Servo keeps a mirror of each source and never removes it. Each
+Bad: the Servo keeps a mirror of each source and never removes it, and
+each fetch of blobs adds a pack to it, which nothing joins. A commit whose
+tree the Servo never read needs its source for the first read. A source
+that knows the filter but gives no object by its id, as a server of git
+protocol v0 with no `uploadpack.allowAnySHA1InWant`, fails each read. Each
 session writes its trees again, so a plugin that writes in its own folder
 writes again in each session. A removal of the trees can fail on a
 folder that a session made unreadable, and then the sweep only logs it.

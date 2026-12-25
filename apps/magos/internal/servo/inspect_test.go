@@ -450,18 +450,113 @@ func TestInspectAhead(t *testing.T) {
 	}
 }
 
-// A commit id that the mirror holds needs no fetch: Show Contents works with
-// the source out of reach.
-func TestInspectOfAPinnedCommitNeedsNoFetch(t *testing.T) {
+// The search for the last release reads no blob, and the diff from an older
+// commit brings the blobs that it lacks in one fetch. Then the same
+// inspection of the commit works with the source out of reach.
+func TestInspectFetchesFewTimes(t *testing.T) {
+	repo := gitRepo(t)
+	from := repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin, "a.txt": "a one\n", "b.txt": "b one\n", "c.txt": "c\n"})
+	repo.tag("v1.0.0")
+	last := repo.commit(map[string]string{"a.txt": "a two\n", "b.txt": "b two\n"})
+	repo.tag("v2.0.0")
+	repo.git("rm", "-r", "-q", ".claude-plugin")
+	repo.commit(map[string]string{"SKILL.md/d.txt": "a folder of the name\n"})
+	repo.tag("v3.0.0")
+	s := gitServo(t, repo.allowFile)
+	m, err := s.mirror(t.Context(), repo.url, false)
+	require.NoError(t, err)
+	tag, err := s.lastRelease(t.Context(), m, "")
+	require.NoError(t, err)
+	assert.Equal(t, "v2.0.0", tag)
+	assert.Equal(t, 1, packsOf(t, s, repo.url), "the clone alone")
+
+	inspect := func(ref *string) {
+		t.Helper()
+		got, err := s.inspection(t.Context(), protocol.Inspect{ID: uuid.NewV7(), Source: repo.url, Ref: ref, From: &from})
+		require.NoError(t, err)
+		assert.Equal(t, last, *got.Commit)
+		for _, line := range []string{"-a one", "+a two", "-b one", "+b two"} {
+			assert.Contains(t, *got.Diff, line+"\n")
+		}
+		assert.NotContains(t, *got.Diff, "c.txt")
+		assert.True(t, *got.Ahead)
+		assert.Equal(t, 3, packsOf(t, s, repo.url), "the clone, the tree and the diff")
+	}
+	inspect(nil)
+	repo.goAway()
+	inspect(&last)
+}
+
+// The diff of a folder holds that folder alone, also when its name is a
+// pattern of git that names another folder too, whose blobs stay in the
+// source.
+func TestInspectDiffOfAFolderNamedAsAPattern(t *testing.T) {
+	repo := gitRepo(t)
+	from := repo.commit(map[string]string{"a*/SKILL.md": demoSkill, "another/b.txt": "b one\n"})
+	last := repo.commit(map[string]string{"a*/SKILL.md": demoSkill + "two\n", "another/b.txt": "b two\n"})
+	s := gitServo(t, repo.allowFile)
+	got, err := s.inspection(t.Context(), protocol.Inspect{ID: uuid.NewV7(), Source: repo.url, Path: new("a*"), From: &from})
+	require.NoError(t, err)
+	assert.Contains(t, *got.Diff, "+two\n")
+	assert.NotContains(t, *got.Diff, "another")
+	for _, commit := range []string{from, last} {
+		assert.Equal(t, 1, missingIn(t, s, repo.url, commit), "the blob of the other folder")
+	}
+}
+
+// The greatest release wins, whichever of the two kinds of item it holds.
+// The file of a skill can be a link, as git keeps it in a blob, and not a
+// submodule.
+func TestInspectReleaseOfASkillFile(t *testing.T) {
+	for _, tc := range []struct{ name, entry, want string }{
+		{"a skill after a plugin", "100644 blob BLOB\tSKILL.md", "v2.0.0"},
+		{"a link", "120000 blob BLOB\tSKILL.md", "v2.0.0"},
+		{"a submodule", "160000 commit " + strings.Repeat("ab", 20) + "\tSKILL.md", "v1.0.0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := gitRepo(t)
+			repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin})
+			repo.tag("v1.0.0")
+			blob := repo.gitIn("skill.txt", "hash-object", "-w", "--stdin")
+			repo.git("tag", "v2.0.0", repo.commitTree(repo.mktree(strings.Replace(tc.entry, "BLOB", blob, 1))))
+			s := gitServo(t, repo.allowFile)
+			m, err := s.mirror(t.Context(), repo.url, false)
+			require.NoError(t, err)
+			tag, err := s.lastRelease(t.Context(), m, "")
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, tag)
+		})
+	}
+}
+
+// The search for the last release works in a repository of SHA-256 too, whose
+// empty tree has an id of its own.
+func TestInspectOfASHA256Repository(t *testing.T) {
+	repo := gitRepo(t)
+	require.NoError(t, os.RemoveAll(filepath.Join(repo.dir, ".git")))
+	repo.git("init", "-q", "-b", "main", "--object-format=sha256")
+	repo.git("config", "uploadpack.allowFilter", "true")
+	first := repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin})
+	repo.tag("v1.0.0")
+	repo.commit(map[string]string{"a.txt": "a\n"})
+	got, err := inspectHead(t, gitServo(t, repo.allowFile), repo, "")
+	require.NoError(t, err)
+	assert.Len(t, got, 64)
+	assert.Equal(t, first, got)
+}
+
+// A from that the mirror lacks, with the source out of reach, gives the
+// error of git: the source may hold it.
+func TestInspectFromWithTheSourceOutOfReach(t *testing.T) {
 	repo := gitRepo(t)
 	pinned := repo.commit(map[string]string{".claude-plugin/plugin.json": demoPlugin})
 	s := gitServo(t, repo.allowFile)
 	_, err := inspectHead(t, s, repo, "")
 	require.NoError(t, err)
-	require.NoError(t, os.Rename(repo.dir, repo.dir+"-gone"))
-	got, err := inspectHead(t, s, repo, pinned)
-	require.NoError(t, err)
-	assert.Equal(t, pinned, got)
+	repo.goAway()
+	from := strings.Repeat("ab", 20)
+	_, err = s.inspection(t.Context(), protocol.Inspect{ID: uuid.NewV7(), Source: repo.url, Ref: &pinned, From: &from})
+	require.ErrorContains(t, err, "git ls-remote: ")
 }
 
 // The fifth of five inspections at once waits for a place, and its wait ends
