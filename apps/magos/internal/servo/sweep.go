@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 	"uuid"
 
@@ -141,9 +142,15 @@ func (s *servo) sweepTask(ctx context.Context, row taskRow) error {
 		return err
 	}
 	dir, temp := s.taskPath(row.task), s.removing(row.task)
-	if _, err = os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+	info, err := os.Lstat(dir)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
 		// Someone else removed it: the next step says that it is gone.
 		return nil
+	case err != nil:
+		return fmt.Errorf("check the folder: %w", err)
+	case !info.IsDir():
+		return errors.New("a person put a link or a file in its place")
 	}
 	err = s.holdsNoWork(ctx, dir)
 	if err != nil {
@@ -251,7 +258,7 @@ func (s *servo) settle(ctx context.Context, id uuid.UUID) error {
 		return err
 	}
 	if row.removed == 0 {
-		return s.moveBack(ctx, id)
+		return s.moveBack(id)
 	}
 	// Git gives a branch to one folder only: the folder lets go of its own
 	// before its files go, as a part of it can stay. With no .git in it, git
@@ -274,20 +281,48 @@ func (s *servo) settle(ctx context.Context, id uuid.UUID) error {
 }
 
 // moveBack puts the folder of the task id back in its place. It does not use
-// git worktree move, which moves into a folder that is there, and refuses a
-// folder that git moved with no note of its new place.
-func (s *servo) moveBack(ctx context.Context, id uuid.UUID) error {
+// git worktree move, which moves into a folder that is there, nor git worktree
+// repair, which writes into the folders of other tasks too. The note of git
+// comes before the rename, so after a kill between them this runs again.
+func (s *servo) moveBack(id uuid.UUID) error {
 	dir, temp := s.taskPath(id), s.removing(id)
-	// A process of an old step can have made its folder again. This removes
-	// only an empty one, and the rename fails for one that holds files.
-	if err := os.Remove(dir); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("move it back from %s: another folder is in its place: %w", temp, err)
-	}
-	if err := os.Rename(temp, dir); err != nil {
+	// A folder that lost its file .git is only a part, and stays there.
+	err := notePlace(temp, dir)
+	if err != nil {
 		return fmt.Errorf("move it back from %s: %w", temp, err)
 	}
-	if _, err := s.repoGit(ctx, dir, "worktree", "repair", dir); err != nil {
-		log.Printf("[WARN] git does not know the folder %s: %v", dir, err)
+	// A process of an old step can have made its folder again. This removes
+	// only an empty folder, and no file.
+	err = syscall.Rmdir(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("move it back from %s: something else is at %s: %w", temp, dir, err)
+	}
+	err = os.Rename(temp, dir)
+	if err != nil {
+		return fmt.Errorf("move it back from %s: %w", temp, err)
+	}
+	return nil
+}
+
+// notePlace writes into the git folder of the worktree at that its place is
+// dir, as git worktree repair does: the file gitdir holds the path of .git.
+func notePlace(at, dir string) error {
+	gitDir, err := gitDirOf(filepath.Join(at, ".git"))
+	if err != nil {
+		return err
+	}
+	note := filepath.Join(gitDir, "gitdir")
+	if _, err = os.Stat(note); err != nil {
+		return fmt.Errorf("find the note of git on its place: %w", err)
+	}
+	// Git writes a path with no link in it.
+	parent, err := filepath.EvalSymlinks(filepath.Dir(dir))
+	if err != nil {
+		return fmt.Errorf("read the path of the folder: %w", err)
+	}
+	err = os.WriteFile(note, []byte(filepath.Join(parent, filepath.Base(dir), ".git")+"\n"), 0o600)
+	if err != nil {
+		return fmt.Errorf("note its place for git: %w", err)
 	}
 	return nil
 }

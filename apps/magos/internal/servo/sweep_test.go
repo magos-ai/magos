@@ -495,3 +495,74 @@ func TestServo_settle_connectionEnds(t *testing.T) {
 	list := gitOf(t, s.clonePath(row)).git("worktree", "list", "--porcelain")
 	assert.NotContains(t, list, removePrefix)
 }
+
+// Only an empty folder goes from the place of the real one.
+func TestServo_sweep_fileInTheWay(t *testing.T) {
+	s, m, temp := stoppedRemoval(t)
+	dir := s.taskPath(*m.Task)
+	write(t, dir, "a result")
+	s.sweep(t.Context())
+	assert.FileExists(t, dir)
+	assert.FileExists(t, filepath.Join(temp, "README.md"))
+}
+
+// The move back tells git the place of this folder only: the folder of another
+// task, which a person moved, stays as it is. It needs no git.
+func TestServo_sweep_movesBackOne(t *testing.T) {
+	s, m, _ := stoppedRemoval(t)
+	other := stepIn(uuid.NewV7(), *m.Clone)
+	old := folderOf(t, s, other)
+	require.NoError(t, os.Rename(old, filepath.Join(t.TempDir(), "kept")))
+	require.NoError(t, os.Mkdir(old, 0o700))
+	ran := captureGit(t)
+	require.NoError(t, s.settleTask(t.Context(), *m.Task))
+	assert.NoFileExists(t, ran, "a git of the move back")
+	assert.NoFileExists(t, filepath.Join(old, ".git"))
+	row, _, err := s.store.task(*m.Task)
+	require.NoError(t, err)
+	notes, err := filepath.Glob(filepath.Join(s.clonePath(row), ".git", "worktrees", "*", "gitdir"))
+	require.NoError(t, err)
+	var all []byte
+	for _, note := range notes {
+		b, rerr := os.ReadFile(note)
+		require.NoError(t, rerr)
+		all = append(all, b...)
+	}
+	assert.Contains(t, string(all), filepath.Join("sessions", m.Task.String(), ".git"))
+	assert.NotContains(t, string(all), removePrefix)
+}
+
+// A folder with no file .git is a part of one whose files were going.
+func TestServo_taskDir_halfFolderWithNoRow(t *testing.T) {
+	s, m, temp := stoppedRemoval(t)
+	_, err := s.store.db.Exec(`DELETE FROM tasks`)
+	require.NoError(t, err)
+	require.NoError(t, os.Remove(filepath.Join(temp, ".git")))
+	next := stepIn(*m.Task, *m.Clone)
+	_, err = s.sessionDir(t.Context(), next.Session, next)
+	require.ErrorContains(t, err, "move it back from "+temp)
+}
+
+// A step whose folder is in its place does not wait for a git of another task.
+func TestServo_taskDir_waitsForNoClone(t *testing.T) {
+	_, s, m := finishedShop(t)
+	unlock, err := s.lockKey(t.Context(), cloneKey("acme-git", "acme/shop"))
+	require.NoError(t, err)
+	defer unlock()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	_, err = s.taskDir(ctx, stepIn(*m.Task, *m.Clone))
+	require.NoError(t, err)
+}
+
+// A person can move the folder and leave a link: the folder is theirs now.
+func TestServo_sweep_link(t *testing.T) {
+	_, s, m := finishedShop(t)
+	dir := s.taskPath(*m.Task)
+	kept := filepath.Join(t.TempDir(), "kept")
+	require.NoError(t, os.Rename(dir, kept))
+	require.NoError(t, os.Symlink(kept, dir))
+	s.sweep(t.Context())
+	assert.Equal(t, dir, folderOf(t, s, stepIn(*m.Task, *m.Clone)))
+	assert.FileExists(t, filepath.Join(dir, "README.md"))
+}
