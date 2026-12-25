@@ -836,22 +836,52 @@ func TestServo_taskDir_copiedDataFolder(t *testing.T) {
 }
 
 // A person can put a clone whose .git is a file in place of the one of the Servo,
-// with no repair: the git folder of the task is gone, as after a delete.
+// with no repair. A folder in its place stays usable. One that waits at its
+// hidden name stays there, where its note names it: a prune keeps its git data.
 func TestServo_taskDir_replacedClone(t *testing.T) {
+	replaced := func(t *testing.T, s *servo, m protocol.Start) (clone, repo string) {
+		row, _, err := s.store.task(*m.Task)
+		require.NoError(t, err)
+		clone, repo = s.clonePath(row), filepath.Join(t.TempDir(), "repo")
+		require.NoError(t, os.Rename(clone, repo))
+		gitOf(t, repo).git("worktree", "add", "-q", "--detach", clone)
+		return clone, repo
+	}
 	for _, hidden := range []bool{false, true} {
 		t.Run(fmt.Sprintf("a removal that stopped %v", hidden), func(t *testing.T) {
-			s, m, _ := stoppedRemoval(t)
+			s, m, at := stoppedRemoval(t)
 			if !hidden {
 				require.NoError(t, s.settleTask(t.Context(), *m.Task))
+				at = s.taskPath(*m.Task)
 			}
-			row, _, err := s.store.task(*m.Task)
-			require.NoError(t, err)
-			clone, repo := s.clonePath(row), filepath.Join(t.TempDir(), "repo")
-			require.NoError(t, os.Rename(clone, repo))
-			gitOf(t, repo).git("worktree", "add", "-q", "--detach", clone)
-			assert.FileExists(t, filepath.Join(folderOf(t, s, stepIn(*m.Task, *m.Clone)), "README.md"))
+			clone, repo := replaced(t, s, m)
+			_, err := s.taskDir(t.Context(), stepIn(*m.Task, *m.Clone))
+			if hidden {
+				require.ErrorContains(t, err, "git worktree repair")
+			} else {
+				require.NoError(t, err)
+			}
+			gitOf(t, clone).git("worktree", "prune", "--expire=now")
+			gitOf(t, repo).git("worktree", "repair", at)
+			dir := folderOf(t, s, stepIn(*m.Task, *m.Clone))
+			assert.Equal(t, "work", gitOf(t, dir).git("branch", "--show-current"))
 		})
 	}
+}
+
+// Git drops the git data of a folder that it cannot read at its note, so such a
+// note is wrong too.
+func TestServo_taskDir_unreadableNote(t *testing.T) {
+	_, s, m := finishedShop(t)
+	dir := s.taskPath(*m.Task)
+	note := filepath.Join(gitOf(t, dir).git("rev-parse", "--absolute-git-dir"), "gitdir")
+	old := t.TempDir()
+	write(t, note, filepath.Join(old, "sessions", m.Task.String(), ".git")+"\n")
+	require.NoError(t, exec.Command("chmod", "000", old).Run())
+	t.Cleanup(func() { assert.NoError(t, exec.Command("chmod", "700", old).Run()) })
+	folderOf(t, s, stepIn(*m.Task, *m.Clone))
+	pruneClone(t, s, m)
+	gitOf(t, dir).git("status")
 }
 
 // copied moves s to a copy of its data folder, and checks that the end of the

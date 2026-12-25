@@ -328,7 +328,11 @@ func (s *servo) notePlace(id uuid.UUID, at, dir string) error {
 		return fmt.Errorf("the file .git of %s is a pipe or a socket", at)
 	}
 	name, sessions, err := noteOf(gitDir)
-	if err != nil && !isGone(err) {
+	if errors.Is(err, syscall.ENOTDIR) {
+		// Its git folder can be there still, with a note that names at.
+		return fmt.Errorf("the clone of %s was replaced: run git worktree repair %s in the repository with its git folder", at, shellQuote(at))
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	switch {
@@ -338,7 +342,7 @@ func (s *servo) notePlace(id uuid.UUID, at, dir string) error {
 	case !ownGitDir(gitDir, id):
 		return fmt.Errorf("the file .git of %s does not name the git folder of its task", at)
 	}
-	if _, err = os.Stat(gitDir); isGone(err) {
+	if _, err = os.Stat(gitDir); errors.Is(err, fs.ErrNotExist) {
 		log.Printf("[WARN] the git folder of %s is gone: %v", at, err)
 		return nil
 	}
@@ -358,12 +362,6 @@ func (s *servo) notePlace(id uuid.UUID, at, dir string) error {
 		return fmt.Errorf("note its place for git: %w", err)
 	}
 	return nil
-}
-
-// isGone reports whether err says that nothing is at a path, also when a file is
-// in the place of a folder above it, as the .git of a clone that is a file.
-func isGone(err error) bool {
-	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 }
 
 // shellQuote gives s as one word of a shell.
@@ -454,19 +452,20 @@ func (s *servo) correctNote(id uuid.UUID) error {
 		// A task with no repository has no note.
 		return nil
 	}
-	if _, err := os.Stat(gitDir); isGone(err) {
-		// The clone is away.
+	if _, err := os.Stat(gitDir); errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		// The clone is away, or one whose .git is a file is in its place.
 		return nil
 	}
 	name, sessions, err := noteOf(gitDir)
-	if err != nil && !isGone(err) {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("%s: %w", dir, err)
 	}
 	switch name {
 	case "", removePrefix + id.String():
 	case id.String():
-		// The note is right when a folder is there: git drops nothing then.
-		if _, err = os.Stat(filepath.Join(sessions, name, ".git")); !isGone(err) {
+		// The note is right when a folder is there: git drops nothing then. A
+		// folder that nobody can read is none for git too.
+		if _, err = os.Stat(filepath.Join(sessions, name, ".git")); err == nil {
 			return nil
 		}
 	default:
