@@ -152,6 +152,7 @@ func (s *servo) sweepTask(ctx context.Context, row taskRow) error {
 	case !info.IsDir():
 		return errors.New("a person put a link or a file in its place")
 	}
+	s.correctNote(row.task)
 	err = s.holdsNoWork(ctx, dir)
 	if err != nil {
 		return err
@@ -283,15 +284,17 @@ func (s *servo) settle(ctx context.Context, id uuid.UUID) error {
 // moveBack puts the folder of the task id back in its place. It does not use
 // git worktree move, which moves into a folder that is there, nor git worktree
 // repair, which writes into the folders of other tasks too. The note of git
-// changes only when the place is free, and before the rename, so after a kill
-// between them this runs again.
+// names the place only when it is free, and before the rename, so after a kill
+// between them this runs again. When the folder stays, the note names it where
+// it is: git drops the git data of a folder that is not at its note.
 func (s *servo) moveBack(id uuid.UUID) error {
 	dir, temp := s.taskPath(id), s.removing(id)
 	// A process of an old step can have made its folder again. This removes
 	// only an empty folder, and no file.
 	err := syscall.Rmdir(dir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("move it back from %s: something else is at %s: %w", temp, dir, err)
+		err = fmt.Errorf("move it back from %s: something else is at %s: %w", temp, dir, err)
+		return errors.Join(err, notePlace(temp, temp))
 	}
 	// A folder that lost its file .git is only a part, and stays there.
 	err = notePlace(temp, dir)
@@ -300,7 +303,6 @@ func (s *servo) moveBack(id uuid.UUID) error {
 	}
 	err = os.Rename(temp, dir)
 	if err != nil {
-		// Git drops the git data of a folder that is not at its note.
 		return errors.Join(fmt.Errorf("move it back from %s: %w", temp, err), notePlace(temp, temp))
 	}
 	return nil
@@ -308,7 +310,8 @@ func (s *servo) moveBack(id uuid.UUID) error {
 
 // notePlace writes into the git folder of the worktree at that its place is
 // dir, as git worktree repair does: the file gitdir holds the path of .git.
-// With no git folder, as after a delete of the clone, it only logs that.
+// With no git folder, as after a delete of the clone, it only logs that. A
+// broken file .git does not show that, and gives an error.
 func notePlace(at, dir string) error {
 	gitDir, err := gitDirOf(filepath.Join(at, ".git"))
 	if err != nil {
@@ -317,8 +320,15 @@ func notePlace(at, dir string) error {
 	note := filepath.Join(gitDir, "gitdir")
 	_, err = os.Stat(note)
 	if errors.Is(err, fs.ErrNotExist) {
-		log.Printf("[WARN] the git folder of %s is gone: %v", at, err)
-		return nil
+		if !namesWorktree(gitDir) {
+			return fmt.Errorf("the file .git of %s is broken", at)
+		}
+		// A git folder that lost only its note gets a new one.
+		_, err = os.Stat(gitDir)
+		if errors.Is(err, fs.ErrNotExist) {
+			log.Printf("[WARN] the git folder of %s is gone: %v", at, err)
+			return nil
+		}
 	}
 	if err != nil {
 		return fmt.Errorf("find the note of git on its place: %w", err)
@@ -333,6 +343,34 @@ func notePlace(at, dir string) error {
 		return fmt.Errorf("note its place for git: %w", err)
 	}
 	return nil
+}
+
+// namesWorktree reports whether gitDir is a whole path of the git folder of a
+// task: makeWorktree gives it a name that ends with a UUID.
+func namesWorktree(gitDir string) bool {
+	name := filepath.Base(gitDir)
+	_, err := uuid.Parse(name[max(0, len(name)-len(uuid.UUID{}.String())):])
+	return err == nil && filepath.Base(filepath.Dir(gitDir)) == "worktrees"
+}
+
+// correctNote corrects the note of git on the folder of the task id, which is
+// in its place, when the note still names the temporary one: the folder came
+// back while its clone was away, and the clone is here again.
+func (s *servo) correctNote(id uuid.UUID) {
+	dir := s.taskPath(id)
+	gitDir, err := gitDirOf(filepath.Join(dir, ".git"))
+	if err != nil || gitDir == "" {
+		// A task with no repository has no note.
+		return
+	}
+	b, err := os.ReadFile(filepath.Join(gitDir, "gitdir"))
+	if err != nil || filepath.Base(filepath.Dir(string(b))) != removePrefix+id.String() {
+		// The clone is still away, or the note is right.
+		return
+	}
+	if err = notePlace(dir, dir); err != nil {
+		log.Printf("[WARN] correct the note of git on %s: %v", dir, err)
+	}
 }
 
 // replaceFile gives the file path the content text. A full disk or a power

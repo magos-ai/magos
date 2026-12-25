@@ -484,6 +484,57 @@ func TestServo_settle_moveFails(t *testing.T) {
 	assert.Equal(t, "work", gitOf(t, folderOf(t, s, stepIn(*m.Task, *m.Clone))).git("branch", "--show-current"))
 }
 
+// A kill in the move of git, or in the move back, leaves a note that names the
+// place of the folder while the folder is not there.
+func TestServo_settle_correctsTheNote(t *testing.T) {
+	_, s, m := finishedShop(t)
+	dir, temp := s.taskPath(*m.Task), s.removing(*m.Task)
+	gitOf(t, dir).git("switch", "-q", "-c", "work")
+	require.NoError(t, os.Rename(dir, temp))
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "cache"), 0o700))
+	require.ErrorContains(t, s.settleTask(t.Context(), *m.Task), "something else is at "+dir)
+	pruneClone(t, s, m)
+	require.NoError(t, os.RemoveAll(dir))
+	assert.Equal(t, "work", gitOf(t, folderOf(t, s, stepIn(*m.Task, *m.Clone))).git("branch", "--show-current"))
+}
+
+// A broken file .git does not show that the git folder is gone: the folder
+// stays, and git keeps its data.
+func TestServo_settle_brokenGitFile(t *testing.T) {
+	for _, row := range []struct {
+		name string
+		keep int // the bytes of the file that stay, from its end when below 0
+	}{
+		{"an empty file", 0},
+		{"a file cut in the path", -5},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			s, m, temp := stoppedRemoval(t)
+			file := filepath.Join(temp, ".git")
+			whole, err := os.ReadFile(file)
+			require.NoError(t, err)
+			keep := row.keep
+			if keep < 0 {
+				keep += len(whole)
+			}
+			write(t, file, string(whole[:keep]))
+			require.ErrorContains(t, s.settleTask(t.Context(), *m.Task), "move it back from "+temp)
+			pruneClone(t, s, m)
+			write(t, file, string(whole))
+			assert.Equal(t, "work", gitOf(t, folderOf(t, s, stepIn(*m.Task, *m.Clone))).git("branch", "--show-current"))
+		})
+	}
+}
+
+// Git drops the git data of a folder with no note, so a lost note comes back.
+func TestServo_settle_lostNote(t *testing.T) {
+	s, m, temp := stoppedRemoval(t)
+	require.NoError(t, os.Remove(filepath.Join(gitOf(t, temp).git("rev-parse", "--absolute-git-dir"), "gitdir")))
+	require.NoError(t, s.settleTask(t.Context(), *m.Task))
+	pruneClone(t, s, m)
+	assert.Equal(t, "work", gitOf(t, folderOf(t, s, stepIn(*m.Task, *m.Clone))).git("branch", "--show-current"))
+}
+
 // A person can delete the clone: the files of the task still come back.
 func TestServo_sweep_movesBackWithNoClone(t *testing.T) {
 	s, m, temp := stoppedRemoval(t)
@@ -496,6 +547,34 @@ func TestServo_sweep_movesBackWithNoClone(t *testing.T) {
 	assert.FileExists(t, filepath.Join(s.taskPath(*m.Task), "README.md"))
 	assert.Equal(t, 1, logs.count("[WARN] the git folder of "+temp+" is gone"))
 	assert.Equal(t, s.taskPath(*m.Task), folderOf(t, s, stepIn(*m.Task, *m.Clone)), "the next step")
+}
+
+// A person can put the clone back after the folder came back without it: the
+// next step and the next sweep correct the note of git.
+func TestServo_correctNote(t *testing.T) {
+	for _, row := range []struct {
+		name string
+		do   func(t *testing.T, s *servo, m protocol.Start)
+	}{
+		{"the next step", func(t *testing.T, s *servo, m protocol.Start) { folderOf(t, s, stepIn(*m.Task, *m.Clone)) }},
+		{"the next sweep", func(t *testing.T, s *servo, m protocol.Start) {
+			write(t, filepath.Join(s.taskPath(*m.Task), "new.txt"), "a file that keeps the folder")
+			s.sweep(t.Context())
+		}},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			s, m, _ := stoppedRemoval(t)
+			task, _, err := s.store.task(*m.Task)
+			require.NoError(t, err)
+			clone, away := s.clonePath(task), filepath.Join(t.TempDir(), "away")
+			require.NoError(t, os.Rename(clone, away))
+			require.NoError(t, s.settleTask(t.Context(), *m.Task))
+			require.NoError(t, os.Rename(away, clone))
+			row.do(t, s, m)
+			pruneClone(t, s, m)
+			assert.Equal(t, "work", gitOf(t, s.taskPath(*m.Task)).git("branch", "--show-current"))
+		})
+	}
 }
 
 // A write in place can leave an empty note, and git then drops the git data. A

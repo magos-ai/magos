@@ -76,6 +76,7 @@ func (s *servo) taskDir(ctx context.Context, m protocol.Start) (string, error) {
 func (s *servo) bringBack(ctx context.Context, row taskRow) error {
 	// Most steps find none, and wait for no git of another task.
 	if _, err := os.Lstat(s.removing(row.task)); errors.Is(err, fs.ErrNotExist) {
+		s.correctNote(row.task)
 		return nil
 	}
 	unlock, err := s.lockKey(ctx, cloneKey(row.connector, row.repository))
