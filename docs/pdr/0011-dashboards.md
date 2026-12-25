@@ -6,14 +6,18 @@
 
 ## Updates
 
+- 2026-12-25 #20: Decision. Was: "The view language is chosen by research (#20)." and no line on a refresh.
+- 2026-12-25 #20: Rests on, Revisit when, Options considered and Links. Was: "The research of #20 chooses the view language.", and no options.
 - 2026-12-06 #109: Decision, a new line for the screens of each agent. Was: no line.
 - 2026-12-06 #109: Decision, the agents, and the title. Was: the title "The workspace's agent assembles its dashboard from primitives", "the workspace's agent assembles it from primitives" and "The workspace's agent sets the hints above the input field".
 
 ## Decision
 
 - Nothing on a dashboard is hard-coded: the agent that keeps it
-  assembles it from primitives. The view language is chosen by
-  research (#20).
+  assembles it from primitives. It describes them in A2UI, an open
+  standard, with a catalog of Magos, which the apps draw as native views
+  (ADR 0020).
+- A dashboard refreshes with new data and no model.
 - The same language draws a card inside a chat answer, and a card can
   be pinned to the dashboard (#20).
 - Each agent, not only the main agent, keeps screens: dashboards that
@@ -29,11 +33,24 @@
 
 - The owner's choice on 2026-11-26 (#40), and on 2026-12-06 for the
   screens of each agent (PDR 0024).
+- The owner's choice on 2026-12-25 (#20), after a test of four ways on
+  one task board, on the Mac and in the simulator of an iPhone
+  (ADR 0020). The owner asked that the dashboards work on iOS.
 
 ## Revisit when
 
-The research of #20 chooses the view language.
+An agent needs a screen that the catalog cannot draw, and a new
+component is not the answer; or A2UI stops its Swift renderer.
+
+## Options considered
+
+- A view language of our own: dropped on 2026-12-25 (#20), because the
+  cheap model made the most errors in it, and all its parts are ours to
+  write.
+- HTML in a web view, as in an MCP App: dropped on 2026-12-25 (#20) for
+  dashboards and cards, because each screen is then a web page with a
+  look of its own.
 
 ## Links
 
-PDR 0010, PDR 0014, PDR 0024, PDR 0026, #20, #50, #109
+ADR 0020, PDR 0010, PDR 0014, PDR 0024, PDR 0026, #20, #50, #109
