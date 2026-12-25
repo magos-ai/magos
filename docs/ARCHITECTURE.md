@@ -216,7 +216,10 @@ that touches `servo.db` (ADR 0018). Both open their file through
   standard `log`, with the level first in the text: `[INFO]`, `[WARN]`
   or `[ERROR]`. `main.go` sets it up with lgr, which adds the time and
   writes to stderr, or to the file `log` of the data folder with
-  `--log`.
+  `--log`. The Mac app logs to the unified log through `Logger`, with
+  its bundle id as the subsystem, at `.notice` or higher: macOS keeps
+  no lower level by default. It logs ids and errors, never the text of
+  a thread or of a question.
 - **The control protocol** (ADR 0003). A message is one JSON object a
   line, at most 16 MiB. A side never sends a longer line, and closes
   the connection on one. The two sides of a connection must have the

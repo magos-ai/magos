@@ -1,6 +1,7 @@
 import AppKit
 import MagosProtocol
 import UserNotifications
+import os
 
 /// Posts one notification for each question of a waiting session, and takes
 /// it away when the session no longer waits on it. `Notices` decides; this
@@ -8,6 +9,8 @@ import UserNotifications
 @MainActor
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
   private static let key = "notifiedQuestions"
+  private nonisolated static let log = Logger(
+    subsystem: "dev.kalinichenko.magos", category: "notifications")
   private let store: SessionStore
   private let center = UNUserNotificationCenter.current()
   private var notices = Notices(
@@ -25,7 +28,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
     // The Dock badge shows only when the person allows badges too.
     Task {
-      _ = try? await center.requestAuthorization(options: [.alert, .badge])
+      do {
+        _ = try await center.requestAuthorization(options: [.alert, .badge])
+      } catch {
+        Self.log.error(
+          "The request to allow notifications failed: \(error, privacy: .public)")
+      }
       await refresh()
     }
     NotificationCenter.default.addObserver(
@@ -49,6 +57,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
     for (question, session) in actions.post {
       post(question, of: session)
+    }
+    for id in actions.skipped {
+      Self.log.notice(
+        "Question \(id, privacy: .public) not posted: notifications are not allowed.")
     }
     remove(actions.remove)
     save()
@@ -75,6 +87,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     let id = question.id.uuidString
     center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) {
       [weak self] error in
+      if let error {
+        Self.log.error(
+          "Question \(id, privacy: .public) not posted: \(error, privacy: .public)")
+      } else {
+        Self.log.notice("Question \(id, privacy: .public) posted.")
+      }
       let failed = error != nil
       Task { @MainActor in
         guard let self else { return }

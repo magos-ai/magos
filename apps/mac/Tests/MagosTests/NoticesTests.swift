@@ -96,3 +96,15 @@ private func posted(_ actions: Notices.Actions) -> [UUID] {
   #expect(notices.update(done).remove.isEmpty)
   #expect(notices.posted.isEmpty)
 }
+
+/// A read that finds notifications not allowed names the questions that get
+/// none; an entry after it names none, so the log gets no line for each entry.
+@Test func aReadThatIsNotAllowedNamesTheSkippedQuestions() {
+  var notices = Notices(posted: [])
+  #expect(notices.read(allowed: false).skipped.isEmpty)
+  #expect(notices.update(overview(.waiting)).skipped.isEmpty)
+  #expect(notices.read(allowed: false).skipped == [question.id.uuidString])
+  #expect(notices.update(overview(.waiting)).skipped.isEmpty)
+  #expect(notices.read(allowed: true).skipped.isEmpty)
+  #expect(notices.read(allowed: false).skipped.isEmpty)
+}

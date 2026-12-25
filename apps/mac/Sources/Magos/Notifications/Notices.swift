@@ -7,6 +7,9 @@ struct Notices {
   struct Actions {
     var post: [(question: Question, session: Session)] = []
     var remove: Set<String> = []
+    /// The questions that wait and get no notification, as the person does
+    /// not allow them.
+    var skipped: Set<String> = []
     /// Read the settings, and give the answer to `read(allowed:)`.
     var read = false
   }
@@ -44,7 +47,12 @@ struct Notices {
   /// The answer of a read of the settings.
   mutating func read(allowed: Bool) -> Actions {
     self.allowed = allowed
-    return decide()
+    var actions = decide()
+    if !allowed {
+      actions.skipped = Set(waiting.flatMap { $0.questions.map(\.id.uuidString) })
+        .subtracting(posted)
+    }
+    return actions
   }
 
   /// A post failed, as when the person turned notifications off after the
