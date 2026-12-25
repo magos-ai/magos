@@ -126,6 +126,13 @@ func TestServo_sweep_keeps(t *testing.T) {
 			nested(t, bare, dir)
 			write(t, filepath.Join(dir, "cache", "nested", ".git"), "gitdir: "+bare)
 		}},
+		{"a nested worktree of a submodule with its name whose file .git is cut", func(t *testing.T, s *servo, _ protocol.Start, dir string) {
+			bare := filepath.Join(t.TempDir(), "lib.git")
+			gitOf(t, dir).git("clone", "-q", "--bare", filepath.Join(s.cfg.Dir, "repos", "acme-git", "acme", "shop"), bare)
+			nested(t, bare, dir)
+			gitOf(t, dir).git("config", "--file", filepath.Join(bare, "config"), "core.worktree", "/x/nested")
+			write(t, filepath.Join(dir, "cache", "nested", ".git"), "gitdir: "+bare)
+		}},
 		{"a changed file that git is told to take as unchanged", func(t *testing.T, _ *servo, _ protocol.Start, dir string) {
 			gitOf(t, dir).git("update-index", "--assume-unchanged", "README.md")
 			write(t, filepath.Join(dir, "README.md"), "# new\n")
@@ -163,7 +170,9 @@ func TestServo_sweep_ignoresClones(t *testing.T) {
 	in.git("clone", "-q", "--separate-git-dir", filepath.Join(dir, "cache", "git"), repo.url, "cache/module")
 	// JGit and an old libgit2 end the file with no new line, and name the
 	// folder in the config.
-	in.git("-C", "cache/module", "config", "core.worktree", filepath.Join(dir, "cache", "module"))
+	place, err := filepath.EvalSymlinks(dir)
+	require.NoError(t, err)
+	in.git("-C", "cache/module", "config", "core.worktree", filepath.Join(place, "cache", "module"))
 	module := filepath.Join(dir, "cache", "module", ".git")
 	b, err := os.ReadFile(module)
 	require.NoError(t, err)
@@ -702,6 +711,21 @@ func TestServo_settle_gitFileOfAnotherTask(t *testing.T) {
 	require.ErrorContains(t, s.settleTask(t.Context(), *m.Task), "is that of the folder "+other.Task.String())
 	pruneClone(t, s, m)
 	gitOf(t, dir).git("status")
+}
+
+// A Servo on a copy of the data folder leaves the notes of the first one: the
+// files .git of the copy still name its clone.
+func TestServo_settle_copiedDataFolder(t *testing.T) {
+	s, m, temp := stoppedRemoval(t)
+	away := filepath.Join(t.TempDir(), "copy")
+	require.NoError(t, exec.Command("cp", "-R", s.cfg.Dir, away).Run())
+	first := s.cfg.Dir
+	s.cfg.Dir = away
+	require.ErrorContains(t, s.settleTask(t.Context(), *m.Task), "is that of the folder ")
+	s.cfg.Dir = first
+	require.NoError(t, os.RemoveAll(away))
+	pruneClone(t, s, m)
+	assert.Equal(t, "work", gitOf(t, temp).git("branch", "--show-current"))
 }
 
 // A copy of the folder at its place is not the one that git knows.
