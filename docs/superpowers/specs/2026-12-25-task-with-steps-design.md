@@ -168,7 +168,7 @@ For the folder of a repository:
   | The steps | The task |
   |---|---|
   | The task is paused, and each step has ended or is paused | paused |
-  | One has an open question and has not ended | `waiting` |
+  | One waits with an open question and has not ended | `waiting` |
   | One is `starting` or `working` | `working` |
   | The last one started is `failed` or `lost` | that status |
   | One is `waiting` | `waiting` |
@@ -362,7 +362,8 @@ setting can change while it is away. It removes a folder when all hold:
 
 - its task is not paused (`pausedTasks`): a paused task keeps its folder
   for any time, also with no step that runs. The days count again from the
-  end of the pause, which `servo.db` holds, so also when the Servo was away;
+  end of the pause, which `servo.db` holds. A pause that starts and ends while the Servo is
+  away does not count;
 - each session in it has ended, for the days of the setting. The time starts
   in the transaction that ends its last session, for any cause, as a stop
   or a failure, or that drops the runs at a welcome of another core;
