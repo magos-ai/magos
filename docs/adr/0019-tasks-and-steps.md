@@ -140,6 +140,11 @@ Bad:
   of its repository stop working, and commits with no push are lost.
 - A task whose steps nobody ends keeps its folder. So does a task with a
   submodule that was checked out: git refuses to move it.
+- A folder whose removal is called off stays at its temporary name, and
+  each step fails, when the git folder of the clone is not in `repos` and
+  the note of git does not name this data folder. A copy of the data
+  folder can share that note, so the person decides: the error gives the
+  command.
 - A folder takes the space of its build for as long as the setting keeps
   it. Files that git ignores go with the folder.
 - Two steps that write at once in one folder can overwrite each other.

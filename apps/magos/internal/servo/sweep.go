@@ -89,7 +89,9 @@ func (s *servo) sweep(ctx context.Context) {
 			continue
 		}
 		if !ok {
-			s.correctNote(id)
+			if cerr := s.correctNote(id); cerr != nil {
+				log.Printf("[WARN] %v", cerr)
+			}
 			continue
 		}
 		if serr := s.settleTask(ctx, id); serr != nil && ctx.Err() == nil {
@@ -341,8 +343,9 @@ func (s *servo) notePlace(id uuid.UUID, at, dir string) error {
 		return nil
 	}
 	if !s.ownNote(gitDir, sessions) {
-		return fmt.Errorf("the git folder %s can be that of a copy of this data folder: if there is none, run git -C '%s' worktree repair '%s'",
-			gitDir, at, at)
+		// Not a git worktree repair: it writes into the folders of other tasks too.
+		return fmt.Errorf("%s and a copy of it in another data folder can share the git folder %s: to give it to this one, run echo %s > %s",
+			at, gitDir, shellQuote(filepath.Join(at, ".git")), shellQuote(filepath.Join(gitDir, "gitdir")))
 	}
 	// Git writes a path with no link in it.
 	parent, err := filepath.EvalSymlinks(filepath.Dir(dir))
@@ -354,6 +357,11 @@ func (s *servo) notePlace(id uuid.UUID, at, dir string) error {
 		return fmt.Errorf("note its place for git: %w", err)
 	}
 	return nil
+}
+
+// shellQuote gives s as one word of a shell.
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // ownNote reports whether the note of git in gitDir, which names a folder of
@@ -424,33 +432,35 @@ func ownGitDir(gitDir string, id uuid.UUID) bool {
 // in its place, when the note is broken or names a temporary place: the folder
 // came back while its clone was away, or a git was killed in its move. It needs
 // no lock: only the sweep takes a folder away, each other move of it ends with
-// the same note, and git moves no folder whose note is wrong.
-func (s *servo) correctNote(id uuid.UUID) {
+// the same note, and git moves no folder whose note is wrong. The error says why
+// a wrong note stays.
+func (s *servo) correctNote(id uuid.UUID) error {
 	if _, err := os.Lstat(s.removing(id)); !errors.Is(err, fs.ErrNotExist) {
 		// The note names that one, and another folder is in its place.
-		return
+		return nil
 	}
 	dir := s.taskPath(id)
-	gitDir, err := gitDirOf(filepath.Join(dir, ".git"))
-	if err != nil || !ownGitDir(gitDir, id) {
+	// A broken file .git gives "", which names no git folder of the task.
+	gitDir, _ := gitDirOf(filepath.Join(dir, ".git"))
+	if !ownGitDir(gitDir, id) {
 		// A task with no repository has no note.
-		return
+		return nil
 	}
-	if _, err = os.Stat(gitDir); err != nil {
+	if _, err := os.Stat(gitDir); errors.Is(err, fs.ErrNotExist) {
 		// The clone is away.
-		return
+		return nil
 	}
 	name, _, err := noteOf(gitDir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		log.Printf("[WARN] %s: %v", dir, err)
-		return
+		return fmt.Errorf("%s: %w", dir, err)
 	}
 	if name != "" && name != removePrefix+id.String() {
-		return
+		return nil
 	}
 	if err = s.notePlace(id, dir, dir); err != nil {
-		log.Printf("[WARN] correct the note of git on %s: %v", dir, err)
+		return fmt.Errorf("correct the note of git on %s: %w", dir, err)
 	}
+	return nil
 }
 
 // replaceFile gives the file path the content text. A full disk or a power

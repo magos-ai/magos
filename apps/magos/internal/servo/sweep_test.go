@@ -650,7 +650,7 @@ func TestServo_correctNote_copyInAnotherTask(t *testing.T) {
 	require.NoError(t, exec.Command("cp", "-R", temp, s.taskPath(other)).Run())
 	for _, text := range []string{"", "/x", filepath.Join(s.cfg.Dir, "sessions", tempPrefix+"1", ".git") + "\n"} {
 		write(t, note, text)
-		s.correctNote(other)
+		require.NoError(t, s.correctNote(other))
 		b, err := os.ReadFile(note)
 		require.NoError(t, err)
 		assert.Equal(t, text, string(b), "the note after a look at the copy")
@@ -756,7 +756,7 @@ func TestServo_settle_unusualClone(t *testing.T) {
 	for _, clone := range unusualClones {
 		for _, row := range []struct {
 			name    string
-			unknown bool // nobody can tell whose the note is: only a repair of the person brings the folder back
+			unknown bool // nobody can tell whose the note is: only the person can give it to the folder
 			do      func(t *testing.T, s *servo, m protocol.Start, note string)
 		}{
 			{"a removal that stopped", false, func(*testing.T, *servo, protocol.Start, string) {}},
@@ -776,7 +776,7 @@ func TestServo_settle_unusualClone(t *testing.T) {
 			{"an empty note", true, func(t *testing.T, _ *servo, _ protocol.Start, note string) { write(t, note, "") }},
 			// A copy looks the same while the first data folder is away.
 			{"a data folder that a person moved", true, func(t *testing.T, s *servo, _ protocol.Start, _ string) {
-				away := filepath.Join(t.TempDir(), "data")
+				away := filepath.Join(t.TempDir(), "a person's data")
 				require.NoError(t, os.Rename(s.cfg.Dir, away))
 				s.cfg.Dir = away
 			}},
@@ -785,9 +785,7 @@ func TestServo_settle_unusualClone(t *testing.T) {
 				s, m, note := unusualRemoval(t, clone.do)
 				row.do(t, s, m, note)
 				if row.unknown {
-					keepsNote(t, s, m, note)
-					temp := s.removing(*m.Task)
-					gitOf(t, temp).git("worktree", "repair", temp)
+					giveNote(t, keepsNote(t, s, m, note))
 				}
 				dir := folderOf(t, s, stepIn(*m.Task, *m.Clone))
 				gitOf(t, dir).git("worktree", "prune", "--expire=now")
@@ -801,6 +799,24 @@ func TestServo_settle_unusualClone(t *testing.T) {
 	}
 }
 
+// A step does not run on a wrong note that nobody can correct: a prune in it
+// would drop the git data of its folder.
+func TestServo_taskDir_unknownNote(t *testing.T) {
+	for _, clone := range unusualClones {
+		t.Run(clone.name, func(t *testing.T) {
+			s, m, note := unusualRemoval(t, clone.do)
+			require.NoError(t, s.settleTask(t.Context(), *m.Task))
+			write(t, note, "/old/sessions/"+removePrefix+m.Task.String()+"/.git\n")
+			_, err := s.taskDir(t.Context(), stepIn(*m.Task, *m.Clone))
+			require.Error(t, err)
+			giveNote(t, err)
+			dir := folderOf(t, s, stepIn(*m.Task, *m.Clone))
+			gitOf(t, dir).git("worktree", "prune", "--expire=now")
+			assert.Equal(t, "work", gitOf(t, dir).git("branch", "--show-current"))
+		})
+	}
+}
+
 // copied moves s to a copy of its data folder, and checks that the end of the
 // removal there leaves note, which is on the folder of the first one.
 func copied(t *testing.T, s *servo, m protocol.Start, note string) {
@@ -808,18 +824,29 @@ func copied(t *testing.T, s *servo, m protocol.Start, note string) {
 	away := filepath.Join(t.TempDir(), "copy")
 	require.NoError(t, exec.Command("cp", "-R", s.cfg.Dir, away).Run())
 	s.cfg.Dir = away
-	keepsNote(t, s, m, note)
+	require.Error(t, keepsNote(t, s, m, note))
 }
 
-// keepsNote checks that the end of the removal fails, and leaves note.
-func keepsNote(t *testing.T, s *servo, m protocol.Start, note string) {
+// giveNote runs the command that ends the text of err, as a person does.
+func giveNote(t *testing.T, err error) {
+	t.Helper()
+	_, command, ok := strings.Cut(err.Error(), "to give it to this one, run ")
+	require.True(t, ok, "a command in %v", err)
+	require.NoError(t, exec.Command("sh", "-c", command).Run())
+}
+
+// keepsNote checks that the end of the removal fails, and leaves note. It gives
+// the error.
+func keepsNote(t *testing.T, s *servo, m protocol.Start, note string) error {
 	t.Helper()
 	before, err := os.ReadFile(note)
 	require.NoError(t, err)
-	require.ErrorContains(t, s.settleTask(t.Context(), *m.Task), "can be that of a copy of this data folder")
+	refused := s.settleTask(t.Context(), *m.Task)
+	require.ErrorContains(t, refused, "a copy of it in another data folder can share the git folder")
 	after, err := os.ReadFile(note)
 	require.NoError(t, err)
 	assert.Equal(t, string(before), string(after))
+	return refused
 }
 
 // A Servo on a copy of the data folder leaves the notes of the first one, also a
