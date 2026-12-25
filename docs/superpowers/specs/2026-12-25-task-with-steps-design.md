@@ -387,7 +387,7 @@ setting can change while it is away. It removes a folder when all hold:
 
 It moves the folder to `sessions/.remove-<task id>` with `git worktree
 move`, so that nothing that names its path writes into it any more, and
-asks git for work once more there. Then it notes the removal in the row,
+checks it once more there. Then it notes the removal in the row,
 under the lock that a step, a pause and a setting take too: when one of
 them came first, or git shows work, the folder moves back. Only a process
 that already works inside the folder can still write there after the last
@@ -397,7 +397,10 @@ worktree from the list of git. It never runs `git worktree prune`, which
 drops the git data of each folder that a person moved. The row decides
 after a kill too: the next look, or the next step of the task, moves the
 folder back when the row has no mark, and the next look removes the rest
-when it has one.
+when it has one. The folder moves back with a plain rename: `git worktree
+move` puts it inside a folder that a process made in its place. A folder
+with files in that place stops the move, and the next step fails with both
+paths.
 `git worktree remove` can stop half way and leave a folder that is no
 repository. When git refuses the move, the folder stays, and the log gets
 one line. The commits and the branch stay in the clone.

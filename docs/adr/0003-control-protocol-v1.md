@@ -138,7 +138,9 @@ v1.
   - `alreadyDone`: the log holds the id. A dispatch gets its session
     again. For an add of ADR 0009, the table of its kind holds the id.
     For `removeGrant`, the grant is removed already. For `changeGrant`,
-    the grant has that hint already.
+    the grant has that hint already. For `changeSettings`, the table of
+    the settings holds the id, and another client can have changed them
+    since: the client keeps the value of the welcome.
   - `alreadyAnswered`: the question has an answer.
   - `refused`: the core cannot take the command now. It stores nothing,
     and the result gives the reason. So the same id can be done later.

@@ -95,6 +95,13 @@ func TestServo_sweep_keeps(t *testing.T) {
 			require.NoError(t, os.Mkdir(filepath.Join(dir, "cache"), 0o700))
 			write(t, filepath.Join(dir, "cache", ".git"), "gitdir: "+filepath.Join(dir, "none")+"\n")
 		}},
+		{"a nested worktree whose file .git is a link", func(t *testing.T, _ *servo, _ protocol.Start, dir string) {
+			nested(t, dir, dir)
+			in := filepath.Join(dir, "cache", "nested")
+			gitDir := gitOf(t, in).git("rev-parse", "--absolute-git-dir")
+			require.NoError(t, os.Remove(filepath.Join(in, ".git")))
+			require.NoError(t, os.Symlink(gitDir, filepath.Join(in, ".git")))
+		}},
 		{"a nested worktree whose git folder nobody can read", func(t *testing.T, _ *servo, _ protocol.Start, dir string) {
 			nested(t, dir, dir)
 			gitDir := gitOf(t, filepath.Join(dir, "cache", "nested")).git("rev-parse", "--absolute-git-dir")
@@ -312,6 +319,8 @@ func TestServo_sweep_changeMeanwhile(t *testing.T) {
 	}{
 		{"a saved file", move, nil, false, "echo new > '%dir/README.md'", "new\n"},
 		{"a commit", move, nil, false, "(cd '%dir' && " + commit + ")", "new\n"},
+		{"a nested worktree", move, nil, false, "(cd '%dir' && '%s' worktree add -q --detach cache/nested)", "# shop\n"},
+		{"an empty folder in its place", status, nil, false, "echo new > README.md; mkdir '%dir'", "new\n"},
 		{"a commit between the last checks", status, nil, false, commit, "new\n"},
 		{"a pause", move, func(_ *testing.T, s *servo, m protocol.Start) { s.setPausedTasks([]uuid.UUID{*m.Task}) }, false, "", "# shop\n"},
 		{"always", move, func(_ *testing.T, s *servo, _ protocol.Start) { s.settings(&protocol.Settings{}) }, false, "", "# shop\n"},
@@ -371,24 +380,28 @@ func dirThere(path string) bool {
 	return err == nil
 }
 
+// stoppedRemoval gives a finished task on the branch work whose Servo was
+// killed after the move of its folder, and the temporary place of the folder.
+func stoppedRemoval(t *testing.T) (*servo, protocol.Start, string) {
+	t.Helper()
+	_, s, m := finishedShop(t)
+	dir := s.taskPath(*m.Task)
+	gitOf(t, dir).git("switch", "-q", "-c", "work")
+	temp := filepath.Join(filepath.Dir(dir), ".remove-"+m.Task.String())
+	gitOf(t, filepath.Join(s.cfg.Dir, "repos", "acme-git", "acme", "shop")).git("worktree", "move", dir, temp)
+	require.NoError(t, makeDataFolders(s.cfg.Dir))
+	return s, m, temp
+}
+
 // A Servo that was killed in a removal leaves the folder at its temporary name.
 // Before the mark of the row, the folder comes back; after it, the rest goes.
 func TestServo_sweep_afterAKill(t *testing.T) {
-	setup := func(t *testing.T) (*servo, protocol.Start, string) {
-		_, s, m := finishedShop(t)
-		dir := s.taskPath(*m.Task)
-		gitOf(t, dir).git("switch", "-q", "-c", "work")
-		temp := filepath.Join(filepath.Dir(dir), ".remove-"+m.Task.String())
-		gitOf(t, filepath.Join(s.cfg.Dir, "repos", "acme-git", "acme", "shop")).git("worktree", "move", dir, temp)
-		require.NoError(t, makeDataFolders(s.cfg.Dir))
-		return s, m, temp
-	}
 	t.Run("the next step", func(t *testing.T) {
-		s, m, _ := setup(t)
+		s, m, _ := stoppedRemoval(t)
 		assert.Equal(t, "work", gitOf(t, folderOf(t, s, stepIn(*m.Task, *m.Clone))).git("branch", "--show-current"))
 	})
 	t.Run("the next sweep", func(t *testing.T) {
-		s, m, temp := setup(t)
+		s, m, temp := stoppedRemoval(t)
 		s.keepDays = new(int64(0))
 		s.sweep(t.Context())
 		assert.NoDirExists(t, temp)
@@ -396,7 +409,7 @@ func TestServo_sweep_afterAKill(t *testing.T) {
 	})
 	for _, half := range []bool{false, true} {
 		t.Run(fmt.Sprintf("after the mark, half gone %v", half), func(t *testing.T) {
-			s, m, temp := setup(t)
+			s, m, temp := stoppedRemoval(t)
 			row, _, err := s.store.task(*m.Task)
 			require.NoError(t, err)
 			row.removed = 7
@@ -410,4 +423,75 @@ func TestServo_sweep_afterAKill(t *testing.T) {
 			gitOf(t, folderOf(t, s, stepIn(uuid.NewV7(), *m.Clone))).git("switch", "-q", "work")
 		})
 	}
+}
+
+// A step that came after the list of the finished tasks works in its folder:
+// the sweep never moves it.
+func TestServo_sweepTask_afterAStart(t *testing.T) {
+	_, s, m := finishedShop(t)
+	row, _, err := s.store.task(*m.Task)
+	require.NoError(t, err)
+	addRun(t, s, run{start: stepIn(*m.Task, *m.Clone)})
+	beforeAnyGit := captureGit(t)
+	require.NoError(t, s.sweepTask(t.Context(), row))
+	assert.NoFileExists(t, beforeAnyGit, "a git of the sweep")
+}
+
+// captureGit puts a git first on the PATH that makes the file it gives.
+func captureGit(t *testing.T) string {
+	t.Helper()
+	bin := t.TempDir()
+	ran := filepath.Join(bin, "ran")
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\ntouch '"+ran+"'\n"), 0o600))
+	require.NoError(t, exec.Command("chmod", "700", filepath.Join(bin, "git")).Run())
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	return ran
+}
+
+// A process of an old step can make the folder again at its path while the
+// removal holds it. No step runs in that one, and the real one stays whole.
+func TestServo_sweep_folderInTheWay(t *testing.T) {
+	s, m, temp := stoppedRemoval(t)
+	dir := s.taskPath(*m.Task)
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "cache"), 0o700))
+	next := stepIn(*m.Task, *m.Clone)
+	_, err := s.sessionDir(t.Context(), next.Session, next)
+	require.ErrorContains(t, err, "move it back from "+temp)
+	s.sweep(t.Context())
+	assert.FileExists(t, filepath.Join(temp, "README.md"))
+	require.NoError(t, os.RemoveAll(dir))
+	assert.FileExists(t, filepath.Join(folderOf(t, s, next), "README.md"))
+}
+
+// Git can move the folder and then fail to note its new place.
+func TestServo_sweep_halfAMove(t *testing.T) {
+	_, s, m := finishedShop(t)
+	dir := s.taskPath(*m.Task)
+	require.NoError(t, os.Rename(dir, s.removing(*m.Task)))
+	assert.Equal(t, dir, folderOf(t, s, stepIn(*m.Task, *m.Clone)))
+	s.sweep(t.Context())
+	assert.NoDirExists(t, dir, "git knows the folder at its place")
+}
+
+// With no servo.db the folder still comes back, not a second one.
+func TestServo_taskDir_stoppedRemovalWithNoRow(t *testing.T) {
+	s, m, _ := stoppedRemoval(t)
+	_, err := s.store.db.Exec(`DELETE FROM tasks`)
+	require.NoError(t, err)
+	assert.Equal(t, "work", gitOf(t, folderOf(t, s, stepIn(*m.Task, *m.Clone))).git("branch", "--show-current"))
+}
+
+// The end of the connection leaves no half of the end of a removal.
+func TestServo_settle_connectionEnds(t *testing.T) {
+	s, m, temp := stoppedRemoval(t)
+	row, _, err := s.store.task(*m.Task)
+	require.NoError(t, err)
+	row.removed = 7
+	require.NoError(t, s.store.saveTask(row))
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	require.NoError(t, s.settle(ctx, *m.Task))
+	assert.NoDirExists(t, temp)
+	list := gitOf(t, s.clonePath(row)).git("worktree", "list", "--porcelain")
+	assert.NotContains(t, list, removePrefix)
 }

@@ -111,8 +111,8 @@ the Servo.
   on a branch, or at a commit that a branch holds. A file whose changes
   git is told to hide keeps it too. Else it stays, and
   the log says why. The commits and the branch stay in the clone. The
-  folder moves to a temporary name first. There git checks it once more,
-  and then the row of the task gets its mark, unless a step, a pause or a
+  folder moves to a temporary name first. There the Servo checks it once
+  more, and then the row of the task gets its mark, unless a step, a pause or a
   new setting came first. With no mark the folder moves back, with one
   its files go, also after a kill, so a later step finds no half folder.
   `git worktree remove` deletes in place, and can leave one.

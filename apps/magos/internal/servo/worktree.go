@@ -41,16 +41,14 @@ func (s *servo) taskDir(ctx context.Context, m protocol.Start) (string, error) {
 	if row.removed > 0 {
 		return "", errors.New(removedText(row.removed))
 	}
+	// A removal that stopped on its way can hold the folder, also when another
+	// one is in its place.
+	err = s.bringBack(ctx, row)
+	if err != nil {
+		return "", err
+	}
 	dir := s.taskPath(*m.Task)
 	_, err = os.Stat(dir)
-	if found && errors.Is(err, fs.ErrNotExist) {
-		// A removal that stopped on its way can hold it.
-		err = s.bringBack(ctx, row)
-		if err != nil {
-			return "", err
-		}
-		_, err = os.Stat(dir)
-	}
 	switch gone := errors.Is(err, fs.ErrNotExist); {
 	case gone && found:
 		return "", fmt.Errorf("the folder %s of the task is gone", dir)

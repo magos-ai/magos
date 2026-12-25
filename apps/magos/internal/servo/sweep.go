@@ -132,6 +132,14 @@ func (s *servo) sweepTask(ctx context.Context, row taskRow) error {
 		return err
 	}
 	defer unlock()
+	// A step can have come since the sweep read its list: it holds its run
+	// before it takes the lock.
+	s.mu.Lock()
+	rows, _, err := s.finished()
+	s.mu.Unlock()
+	if err != nil || !slices.ContainsFunc(rows, func(r taskRow) bool { return r.task == row.task }) {
+		return err
+	}
 	dir, temp := s.taskPath(row.task), s.removing(row.task)
 	if _, err = os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
 		// Someone else removed it: the next step says that it is gone.
@@ -141,22 +149,28 @@ func (s *servo) sweepTask(ctx context.Context, row taskRow) error {
 	if err != nil {
 		return err
 	}
-	// Its last check here, as it can take long. It does not run again at the
-	// new place, where the path in a file .git can be false.
-	err = noWorktreeIn(ctx, dir)
+	err = noWorktreeIn(ctx, dir, dir)
 	if err != nil {
 		return err
 	}
-	// The end of the connection stops no git here: settle needs its result.
-	whole := context.WithoutCancel(ctx)
-	if _, err = s.repoGit(whole, s.clonePath(row), "worktree", "move", dir, temp); err != nil {
-		return err
+	// Git writes a path with no link in it.
+	was, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return fmt.Errorf("read the path of the folder: %w", err)
 	}
-	err = s.holdsNoWork(whole, temp)
+	// The end of the connection does not stop the move: git can stop between
+	// the folder and its note of the new place.
+	_, err = s.repoGit(context.WithoutCancel(ctx), s.clonePath(row), "worktree", "move", dir, temp)
+	if err == nil {
+		err = noWorktreeIn(ctx, temp, was)
+	}
+	if err == nil {
+		err = s.holdsNoWork(ctx, temp)
+	}
 	if err == nil {
 		err = s.markRemoved(ctx, row.task)
 	}
-	return errors.Join(err, s.settle(whole, row.task))
+	return errors.Join(err, s.settle(ctx, row.task))
 }
 
 // lockFolder takes the locks of the folder of the task of row and of its clone.
@@ -222,8 +236,10 @@ func (s *servo) settleTask(ctx context.Context, id uuid.UUID) error {
 
 // settle ends the removal of the folder of the task id, and does nothing when
 // none is on its way: the files go when the row says removed, and else the
-// folder goes back to its place. The caller holds the locks of lockFolder.
+// folder goes back to its place, also with no row. It runs to its end when ctx
+// ends. The caller holds the locks of lockFolder.
 func (s *servo) settle(ctx context.Context, id uuid.UUID) error {
+	ctx = context.WithoutCancel(ctx)
 	temp := s.removing(id)
 	if _, err := os.Lstat(temp); errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -234,12 +250,8 @@ func (s *servo) settle(ctx context.Context, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	clone := s.clonePath(row)
 	if row.removed == 0 {
-		if _, err = s.repoGit(ctx, clone, "worktree", "move", temp, s.taskPath(id)); err != nil {
-			return fmt.Errorf("move it back from %s: %w", temp, err)
-		}
-		return nil
+		return s.moveBack(ctx, id)
 	}
 	// Git gives a branch to one folder only: the folder lets go of its own
 	// before its files go, as a part of it can stay. With no .git in it, git
@@ -254,10 +266,29 @@ func (s *servo) settle(ctx context.Context, id uuid.UUID) error {
 		return err
 	}
 	// Not a prune: it drops the git data of each folder that a person moved.
-	if _, err = s.repoGit(ctx, clone, "worktree", "remove", temp); err != nil {
+	if _, err = s.repoGit(ctx, s.clonePath(row), "worktree", "remove", temp); err != nil {
 		log.Printf("[WARN] git still lists the folder %s: %v", temp, err)
 	}
 	log.Printf("[INFO] removed the folder of the task %v", id)
+	return nil
+}
+
+// moveBack puts the folder of the task id back in its place. It does not use
+// git worktree move, which moves into a folder that is there, and refuses a
+// folder that git moved with no note of its new place.
+func (s *servo) moveBack(ctx context.Context, id uuid.UUID) error {
+	dir, temp := s.taskPath(id), s.removing(id)
+	// A process of an old step can have made its folder again. This removes
+	// only an empty one, and the rename fails for one that holds files.
+	if err := os.Remove(dir); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("move it back from %s: another folder is in its place: %w", temp, err)
+	}
+	if err := os.Rename(temp, dir); err != nil {
+		return fmt.Errorf("move it back from %s: %w", temp, err)
+	}
+	if _, err := s.repoGit(ctx, dir, "worktree", "repair", dir); err != nil {
+		log.Printf("[WARN] git does not know the folder %s: %v", dir, err)
+	}
 	return nil
 }
 
@@ -325,8 +356,9 @@ func hidden(dir, f string) bool {
 // noWorktreeIn gives an error when a folder below dir is a git worktree, which
 // git status does not show under an ignored path. The file .git of a worktree
 // names a git folder that holds commondir, and that of a submodule names one
-// with none. When that git folder is gone, nobody can tell.
-func noWorktreeIn(ctx context.Context, dir string) error {
+// with none. A link .git can name the git folder itself. When that git folder is
+// gone, nobody can tell. The files .git know dir by its path was.
+func noWorktreeIn(ctx context.Context, dir, was string) error {
 	err := filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
 		switch {
 		case err != nil:
@@ -338,17 +370,12 @@ func noWorktreeIn(ctx context.Context, dir string) error {
 		case e.IsDir():
 			return fs.SkipDir
 		}
-		// A read of a pipe would never end. A link can name a file.
-		if info, serr := os.Stat(path); serr == nil && !info.Mode().IsRegular() {
-			return nil
+		gitDir, err := gitDirOf(path)
+		if err != nil || gitDir == "" {
+			return err
 		}
-		b, err := os.ReadFile(path)
-		if err != nil {
-			return fmt.Errorf("read a git file: %w", err)
-		}
-		gitDir := strings.TrimSpace(strings.TrimPrefix(string(b), "gitdir:"))
-		if !filepath.IsAbs(gitDir) {
-			gitDir = filepath.Join(filepath.Dir(path), gitDir)
+		if in, ok := strings.CutPrefix(gitDir, was+"/"); ok {
+			gitDir = filepath.Join(dir, in)
 		}
 		if _, err = os.Stat(gitDir); err != nil {
 			return fmt.Errorf("the git folder of %s: %w", filepath.Dir(path), err)
@@ -366,4 +393,28 @@ func noWorktreeIn(ctx context.Context, dir string) error {
 		return fmt.Errorf("look for worktrees: %w", err)
 	}
 	return nil
+}
+
+// gitDirOf gives the git folder that path names, a file .git or a link, and ""
+// for a pipe or a socket, whose read can wait for good.
+func gitDirOf(path string) (string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", fmt.Errorf("read a git file: %w", err)
+	}
+	if info.IsDir() {
+		return path, nil
+	}
+	if !info.Mode().IsRegular() {
+		return "", nil
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("read a git file: %w", err)
+	}
+	gitDir := strings.TrimSpace(strings.TrimPrefix(string(b), "gitdir:"))
+	if !filepath.IsAbs(gitDir) {
+		gitDir = filepath.Join(filepath.Dir(path), gitDir)
+	}
+	return gitDir, nil
 }
