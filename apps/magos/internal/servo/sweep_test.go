@@ -147,7 +147,11 @@ func TestServo_sweep_ignoresClones(t *testing.T) {
 	in := gitOf(t, dir)
 	in.git("clone", "-q", repo.url, "cache/clone")
 	in.git("clone", "-q", "--separate-git-dir", filepath.Join(dir, "cache", "git"), repo.url, "cache/module")
-	require.FileExists(t, filepath.Join(dir, "cache", "module", ".git"))
+	// JGit and an old libgit2 end the file with no new line.
+	module := filepath.Join(dir, "cache", "module", ".git")
+	b, err := os.ReadFile(module)
+	require.NoError(t, err)
+	write(t, module, strings.TrimSpace(string(b)))
 	// A pipe holds no text, and a read of it would never end.
 	require.NoError(t, os.Mkdir(filepath.Join(dir, "cache", "pipe"), 0o700))
 	require.NoError(t, syscall.Mkfifo(filepath.Join(dir, "cache", "pipe", ".git"), 0o600))
@@ -507,22 +511,19 @@ func TestServo_settle_correctsTheNote(t *testing.T) {
 func TestServo_settle_brokenGitFile(t *testing.T) {
 	for _, row := range []struct {
 		name string
-		keep int // the bytes of the file that stay, from its end when below 0
+		text func(whole string) string
 	}{
-		{"an empty file", 0},
-		{"a file cut in the path", -5},
+		{"an empty file", func(string) string { return "" }},
+		{"a file that names nothing", func(string) string { return "gitdir: \n" }},
+		{"a file cut in the path", func(whole string) string { return whole[:len(whole)-5] }},
+		{"another name", func(whole string) string { return filepath.Dir(whole) + "/wrong\n" }},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			s, m, temp := stoppedRemoval(t)
-			file := filepath.Join(temp, ".git")
+			file, own := filepath.Join(temp, ".git"), filepath.Join(temp, "gitdir")
 			whole, err := os.ReadFile(file)
 			require.NoError(t, err)
-			keep := row.keep
-			if keep < 0 {
-				keep += len(whole)
-			}
-			write(t, file, string(whole[:keep]))
-			own := filepath.Join(temp, "gitdir")
+			write(t, file, row.text(string(whole)))
 			write(t, own, "a file of the person")
 			require.ErrorContains(t, s.settleTask(t.Context(), *m.Task), "move it back from "+temp)
 			b, err := os.ReadFile(own)
@@ -615,9 +616,11 @@ func TestServo_correctNote_copyInAnotherTask(t *testing.T) {
 	for _, row := range []struct {
 		name string
 		note string // replaces the note when it is not empty
+		cut  bool   // cuts the file .git of the other task
 	}{
-		{"the other one waits at its temporary place", ""},
-		{"a cut note", "/x"},
+		{"the other one waits at its temporary place", "", false},
+		{"a cut note", "/x", false},
+		{"a cut note and a cut file .git", "/x", true},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			s, m, temp := stoppedRemoval(t)
@@ -629,6 +632,9 @@ func TestServo_correctNote_copyInAnotherTask(t *testing.T) {
 			require.NoError(t, exec.Command("cp", "-R", temp, s.taskPath(other)).Run())
 			if row.note != "" {
 				write(t, note, row.note)
+			}
+			if row.cut {
+				write(t, filepath.Join(temp, ".git"), "gitdir: "+filepath.Dir(filepath.Dir(note)))
 			}
 			s.correctNote(other)
 			b, err := os.ReadFile(note)
