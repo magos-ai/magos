@@ -72,10 +72,12 @@ func (s *servo) taskDir(ctx context.Context, m protocol.Start) (string, error) {
 }
 
 // bringBack puts the folder of the task of row back in its place, when a
-// removal stopped on its way. The caller holds the lock of the task.
+// removal stopped on its way, and else corrects the note of git on it. The caller holds the lock of the task.
 func (s *servo) bringBack(ctx context.Context, row taskRow) error {
 	// Most steps find none, and wait for no git of another task.
 	if _, err := os.Lstat(s.removing(row.task)); errors.Is(err, fs.ErrNotExist) {
+		// A prune in the step would drop the git data of a wrong note.
+		s.correctNote(row.task)
 		return nil
 	}
 	unlock, err := s.lockKey(ctx, cloneKey(row.connector, row.repository))
@@ -151,7 +153,9 @@ func (s *servo) makeWorktree(ctx context.Context, m protocol.Start, dir string) 
 			log.Printf("[WARN] the clone of %s keeps its branch: %v", *m.Repository, err)
 		}
 	}
-	temp := filepath.Join(filepath.Dir(dir), tempPrefix+uuid.NewV7().String())
+	// Git names its folder of the worktree after temp, and ownGitDir finds the
+	// task in that name.
+	temp := filepath.Join(filepath.Dir(dir), tempPrefix+m.Task.String()+"-"+uuid.NewV7().String())
 	defer func() {
 		// Nothing is left to remove after the move.
 		if rerr := os.RemoveAll(temp); rerr != nil {

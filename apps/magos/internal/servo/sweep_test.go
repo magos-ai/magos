@@ -65,6 +65,14 @@ func TestServo_sweep_keeps(t *testing.T) {
 	nested := func(t *testing.T, from, dir string) {
 		gitOf(t, from).git("worktree", "add", "-q", "--detach", filepath.Join(dir, "cache", "nested"))
 	}
+	// cutNested adds one of the repository of the task, whose file .git is text.
+	cutNested := func(text string) func(*testing.T, *servo, protocol.Start, string) {
+		return func(t *testing.T, s *servo, _ protocol.Start, dir string) {
+			nested(t, dir, dir)
+			clone := filepath.Join(s.cfg.Dir, "repos", "acme-git", "acme", "shop")
+			write(t, filepath.Join(dir, "cache", "nested", ".git"), strings.Replace(text, "%clone", clone, 1))
+		}
+	}
 	for _, row := range []struct {
 		name string
 		do   func(t *testing.T, s *servo, m protocol.Start, dir string)
@@ -108,6 +116,23 @@ func TestServo_sweep_keeps(t *testing.T) {
 			require.NoError(t, exec.Command("chmod", "000", gitDir).Run())
 			t.Cleanup(func() { assert.NoError(t, exec.Command("chmod", "700", gitDir).Run()) })
 		}},
+		{"a nested worktree whose file .git is empty", cutNested("")},
+		{"a nested worktree whose file .git is cut after the clone", cutNested("gitdir: %clone")},
+		{"a nested worktree whose file .git is cut after its .git", cutNested("gitdir: %clone/.git")},
+		{"a nested worktree whose file .git is cut to a relative path", cutNested("gitdir: ..")},
+		{"a nested worktree of a bare repository whose file .git is cut", func(t *testing.T, s *servo, _ protocol.Start, dir string) {
+			bare := filepath.Join(t.TempDir(), "lib.git")
+			gitOf(t, dir).git("clone", "-q", "--bare", filepath.Join(s.cfg.Dir, "repos", "acme-git", "acme", "shop"), bare)
+			nested(t, bare, dir)
+			write(t, filepath.Join(dir, "cache", "nested", ".git"), "gitdir: "+bare)
+		}},
+		{"a nested worktree of a submodule with its name whose file .git is cut", func(t *testing.T, s *servo, _ protocol.Start, dir string) {
+			bare := filepath.Join(t.TempDir(), "lib.git")
+			gitOf(t, dir).git("clone", "-q", "--bare", filepath.Join(s.cfg.Dir, "repos", "acme-git", "acme", "shop"), bare)
+			nested(t, bare, dir)
+			gitOf(t, dir).git("config", "--file", filepath.Join(bare, "config"), "core.worktree", "/x/nested")
+			write(t, filepath.Join(dir, "cache", "nested", ".git"), "gitdir: "+bare)
+		}},
 		{"a changed file that git is told to take as unchanged", func(t *testing.T, _ *servo, _ protocol.Start, dir string) {
 			gitOf(t, dir).git("update-index", "--assume-unchanged", "README.md")
 			write(t, filepath.Join(dir, "README.md"), "# new\n")
@@ -143,7 +168,14 @@ func TestServo_sweep_ignoresClones(t *testing.T) {
 	in := gitOf(t, dir)
 	in.git("clone", "-q", repo.url, "cache/clone")
 	in.git("clone", "-q", "--separate-git-dir", filepath.Join(dir, "cache", "git"), repo.url, "cache/module")
-	require.FileExists(t, filepath.Join(dir, "cache", "module", ".git"))
+	// JGit and an old libgit2 end the file with no new line, and name the
+	// folder in the config.
+	require.NoError(t, os.Symlink(".", filepath.Join(dir, "cache", "link")))
+	in.git("-C", "cache/module", "config", "core.worktree", filepath.Join(dir, "cache", "link", "module"))
+	module := filepath.Join(dir, "cache", "module", ".git")
+	b, err := os.ReadFile(module)
+	require.NoError(t, err)
+	write(t, module, strings.TrimSpace(string(b)))
 	// A pipe holds no text, and a read of it would never end.
 	require.NoError(t, os.Mkdir(filepath.Join(dir, "cache", "pipe"), 0o700))
 	require.NoError(t, syscall.Mkfifo(filepath.Join(dir, "cache", "pipe", ".git"), 0o600))
@@ -459,8 +491,288 @@ func TestServo_sweep_folderInTheWay(t *testing.T) {
 	require.ErrorContains(t, err, "move it back from "+temp)
 	s.sweep(t.Context())
 	assert.FileExists(t, filepath.Join(temp, "README.md"))
+	pruneClone(t, s, m)
 	require.NoError(t, os.RemoveAll(dir))
-	assert.FileExists(t, filepath.Join(folderOf(t, s, next), "README.md"))
+	assert.Equal(t, "work", gitOf(t, folderOf(t, s, next)).git("branch", "--show-current"))
+}
+
+// pruneClone lets git drop the git data of each folder that is not at its note.
+func pruneClone(t *testing.T, s *servo, m protocol.Start) {
+	t.Helper()
+	row, _, err := s.store.task(*m.Task)
+	require.NoError(t, err)
+	gitOf(t, s.clonePath(row)).git("worktree", "prune", "--expire=now")
+}
+
+// The note of git names the folder where it is, also when its move fails.
+func TestServo_settle_moveFails(t *testing.T) {
+	s, m, temp := stoppedRemoval(t)
+	sessions := filepath.Dir(temp)
+	require.NoError(t, exec.Command("chmod", "500", sessions).Run())
+	t.Cleanup(func() { assert.NoError(t, exec.Command("chmod", "700", sessions).Run()) })
+	require.ErrorContains(t, s.settleTask(t.Context(), *m.Task), "move it back from "+temp)
+	pruneClone(t, s, m)
+	require.NoError(t, exec.Command("chmod", "700", sessions).Run())
+	assert.Equal(t, "work", gitOf(t, folderOf(t, s, stepIn(*m.Task, *m.Clone))).git("branch", "--show-current"))
+}
+
+// A kill in the move of git, or in the move back, leaves a note that names the
+// place of the folder while the folder is not there.
+func TestServo_settle_correctsTheNote(t *testing.T) {
+	_, s, m := finishedShop(t)
+	dir, temp := s.taskPath(*m.Task), s.removing(*m.Task)
+	gitOf(t, dir).git("switch", "-q", "-c", "work")
+	require.NoError(t, os.Rename(dir, temp))
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "cache"), 0o700))
+	require.ErrorContains(t, s.settleTask(t.Context(), *m.Task), "something else is at "+dir)
+	pruneClone(t, s, m)
+	require.NoError(t, os.RemoveAll(dir))
+	assert.Equal(t, "work", gitOf(t, folderOf(t, s, stepIn(*m.Task, *m.Clone))).git("branch", "--show-current"))
+}
+
+// A broken file .git does not show that the git folder is gone: the folder
+// stays, and git keeps its data.
+func TestServo_settle_brokenGitFile(t *testing.T) {
+	for _, row := range []struct {
+		name string
+		text func(whole string) string
+	}{
+		{"an empty file", func(string) string { return "" }},
+		{"a file that names nothing", func(string) string { return "gitdir: \n" }},
+		{"a file cut in the path", func(whole string) string { return whole[:len(whole)-5] }},
+		{"the name of another task", func(whole string) string {
+			return filepath.Dir(whole) + "/-clone-" + uuid.NewV7().String() + "-" + uuid.NewV7().String() + "\n"
+		}},
+		{"a file cut after the id of the task", func(whole string) string { return whole[:len(whole)-len("-\n")-36] }},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			s, m, temp := stoppedRemoval(t)
+			file, own := filepath.Join(temp, ".git"), filepath.Join(temp, "gitdir")
+			whole, err := os.ReadFile(file)
+			require.NoError(t, err)
+			write(t, file, row.text(string(whole)))
+			write(t, own, "a file of the person")
+			require.ErrorContains(t, s.settleTask(t.Context(), *m.Task), "move it back from "+temp)
+			b, err := os.ReadFile(own)
+			require.NoError(t, err)
+			assert.Equal(t, "a file of the person", string(b))
+			pruneClone(t, s, m)
+			write(t, file, string(whole))
+			assert.Equal(t, "work", gitOf(t, folderOf(t, s, stepIn(*m.Task, *m.Clone))).git("branch", "--show-current"))
+		})
+	}
+}
+
+// Git drops the git data of a folder with no note, so a lost note comes back.
+func TestServo_settle_lostNote(t *testing.T) {
+	s, m, temp := stoppedRemoval(t)
+	require.NoError(t, os.Remove(filepath.Join(gitOf(t, temp).git("rev-parse", "--absolute-git-dir"), "gitdir")))
+	require.NoError(t, s.settleTask(t.Context(), *m.Task))
+	pruneClone(t, s, m)
+	assert.Equal(t, "work", gitOf(t, folderOf(t, s, stepIn(*m.Task, *m.Clone))).git("branch", "--show-current"))
+}
+
+// A person can delete the clone: the files of the task still come back.
+func TestServo_sweep_movesBackWithNoClone(t *testing.T) {
+	s, m, temp := stoppedRemoval(t)
+	row, _, err := s.store.task(*m.Task)
+	require.NoError(t, err)
+	require.NoError(t, os.RemoveAll(s.clonePath(row)))
+	logs := captureLog(t)
+	s.sweep(t.Context())
+	assert.NoDirExists(t, temp)
+	assert.FileExists(t, filepath.Join(s.taskPath(*m.Task), "README.md"))
+	assert.Equal(t, 1, logs.count("[WARN] the git folder of "+temp+" is gone"))
+	assert.Equal(t, s.taskPath(*m.Task), folderOf(t, s, stepIn(*m.Task, *m.Clone)), "the next step")
+}
+
+// A sweep corrects the note of git on the folder of each task, also of one that
+// stays for good, and a step that of its own, so that a prune drops no git data.
+func TestServo_correctNote(t *testing.T) {
+	for _, row := range []struct {
+		name string
+		do   func(t *testing.T, s *servo, m protocol.Start, note string) // brings the folder back with a wrong note
+	}{
+		{"a clone that was away", func(t *testing.T, s *servo, m protocol.Start, _ string) {
+			task, _, err := s.store.task(*m.Task)
+			require.NoError(t, err)
+			clone, away := s.clonePath(task), filepath.Join(t.TempDir(), "away")
+			require.NoError(t, os.Rename(clone, away))
+			require.NoError(t, s.settleTask(t.Context(), *m.Task))
+			s.sweep(t.Context())
+			require.NoError(t, os.Rename(away, clone))
+		}},
+		{"a git killed in the move of a new folder", func(t *testing.T, s *servo, m protocol.Start, note string) {
+			require.NoError(t, s.settleTask(t.Context(), *m.Task))
+			write(t, note, filepath.Join(s.cfg.Dir, "sessions", tempPrefix+"1", ".git")+"\n")
+		}},
+		{"an empty note", func(t *testing.T, s *servo, m protocol.Start, note string) {
+			require.NoError(t, s.settleTask(t.Context(), *m.Task))
+			write(t, note, "")
+		}},
+		{"a lost note", func(t *testing.T, s *servo, m protocol.Start, note string) {
+			require.NoError(t, s.settleTask(t.Context(), *m.Task))
+			require.NoError(t, os.Remove(note))
+		}},
+		{"a cut note", func(t *testing.T, s *servo, m protocol.Start, note string) {
+			require.NoError(t, s.settleTask(t.Context(), *m.Task))
+			write(t, note, filepath.Join(s.cfg.Dir, "sess"))
+		}},
+	} {
+		for _, step := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, a step %v", row.name, step), func(t *testing.T) {
+				s, m, temp := stoppedRemoval(t)
+				s.keepDays = new(int64(0))
+				note := filepath.Join(gitOf(t, temp).git("rev-parse", "--absolute-git-dir"), "gitdir")
+				row.do(t, s, m, note)
+				if step {
+					folderOf(t, s, stepIn(*m.Task, *m.Clone))
+				} else {
+					s.sweep(t.Context())
+				}
+				pruneClone(t, s, m)
+				assert.Equal(t, "work", gitOf(t, s.taskPath(*m.Task)).git("branch", "--show-current"))
+			})
+		}
+	}
+}
+
+// A step can copy the folder of another task into its own, with its file .git.
+// A broken note never gets the place of the copy, and still gets the right one.
+func TestServo_correctNote_copyInAnotherTask(t *testing.T) {
+	s, m, temp := stoppedRemoval(t)
+	s.keepDays = new(int64(0))
+	note := filepath.Join(gitOf(t, temp).git("rev-parse", "--absolute-git-dir"), "gitdir")
+	other := uuid.NewV7()
+	require.NoError(t, exec.Command("cp", "-R", temp, s.taskPath(other)).Run())
+	for _, text := range []string{"", "/x", filepath.Join(s.cfg.Dir, "sessions", tempPrefix+"1", ".git") + "\n"} {
+		write(t, note, text)
+		s.correctNote(other)
+		b, err := os.ReadFile(note)
+		require.NoError(t, err)
+		assert.Equal(t, text, string(b), "the note after a look at the copy")
+	}
+	require.NoError(t, s.settleTask(t.Context(), *m.Task))
+	write(t, note, "")
+	s.sweep(t.Context())
+	pruneClone(t, s, m)
+	assert.Equal(t, "work", gitOf(t, s.taskPath(*m.Task)).git("branch", "--show-current"))
+	b, err := os.ReadFile(note)
+	require.NoError(t, err)
+	assert.Contains(t, string(b), filepath.Join("sessions", m.Task.String(), ".git"))
+}
+
+// The git folder of the worktree has another name when an older build made it,
+// or when a step made it again at the place of the task.
+func TestServo_settle_otherNames(t *testing.T) {
+	for _, row := range []struct {
+		name string
+		of   func(task uuid.UUID) string
+	}{
+		{"an older build", func(uuid.UUID) string { return "-clone-" + uuid.NewV7().String() }},
+		{"a step", func(task uuid.UUID) string { return task.String() }},
+	} {
+		// rename gives a stopped removal whose git folder has the name of row.
+		rename := func(t *testing.T) (*servo, protocol.Start, string) {
+			s, m, temp := stoppedRemoval(t)
+			old := gitOf(t, temp).git("rev-parse", "--absolute-git-dir")
+			gitDir := filepath.Join(filepath.Dir(old), row.of(*m.Task))
+			require.NoError(t, os.Rename(old, gitDir))
+			write(t, filepath.Join(temp, ".git"), "gitdir: "+gitDir+"\n")
+			return s, m, gitDir
+		}
+		t.Run(row.name+", an empty note", func(t *testing.T) {
+			s, m, gitDir := rename(t)
+			require.NoError(t, s.settleTask(t.Context(), *m.Task))
+			write(t, filepath.Join(gitDir, "gitdir"), "")
+			dir := folderOf(t, s, stepIn(*m.Task, *m.Clone))
+			pruneClone(t, s, m)
+			assert.Equal(t, "work", gitOf(t, dir).git("branch", "--show-current"))
+		})
+		t.Run(row.name+", no clone", func(t *testing.T) {
+			s, m, gitDir := rename(t)
+			require.NoError(t, os.RemoveAll(gitDir))
+			require.NoError(t, s.settleTask(t.Context(), *m.Task))
+			assert.FileExists(t, filepath.Join(s.taskPath(*m.Task), "README.md"))
+		})
+	}
+}
+
+// A process can copy the folder of another task over the one that waits. The
+// note of the other task stays as it is.
+func TestServo_settle_gitFileOfAnotherTask(t *testing.T) {
+	s, m, temp := stoppedRemoval(t)
+	other := stepIn(uuid.NewV7(), *m.Clone)
+	dir := folderOf(t, s, other)
+	b, err := os.ReadFile(filepath.Join(dir, ".git"))
+	require.NoError(t, err)
+	write(t, filepath.Join(temp, ".git"), string(b))
+	require.ErrorContains(t, s.settleTask(t.Context(), *m.Task), "is that of the folder "+other.Task.String())
+	pruneClone(t, s, m)
+	gitOf(t, dir).git("status")
+}
+
+// A Servo on a copy of the data folder leaves the notes of the first one, also a
+// broken one: the files .git of the copy still name its clone.
+func TestServo_settle_copiedDataFolder(t *testing.T) {
+	for _, broken := range []bool{false, true} {
+		t.Run(fmt.Sprintf("a broken note %v", broken), func(t *testing.T) {
+			s, m, temp := stoppedRemoval(t)
+			note := filepath.Join(gitOf(t, temp).git("rev-parse", "--absolute-git-dir"), "gitdir")
+			if broken {
+				write(t, note, "")
+			}
+			before, err := os.ReadFile(note)
+			require.NoError(t, err)
+			away := filepath.Join(t.TempDir(), "copy")
+			require.NoError(t, exec.Command("cp", "-R", s.cfg.Dir, away).Run())
+			s.cfg.Dir = away
+			require.ErrorContains(t, s.settleTask(t.Context(), *m.Task), "is not in the clone of its task")
+			after, err := os.ReadFile(note)
+			require.NoError(t, err)
+			assert.Equal(t, string(before), string(after))
+		})
+	}
+}
+
+// The note can name a data folder that is gone, as after a person moved it.
+func TestServo_settle_noteOfAMovedDataFolder(t *testing.T) {
+	s, m, temp := stoppedRemoval(t)
+	note := filepath.Join(gitOf(t, temp).git("rev-parse", "--absolute-git-dir"), "gitdir")
+	write(t, note, "/old/sessions/"+filepath.Base(temp)+"/.git\n")
+	require.NoError(t, s.settleTask(t.Context(), *m.Task))
+	pruneClone(t, s, m)
+	assert.Equal(t, "work", gitOf(t, s.taskPath(*m.Task)).git("branch", "--show-current"))
+}
+
+// A copy of the folder at its place is not the one that git knows.
+func TestServo_sweep_copyInTheWay(t *testing.T) {
+	s, m, temp := stoppedRemoval(t)
+	dir := s.taskPath(*m.Task)
+	require.NoError(t, exec.Command("cp", "-R", temp, dir).Run())
+	s.sweep(t.Context())
+	assert.FileExists(t, filepath.Join(temp, "README.md"))
+	assert.NoDirExists(t, filepath.Join(dir, m.Task.String()), "one folder in the other")
+	assert.Contains(t, gitOf(t, temp).git("worktree", "list", "--porcelain"), removePrefix)
+}
+
+// A write in place can leave an empty note, and git then drops the git data. A
+// second link to the old note shows that no write changed it.
+func TestServo_settle_replacesTheNote(t *testing.T) {
+	s, m, temp := stoppedRemoval(t)
+	note := filepath.Join(gitOf(t, temp).git("rev-parse", "--absolute-git-dir"), "gitdir")
+	old := filepath.Join(t.TempDir(), "old")
+	require.NoError(t, os.Link(note, old))
+	require.NoError(t, s.settleTask(t.Context(), *m.Task))
+	b, err := os.ReadFile(old)
+	require.NoError(t, err)
+	assert.Contains(t, string(b), removePrefix, "the old note")
+	b, err = os.ReadFile(note)
+	require.NoError(t, err)
+	assert.NotContains(t, string(b), removePrefix, "the new note")
+	left, err := filepath.Glob(note + "?*")
+	require.NoError(t, err)
+	assert.Empty(t, left, "the temporary files")
 }
 
 // Git can move the folder and then fail to note its new place.
