@@ -412,8 +412,9 @@ holds.
   hand:", with 1 day, 7 days, 30 days and Always. Under it stand two
   lines: "Then a task leaves the panel, and its folder is removed. Its
   talk stays." and "Magos keeps a folder with uncommitted changes." With
-  no link to
-  the core, or a core that sends no settings, the pane shows one line
+  Always, both lines are hidden: nothing leaves and no folder goes. With
+  no link to the core, or a core that sends no settings, the pane shows
+  one line
   with the reason in place of the pop-up. A value that is none of the
   four shows as its number of days.
 - The buttons that pause a task and go on come with its page (#15), and

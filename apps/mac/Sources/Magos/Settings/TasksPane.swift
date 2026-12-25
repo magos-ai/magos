@@ -27,8 +27,10 @@ struct TasksPane: View {
           if let refusal = store.keepRefusal {
             Text(refusal).foregroundStyle(.red)
           }
-          Text("Then a task leaves the panel, and its folder is removed. Its talk stays.")
-          Text("Magos keeps a folder with uncommitted changes.")
+          if days != 0 {
+            Text("Then a task leaves the panel, and its folder is removed. Its talk stays.")
+            Text("Magos keeps a folder with uncommitted changes.")
+          }
         }
         .font(.callout)
         .foregroundStyle(.secondary)
