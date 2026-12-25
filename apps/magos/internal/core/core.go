@@ -171,8 +171,7 @@ func (c *core) load() error {
 	return nil
 }
 
-// addEntry stores e, folds it into the overview, pending and files, and wakes
-// the entry streams of the clients. servoSeq is the Servo's number of an
+// addEntry stores e and notes it (noteEntries). servoSeq is the Servo's number of an
 // event, and 0 for an entry of the core. It returns false, with no error,
 // when a unique index of the log drops the entry: a copy of an event, or a
 // second entry of a command or of an answer. It returns errTooLong or
@@ -183,8 +182,28 @@ func (c *core) addEntry(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry,
 	if err != nil || !added {
 		return e, added, err
 	}
-	c.fold.Add(e)
-	c.track(e)
+	c.noteEntries(e)
+	return e, true, nil
+}
+
+// addEntries is addEntry for the entries of one command of the core: the log
+// takes all of them or none. The caller holds c.mu.
+func (c *core) addEntries(es []protocol.LogEntry) ([]protocol.LogEntry, error) {
+	es, err := c.store.addAll(es)
+	if err != nil {
+		return nil, err
+	}
+	c.noteEntries(es...)
+	return es, nil
+}
+
+// noteEntries folds stored entries into the overview, pending and files, and
+// wakes the entry streams of the clients. The caller holds c.mu.
+func (c *core) noteEntries(es ...protocol.LogEntry) {
+	for _, e := range es {
+		c.fold.Add(e)
+		c.track(e)
+	}
 	for _, wake := range c.clients {
 		select {
 		case wake <- struct{}{}:
@@ -192,7 +211,6 @@ func (c *core) addEntry(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry,
 			// A wake waits already: the stream reads each new entry at it.
 		}
 	}
-	return e, true, nil
 }
 
 // ended reports whether a session with this status has ended.

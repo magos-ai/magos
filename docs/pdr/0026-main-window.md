@@ -6,6 +6,7 @@
 
 ## Updates
 
+- 2026-12-25 #151: Decision. Was: "In M1 the panel holds Chat and Tasks, the agent's sessions."
 - 2026-12-18 #94: Decision, Rests on and Options considered. Was: "The pictures, the controls, the rail, the tabs, the toolbar, the panel, the sheets, the tray and the Settings window keep the size of macOS; a symbol inside a line of text scales with it."
 - 2026-12-18 #137: Decision, Rests on, Options considered and Links. Was: "The same pane picks the appearance of the app: Auto, which follows macOS, Light or Dark." and "View holds the panel;".
 - 2026-12-18 #136: Decision, Rests on, Revisit when and Options considered. Was: "The rail: a floating glass column from the top of the window, tinted as the Dock so that it stands off the chat, which holds the window buttons.", "A flame and "+" stand bare, as the icons in the Dock; initials stand on a plate of the agent's colour.", "The pill at the rail's edge marks the open tile.", "An agent shows as its character's flame, or as its initials by the setting Agent icons in Settings (⌘,)." and "The native window is built (#103) and the owner walks it."
@@ -56,8 +57,12 @@ The window follows Safari. Left to right:
   schedule (PDR 0010), as its pulse; and Screens. What is open is lit.
   Each section shows the first rows that fit the window's height, and
   its last row, as "All topics · 27 ›", opens the list page. ◫ and the
-  View menu show and hide the panel. In M1 the panel holds Chat and
-  Tasks, the agent's sessions.
+  View menu show and hide the panel. In M1 the panel holds Chat,
+  Settings and Tasks. Tasks shows the open tasks of the agent always:
+  those that wait for the person, those that failed, those that work,
+  then the paused ones. Under them, Finished shows the finished tasks for
+  the days of the setting (PDR 0029), and its last row, "Show All
+  Finished Tasks", the older ones, until the list page (#106).
 
 An agent shows as its character's flame, or as its initials by the
 setting Agent icons in the pane Appearance of Settings (⌘,). The same
@@ -262,5 +267,5 @@ The chat of #15 is built, and the owner walks the window with it.
 ## Links
 
 PDR 0003, PDR 0008, PDR 0010, PDR 0013, PDR 0017, PDR 0023, PDR 0024,
-PDR 0025, #15, #63, #81, #103, #104, #105, #106, #107, #108, #109,
-#112, #115, #136, #137
+PDR 0025, PDR 0029, #15, #63, #81, #103, #104, #105, #106, #107, #108, #109,
+#112, #115, #136, #137, #151

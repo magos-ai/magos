@@ -89,6 +89,18 @@ final class WindowPlacesTests {
     #expect(sessions.request == nil)
   }
 
+  /// A notification of a later step opens the page of its task.
+  @Test func aRequestOfAStepOpensItsTask() {
+    workspaces.replace([work])
+    let first = session(work.id, agent: dev.id)
+    var second = session(work.id, agent: dev.id)
+    second.task = first.id
+    show([first, second])
+    sessions.show(second.id)
+    places.follow()
+    #expect(places.stacks[dev.id] == [.task(first.id)])
+  }
+
   @Test func aRequestOfASessionOfNoWorkspaceOpensOther() {
     workspaces.replace([work])
     let none = session(nil)

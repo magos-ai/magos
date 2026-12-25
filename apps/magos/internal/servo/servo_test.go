@@ -675,7 +675,8 @@ func TestNoWriteAfterAFailedWrite(t *testing.T) {
 	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Go."}
 	sid := m.Session
 	// A session with no harness, so nothing but the test takes its inbox.
-	ses := &session{anytime: true, run: newRun(m), dirty: true, got: make(chan struct{}, 1), stop: func(error) {}}
+	ses := newSession(newRun(m))
+	ses.dirty = true
 	s.mu.Lock()
 	// A trigger refuses the write of the question only, as a disk that is
 	// full for one write would. The session took the question as open

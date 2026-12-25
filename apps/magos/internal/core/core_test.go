@@ -188,12 +188,17 @@ type resume struct {
 	live      []uuid.UUID
 	last      int64
 	harnesses *[]string
+	// old is true for a build that makes no folders of tasks.
+	old bool
 }
 
 // servo connects as Servo v with the resume r, and reads its welcome.
 func servo(t *testing.T, sock string, v uuid.UUID, r resume) (*peer, protocol.Welcome) {
 	t.Helper()
 	h := protocol.Hello{Role: protocol.RoleServo, Version: protocol.Version, Servo: &v, Live: r.live, Extensions: r.harnesses}
+	if !r.old {
+		h.Tasks = new(true)
+	}
 	if r.last > 0 {
 		h.Last = &r.last
 	}
@@ -462,6 +467,10 @@ func TestRefusedEventsAreAckedNotStored(t *testing.T) {
 		{Session: s, Body: protocol.ServoConnected{}},
 		{Session: s, Body: protocol.ServoLost{}},
 		{Session: s, Body: protocol.SessionLost{}},
+		{Session: s, Body: protocol.TaskPaused{Command: uuid.NewV7()}},
+		{Session: s, Body: protocol.TaskContinued{Command: uuid.NewV7()}},
+		{Session: s, Body: protocol.Paused{Command: uuid.NewV7()}},
+		{Session: s, Body: protocol.Continued{Command: uuid.NewV7()}},
 		{Session: s, Body: link},
 		{Session: s, Body: protocol.Question{
 			ID: uuid.NewV7(), Header: "h", Text: "q", Form: protocol.FreeText{},

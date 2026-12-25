@@ -32,6 +32,8 @@ func (c *core) serveClient(k *conn, r *protocol.Reader, h protocol.Hello) {
 			c.startFetch(k, m)
 		case protocol.Inspect:
 			c.startInspect(k, m)
+		case protocol.ReadTask:
+			c.readTask(k, m)
 		default:
 			if !c.command(k, m) && !c.manage(k, m) {
 				log.Printf("[WARN] skipped: %s sent the message %s", k.who, protocol.Name(m))
@@ -42,7 +44,7 @@ func (c *core) serveClient(k *conn, r *protocol.Reader, h protocol.Hello) {
 
 // helloClient answers the hello of a client, and registers the wake channel
 // of its entry stream. A client that asks for the overview gets a copy of it
-// in the welcome, with the workspaces (ADR 0009), the Servos online in the
+// in the welcome, with the workspaces (ADR 0009), the settings, the Servos online in the
 // order of their ids, and stored, the last number that it holds, and its
 // stream starts after stored: c.mu keeps each new entry out until all are
 // read (ADR 0008). Else the stream starts after the
@@ -74,6 +76,11 @@ func (c *core) helloClient(k *conn, h protocol.Hello) (int64, chan struct{}, err
 			return 0, nil, err
 		}
 		servos := slices.SortedFunc(maps.Keys(c.servos), uuid.UUID.Compare)
+		settings, err := c.store.settings()
+		if err != nil {
+			return 0, nil, err
+		}
+		welcome.Settings = &settings
 		welcome.Overview, welcome.Stored, welcome.Workspaces, from = &o, last, &ws, last
 		welcome.Servos, welcome.Connectors = &servos, &builtIn.list
 	case cur != nil:

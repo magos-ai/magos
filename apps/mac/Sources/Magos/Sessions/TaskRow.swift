@@ -4,17 +4,18 @@ import SwiftUI
 /// A task of the inspector: its title, and under it its state words, so a
 /// long title is not cut for them. "Waiting for you" is in the accent
 /// colour, which marks the person's move.
-struct SessionRow: View {
-  let session: Session
+struct TaskRow: View {
+  let task: TaskSummary
 
   var body: some View {
     VStack(alignment: .leading, spacing: 1) {
-      Text(displayTitle(session))
+      Text(displayTitle(task.steps[0]))
         .lineLimit(1)
-      Text(stateTitle(session.status))
+      Text(stateTitle(task))
         .font(.system(size: 11))
+        .lineLimit(1)
         .foregroundStyle(
-          session.status == .waiting ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+          task.state == .status(.waiting) ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
     }
   }
 }

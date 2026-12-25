@@ -135,7 +135,7 @@ func (s *servo) serve(ctx context.Context, nc net.Conn) (bool, error) {
 	c := &conn{nc: nc, w: protocol.NewWriter(nc), done: make(chan struct{})}
 	var wg sync.WaitGroup
 	defer wg.Wait()
-	// The inspections end with the connection.
+	// The inspections and the sweeper end with the connection.
 	cctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer s.gone(c)
@@ -162,14 +162,25 @@ func (s *servo) serve(ctx context.Context, nc net.Conn) (bool, error) {
 			if !s.welcome(ctx, c, m) {
 				return welcomed, nil
 			}
+			if !welcomed {
+				wg.Go(func() { s.sweeper(cctx) })
+			}
 			welcomed = true
+		case protocol.SettingsChanged:
+			s.mu.Lock()
+			s.settings(&m.Settings)
+			s.mu.Unlock()
+		case protocol.PausedTasks:
+			s.mu.Lock()
+			s.setPausedTasks(m.Tasks)
+			s.mu.Unlock()
 		case protocol.Ack:
 			s.mu.Lock()
 			s.drop(m.Seq)
 			s.mu.Unlock()
 		case protocol.VersionMismatch:
 			return welcomed, fmt.Errorf("the core speaks version %d, and this Servo %d", m.Version, protocol.Version)
-		case protocol.Start, protocol.Send, protocol.Reply, protocol.Stop:
+		case protocol.Start, protocol.Send, protocol.Reply, protocol.Stop, protocol.Pause, protocol.Continue:
 			s.forward(ctx, m)
 		case protocol.Fetch:
 			wg.Go(func() { s.fetch(c, m) })
@@ -185,7 +196,8 @@ func (s *servo) serve(ctx context.Context, nc net.Conn) (bool, error) {
 // welcome of servo.db gives the id of its core. A welcome of another core
 // drops the runs and the queue, and then c must close. The first welcome of
 // the process, or the first after such a drop, gives the next number. Each
-// one drops the events up to stored, and lets c send the rest. Then the runs
+// one drops the events up to stored, and lets c send the rest. The runs that
+// the person paused while the Servo was away pause first, and then the others
 // of servo.db resume, after the events that c sends again.
 func (s *servo) welcome(ctx context.Context, c *conn, w protocol.Welcome) bool {
 	s.mu.Lock()
@@ -211,6 +223,13 @@ func (s *servo) welcome(ctx context.Context, c *conn, w protocol.Welcome) bool {
 	c.welcomed = true
 	s.conn = c
 	s.wakeWriter()
+	s.settings(w.Settings)
+	if w.PausedTasks != nil {
+		s.setPausedTasks(*w.PausedTasks)
+	}
+	if w.PausedSessions != nil {
+		s.pauseEach(*w.PausedSessions)
+	}
 	s.resumeLoaded(ctx)
 	return true
 }
@@ -275,7 +294,7 @@ func (s *servo) hello() protocol.Hello {
 			h.Live = append(h.Live, id)
 		}
 	}
-	h.Extensions = new(slices.Clone(extensionHarnesses))
+	h.Extensions, h.Tasks = new(slices.Clone(extensionHarnesses)), new(true)
 	if s.last > 0 {
 		h.Last = new(s.last)
 	}
@@ -385,6 +404,7 @@ func (s *servo) number(session uuid.UUID, body protocol.EventBody, fs ...fact) b
 		}
 		if _, end := body.(protocol.Ended); end {
 			ses.ended, rw.end = true, true
+			rw.task, rw.at = ses.run.start.Task, ev.At
 		}
 	}
 	if err := s.store.numbered(ev, rw); err != nil {

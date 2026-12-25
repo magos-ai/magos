@@ -10,8 +10,11 @@ import (
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 )
 
-// command runs a command of a client: a dispatch, a send, an answer or a
-// cancel. It reports false for a message that is none of them. The whole
+// updateServo refuses what a Servo of an older build cannot do.
+const updateServo = "update the Servo"
+
+// command runs a command of a client: a dispatch, a send, an answer, a cancel,
+// or a pause or a way on of a task. It reports false for a message that is none of them. The whole
 // command runs under c.mu, so the commands run one at a time, and the first
 // answer to a question wins.
 func (c *core) command(k *conn, m protocol.Message) bool {
@@ -25,12 +28,25 @@ func (c *core) command(k *conn, m protocol.Message) bool {
 		id = m.ID
 	case protocol.Cancel:
 		id = m.ID
+	case protocol.PauseTask:
+		id = m.ID
+	case protocol.ContinueTask:
+		id = m.ID
 	default:
 		return false
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if err := c.run(k, id, m); err != nil {
+	var err error
+	switch m := m.(type) {
+	case protocol.PauseTask:
+		err = c.pauseTask(k, m)
+	case protocol.ContinueTask:
+		err = c.continueTask(k, m)
+	default:
+		err = c.run(k, id, m)
+	}
+	if err != nil {
 		// The client sends the command again when it connects again.
 		k.logClose(fmt.Errorf("run the command %v: %w", id, err))
 		k.close()
@@ -43,17 +59,12 @@ func (c *core) command(k *conn, m protocol.Message) bool {
 // nothing, so the same id can be done later. run returns an error of the
 // store, and then the client gets no result. The caller holds c.mu.
 func (c *core) run(k *conn, id uuid.UUID, m protocol.Message) error {
-	old, found, err := c.store.byCommand(id)
-	if err != nil {
+	if done, err := c.repeated(k, id); err != nil || done {
 		return err
 	}
-	if found {
-		k.send(result(id, protocol.OutcomeAlreadyDone, old))
-		return nil
-	}
 	if a, ok := m.(protocol.Answer); ok {
-		var answered bool
-		if answered, err = c.store.answered(a.Question); err != nil {
+		answered, err := c.store.answered(a.Question)
+		if err != nil {
 			return err
 		}
 		if answered {
@@ -81,7 +92,7 @@ func (c *core) run(k *conn, id uuid.UUID, m protocol.Message) error {
 		}
 	}
 	if why != "" {
-		k.send(protocol.CommandResult{ID: id, Outcome: protocol.OutcomeRefused, Reason: &why})
+		k.send(refused(id, why))
 		return nil
 	}
 	switch e.Body.(type) {
@@ -93,6 +104,21 @@ func (c *core) run(k *conn, id uuid.UUID, m protocol.Message) error {
 	k.send(result(id, protocol.OutcomeDone, e))
 	c.forward(e)
 	return nil
+}
+
+// repeated reports whether the log holds the command id already, and then sends
+// the client its result.
+func (c *core) repeated(k *conn, id uuid.UUID) (bool, error) {
+	old, found, err := c.store.byCommand(id)
+	if found {
+		k.send(result(id, protocol.OutcomeAlreadyDone, old))
+	}
+	return found, err
+}
+
+// refused is the result of command id, which the core refuses.
+func refused(id uuid.UUID, why string) protocol.CommandResult {
+	return protocol.CommandResult{ID: id, Outcome: protocol.OutcomeRefused, Reason: &why}
 }
 
 // result is the result of command id, whose entry in the log is e. The result
@@ -110,13 +136,20 @@ func result(id uuid.UUID, o protocol.Outcome, e protocol.LogEntry) protocol.Comm
 func (c *core) check(m protocol.Message) (protocol.LogEntry, string, error) {
 	switch m := m.(type) {
 	case protocol.Dispatch:
-		d, why, err := c.scope(m)
+		d, why := c.stepOf(m)
+		if why != "" {
+			return protocol.LogEntry{}, why, nil
+		}
+		d, why, err := c.scope(d)
 		if err != nil || why != "" {
 			return protocol.LogEntry{}, why, err
 		}
-		v, why := c.pick(m.Servo)
+		v, why := c.pick(d.Servo)
 		if why != "" {
 			return protocol.LogEntry{}, why, nil
+		}
+		if !c.servos[v].tasks {
+			return protocol.LogEntry{}, updateServo, nil
 		}
 		items, why, err := c.sessionExtensions(d, v, m.Harness)
 		if err != nil || why != "" {
@@ -130,11 +163,15 @@ func (c *core) check(m protocol.Message) (protocol.LogEntry, string, error) {
 			}
 			agent = &a
 		}
+		// A dispatch that names no task starts one, with the id of its session.
 		s := uuid.NewV7()
+		if d.Task == nil {
+			d.Task = &s
+		}
 		return protocol.LogEntry{At: now(), Servo: &v, Session: &s, Body: protocol.Dispatched{
 			Command: m.ID, Servo: v, Harness: m.Harness, Prompt: m.Prompt,
 			Workspace: d.Workspace, Project: d.Project, Repository: d.Repository, Agent: agent,
-			Connector: d.Connector, Extensions: items,
+			Connector: d.Connector, Extensions: items, Task: d.Task, Step: d.Step,
 		}}, "", nil
 	case protocol.Send:
 		e, why := c.toSession(m.Session, protocol.Sent{Command: m.ID, Text: m.Text})
@@ -263,7 +300,7 @@ func forwardOf(e protocol.LogEntry) protocol.Message {
 	switch b := e.Body.(type) {
 	case protocol.Dispatched:
 		m := protocol.Start{ID: b.Command, Session: s, Harness: b.Harness, Prompt: b.Prompt, Repository: b.Repository,
-			Extensions: b.Extensions}
+			Extensions: b.Extensions, Task: b.Task}
 		if b.Repository != nil && b.Connector != nil {
 			if address, ok := builtIn.cloneAddress(*b.Connector, *b.Repository); ok {
 				m.Connector, m.Clone = b.Connector, &address
@@ -276,12 +313,16 @@ func forwardOf(e protocol.LogEntry) protocol.Message {
 		return protocol.Reply{ID: b.Command, Session: s, Question: b.Question, Options: b.Options, Text: b.Text}
 	case protocol.CancelRequested:
 		return protocol.Stop{ID: b.Command, Session: s}
+	case protocol.Paused:
+		return protocol.Pause{ID: b.Command, Session: s}
+	case protocol.Continued:
+		return protocol.Continue{ID: b.Command, Session: s}
 	}
 	return nil
 }
 
 // track keeps pending and files in step with the log: the entry of a send,
-// an answer or a cancel joins pending, and a taken in the session of its
+// an answer, a cancel, a pause or a way on joins pending, and a taken in the session of its
 // command takes that command out. A start never joins it. The caller holds
 // c.mu.
 //
@@ -297,6 +338,10 @@ func (c *core) track(e protocol.LogEntry) {
 	case protocol.Answered:
 		c.pending[b.Command] = e
 	case protocol.CancelRequested:
+		c.pending[b.Command] = e
+	case protocol.Paused:
+		c.pending[b.Command] = e
+	case protocol.Continued:
 		c.pending[b.Command] = e
 	case protocol.Taken:
 		if p, ok := c.pending[b.Command]; ok && *p.Session == *e.Session {

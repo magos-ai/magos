@@ -8,6 +8,7 @@
 
 - 2026-12-18 #37: Decision and title. Was: the title "The development agent plans the steps, and Magos runs them", and no line for work other than development.
 - 2026-12-18 #37: Decision, the name of the agent, as PDR 0007 has it since #104. Was: "the development agent of a workspace, or the agent of one project".
+- 2026-12-25 #151: Decision. Was: "The plan comes in two milestones. In M2: the plan, its one "Run?" and the run of its steps on Claude Code and Codex".
 
 ## Decision
 
@@ -30,10 +31,11 @@
   runs out, Magos takes the fallback from the plan; with no fallback,
   it asks the agent. Magos counts the cost of each step, and gives the
   counts to the agent for its next plan.
-- The plan comes in two milestones. In M2: the plan, its one "Run?"
-  and the run of its steps on Claude Code and Codex, with the review
-  on the other harness, the fallback when a session reports that a
-  limit ran out, and the cost of each step (#41). In M3: GLM and the
+- The plan comes in parts. In M1, for one task (PDR 0029): the plan,
+  its one "Run?" and the run of its steps on Claude Code and Codex, with
+  the review on the other harness, the fallback when a session reports
+  that a limit ran out, and the cost of each step (#41). A plan for a
+  goal of many tasks comes later. In M3: GLM and the
   other harnesses, and the limits left read in advance, so the cheap
   steps go to GLM (#22, #23). Empryo, a harness with many providers
   and cheap or local models, is checked there too (#22).
@@ -64,7 +66,8 @@ checks it before #41 starts (#58).
 
 ## Links
 
-PDR 0002, PDR 0004, PDR 0007, PDR 0024, PDR 0027, #22, #23, #41, #45, #56, #58
+PDR 0002, PDR 0004, PDR 0007, PDR 0024, PDR 0027, PDR 0029, #22, #23,
+#41, #45, #56, #58, #151
 
 ## Checked
 

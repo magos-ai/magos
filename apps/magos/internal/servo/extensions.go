@@ -133,23 +133,29 @@ func (s *servo) fetchTree(ctx context.Context, item protocol.Extension, dir stri
 	return s.writeTree(ctx, mirror, item, dir)
 }
 
-// lockSource takes the lock of source, and gives the function that gives it
-// back. A caller holds it across all its runs of git on the mirror of
-// source, so two runs of git on one mirror never overlap. The wait for the
-// lock ends with ctx, with its error.
+// lockSource is lockKey for the mirror of source. A caller holds it across all
+// its runs of git on that mirror, so two runs of git on it never overlap.
 func (s *servo) lockSource(ctx context.Context, source string) (func(), error) {
-	s.mirrorMu.Lock()
-	lock := s.mirrorLocks[source]
+	return s.lockKey(ctx, "mirror:"+source)
+}
+
+// lockKey takes the lock of key, and gives the function that gives it back. The
+// wait for the lock ends with ctx, with its error.
+// ponytail: the map keeps the lock of each key, about 100 bytes for each task
+// that a step used since the start; count the holders when that grows.
+func (s *servo) lockKey(ctx context.Context, key string) (func(), error) {
+	s.locksMu.Lock()
+	lock := s.locks[key]
 	if lock == nil {
 		lock = make(chan struct{}, 1)
-		s.mirrorLocks[source] = lock
+		s.locks[key] = lock
 	}
-	s.mirrorMu.Unlock()
+	s.locksMu.Unlock()
 	select {
 	case lock <- struct{}{}:
 		return func() { <-lock }, nil
 	case <-ctx.Done():
-		return nil, fmt.Errorf("wait for the mirror of %s: %w", source, context.Cause(ctx))
+		return nil, fmt.Errorf("wait for the lock %s: %w", key, context.Cause(ctx))
 	}
 }
 

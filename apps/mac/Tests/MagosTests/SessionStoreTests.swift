@@ -53,3 +53,24 @@ import Testing
   store.replace(Overview(sessions: []), stored: 6, servos: [a])
   #expect(store.online == [a])
 }
+
+/// A paused task stays in the tray, and nothing counts its questions.
+@MainActor
+@Test func aPausedTaskIsOpenAndCountsNothing() {
+  func session(_ status: Status, paused: Bool?) -> Session {
+    let question = Question(
+      id: UUID(), header: "", text: "Merge it?", form: .text(FreeText()), secret: false,
+      attachments: [], callId: nil)
+    return Session(
+      id: UUID(), servo: UUID(), harness: "claude", status: status, connected: true,
+      questions: [question], lastStep: nil, title: "T", model: nil, startedAt: 0, endedAt: nil,
+      workspace: nil, agent: nil, paused: paused, taskPaused: paused)
+  }
+  let store = SessionStore()
+  let paused = session(.waiting, paused: true)
+  store.replace(
+    Overview(sessions: [paused, session(.done, paused: nil)]), stored: 1, servos: [])
+  #expect(store.openTasks.map(\.id) == [paused.id])
+  #expect(store.waitingCount == 0)
+  #expect(store.openQuestionCount == 0)
+}

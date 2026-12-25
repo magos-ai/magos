@@ -12,12 +12,13 @@ private func question(_ text: String) -> Question {
 
 private func session(
   _ status: Status, title: String = "Fix the login bug", step: String? = nil,
-  questions: [Question] = [], endedAt: Int? = nil
+  questions: [Question] = [], endedAt: Int? = nil,
+  paused: Bool? = nil
 ) -> Session {
   Session(
     id: UUID(), servo: UUID(), harness: "claude", status: status, connected: true,
     questions: questions, lastStep: step, title: title, model: nil, startedAt: 0,
-    endedAt: endedAt, workspace: nil, agent: nil)
+    endedAt: endedAt, workspace: nil, agent: nil, paused: paused)
 }
 
 private func agent(_ sessions: [Session], linked: Bool = true, online: Int = 1) -> AgentStatus {
@@ -136,4 +137,12 @@ private func agent(_ sessions: [Session], linked: Bool = true, online: Int = 1) 
   #expect(agent([newerDone, olderFailed]).line == "Older")
   let olderDone = session(.done, title: "Older", endedAt: 3000)
   #expect(agent([newerDone, olderDone]).line == "Older")
+}
+
+@Test func aPausedSessionLeavesItsAgentFree() {
+  let asks = session(.waiting, questions: [question("Merge it?")], paused: true)
+  let result = agent([asks, session(.working, paused: true)])
+  #expect(result.state == .idle)
+  #expect(result.caption == "Free")
+  #expect(result.line == "")
 }

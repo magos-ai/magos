@@ -10,6 +10,7 @@
 - 2026-12-18 #37: Decision. Was: no `Welcome.connectors`.
 - 2026-12-06 #104: Decision. Was: "and its workspace, which both folds take from `Dispatched.workspace`", and "for the workspaces of ADR 0009 in `Welcome.workspaces`."
 - 2026-12-18 #94: Decision. Was: "the address of the web page of a path, and `list` when the core can fetch the paths of one".
+- 2026-12-25 #151: Decision. Was: no field of a task, and no `Welcome.settings`.
 
 ## Context
 
@@ -83,7 +84,10 @@ ADR 0003: a client that does not ask gets what ADR 0003 says.
   of the prompt, cut at 100 scalars; the model; the time of its start
   and of its end, and its workspace and its agent, which both folds
   take from `Dispatched.workspace` and `Dispatched.agent` (a session of
-  a dispatch with none has none).
+  a dispatch with none has none). Its task, the name of its step, its
+  project, its connector and its repository come from `Dispatched` too,
+  and `paused` and `taskPaused` say that it, or the task that it
+  started, is paused (ADR 0019).
   The Go fold and the Swift fold give the same overview on each case
   file.
 - `Welcome.servos` is the list of the Servos that are connected now, in
@@ -99,6 +103,8 @@ ADR 0003: a client that does not ask gets what ADR 0003 says.
   command. The core sends it with the overview, as `Welcome.servos`. An
   app that gets none, from
   an older core, offers no Connect….
+- `Welcome.settings` holds the settings of the core, as the days that a
+  finished task stays (ADR 0019).
 
 ## Consequences
 

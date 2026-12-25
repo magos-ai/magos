@@ -29,7 +29,8 @@ func (f *Folder) Add(e LogEntry) {
 			ID: *e.Session, Servo: b.Servo, Harness: b.Harness,
 			Status: StatusStarting, Connected: true,
 			Title: firstLine(b.Prompt), StartedAt: e.At, Workspace: b.Workspace,
-			Agent: b.Agent,
+			Agent: b.Agent, Project: b.Project, Connector: b.Connector,
+			Repository: b.Repository, Task: b.Task, Step: b.Step,
 		})
 	case ServoLost, ServoConnected:
 		// Connected tells whether the Servo of the session is connected now,
@@ -111,12 +112,23 @@ func foldSession(s *Session, body EventBody, at int64) {
 		if len(s.Questions) == 0 {
 			s.Status = StatusWorking
 		}
+		// A message wakes a paused session.
+		s.Paused = nil
+	case TaskPaused:
+		s.TaskPaused = new(true)
+	case TaskContinued:
+		s.TaskPaused = nil
+	case Paused:
+		s.Paused = new(true)
+	case Continued:
+		s.Paused = nil
 	case Ended:
 		// An ended session takes no answer, so its questions close. A lost
 		// session keeps them: its run can resume and take the answer (#14).
 		s.Status = Status(b.Outcome)
 		s.Questions = nil
 		s.EndedAt = &at
+		s.Paused = nil
 	case SessionLost:
 		s.Status = StatusLost
 		s.EndedAt = &at

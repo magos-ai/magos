@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"time"
 	"uuid"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
@@ -43,6 +44,7 @@ type runRow struct {
 	Since  string         `json:"since"`
 	Quick  int            `json:"quick"`
 	Resume int64          `json:"resume"`
+	Paused bool           `json:"paused,omitzero"`
 }
 
 // storedFact is a fact with its seq in the table facts.
@@ -56,8 +58,10 @@ type storedFact struct {
 // trim of the old facts.
 type runWrite struct {
 	sid   uuid.UUID
-	row   *run // the row to write, and nil to keep the row
-	end   bool // delete the row, and its facts with it
+	row   *run       // the row to write, and nil to keep the row
+	end   bool       // delete the row, and its facts with it
+	task  *uuid.UUID // at an end: the task of the session, nil for a run of an older build
+	at    int64      // at an end: the time of it, in Unix ms
 	facts []storedFact
 	trim  int64   // delete each fact below this seq that keep does not hold, and 0 for no trim
 	keep  []int64 // the seqs of the facts that the trim keeps
@@ -188,9 +192,11 @@ func (st *servoStore) welcomed(core uuid.UUID) error {
 }
 
 // reset deletes the runs with their facts and the queue, sets last to 0, and
-// keeps core as the id of the core.
+// keeps core as the id of the core. The task of each run ends with it.
 func (st *servoStore) reset(core uuid.UUID) error {
 	return st.write("drop the runs and the queue for the core "+core.String(),
+		statement{`UPDATE tasks SET ended = ? WHERE task IN (SELECT json_extract(run, '$.start.task') FROM runs)`,
+			[]any{time.Now().UnixMilli()}},
 		statement{`DELETE FROM runs`, nil},
 		statement{`DELETE FROM queue`, nil},
 		statement{`UPDATE numbers SET last = 0, core = ?`, []any{core.String()}},
@@ -230,6 +236,7 @@ func (rw *runWrite) statements() ([]statement, error) {
 	if r := rw.row; r != nil {
 		b, err := protocol.Marshal(runRow{
 			Start: r.start, Hid: r.hid, Own: r.own, Step: r.step, Pid: r.pid, Since: r.since, Quick: r.quick, Resume: r.resume,
+			Paused: r.paused,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("encode the run %v: %w", rw.sid, err)
@@ -241,6 +248,9 @@ func (rw *runWrite) statements() ([]statement, error) {
 	}
 	if rw.end {
 		stmts = append(stmts, statement{`DELETE FROM runs WHERE session = ?`, []any{sid}})
+		if rw.task != nil {
+			stmts = append(stmts, statement{`UPDATE tasks SET ended = ? WHERE task = ?`, []any{rw.at, rw.task.String()}})
+		}
 	}
 	for _, f := range rw.facts {
 		b, err := protocol.Marshal(f.fact)
@@ -261,7 +271,8 @@ func (rw *runWrite) statements() ([]statement, error) {
 }
 
 func (rr *runRow) toRun() run {
-	return run{start: rr.Start, hid: rr.Hid, own: rr.Own, step: rr.Step, pid: rr.Pid, since: rr.Since, quick: rr.Quick, resume: rr.Resume}
+	return run{start: rr.Start, hid: rr.Hid, own: rr.Own, step: rr.Step, pid: rr.Pid, since: rr.Since, quick: rr.Quick, resume: rr.Resume,
+		paused: rr.Paused}
 }
 
 // rowsOf decodes the JSON of each row that query gives, in one column, in

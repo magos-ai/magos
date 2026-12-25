@@ -61,6 +61,12 @@ func (p *peer) do(m protocol.Message) protocol.CommandResult {
 		id = m.ID
 	case protocol.RemoveExtension:
 		id = m.ID
+	case protocol.PauseTask:
+		id = m.ID
+	case protocol.ContinueTask:
+		id = m.ID
+	case protocol.ChangeSettings:
+		id = m.ID
 	}
 	p.send(m)
 	r := p.result()
@@ -149,7 +155,7 @@ func dispatchOn(t *testing.T, sock string, v uuid.UUID) (c, sv *peer, s uuid.UUI
 	require.Equal(t, protocol.OutcomeDone, r.Outcome, "dispatch outcome")
 	require.NotNil(t, r.Session, "dispatch session")
 	s = *r.Session
-	same(t, sv.next(), protocol.Start{ID: d.ID, Session: s, Harness: d.Harness, Prompt: d.Prompt})
+	same(t, sv.next(), protocol.Start{ID: d.ID, Session: s, Harness: d.Harness, Prompt: d.Prompt, Task: &s})
 	sv.event(1, s, protocol.Taken{Command: d.ID})
 	return c, sv, s
 }
@@ -166,7 +172,7 @@ func TestDispatchStartsOnce(t *testing.T) {
 	require.Equal(t, protocol.OutcomeDone, r.Outcome, "the outcome of the result")
 	require.NotNil(t, r.Session, "the session of the result")
 	s := *r.Session
-	same(t, sv.next(), protocol.Start{ID: d.ID, Session: s, Harness: d.Harness, Prompt: d.Prompt})
+	same(t, sv.next(), protocol.Start{ID: d.ID, Session: s, Harness: d.Harness, Prompt: d.Prompt, Task: &s})
 	require.Equal(t, "alreadyDone "+s.String(), show(c.do(d)), "the same dispatch again")
 	// The ack comes next, so no second start came before it.
 	sv.event(1, s, protocol.Taken{Command: d.ID})
@@ -176,7 +182,7 @@ func TestDispatchStartsOnce(t *testing.T) {
 	gv, gs := ids(es[1])
 	require.Equal(t, v, gv, "the Servo of the dispatched")
 	require.Equal(t, s, gs, "the session of the dispatched")
-	same(t, es[1].Body, protocol.Dispatched{Command: d.ID, Servo: v, Harness: d.Harness, Prompt: d.Prompt})
+	same(t, es[1].Body, protocol.Dispatched{Command: d.ID, Servo: v, Harness: d.Harness, Prompt: d.Prompt, Task: &s})
 }
 
 func TestDispatchRefused(t *testing.T) {
@@ -192,7 +198,7 @@ func TestDispatchRefused(t *testing.T) {
 	r := c.do(d)
 	require.Equal(t, protocol.OutcomeDone, r.Outcome, "the outcome with a Servo")
 	require.NotNil(t, r.Session, "the session with a Servo")
-	same(t, sv.next(), protocol.Start{ID: d.ID, Session: *r.Session, Harness: d.Harness, Prompt: d.Prompt})
+	same(t, sv.next(), protocol.Start{ID: d.ID, Session: *r.Session, Harness: d.Harness, Prompt: d.Prompt, Task: r.Session})
 
 	sw, _ := servo(t, sock, w, resume{})
 	require.Equal(t, "refused: more than one Servo is connected, and the dispatch names none",
@@ -204,7 +210,7 @@ func TestDispatchRefused(t *testing.T) {
 	r = c.do(named)
 	require.Equal(t, protocol.OutcomeDone, r.Outcome, "the outcome to Servo W")
 	require.NotNil(t, r.Session, "the session to Servo W")
-	same(t, sw.next(), protocol.Start{ID: named.ID, Session: *r.Session, Harness: named.Harness, Prompt: named.Prompt})
+	same(t, sw.next(), protocol.Start{ID: named.ID, Session: *r.Session, Harness: named.Harness, Prompt: named.Prompt, Task: r.Session})
 
 	es := finalLog(t, dir, stop)
 	require.Equal(t, "ServoConnected Dispatched ServoConnected Dispatched", kinds(es),
@@ -275,7 +281,7 @@ func TestAnswerChecks(t *testing.T) {
 	r := c.do(d)
 	require.NotNil(t, r.Session, "dispatch of S2: %s", show(r))
 	s2, late := *r.Session, uuid.NewV7()
-	same(t, sv.next(), protocol.Start{ID: d.ID, Session: s2, Harness: d.Harness, Prompt: d.Prompt})
+	same(t, sv.next(), protocol.Start{ID: d.ID, Session: s2, Harness: d.Harness, Prompt: d.Prompt, Task: &s2})
 	sv.event(7, s2, ask(late, protocol.FreeText{}))
 	sv.event(8, s2, protocol.Ended{Outcome: protocol.EndingDone, Text: "done"})
 
@@ -540,7 +546,7 @@ func TestDispatchDuringReplayIsNotLost(t *testing.T) {
 	require.Equal(t, protocol.OutcomeDone, r.Outcome, "dispatch outcome")
 	require.NotNil(t, r.Session, "dispatch session")
 	s := *r.Session
-	same(t, sv.next(), protocol.Start{ID: d.ID, Session: s, Harness: d.Harness, Prompt: d.Prompt})
+	same(t, sv.next(), protocol.Start{ID: d.ID, Session: s, Harness: d.Harness, Prompt: d.Prompt, Task: &s})
 	// A send to S waits for the end of the replay, and then goes, though S is
 	// not in the live of the hello.
 	send := protocol.Send{ID: uuid.NewV7(), Session: s, Text: "early"}
