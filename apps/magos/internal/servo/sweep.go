@@ -328,7 +328,7 @@ func (s *servo) notePlace(id uuid.UUID, at, dir string) error {
 		return fmt.Errorf("the file .git of %s is a pipe or a socket", at)
 	}
 	name, sessions, err := noteOf(gitDir)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err != nil && !isGone(err) {
 		return err
 	}
 	switch {
@@ -338,14 +338,15 @@ func (s *servo) notePlace(id uuid.UUID, at, dir string) error {
 	case !ownGitDir(gitDir, id):
 		return fmt.Errorf("the file .git of %s does not name the git folder of its task", at)
 	}
-	if _, err = os.Stat(gitDir); errors.Is(err, fs.ErrNotExist) {
+	if _, err = os.Stat(gitDir); isGone(err) {
 		log.Printf("[WARN] the git folder of %s is gone: %v", at, err)
 		return nil
 	}
 	if !s.ownNote(gitDir, sessions) {
 		// Not a git worktree repair: it writes into the folders of other tasks too.
-		return fmt.Errorf("%s and a copy of it in another data folder can share the git folder %s: to give it to this one, run echo %s > %s",
-			at, gitDir, shellQuote(filepath.Join(at, ".git")), shellQuote(filepath.Join(gitDir, "gitdir")))
+		command := `printf '%s\n' ` + shellQuote(filepath.Join(at, ".git")) + " > " + shellQuote(filepath.Join(gitDir, "gitdir"))
+		return fmt.Errorf("%s and a copy of it in another data folder can share the git folder %s: to give it to this one, run %s",
+			at, gitDir, command)
 	}
 	// Git writes a path with no link in it.
 	parent, err := filepath.EvalSymlinks(filepath.Dir(dir))
@@ -357,6 +358,12 @@ func (s *servo) notePlace(id uuid.UUID, at, dir string) error {
 		return fmt.Errorf("note its place for git: %w", err)
 	}
 	return nil
+}
+
+// isGone reports whether err says that nothing is at a path, also when a file is
+// in the place of a folder above it, as the .git of a clone that is a file.
+func isGone(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 }
 
 // shellQuote gives s as one word of a shell.
@@ -429,8 +436,9 @@ func ownGitDir(gitDir string, id uuid.UUID) bool {
 }
 
 // correctNote corrects the note of git on the folder of the task id, which is
-// in its place, when the note is broken or names a temporary place: the folder
-// came back while its clone was away, or a git was killed in its move. It needs
+// in its place, when the note is broken, or names a temporary place or one with
+// no folder: the folder came back while its clone was away, a git was killed in
+// its move, or a person moved the data folder. It needs
 // no lock: only the sweep takes a folder away, each other move of it ends with
 // the same note, and git moves no folder whose note is wrong. The error says why
 // a wrong note stays.
@@ -446,15 +454,22 @@ func (s *servo) correctNote(id uuid.UUID) error {
 		// A task with no repository has no note.
 		return nil
 	}
-	if _, err := os.Stat(gitDir); errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(gitDir); isGone(err) {
 		// The clone is away.
 		return nil
 	}
-	name, _, err := noteOf(gitDir)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	name, sessions, err := noteOf(gitDir)
+	if err != nil && !isGone(err) {
 		return fmt.Errorf("%s: %w", dir, err)
 	}
-	if name != "" && name != removePrefix+id.String() {
+	switch name {
+	case "", removePrefix + id.String():
+	case id.String():
+		// The note is right when a folder is there: git drops nothing then.
+		if _, err = os.Stat(filepath.Join(sessions, name, ".git")); !isGone(err) {
+			return nil
+		}
+	default:
 		return nil
 	}
 	if err = s.notePlace(id, dir, dir); err != nil {
