@@ -73,8 +73,9 @@ func (s *servo) removing(id uuid.UUID) string {
 	return filepath.Join(s.cfg.Dir, "sessions", removePrefix+id.String())
 }
 
-// sweep ends each removal that stopped on its way, and removes the folder of
-// each finished task that holds no work.
+// sweep ends each removal that stopped on its way, corrects the notes of git on
+// the folders of all tasks, and removes the folder of each finished task that
+// holds no work.
 func (s *servo) sweep(ctx context.Context) {
 	// Not a glob: the data folder can hold the characters of a pattern.
 	entries, err := os.ReadDir(filepath.Join(s.cfg.Dir, "sessions"))
@@ -84,7 +85,11 @@ func (s *servo) sweep(ctx context.Context) {
 	for _, e := range entries {
 		name, ok := strings.CutPrefix(e.Name(), removePrefix)
 		id, perr := uuid.Parse(name)
-		if !ok || perr != nil || ctx.Err() != nil {
+		if perr != nil || ctx.Err() != nil {
+			continue
+		}
+		if !ok {
+			s.correctNote(id)
 			continue
 		}
 		if serr := s.settleTask(ctx, id); serr != nil && ctx.Err() == nil {
@@ -152,7 +157,6 @@ func (s *servo) sweepTask(ctx context.Context, row taskRow) error {
 	case !info.IsDir():
 		return errors.New("a person put a link or a file in its place")
 	}
-	s.correctNote(row.task)
 	err = s.holdsNoWork(ctx, dir)
 	if err != nil {
 		return err
@@ -317,6 +321,9 @@ func notePlace(at, dir string) error {
 	if err != nil {
 		return err
 	}
+	if gitDir == "" {
+		return fmt.Errorf("the file .git of %s is broken", at)
+	}
 	note := filepath.Join(gitDir, "gitdir")
 	_, err = os.Stat(note)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -354,18 +361,33 @@ func namesWorktree(gitDir string) bool {
 }
 
 // correctNote corrects the note of git on the folder of the task id, which is
-// in its place, when the note still names the temporary one: the folder came
-// back while its clone was away, and the clone is here again.
+// in its place, when the note is lost or names a temporary place: the folder
+// came back while its clone was away, or a git was killed in its move. It needs
+// no lock: only the sweep takes a folder away, and each other move of it ends
+// with the same note.
 func (s *servo) correctNote(id uuid.UUID) {
+	if _, err := os.Lstat(s.removing(id)); !errors.Is(err, fs.ErrNotExist) {
+		// The note names that one, and another folder is in its place.
+		return
+	}
 	dir := s.taskPath(id)
 	gitDir, err := gitDirOf(filepath.Join(dir, ".git"))
-	if err != nil || gitDir == "" {
+	if err != nil || !namesWorktree(gitDir) {
 		// A task with no repository has no note.
 		return
 	}
+	if _, err = os.Stat(gitDir); err != nil {
+		// The clone is away.
+		return
+	}
 	b, err := os.ReadFile(filepath.Join(gitDir, "gitdir"))
-	if err != nil || filepath.Base(filepath.Dir(string(b))) != removePrefix+id.String() {
-		// The clone is still away, or the note is right.
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		log.Printf("[WARN] read the note of git on %s: %v", dir, err)
+		return
+	}
+	// The name is "." for a note that is lost or empty.
+	name := filepath.Base(filepath.Dir(string(b)))
+	if name != "." && !strings.HasPrefix(name, removePrefix) && !strings.HasPrefix(name, tempPrefix) {
 		return
 	}
 	if err = notePlace(dir, dir); err != nil {
@@ -500,7 +522,7 @@ func noWorktreeIn(ctx context.Context, dir, was string) error {
 }
 
 // gitDirOf gives the git folder that path names, a file .git or a link, and ""
-// for a pipe or a socket, whose read can wait for good.
+// for an empty file, and for a pipe or a socket, whose read can wait for good.
 func gitDirOf(path string) (string, error) {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -517,7 +539,7 @@ func gitDirOf(path string) (string, error) {
 		return "", fmt.Errorf("read a git file: %w", err)
 	}
 	gitDir := strings.TrimSpace(strings.TrimPrefix(string(b), "gitdir:"))
-	if !filepath.IsAbs(gitDir) {
+	if gitDir != "" && !filepath.IsAbs(gitDir) {
 		gitDir = filepath.Join(filepath.Dir(path), gitDir)
 	}
 	return gitDir, nil

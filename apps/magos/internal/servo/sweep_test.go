@@ -518,7 +518,12 @@ func TestServo_settle_brokenGitFile(t *testing.T) {
 				keep += len(whole)
 			}
 			write(t, file, string(whole[:keep]))
+			own := filepath.Join(temp, "gitdir")
+			write(t, own, "a file of the person")
 			require.ErrorContains(t, s.settleTask(t.Context(), *m.Task), "move it back from "+temp)
+			b, err := os.ReadFile(own)
+			require.NoError(t, err)
+			assert.Equal(t, "a file of the person", string(b))
 			pruneClone(t, s, m)
 			write(t, file, string(whole))
 			assert.Equal(t, "work", gitOf(t, folderOf(t, s, stepIn(*m.Task, *m.Clone))).git("branch", "--show-current"))
@@ -549,32 +554,56 @@ func TestServo_sweep_movesBackWithNoClone(t *testing.T) {
 	assert.Equal(t, s.taskPath(*m.Task), folderOf(t, s, stepIn(*m.Task, *m.Clone)), "the next step")
 }
 
-// A person can put the clone back after the folder came back without it: the
-// next step and the next sweep correct the note of git.
-func TestServo_correctNote(t *testing.T) {
+// A sweep corrects the note of git on the folder of each task, also of one that
+// stays for good, so that a prune drops no git data.
+func TestServo_sweep_correctsNotes(t *testing.T) {
 	for _, row := range []struct {
 		name string
-		do   func(t *testing.T, s *servo, m protocol.Start)
+		do   func(t *testing.T, s *servo, m protocol.Start, note string) // brings the folder back with a wrong note
 	}{
-		{"the next step", func(t *testing.T, s *servo, m protocol.Start) { folderOf(t, s, stepIn(*m.Task, *m.Clone)) }},
-		{"the next sweep", func(t *testing.T, s *servo, m protocol.Start) {
-			write(t, filepath.Join(s.taskPath(*m.Task), "new.txt"), "a file that keeps the folder")
-			s.sweep(t.Context())
-		}},
-	} {
-		t.Run(row.name, func(t *testing.T) {
-			s, m, _ := stoppedRemoval(t)
+		{"a clone that was away", func(t *testing.T, s *servo, m protocol.Start, _ string) {
 			task, _, err := s.store.task(*m.Task)
 			require.NoError(t, err)
 			clone, away := s.clonePath(task), filepath.Join(t.TempDir(), "away")
 			require.NoError(t, os.Rename(clone, away))
 			require.NoError(t, s.settleTask(t.Context(), *m.Task))
+			s.sweep(t.Context())
 			require.NoError(t, os.Rename(away, clone))
-			row.do(t, s, m)
+		}},
+		{"a git killed in the move of a new folder", func(t *testing.T, s *servo, m protocol.Start, note string) {
+			require.NoError(t, s.settleTask(t.Context(), *m.Task))
+			write(t, note, filepath.Join(s.cfg.Dir, "sessions", tempPrefix+"1", ".git")+"\n")
+		}},
+		{"an empty note", func(t *testing.T, s *servo, m protocol.Start, note string) {
+			require.NoError(t, s.settleTask(t.Context(), *m.Task))
+			write(t, note, "")
+		}},
+		{"a lost note", func(t *testing.T, s *servo, m protocol.Start, note string) {
+			require.NoError(t, s.settleTask(t.Context(), *m.Task))
+			require.NoError(t, os.Remove(note))
+		}},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			s, m, temp := stoppedRemoval(t)
+			s.keepDays = new(int64(0))
+			note := filepath.Join(gitOf(t, temp).git("rev-parse", "--absolute-git-dir"), "gitdir")
+			row.do(t, s, m, note)
+			s.sweep(t.Context())
 			pruneClone(t, s, m)
 			assert.Equal(t, "work", gitOf(t, s.taskPath(*m.Task)).git("branch", "--show-current"))
 		})
 	}
+}
+
+// A copy of the folder at its place is not the one that git knows.
+func TestServo_sweep_copyInTheWay(t *testing.T) {
+	s, m, temp := stoppedRemoval(t)
+	dir := s.taskPath(*m.Task)
+	require.NoError(t, exec.Command("cp", "-R", temp, dir).Run())
+	s.sweep(t.Context())
+	assert.FileExists(t, filepath.Join(temp, "README.md"))
+	assert.NoDirExists(t, filepath.Join(dir, m.Task.String()), "one folder in the other")
+	assert.Contains(t, gitOf(t, temp).git("worktree", "list", "--porcelain"), removePrefix)
 }
 
 // A write in place can leave an empty note, and git then drops the git data. A
