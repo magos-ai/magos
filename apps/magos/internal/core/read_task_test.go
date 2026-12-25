@@ -87,10 +87,16 @@ func TestReadTask_endsAtItsRequest(t *testing.T) {
 	c, _ := client(t, sock, &protocol.Cursor{Core: uuid.NewV7()})
 	m := protocol.ReadTask{ID: uuid.NewV7(), Task: task}
 	c.send(m)
-	// The answer waits for the client, and an entry comes meanwhile.
+	// The first entry says that the core took the request. The rest of the
+	// answer waits for the client, and an entry comes meanwhile.
+	n, late := 0, false
+	for n == 0 {
+		if _, ok := c.next().(protocol.TaskEntry); ok {
+			n++
+		}
+	}
 	sv, _ := servo(t, sock, v, resume{live: []uuid.UUID{task}})
 	sv.event(1, task, protocol.AgentText{Text: "late"})
-	n, late := 0, false
 	for done := false; !done || !late; {
 		switch got := c.next().(type) {
 		case protocol.TaskEntry:
