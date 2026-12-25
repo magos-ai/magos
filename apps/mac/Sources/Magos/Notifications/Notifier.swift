@@ -15,6 +15,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
   private let center = UNUserNotificationCenter.current()
   private var notices = Notices(
     posted: Set(UserDefaults.standard.stringArray(forKey: Notifier.key) ?? []))
+  /// The status of the last read: the log gets a line when it changes.
+  private var status: UNAuthorizationStatus?
 
   init(store: SessionStore) {
     self.store = store
@@ -48,7 +50,20 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
   /// Reads whether the person allows notifications, and posts what waits.
   private func refresh() async {
     let status = await center.notificationSettings().authorizationStatus
+    if status != self.status {
+      self.status = status
+      Self.log.notice("Notifications: \(Self.text(status), privacy: .public)")
+    }
     run(notices.read(allowed: status == .authorized || status == .provisional))
+  }
+
+  private static func text(_ status: UNAuthorizationStatus) -> String {
+    switch status {
+    case .notDetermined: "the person has not answered the request yet."
+    case .denied: "not allowed."
+    case .authorized, .provisional: "allowed."
+    default: "status \(status.rawValue)."
+    }
   }
 
   private func run(_ actions: Notices.Actions) {
@@ -60,7 +75,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
     for id in actions.skipped {
       Self.log.notice(
-        "Question \(id, privacy: .public) not posted: notifications are not allowed.")
+        "Question \(id, privacy: .public) not posted: notifications are not allowed now.")
     }
     remove(actions.remove)
     save()

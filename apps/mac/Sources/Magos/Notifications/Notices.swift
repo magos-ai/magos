@@ -7,8 +7,8 @@ struct Notices {
   struct Actions {
     var post: [(question: Question, session: Session)] = []
     var remove: Set<String> = []
-    /// The questions that wait and get no notification, as the person does
-    /// not allow them.
+    /// The questions that wait and get no notification, as macOS does not
+    /// allow them now, each once until a read finds them allowed.
     var skipped: Set<String> = []
     /// Read the settings, and give the answer to `read(allowed:)`.
     var read = false
@@ -33,6 +33,8 @@ struct Notices {
   /// The ids whose notifications this run took away: a lost session keeps
   /// its questions, and each entry would take them away again.
   private var removed: Set<String> = []
+  /// The ids that `skipped` gave since the last read that was allowed.
+  private var skipped: Set<String> = []
 
   init(posted: Set<String>) {
     self.posted = posted
@@ -48,9 +50,12 @@ struct Notices {
   mutating func read(allowed: Bool) -> Actions {
     self.allowed = allowed
     var actions = decide()
-    if !allowed {
+    if allowed {
+      skipped = []
+    } else {
       actions.skipped = Set(waiting.flatMap { $0.questions.map(\.id.uuidString) })
-        .subtracting(posted)
+        .subtracting(posted).subtracting(skipped)
+      skipped.formUnion(actions.skipped)
     }
     return actions
   }

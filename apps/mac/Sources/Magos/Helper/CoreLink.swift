@@ -106,9 +106,11 @@ final class CoreLink {
           }
         }
       case .waiting(let error), .failed(let error):
-        let ready = reader.ready
+        // Once the connection is ready, its read gives the end. The state can
+        // come first, with "Network is down" for a socket that the core closed.
+        guard !reader.ready else { return }
         DispatchQueue.main.async {
-          MainActor.assumeIsolated { self?.ended(generation, ready: ready, "\(error)") }
+          MainActor.assumeIsolated { self?.ended(generation, ready: false, "\(error)") }
         }
       default:
         break
