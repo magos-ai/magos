@@ -38,7 +38,7 @@ func endedAgo(t *testing.T, s *servo, task uuid.UUID, ago time.Duration) {
 	row, ok, err := s.store.task(task)
 	require.NoError(t, err)
 	require.True(t, ok)
-	row.ended = time.Now().Add(-ago).UnixMilli()
+	row.Ended = time.Now().Add(-ago).UnixMilli()
 	require.NoError(t, s.store.saveTask(row))
 }
 
@@ -83,7 +83,7 @@ func TestServo_sweep_keeps(t *testing.T) {
 		}},
 		{"a paused task", func(_ *testing.T, s *servo, m protocol.Start, _ string) { s.pausedTasks = []uuid.UUID{*m.Task} }},
 		{"no repository", func(t *testing.T, s *servo, m protocol.Start, _ string) {
-			require.NoError(t, s.store.saveTask(taskRow{task: *m.Task, ended: 1}))
+			require.NoError(t, s.store.saveTask(taskRow{Task: *m.Task, Ended: 1}))
 		}},
 		{"a changed file", func(t *testing.T, _ *servo, _ protocol.Start, dir string) {
 			write(t, filepath.Join(dir, "README.md"), "# new\n")
@@ -155,7 +155,7 @@ func TestServo_sweep_keeps(t *testing.T) {
 			assert.DirExists(t, dir)
 			got, _, err := s.store.task(*m.Task)
 			require.NoError(t, err)
-			assert.Zero(t, got.removed, "the mark of the row")
+			assert.Zero(t, got.Removed, "the mark of the row")
 		})
 	}
 }
@@ -251,7 +251,7 @@ func TestServo_sweeper(t *testing.T) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		row, _, err := s.store.task(*m.Task)
-		return err == nil && time.Since(time.UnixMilli(row.ended)) < 24*time.Hour
+		return err == nil && time.Since(time.UnixMilli(row.Ended)) < 24*time.Hour
 	}, waitLimit, time.Millisecond, "the end of the pause")
 	assert.DirExists(t, dir, "a task that goes on")
 	s.mu.Lock()
@@ -405,7 +405,7 @@ func TestServo_sweep_changeMeanwhile(t *testing.T) {
 			assert.Len(t, left, 1, "the folders of sessions")
 			got, _, err := s.store.task(*m.Task)
 			require.NoError(t, err)
-			assert.Zero(t, got.removed, "the mark of the row")
+			assert.Zero(t, got.Removed, "the mark of the row")
 		})
 	}
 }
@@ -447,7 +447,7 @@ func TestServo_sweep_afterAKill(t *testing.T) {
 			s, m, temp := stoppedRemoval(t)
 			row, _, err := s.store.task(*m.Task)
 			require.NoError(t, err)
-			row.removed = 7
+			row.Removed = 7
 			require.NoError(t, s.store.saveTask(row))
 			if half {
 				gitOf(t, temp).git("update-ref", "--no-deref", "HEAD", "HEAD")
@@ -1167,7 +1167,7 @@ func TestServo_settle_connectionEnds(t *testing.T) {
 	s, m, temp := stoppedRemoval(t)
 	row, _, err := s.store.task(*m.Task)
 	require.NoError(t, err)
-	row.removed = 7
+	row.Removed = 7
 	require.NoError(t, s.store.saveTask(row))
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()

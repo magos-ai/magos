@@ -4,12 +4,14 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/fstest"
 	"uuid"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
+	"github.com/magos-ai/magos/apps/magos/internal/sqlite"
 )
 
 // openTestStore opens the store of dir, and closes it when the test ends.
@@ -49,16 +51,8 @@ func storedFacts(from int64, facts ...fact) []storedFact {
 // factSeqs gives the seq of each row of the table facts, in order.
 func factSeqs(t *testing.T, st *servoStore) []int64 {
 	t.Helper()
-	rows, err := st.db.Query(`SELECT seq FROM facts ORDER BY seq`)
-	require.NoError(t, err)
-	defer rows.Close()
 	var seqs []int64
-	for rows.Next() {
-		var seq int64
-		require.NoError(t, rows.Scan(&seq))
-		seqs = append(seqs, seq)
-	}
-	require.NoError(t, rows.Err())
+	require.NoError(t, st.db.Select(&seqs, `SELECT seq FROM facts ORDER BY seq`))
 	return seqs
 }
 
@@ -224,4 +218,55 @@ func TestStoreFilesArePrivate(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, os.FileMode(0o600), fi.Mode().Perm(), "the mode of %s", name)
 	}
+}
+
+// The schema refuses a run and a task with a NULL id.
+func TestSchemaRefusesANullID(t *testing.T) {
+	st := openTestStore(t, t.TempDir())
+	for _, q := range []string{
+		`INSERT INTO runs (session, run) VALUES (NULL, '{}')`,
+		`INSERT INTO tasks (task, connector, repository, ended) VALUES (NULL, '', '', 1)`,
+	} {
+		_, err := st.db.Exec(q)
+		assert.ErrorContains(t, err, "NOT NULL constraint failed", q)
+	}
+}
+
+// A servo.db of version 2 keeps its rows, and the facts still go with their run.
+func TestVersionTwoKeepsItsRows(t *testing.T) {
+	dir := t.TempDir()
+	old := fstest.MapFS{}
+	for _, name := range []string{"0001_runs.sql", "0002_tasks.sql"} {
+		text, err := migrationFiles.ReadFile("migrations/" + name)
+		require.NoError(t, err)
+		old[name] = &fstest.MapFile{Data: text}
+	}
+	db, err := sqlite.Open(filepath.Join(dir, "servo.db"), old)
+	require.NoError(t, err)
+	defer db.Close()
+	sid, cmd, task, core := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	for _, s := range []statement{
+		{`UPDATE numbers SET last = 4, core = ?`, []any{core.String()}},
+		{`INSERT INTO runs (session, run) VALUES (?, ?)`, []any{sid.String(), `{"start":{"id":"` + cmd.String() + `","session":"` +
+			sid.String() + `","harness":"claude","prompt":"p"},"hid":"h","own":true,"step":1,"pid":2,"since":"3","quick":0,"resume":0}`}},
+		{`INSERT INTO facts (seq, session, fact) VALUES (9, ?, '{"kind":"active"}')`, []any{sid.String()}},
+		{`INSERT INTO tasks (task, connector, repository, ended) VALUES (?, 'acme-git', 'acme/shop', 5)`, []any{task.String()}},
+	} {
+		_, err = db.Exec(s.query, s.args...)
+		require.NoError(t, err, s.query)
+	}
+	require.NoError(t, db.Close())
+
+	st := openTestStore(t, dir)
+	sv := loaded(t, st)
+	assert.EqualValues(t, 4, sv.last, "last")
+	assert.Equal(t, core, sv.core, "the core")
+	assert.EqualValues(t, 9, sv.factSeq, "the highest seq of a fact")
+	require.Len(t, sv.runs, 1, "the runs")
+	assert.Equal(t, sid, sv.runs[0].start.Session)
+	rows, err := st.finished(5)
+	require.NoError(t, err)
+	assert.Equal(t, []taskRow{{Task: task, Connector: "acme-git", Repository: "acme/shop", Ended: 5}}, rows, "the finished tasks")
+	require.NoError(t, st.saveRun(runWrite{sid: sid, end: true}))
+	assert.Empty(t, factSeqs(t, st), "the facts after the end of the run")
 }
