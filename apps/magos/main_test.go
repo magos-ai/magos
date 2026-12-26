@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -68,6 +69,16 @@ func TestRoleRunsUntilSignal(t *testing.T) {
 			line, err := out.ReadString('\n')
 			require.NoError(t, err, "first line %q", line)
 			require.Equal(t, tc.role+" runs.\n", line, "first line")
+			line, err = out.ReadString('\n')
+			require.NoError(t, err, "second line %q", line)
+			require.Equal(t, "Stop it with Ctrl-C.\n", line, "second line")
+			if tc.command == "servo" {
+				// The signal comes after this line, so the first dial is over.
+				line, err = out.ReadString('\n')
+				require.NoError(t, err, "third line %q", line)
+				require.Regexp(t, `^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d\.\d{3} \[WARN\] +cannot reach the core: dial unix `+
+					regexp.QuoteMeta(filepath.Join(dir, "none.sock"))+`: connect: no such file or directory\n$`, line, "third line")
+			}
 			// A window with no stop: a role that stopped by itself would pass
 			// the rest of the test, so only a wait shows that it runs.
 			select {
@@ -86,8 +97,8 @@ func TestRoleRunsUntilSignal(t *testing.T) {
 			// one still ends it when another process holds the pipe open.
 			require.NoError(t, r.SetReadDeadline(time.Now().Add(waitLimit)))
 			rest, err := io.ReadAll(out)
-			require.NoError(t, err, "read after the first line")
-			assert.Equal(t, "Stop it with Ctrl-C.\n"+tc.role+" stopped.\n", string(rest), "output after the first line")
+			require.NoError(t, err, "read the rest of the output")
+			assert.Equal(t, tc.role+" stopped.\n", string(rest), "output at the end")
 		})
 	}
 }
