@@ -132,7 +132,8 @@ case_install() {
 
 # After case_install: --if-changed installs again only after an Xcode update, a
 # change of the script, or when a skill is missing, and makes a missing link
-# with no install.
+# with no install. The update moves xctrace to another framework, as Xcode 27.3
+# did.
 case_if_changed() {
 	local marker="$tmp/install/.agents/magos-skills/apple-design/marker"
 	touch "$marker"
@@ -143,7 +144,14 @@ case_if_changed() {
 	linked install "if-changed with a link missing"
 	[ -f "$marker" ] || fail "if-changed: it installed again for a missing link"
 	echo 27B1 >"$tmp/Xcode.app/Contents/version.plist"
+	local moved="$tmp/Xcode.app/Contents/PlugIns/IDEPerformanceToolsSkill.framework/Versions/A/Resources"
+	mkdir -p "$moved"
+	rm "$resources"/xctrace*
+	echo "new xctrace, moved" >"$moved/xctrace.idechatprompttemplate"
+	echo "moved ref" >"$moved/xctrace-ref-x.md.packaged"
 	run install --if-changed || fail "if-changed: the script failed after the Xcode update"
+	grep -qx 'new xctrace, moved' "$tmp/install/.agents/magos-skills/xctrace/SKILL.md" || fail "if-changed: it did not install xctrace from its new framework"
+	grep -qx 'moved ref' "$tmp/install/.agents/magos-skills/xctrace/references/x.md" || fail "if-changed: no reference of xctrace from its new framework"
 	[ ! -f "$marker" ] || fail "if-changed: it did not install again after the Xcode update"
 	rm -r "$tmp/install/.agents/magos-skills/xctrace"
 	run install --if-changed || fail "if-changed: the script failed with a skill missing"
