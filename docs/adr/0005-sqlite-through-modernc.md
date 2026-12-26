@@ -9,7 +9,7 @@
 - 2026-12-18 #14: Consequences. Was: "The Servo needs SQLite too (#14). Then the code that opens the database moves from `internal/core` to a package of its own, as I-2 keeps the Servo from importing the core."
 - 2026-12-26 #126: Options considered and Decision. Was: no part on sqlx and on the rules that the schema holds.
 - 2026-12-26 #126: Consequences. Was: no cost of the rules in the schema.
-- 2026-12-26 #167: Decision. Was: "The store of the core runs its plain SQL through `github.com/jmoiron/sqlx`", with no word on the store of the Servo, and no NOT NULL on the ids of `servo.db`.
+- 2026-12-26 #167: Decision. Was: "The store of the core runs its plain SQL through `github.com/jmoiron/sqlx`", with no word on the store of the Servo; "The rows of a table go into a struct of its own with `db` tags, and its method `toDomain` gives the type of the protocol."; and no NOT NULL on the ids of `servo.db`.
 - 2026-12-26 #167: Consequences. Was: "`0009_checks.sql` adds a CHECK with `ALTER TABLE`", and only the core named as what an old row stops.
 
 ## Context
