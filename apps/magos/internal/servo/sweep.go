@@ -366,8 +366,9 @@ func (s *servo) notePlace(id uuid.UUID, at, dir string) error {
 // replacedClone is the error of notePlace for a clone whose .git is a file now.
 // The git folder of at can be elsewhere, and be that of another task, or shared
 // with a copy of the data folder, and git worktree repair takes it with no
-// question. So the first command repairs only when the note names at or dir, and
-// the person decides on each other note.
+// question, and writes into the folders of other tasks too. So the first command
+// writes only the file .git of at, when the note names at or dir: the next step
+// corrects the note. The person decides on each other note.
 func replacedClone(at, dir, gitDir string) error {
 	if at == dir {
 		return fmt.Errorf("the clone of %s was replaced: free the place of the task, and the next step gives the commands", at)
@@ -378,13 +379,14 @@ func replacedClone(at, dir, gitDir string) error {
 		return fmt.Errorf("read the path of the folder: %w", err)
 	}
 	line := func(path string) string { return shellQuote(filepath.Join(parent, filepath.Base(path), ".git")) }
-	repair := "git worktree repair " + shellQuote(at)
-	own := "grep -qxF -e " + line(at) + " -e " + line(dir) +
-		` "$(git rev-parse --git-common-dir)"/worktrees/` + shellQuote(filepath.Base(gitDir)) + "/gitdir && " + repair
+	own := `(cd "$(git rev-parse --git-common-dir)"/worktrees/` + shellQuote(filepath.Base(gitDir)) +
+		" && grep -qxF -e " + line(at) + " -e " + line(dir) + " gitdir" +
+		` && printf 'gitdir: %s\n' "$PWD" > ` + shellQuote(filepath.Join(at, ".git")) + ")"
 	return fmt.Errorf("the clone of %s was replaced: in the repository with its git folder, run %s;"+
-		" when this error stays, another task or a copy of the data folder can have that git folder: only if you know that none has, run %s;"+
+		" when this error stays, another task or a copy of the data folder can have that git folder:"+
+		" only if you know that none has, run git worktree repair %s;"+
 		" or, when the git folder is gone or taken, run test ! -e %s && mv %s %s",
-		at, own, repair, shellQuote(dir), shellQuote(at), shellQuote(dir))
+		at, own, shellQuote(at), shellQuote(dir), shellQuote(at), shellQuote(dir))
 }
 
 // shellQuote gives s as one word of a shell.

@@ -903,6 +903,26 @@ func TestServo_settle_replacedCloneCommand(t *testing.T) {
 			write(t, note, filepath.Join(dir, m.Task.String(), ".git")+"\n")
 			return note
 		}},
+		{"another task on a copy of the clone", false, func(t *testing.T, s *servo, m protocol.Start, note string) string {
+			dir, backup := folderOf(t, s, stepIn(uuid.NewV7(), *m.Clone)), filepath.Join(t.TempDir(), "backup")
+			gitDir := filepath.Dir(note)
+			require.NoError(t, exec.Command("cp", "-R", filepath.Dir(filepath.Dir(gitDir)), backup).Run())
+			made := gitOf(t, dir).git("rev-parse", "--absolute-git-dir")
+			text := "gitdir: " + filepath.Join(backup, "worktrees", filepath.Base(made)) + "\n"
+			write(t, filepath.Join(dir, ".git"), text)
+			t.Cleanup(func() {
+				b, err := os.ReadFile(filepath.Join(dir, ".git"))
+				require.NoError(t, err)
+				assert.Equal(t, text, string(b), "the file .git of the other task")
+			})
+			return note
+		}},
+		{"a note that ends with the path of the folder", true, func(t *testing.T, _ *servo, _ protocol.Start, note string) string {
+			b, err := os.ReadFile(note)
+			require.NoError(t, err)
+			write(t, note, "/x"+string(b))
+			return note
+		}},
 		{"the file .git of another task from an older build", true, func(t *testing.T, s *servo, m protocol.Start, _ string) string {
 			dir := folderOf(t, s, stepIn(uuid.NewV7(), *m.Clone))
 			made := gitOf(t, dir).git("rev-parse", "--absolute-git-dir")
