@@ -9,14 +9,17 @@
 - An artefact is a result of a task that the person looks at: a mockup, a
   site or an image. The page of its task shows it, and the person talks
   about it beside it (#15).
-- An agent hands over each version in one way, whatever tool made it. A
-  version never changes. Magos keeps the versions, the person's notes
-  with their places, and which version is approved. The next step of the
-  task reads them, also on another harness.
+- An agent hands over each version of a mockup or an image in one way,
+  whatever tool made it. A version of a site is the pictures of its page
+  when the person sends notes. A version never changes. Magos keeps the
+  versions, the person's notes with their places, and which version of a
+  mockup or an image is approved. The next step of the task reads them,
+  also on another harness.
 - Each design tool, as Figma or Paper, comes through a connector and a
   skill, and no code of Magos names one (PDR 0027). Each is connected,
-  chosen and handed over in the same way. Their abilities differ, and the
-  skill says what its tool cannot do.
+  chosen and handed over in the same way. Until a connector can be added
+  as data, a tool comes as a plugin of the library, with no grant. Their
+  abilities differ, and the skill says what its tool cannot do.
 - Magos has a tool of its own: a review of HTML mockups with notes and
   export. It is not an editor of drawings. HTML needs no connector and is
   the default.
@@ -24,6 +27,7 @@
   workspace or the project (PDR 0013). The words in a task come first,
   then the project, then the workspace. When the preferred tool is
   missing or fails, the agent asks, and never changes the tool silently.
+  The rule is text for the agent: Magos does not enforce it.
 - The order: the hand-over, mockups, Figma as the first outside tool,
   sites in a browser inside Magos, then images. Images wait for a task
   that makes them.

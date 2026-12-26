@@ -98,8 +98,8 @@ pinned note come as optional fields of protocol v1.
 
 ## Goals
 
-- An agent on any harness hands over a result in one way, whatever tool
-  made it.
+- An agent on any harness hands over a mockup or an image in one way,
+  whatever tool made it.
 - The person compares versions, pins notes and approves one version, in
   Magos.
 - A later step of the task, on another harness, reads the approved
@@ -136,8 +136,8 @@ pinned note come as optional fields of protocol v1.
 
 ## The contract
 
-The same for each kind and each tool. What the person asks, and who does
-what:
+The same for each tool. A site differs in who makes its versions
+(*Site*). What the person asks, and who does what:
 
 | The person says | The same for all | Each tool's own |
 | --- | --- | --- |
@@ -157,9 +157,14 @@ what:
   its parts inside, or a picture.
 - A version from a service holds a picture or an HTML export of each
   item, made at the hand-over, so that a later change in the service does
-  not change what the person saw. An artefact with only a link is
-  allowed. It shows that it has no comparison, no pinned notes and no
+  not change what the person saw. A mockup or an image with only a link
+  is allowed. It shows that it has no comparison, no pinned notes and no
   approval.
+- A version from a service also keeps the id of each item in the service
+  and, when the service gives one, the id of its revision. They place the
+  comments that come later.
+- The agent makes the versions of a mockup and an image. Those of a site
+  come in another way (*Site*).
 
 ### Notes
 
@@ -168,18 +173,26 @@ what:
 - The place on a picture is a point or a rectangle, as shares of its
   width and height. The place in HTML also has the selector of the
   element, its visible text and the width of the view.
-- The person writes several notes, then sends them together. They reach
-  the agent of the task as one message (#15: the person writes to no
-  session of a step).
+- The person writes several notes, then sends them together, as one
+  message to the agent that started the task: the person writes to no
+  session of a step (#15). #41 brings that agent, so the notes need #41.
+  While the task is paused, it still answers and no step runs. When the
+  steps are ended, it decides whether a new step is needed.
 - Notes stay on the version where they were made. A new version starts
   with none, and the earlier version keeps its own beside it.
 - A comment made in a service comes in as a note, with the mark of its
-  source. Magos writes no note back to the service.
+  source. Magos writes no note back to the service. The note goes to the
+  newest version that was handed over before the comment was made, on the
+  item with the same id in the service. When the item changed there after
+  the hand-over, or the skill cannot tell, the note says so. When no item
+  matches, the note is on the whole version, with the link to the
+  comment. A comment comes in once.
 
 ### The approval
 
-The person approves one version. An approval names the version, never the
-artefact alone. A later approval replaces it. A new version does not take
+The person approves one version of a mockup or an image. A site has no
+approval: the merge question of its task is that. An approval names the
+version, never the artefact alone. A later approval replaces it. A new version does not take
 the approval over. A tap on an option with a picture (#9) answers a
 question; it approves nothing.
 
@@ -192,7 +205,12 @@ question; it approves nothing.
   service.
 - Read the approved version, with its files and notes.
 
-A session reaches only the artefacts of its own task. The names of the
+A session reaches only the artefacts of its own task. The Servo runs the
+server of these tools for each session, as it starts the harness. A
+hand-over and a note from a service go to the core as events, so they wait
+for the core as each event does. A read needs a new request from the Servo
+to the core, which protocol v1 does not have; with no core, it fails with
+a plain text to the agent. The names of the
 tools and their fields are for the issue that builds them. #41 brings the
 first MCP tool of Magos into a session; the one that comes first builds
 the server, and the other extends it.
@@ -223,9 +241,18 @@ the server, and the other extends it.
   element and writes what is wrong.
 - **What a note carries:** the address, the selector, the HTML and the
   computed CSS of the element, a picture of it, and its source line when
-  the page has a source map. A version is the pictures of the page at the
-  moment when the notes are sent, with the commit of the folder: a
-  running page changes, and its version must not.
+  the page has a source map.
+- **Who makes a version:** the agent hands over the site once, as its
+  address, when the page runs. The artefact then has no version yet. When
+  the person sends notes, the app makes a version from the pictures of the
+  page at that moment, by a command to the core. The pictures are the
+  record. The commit of the folder is a hint beside them, with a mark when
+  the folder has changes with no commit. With the Servo away, the app
+  keeps the notes unsent and says why.
+- **How the pictures reach the Servo:** in parts, from the app through the
+  core, as a fetch goes the other way. The core passes them on and stores
+  none. Protocol v1 has no such message. The first of #90 and this kind
+  that needs it builds it.
 - **Unlike a chat app's artifacts:** it is the real page from the folder
   of the task, not a copy. Orca marks elements in this way too; its docs
   name no tie to a version.
@@ -276,6 +303,8 @@ mockups writes the ADR.
   removal of a task's folder does not touch them.
 - The core keeps the artefact, its versions, notes and approval, in its
   log: they are what each client must see the same.
+- Bytes come to the Servo in two ways: from a session at a hand-over, and
+  from the app for a site.
 - The core keeps no copy of the bytes in M2. The core and its one Servo
   are on the same Mac, so a copy gives nothing. With a second computer or
   a core on a VPS, a copy lets a file open while that computer is off:
@@ -291,6 +320,15 @@ mockups writes the ADR.
 - In the words of PDR 0027, Figma's MCP server is a tool. With the
   person's account and the granted files it is a connector. A skill says
   how to use it for the contract above.
+- **How it reaches a session:** as a plugin of Magos's library, with the
+  MCP server and the skill inside, added from a link (ADR 0017). That is
+  the one way today with no release of Magos: a connector is an entry of
+  `connectors.json`, which the core embeds, and its fields are those of a
+  git host. Such a plugin has no grant: the agent reaches each file that
+  the person's account reaches, and the app says so.
+- **The connector**, with an account and granted files, comes when a
+  connector can be added as data. When the test of Figma passes, that is
+  an issue of its own, and part 3 does not build it.
 - First-class means the same place to connect it, the same way to choose
   it and the same hand-over. It does not mean the same abilities. The
   skill says plainly what its service cannot do.
@@ -332,6 +370,9 @@ library only after #133.
 - It is a rule in the person's words, on the settings page of the
   workspace or of the project (PDR 0013, #115). It is no grant (PDR 0009)
   and no memory (#34).
+- It is text that the agent reads. Magos delivers it and does not enforce
+  it, as Magos knows no tool by name. A tool that must not be used at all
+  is not connected.
 - The order: the words in the task, then the project, then the workspace.
 - "Only HTML" forbids the others. "Paper when it is there" allows
   another one after a question.
@@ -340,14 +381,15 @@ library only after #133.
   missing or fails, the agent asks, with HTML as one option. The last
   version stays as it is.
 - Until #115: a line in the instruction file of the repository, which a
-  session in its checkout reads.
+  session in its checkout reads. A task with no repository has only the
+  words in the task.
 
 ## The order, and the issues
 
 | | Work | Needs | Milestone |
 | --- | --- | --- | --- |
 | 1 | The hand-over: an artefact with versions, from a real session of Claude Code and of Codex, shown on the page of its task | #15; shares the MCP server with #41 | M2 |
-| 2 | Mockups: compare, pin notes, approve | 1 | M2 |
+| 2 | Mockups: compare, pin notes, approve | 1, #41 | M2 |
 | 3 | Figma through the contract, and the preference as a rule | 2; #133 for Codex; #115 for the page | M2 |
 | 4 | Sites: the browser in Magos | 2 | M2 |
 | 5 | Images: variants and a region | 2, and a real task that makes images | Later |
@@ -370,11 +412,20 @@ wait.
 
 ## Docs
 
-- A new PDR, "Artefacts belong to a task, and Magos keeps their versions,
+- PDR 0030, new: "Artefacts belong to a task, and Magos keeps their versions,
   notes and approval", with the kinds and their order.
 - PDR 0011, the line on artefacts. `PRODUCT.md`: Q-7 gets its answer, and
   Q-1 the terms of the design tools.
 - `ARCHITECTURE.md`: none, as no code changes.
+
+## Settled in the check of this design
+
+Two readers, Fable and Codex, read the draft with no view of the talk.
+These are the author's calls on their questions, not the owner's words:
+where a comment of a service goes, who gets the notes, that a site has no
+approval and who makes its versions, where the MCP server of Magos runs,
+that a design tool comes first as a plugin of the library with no grant,
+and that Magos does not enforce the preference.
 
 ## Left to the builder
 
