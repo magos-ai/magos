@@ -133,11 +133,11 @@ The closest products, checked again on 2026-11-28:
 
 ## Open questions
 
-### Q-1 Do the terms of each harness provider allow how Magos runs its CLI? May the core copy the harness log of a session, or serve it through the core?
+### Q-1 Do the terms of each harness provider allow how Magos runs its CLI? May the core copy the harness log of a session, or serve it through the core? Do the terms of a design tool, as Figma, allow an agent on the person's account?
 
 - Answers: lawyer
 - Blocks: the first release for other people, #32, PDR 0004, PDR 0018
-- Since: 2026-11-27
+- Since: 2026-11-27; the design tools since 2026-12-26 (#50)
 
 ### Q-2 Which model provider may the router use, as it reads a message before its workspace is known?
 
@@ -161,12 +161,6 @@ The closest products, checked again on 2026-11-28:
 
 - Answers: person
 - Blocks: #29, PDR 0001
-- Since: 2026-11-27
-
-### Q-7 Which kinds of artefacts come, and in which order?
-
-- Answers: person, after the research of #50
-- Blocks: #50, PDR 0011
 - Since: 2026-11-27
 
 ### Q-9 Does Magos need a router above the workspaces, or does the person always pick the workspace?
@@ -212,3 +206,4 @@ The closest products, checked again on 2026-11-28:
 - [0027 Any process is built from skills, tools and connectors, and Magos's code names no service, skill or flow](pdr/0027-parts-of-a-process.md) — accepted; revisit when: a process needs a part that no skill, tool or plan holds, or Magos needs a service's events or state that no tool gives (Q-10)
 - [0028 What a session does after a restart](pdr/0028-session-after-a-restart.md) — accepted; revisit when: a resumed session does a step again that the person did not want, or fewer than 4 of 5 restarts of a harness come back with the right state
 - [0029 A task has steps in one folder, and a stop of it is a pause](pdr/0029-task-with-steps.md) — accepted; revisit when: the person looks for a finished task or its files after the days of the setting, or two steps that run at once overwrite each other's work
+- [0030 Artefacts belong to a task, and Magos keeps their versions, notes and approval](pdr/0030-artefacts.md) — accepted; revisit when: five tasks with a design step ran through the review of mockups, or the sign-in to Figma does not hold in a session of Magos

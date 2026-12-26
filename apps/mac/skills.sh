@@ -22,11 +22,11 @@ if [ "$developer" = /Library/Developer/CommandLineTools ]; then
   developer=/Applications/Xcode.app/Contents/Developer
 fi
 xcode="${developer%/Contents/Developer}"
-resources="$xcode/Contents/PlugIns/IDEIntelligenceChat.framework/Versions/A/Resources"
-if [ ! -d "$resources" ]; then
+plugins="$xcode/Contents/PlugIns"
+if [ ! -d "$plugins/IDEIntelligenceChat.framework" ]; then
   # A Mac with no Xcode, as one that only runs agents, gets no hook error.
   [ "${1:-}" = --if-changed ] && exit 0
-  echo "skills.sh needs Xcode: $resources is missing" >&2
+  echo "skills.sh needs Xcode: $plugins/IDEIntelligenceChat.framework is missing" >&2
   exit 1
 fi
 checkout="$(git rev-parse --show-toplevel)"
@@ -125,11 +125,15 @@ if [ "${1:-}" != --if-changed ] || ! current; then
     echo "installed $1"
   }
 
-  # Apple's text: the copies stay on this computer.
+  # Apple's text: the copies stay on this computer. The framework that holds a
+  # skill changes between versions of Xcode: 27.3 moved xctrace out of
+  # IDEIntelligenceChat into IDEPerformanceToolsSkill.
   for name in swiftui-specialist swiftui-whats-new-27 xctrace; do
+    # The first match, or with none the pattern itself, which cp then names.
+    for template in "$plugins"/*.framework/Versions/A/Resources/"$name.idechatprompttemplate"; do break; done
     mkdir -p "$tmp/$name/references"
-    cp "$resources/$name.idechatprompttemplate" "$tmp/$name/SKILL.md"
-    for ref in "$resources/$name"-ref-*.md.packaged; do
+    cp "$template" "$tmp/$name/SKILL.md"
+    for ref in "${template%.idechatprompttemplate}"-ref-*.md.packaged; do
       topic="${ref##*/"$name"-ref-}"
       cp "$ref" "$tmp/$name/references/${topic%.packaged}"
     done

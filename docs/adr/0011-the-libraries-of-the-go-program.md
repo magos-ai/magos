@@ -14,6 +14,7 @@
 - 2026-12-26 #126: Title. Was: "The Go program reads its flags with go-flags, logs through lgr, reads YAML with yaml/v3, and tests with testify and moq".
 - 2026-12-26 #126: Options considered and Decision. Was: no library for SQL.
 - 2026-12-26 #126: Consequences. Was: "Bad: five more dependencies in `go.mod`,".
+- 2026-12-26 #167: Decision. Was: "The store of the Servo stays on `database/sql` until #167 moves it: #126 was about the core only, and new store code uses sqlx."
 
 ## Context
 
@@ -59,10 +60,8 @@ We will use these libraries in the module `apps/magos`, each added with
 - `go.yaml.in/yaml/v3` reads the frontmatter of a `SKILL.md`, in the
   inspection and at the start of a session (ADR 0017, #94). It was in the
   module graph already, so a direct require adds no new module.
-- `github.com/jmoiron/sqlx` runs the plain SQL of the store of the core
-  and reads its rows into structs (ADR 0005). The store of the Servo
-  stays on `database/sql` until #167 moves it: #126 was about the core
-  only, and new store code uses sqlx.
+- `github.com/jmoiron/sqlx` runs the plain SQL of the stores of the
+  core and of the Servo, and reads their rows into structs (ADR 0005).
 - `github.com/stretchr/testify` in the tests: `require` where a failure
   ends the test, `assert` for values.
 - `github.com/matryer/moq`, a tool of the module, added with

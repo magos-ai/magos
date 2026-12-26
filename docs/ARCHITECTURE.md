@@ -200,8 +200,8 @@ the output. The logic of each role is in its package under `internal/`.
 The data layer of the core is the type `store` in `internal/core`, the
 only code that touches `core.db`, in SQLite, through sqlx (ADR 0005). The data layer
 of the Servo is the type `servoStore` in `internal/servo`, the only code
-that touches `servo.db` (ADR 0018). Both open their file through
-`internal/sqlite`.
+that touches `servo.db` (ADR 0018), through sqlx too. Both open their
+file through `internal/sqlite`.
 
 ## Cross-cutting concerns
 

@@ -110,7 +110,7 @@ func (s *servo) sweep(ctx context.Context) {
 			return
 		}
 		if err := s.sweepTask(ctx, row); err != nil && ctx.Err() == nil {
-			log.Printf("[WARN] the folder of the task %v stays: %v", row.task, err)
+			log.Printf("[WARN] the folder of the task %v stays: %v", row.Task, err)
 		}
 	}
 }
@@ -145,10 +145,10 @@ func (s *servo) sweepTask(ctx context.Context, row taskRow) error {
 	s.mu.Lock()
 	rows, _, err := s.finished()
 	s.mu.Unlock()
-	if err != nil || !slices.ContainsFunc(rows, func(r taskRow) bool { return r.task == row.task }) {
+	if err != nil || !slices.ContainsFunc(rows, func(r taskRow) bool { return r.Task == row.Task }) {
 		return err
 	}
-	dir, temp := s.taskPath(row.task), s.removing(row.task)
+	dir, temp := s.taskPath(row.Task), s.removing(row.Task)
 	info, err := os.Lstat(dir)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -183,19 +183,19 @@ func (s *servo) sweepTask(ctx context.Context, row taskRow) error {
 		err = s.holdsNoWork(ctx, temp)
 	}
 	if err == nil {
-		err = s.markRemoved(ctx, row.task)
+		err = s.markRemoved(ctx, row.Task)
 	}
-	return errors.Join(err, s.settle(ctx, row.task))
+	return errors.Join(err, s.settle(ctx, row.Task))
 }
 
 // lockFolder takes the locks of the folder of the task of row and of its clone.
 // The caller calls the function that it gives.
 func (s *servo) lockFolder(ctx context.Context, row taskRow) (func(), error) {
-	unlock, err := s.lockKey(ctx, "task:"+row.task.String())
+	unlock, err := s.lockKey(ctx, "task:"+row.Task.String())
 	if err != nil {
 		return nil, err
 	}
-	unlockClone, err := s.lockKey(ctx, cloneKey(row.connector, row.repository))
+	unlockClone, err := s.lockKey(ctx, cloneKey(row.Connector, row.Repository))
 	if err != nil {
 		unlock()
 		return nil, err
@@ -208,7 +208,7 @@ func (s *servo) lockFolder(ctx context.Context, row taskRow) (func(), error) {
 
 // clonePath is the clone of the repository of the task of row.
 func (s *servo) clonePath(row taskRow) string {
-	return filepath.Join(s.cfg.Dir, "repos", row.connector, filepath.FromSlash(row.repository))
+	return filepath.Join(s.cfg.Dir, "repos", row.Connector, filepath.FromSlash(row.Repository))
 }
 
 // markRemoved notes in the row of the task id that its folder is removed, when
@@ -225,11 +225,11 @@ func (s *servo) markRemoved(ctx context.Context, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	i := slices.IndexFunc(rows, func(r taskRow) bool { return r.task == id })
+	i := slices.IndexFunc(rows, func(r taskRow) bool { return r.Task == id })
 	if i < 0 {
 		return errors.New("a step, a pause or a setting came during its removal")
 	}
-	rows[i].removed = days
+	rows[i].Removed = days
 	return s.store.saveTask(rows[i])
 }
 
@@ -265,7 +265,7 @@ func (s *servo) settle(ctx context.Context, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	if row.removed == 0 {
+	if row.Removed == 0 {
 		return s.moveBack(id)
 	}
 	// Git gives a branch to one folder only: the folder lets go of its own

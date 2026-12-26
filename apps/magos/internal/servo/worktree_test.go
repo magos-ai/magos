@@ -152,9 +152,9 @@ func TestServo_taskDir_folderWithNoRowStays(t *testing.T) {
 	row, ok, err := s.store.task(task)
 	require.NoError(t, err)
 	require.True(t, ok, "the row is back")
-	assert.Equal(t, "acme-git", row.connector)
-	assert.Equal(t, "acme/shop", row.repository)
-	assert.Positive(t, row.ended)
+	assert.Equal(t, "acme-git", row.Connector)
+	assert.Equal(t, "acme/shop", row.Repository)
+	assert.Positive(t, row.Ended)
 }
 
 func TestServo_taskDir_goneFolderFails(t *testing.T) {
@@ -165,7 +165,7 @@ func TestServo_taskDir_goneFolderFails(t *testing.T) {
 		folder := sessionFolder(dir, m.Session)
 		putRun(t, dir, run{start: m, hid: uuid.NewV7().String(), own: own})
 		store := openTestStore(t, dir)
-		require.NoError(t, store.saveTask(taskRow{task: m.Session, ended: 1}))
+		require.NoError(t, store.saveTask(taskRow{Task: m.Session, Ended: 1}))
 		require.NoError(t, store.Close())
 		got := restart(t, dir, f, fakeHarness(t, "claude", "chat"))
 		got.p.bodies(1, m.Session, failed("the folder "+folder+" of the task is gone"))
@@ -179,7 +179,7 @@ func TestServo_taskDir_removedFolder(t *testing.T) {
 	m := protocol.Start{Session: uuid.NewV7()}
 	m.Task = &m.Session
 	for days, want := range map[int64]string{1: "1 day", 7: "7 days"} {
-		require.NoError(t, s.store.saveTask(taskRow{task: m.Session, ended: 1, removed: days}))
+		require.NoError(t, s.store.saveTask(taskRow{Task: m.Session, Ended: 1, Removed: days}))
 		_, err := s.sessionDir(t.Context(), m.Session, m)
 		require.EqualError(t, err, "Magos removed the folder of this task, as no step ran in it for "+want)
 	}
@@ -227,15 +227,15 @@ func TestServoStore_endOfATask(t *testing.T) {
 			require.NoError(t, st.saveRun(runWrite{sid: r.start.Session, row: &r}))
 			other := uuid.NewV7()
 			for _, task := range []uuid.UUID{*r.start.Task, other} {
-				require.NoError(t, st.saveTask(taskRow{task: task, ended: 1}))
+				require.NoError(t, st.saveTask(taskRow{Task: task, Ended: 1}))
 			}
 			require.NoError(t, end(st, r))
 			row, _, err := st.task(*r.start.Task)
 			require.NoError(t, err)
-			assert.GreaterOrEqual(t, row.ended, int64(500))
+			assert.GreaterOrEqual(t, row.Ended, int64(500))
 			row, _, err = st.task(other)
 			require.NoError(t, err)
-			assert.EqualValues(t, 1, row.ended, "another task")
+			assert.EqualValues(t, 1, row.Ended, "another task")
 		})
 	}
 }
