@@ -365,20 +365,26 @@ func (s *servo) notePlace(id uuid.UUID, at, dir string) error {
 
 // replacedClone is the error of notePlace for a clone whose .git is a file now.
 // The git folder of at can be elsewhere, and be that of another task, or shared
-// with a copy of the data folder: the command refuses one that another folder
-// has. It is not a git worktree repair, which asks nothing, and writes into the
-// other folders of the repository too.
+// with a copy of the data folder, and git worktree repair takes it with no
+// question. So the first command repairs only when the note names at or dir, and
+// the person decides on each other note.
 func replacedClone(at, dir, gitDir string) error {
 	if at == dir {
-		return fmt.Errorf("the clone of %s was replaced: move away what is in its place, and the next step gives the commands", at)
+		return fmt.Errorf("the clone of %s was replaced: free the place of the task, and the next step gives the commands", at)
 	}
-	file := shellQuote(filepath.Join(at, ".git"))
-	// In that folder, a relative note works too.
-	join := `(cd "$(git rev-parse --git-common-dir)"/worktrees/` + shellQuote(filepath.Base(gitDir)) + ` && n=$(cat gitdir) &&` +
-		` if [ -e "$n" ] && ! [ "$n" -ef ` + file + ` ]; then printf 'taken by %s\n' "$n"; exit 1; fi &&` +
-		` printf 'gitdir: %s\n' "$PWD" > ` + file + ` && printf '%s\n' ` + file + ` > gitdir)`
+	// Git writes a path with no link in it.
+	parent, err := filepath.EvalSymlinks(filepath.Dir(at))
+	if err != nil {
+		return fmt.Errorf("read the path of the folder: %w", err)
+	}
+	line := func(path string) string { return shellQuote(filepath.Join(parent, filepath.Base(path), ".git")) }
+	repair := "git worktree repair " + shellQuote(at)
+	own := "grep -qxF -e " + line(at) + " -e " + line(dir) +
+		` "$(git rev-parse --git-common-dir)"/worktrees/` + shellQuote(filepath.Base(gitDir)) + "/gitdir && " + repair
 	return fmt.Errorf("the clone of %s was replaced: in the repository with its git folder, run %s;"+
-		" or, when the git folder is gone or taken, run test ! -e %s && mv %s %s", at, join, shellQuote(dir), shellQuote(at), shellQuote(dir))
+		" when this error stays, another task or a copy of the data folder can have that git folder: only if you know that none has, run %s;"+
+		" or, when the git folder is gone or taken, run test ! -e %s && mv %s %s",
+		at, own, repair, shellQuote(dir), shellQuote(at), shellQuote(dir))
 }
 
 // shellQuote gives s as one word of a shell.

@@ -150,8 +150,9 @@ Bad:
   of the data folder can share that note, so the person decides: the error
   gives the command. A folder at its temporary name also waits for the
   person when the clone was replaced by one whose `.git` is a file: the
-  error gives a command that joins the folder to its git folder when no
-  other folder has that one, and else a move back with no git data.
+  error gives a repair that runs only when git notes this folder for that
+  git folder. On another note the person decides between a repair and a
+  move back with no git data.
 - A folder takes the space of its build for as long as the setting keeps
   it. Files that git ignores go with the folder.
 - Two steps that write at once in one folder can overwrite each other.
