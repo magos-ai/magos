@@ -1,7 +1,7 @@
 import Foundation
 import MagosProtocol
 
-/// The tasks of an agent as its panel shows them.
+/// The tasks of an agent as its panel and its list page show them.
 struct TaskList: Equatable {
   /// First those that wait for the person, then the failed ones, those that
   /// work and the paused ones, and in each group the newest first.
@@ -9,19 +9,16 @@ struct TaskList: Equatable {
   /// The tasks that ended in the days of the setting, the last one that ended
   /// first.
   let finished: [TaskSummary]
-  /// The tasks that ended before that, in the same order.
-  let older: [TaskSummary]
 
-  /// `tasks` come newest first. With `keepDays` 0, no task is older.
+  /// `tasks` come newest first. With `keepDays` 0, each task that ended is in
+  /// `finished`.
   init(_ tasks: [TaskSummary], keepDays: Int, now: Date) {
     let open = tasks.filter(\.isOpen)
     self.open = (0...3).flatMap { rank in open.filter { Self.rank($0.state) == rank } }
     let ended = tasks.filter { !$0.isOpen }
       .sorted { ($0.endedAt ?? 0) > ($1.endedAt ?? 0) }
     let from = Int(now.timeIntervalSince1970 * 1000) - keepDays * 86_400_000
-    let kept = ended.prefix { keepDays == 0 || ($0.endedAt ?? 0) >= from }
-    finished = Array(kept)
-    older = Array(ended.dropFirst(kept.count))
+    finished = Array(ended.prefix { keepDays == 0 || ($0.endedAt ?? 0) >= from })
   }
 
   /// The open tasks and then the finished ones, or with `closed` only those,
@@ -34,6 +31,24 @@ struct TaskList: Equatable {
     return tasks.filter { displayTitle($0.steps[0]).localizedStandardContains(text) }
   }
 
+  /// The tasks that `named` finds, in groups for the list page: the open ones,
+  /// then the closed ones by the month of their end.
+  func sections(_ text: String, closed: Bool) -> [TaskSection] {
+    var sections: [TaskSection] = []
+    for task in named(text, closed: closed) {
+      let title =
+        task.endedAt.map {
+          Date(timeIntervalSince1970: Double($0) / 1000).formatted(.dateTime.month(.wide).year())
+        } ?? "Open"
+      if sections.last?.title == title {
+        sections[sections.count - 1].tasks.append(task)
+      } else {
+        sections.append(TaskSection(title: title, tasks: [task]))
+      }
+    }
+    return sections
+  }
+
   private static func rank(_ state: TaskState) -> Int {
     switch state {
     case .status(.waiting): 0
@@ -42,4 +57,11 @@ struct TaskList: Equatable {
     case .paused: 3
     }
   }
+}
+
+/// A group of tasks under one header of the list page.
+struct TaskSection: Identifiable, Equatable {
+  let title: String
+  var tasks: [TaskSummary]
+  var id: String { title }
 }

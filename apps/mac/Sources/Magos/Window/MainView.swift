@@ -35,6 +35,7 @@ struct MainView: View {
     let agent = workspace.map { places.openAgent(in: $0) }
     let key = places.shownKey ?? WindowPlaces.otherKey
     let sessions = self.sessions(of: agent, in: workspace)
+    let listed = self.listed(by: agent, in: workspace)
     let title = project?.name ?? workspace?.name ?? (places.shown == .other ? "Other" : "Magos")
     NavigationStack(path: $places[path: key]) {
       // A scroll view, as the chat of #15 will be: macOS draws the toolbar
@@ -50,7 +51,7 @@ struct MainView: View {
       }
       .scrollBounceBehavior(.basedOnSize)
       .navigationTitle(title)
-      .navigationDestination(for: Page.self) { page($0).navigationTitle(title) }
+      .navigationDestination(for: Page.self) { page($0, listed: listed).navigationTitle(title) }
     }
     // Over the chat column only: the inspector keeps its full height.
     .safeAreaBar(edge: .top, spacing: 0) {
@@ -79,10 +80,9 @@ struct MainView: View {
         // Each new entry makes the list again, so an idle app keeps a row
         // for longer than its days. That does no harm.
         tasks: TaskList(taskSummaries(sessions), keepDays: store.keepTaskDays ?? 7, now: .now),
+        listed: listed.open.count + listed.finished.count,
         path: $places[path: key]
       )
-      // The choice to see the older tasks is of one agent.
-      .id(key)
       .inspectorColumnWidth(min: 220, ideal: 260, max: 360)
       // In the inspector's part of the toolbar, which stays while it hides.
       // An item of the outer view stands above the inspector while it shows
@@ -159,7 +159,28 @@ struct MainView: View {
     return places.shown == .other ? workspaces.sessions(at: .other, in: store.overview) : []
   }
 
-  @ViewBuilder private func page(_ page: Page) -> some View {
+  /// The tasks of the list page of the open agent, or of "Other", each
+  /// closed one too.
+  private func listed(by agent: Agent?, in workspace: Workspace?) -> TaskList {
+    let sessions =
+      if let agent, let workspace {
+        workspaces.sessions(listedBy: agent, in: workspace, overview: store.overview)
+      } else {
+        self.sessions(of: agent, in: workspace)
+      }
+    return TaskList(taskSummaries(sessions), keepDays: 0, now: .now)
+  }
+
+  /// The owner of each task of the list page that is of another agent.
+  private func owners(of listed: TaskList) -> [UUID: TaskOwner] {
+    guard let workspace = places.shownWorkspace else { return [:] }
+    let agent = places.openAgent(in: workspace)
+    return (listed.open + listed.finished).reduce(into: [:]) {
+      $0[$1.id] = workspaces.owner(of: $1, listedBy: agent, in: workspace)
+    }
+  }
+
+  @ViewBuilder private func page(_ page: Page, listed: TaskList) -> some View {
     switch page {
     case .task(let id):
       let steps = store.overview.sessions.filter { $0.taskID == id }
@@ -168,6 +189,9 @@ struct MainView: View {
       } else {
         Text("This task is gone.").contentFont().foregroundStyle(.contentSecondary)
       }
+    case .list:
+      // Each agent has a page of its own, with its own text in the field.
+      ListPage(tasks: listed, owners: owners(of: listed), store: store).id(places.shownKey)
     case .settings:
       if let workspace = places.shownWorkspace {
         AgentSettingsPage(

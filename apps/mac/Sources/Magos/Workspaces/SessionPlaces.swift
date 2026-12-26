@@ -74,19 +74,27 @@ extension WorkspaceStore {
     return sessions(of: agent.id, in: workspace, overview: overview)
   }
 
-  /// The name of the agent of a task on the list page of another agent, for
-  /// the main agent of a project the project's name; nil on its own page.
-  func owner(of task: TaskSummary, listedBy agent: Agent, in workspace: Workspace) -> String? {
+  /// The agent of a task on the list page of another agent; nil on its own
+  /// page.
+  func owner(of task: TaskSummary, listedBy agent: Agent, in workspace: Workspace) -> TaskOwner? {
     guard let id = location(of: task.steps[0]).agent, id != agent.id,
       let project = workspace.projects.first(where: { $0.allAgents.contains { $0.id == id } }),
       let owner = project.allAgents.first(where: { $0.id == id })
     else { return nil }
-    return owner.main ? project.name : owner.name
+    return TaskOwner(
+      name: owner.main ? project.name : owner.name, color: workspace.pair(of: id)?.color)
   }
 
   private func newestFirst(_ sessions: [Session]) -> [Session] {
     sessions.sorted { $0.startedAt > $1.startedAt }
   }
+}
+
+/// The agent of a task as a row names it: its name, for the main agent of a
+/// project the project's name, and its colour, as `#RRGGBB`.
+struct TaskOwner: Equatable {
+  let name: String
+  let color: String?
 }
 
 /// A place of the rail: a workspace, or "Other", which holds the sessions of

@@ -35,11 +35,34 @@ func stateTitle(_ task: TaskSummary) -> String {
   return words.prefix(1).uppercased() + words.dropFirst()
 }
 
-/// The day when a closed task ended, or "started" and the day when an open
-/// one started.
-func dateWords(_ task: TaskSummary) -> String {
-  let day = { (ms: Int) in
-    Date(timeIntervalSince1970: Double(ms) / 1000).formatted(date: .abbreviated, time: .omitted)
+/// What a task does now or how it went, in the words after its state: the
+/// question that waits for the person, else the last action of the step that
+/// works; for a closed one, its steps when it had several, and the time from
+/// its start to its end.
+func detailWords(_ task: TaskSummary) -> String? {
+  if let end = task.endedAt {
+    let took = Duration.milliseconds(max(0, end - task.steps[0].startedAt))
+    let time = took.formatted(
+      .units(allowed: [.days, .hours, .minutes, .seconds], width: .wide, maximumUnitCount: 1))
+    return (task.steps.count > 1 ? "\(task.steps.count) steps · " : "") + "took \(time)"
   }
-  return task.endedAt.map(day) ?? "started \(day(task.steps[0].startedAt))"
+  switch task.state {
+  case .status(.waiting):
+    return task.steps.first { $0.waits && !$0.questions.isEmpty }?.questions[0].text
+  case .status(.working): return task.steps.last(where: \.works)?.lastStep
+  default: return nil
+  }
 }
+
+/// The day when a closed task ended; its year stands in the header of its
+/// month. For an open one, "since" and the day when it started, with the year
+/// when that is not the year of `now`.
+func dateWords(_ task: TaskSummary, now: Date = .now) -> String {
+  let day = Date.FormatStyle.dateTime.day().month(.abbreviated)
+  if let end = task.endedAt { return date(end).formatted(day) }
+  let start = date(task.steps[0].startedAt)
+  let thisYear = Calendar.current.isDate(start, equalTo: now, toGranularity: .year)
+  return "since \(start.formatted(thisYear ? day : day.year()))"
+}
+
+private func date(_ ms: Int) -> Date { Date(timeIntervalSince1970: Double(ms) / 1000) }

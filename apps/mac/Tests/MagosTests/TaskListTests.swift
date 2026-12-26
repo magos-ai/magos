@@ -49,7 +49,6 @@ private func list(_ tasks: [TaskSummary], keepDays: Int = 7) -> TaskList {
   let outside = task(.done, ended: ago(days: 7, minutes: 1))
   let tasks = list([outside, inside])
   #expect(tasks.finished == [inside])
-  #expect(tasks.older == [outside])
   #expect(list([outside], keepDays: 0).finished == [outside], "always")
 }
 
@@ -98,11 +97,60 @@ private func list(_ tasks: [TaskSummary], keepDays: Int = 7) -> TaskList {
   #expect(page.named("login", closed: true) == [new, old])
 }
 
+@Test func thePageGroupsTheOpenTasksAndThenEachMonth() {
+  let month = { (ms: Int) in
+    Date(timeIntervalSince1970: Double(ms) / 1000).formatted(.dateTime.month(.wide).year())
+  }
+  let open = task(.waiting, started: 1, title: "Fix it")
+  let first = task(.done, ended: ago(days: 1), title: "Fix the menu")
+  let second = task(.failed, ended: ago(days: 2), title: "Draw it")
+  let old = task(.done, ended: ago(days: 70), title: "Fix the form")
+  let page = list([open, first, second, old], keepDays: 0)
+  let (new, past) = (month(ago(days: 1)), month(ago(days: 70)))
+  #expect(
+    page.sections("", closed: false) == [
+      TaskSection(title: "Open", tasks: [open]), TaskSection(title: new, tasks: [first, second]),
+      TaskSection(title: past, tasks: [old]),
+    ])
+  #expect(page.sections("draw", closed: false) == [TaskSection(title: new, tasks: [second])])
+  #expect(page.sections("", closed: true).map(\.title) == [new, past])
+  #expect(page.sections("shop", closed: false) == [])
+}
+
 @Test func theDateIsTheEndOfAClosedTaskAndTheStartOfAnOpenOne() {
-  let day = { (ms: Int) in
-    Date(timeIntervalSince1970: Double(ms) / 1000).formatted(date: .abbreviated, time: .omitted)
+  let day = { (ms: Int, style: Date.FormatStyle) in
+    Date(timeIntervalSince1970: Double(ms) / 1000).formatted(style.day().month(.abbreviated))
   }
   let (start, end) = (ago(days: 9), ago(days: 2))
-  #expect(dateWords(task(.done, started: start, ended: end)) == day(end))
-  #expect(dateWords(task(.working, started: start)) == "started \(day(start))")
+  #expect(dateWords(task(.done, started: start, ended: end), now: now) == day(end, .dateTime))
+  #expect(dateWords(task(.working, started: start), now: now) == "since \(day(start, .dateTime))")
+  let lastYear = ago(days: 200)
+  #expect(
+    dateWords(task(.working, started: lastYear), now: now)
+      == "since \(day(lastYear, .dateTime.year()))")
+}
+
+@Test func theRowSaysWhatTheTaskDoesOrHowItWent() {
+  var asks = task(.waiting).steps[0]
+  #expect(detailWords(taskSummaries([asks])[0]) == nil, "its turn ended, with no question")
+  asks.questions = [
+    Question(
+      id: UUID(), header: "Tax", text: "Round each line?", form: .text(FreeText()), secret: false,
+      attachments: [])
+  ]
+  #expect(detailWords(taskSummaries([asks])[0]) == "Round each line?")
+
+  var works = task(.working).steps[0]
+  works.lastStep = "Edit menu.swift"
+  #expect(detailWords(taskSummaries([works])[0]) == "Edit menu.swift")
+  works.paused = true
+  works.taskPaused = true
+  #expect(detailWords(taskSummaries([works])[0]) == nil, "a paused task does nothing")
+
+  let hour = 3_600_000
+  let spec = task(.done, started: 0, ended: hour).steps[0]
+  #expect(detailWords(taskSummaries([spec])[0]) == "took 1 hour")
+  var review = task(.failed, started: 2 * hour, ended: 50 * hour).steps[0]
+  review.task = spec.id
+  #expect(detailWords(taskSummaries([spec, review])[0]) == "2 steps · took 2 days")
 }

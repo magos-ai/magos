@@ -1,0 +1,222 @@
+import AppKit
+import MagosProtocol
+import SwiftUI
+
+/// The list page of an agent: every task that the agent holds, the open ones
+/// first and then the closed ones by month, under a field that filters them by
+/// name and a choice of all or only the closed ones. A click on a row opens
+/// the page of its task over this one. Topics and screens join it with #105
+/// and #109.
+struct ListPage: View {
+  /// With each closed task in `finished`, none left out for its age.
+  let tasks: TaskList
+  /// The owner of each task of another agent than the one of the page.
+  let owners: [UUID: TaskOwner]
+  let store: SessionStore
+
+  @State private var text = ""
+  @State private var closed = false
+  @FocusState private var typing: Bool
+
+  var body: some View {
+    let sections = tasks.sections(text, closed: closed)
+    List {
+      ForEach(sections) { section in
+        Section {
+          ForEach(section.tasks) { task in
+            ListRow(task: task, owner: owners[task.id], store: store)
+          }
+        } header: {
+          Text(section.title).contentFont(.title3).foregroundStyle(.contentSecondary)
+        }
+      }
+    }
+    .overlay {
+      if sections.isEmpty {
+        Text(noHit).contentFont().foregroundStyle(.contentSecondary)
+      }
+    }
+    .safeAreaBar(edge: .top, spacing: 0) {
+      VStack(alignment: .leading, spacing: 10) {
+        SheetField("Filter by name", text: $text).focused($typing)
+        Picker("Tasks to show", selection: $closed) {
+          Text("All · \(tasks.open.count + tasks.finished.count)").tag(false)
+          Text("Closed · \(tasks.finished.count)").tag(true)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+      }
+      // The edges of the rows.
+      .padding(.horizontal, 16)
+      .padding(.vertical, 12)
+    }
+    // On the next turn: the field does not take the focus in the turn that
+    // pushes the page.
+    .onAppear { Task { typing = true } }
+  }
+
+  private var noHit: String {
+    let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !name.isEmpty {
+      return "No task has “\(name)” in its name."
+    }
+    return closed ? "No closed tasks yet." : "No tasks yet."
+  }
+}
+
+/// A task of the list page: the symbol of its state, its title over what it
+/// does or how it went, and at the trailing edge its date over its owner, when
+/// that is another agent. The commands of a task are in the context menu, and
+/// in a ⋯ menu that shows under the pointer, so a long list stays quiet.
+private struct ListRow: View {
+  let task: TaskSummary
+  let owner: TaskOwner?
+  let store: SessionStore
+
+  @State private var hovering = false
+  @AppStorage(TextSize.key) private var textSize = TextSize.normal
+
+  private var name: String { displayTitle(task.steps[0]) }
+
+  var body: some View {
+    HStack(spacing: 8) {
+      NavigationLink(value: Page.task(task.id)) { content }
+      Menu {
+        actions
+      } label: {
+        Image(systemName: "ellipsis").frame(width: 28, height: 28).contentShape(.rect)
+      }
+      .menuStyle(.button)
+      .buttonStyle(.plain)
+      .menuIndicator(.hidden)
+      .fixedSize()
+      .accessibilityLabel("Actions of \(name)")
+      .opacity(hovering ? 1 : 0)
+    }
+    .contentShape(.rect)
+    .onHover { hovering = $0 }
+    .contextMenu { actions }
+  }
+
+  private var content: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 10) {
+      StateSymbol(state: task.state)
+      VStack(alignment: .leading, spacing: 3) {
+        ViewThatFits(in: .horizontal) {
+          VStack(spacing: 3) {
+            line(title) { date }
+            line(details) { ownerName }
+          }
+          // In a narrow window or with large text, the title keeps the width.
+          VStack(alignment: .leading, spacing: 3) {
+            title
+            details
+            ViewThatFits(in: .horizontal) {
+              HStack(alignment: .firstTextBaseline, spacing: 12) {
+                ownerName
+                date
+              }
+              VStack(alignment: .leading, spacing: 3) {
+                ownerName
+                date
+              }
+            }
+          }
+        }
+        if let refusal = store.taskRefusals[task.id] {
+          Text(refusal).contentFont().foregroundStyle(.red)
+        }
+      }
+    }
+    .padding(.vertical, 5)
+    .accessibilityElement(children: .combine)
+  }
+
+  /// A text and, at the trailing edge, a short one. The line fits while the
+  /// text gets 140 pt at the normal text size.
+  private func line(_ text: some View, @ViewBuilder trailing: () -> some View) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 12) {
+      text.frame(
+        idealWidth: 140 * TextSize.factor(of: textSize), maxWidth: .infinity, alignment: .leading)
+      trailing().fixedSize()
+    }
+  }
+
+  private var title: some View {
+    Text(name).contentFont(weight: .semibold).lineLimit(2)
+  }
+
+  private var details: some View {
+    Text("\(state)\(detailWords(task).map { " · \($0)" } ?? "")")
+      .contentFont()
+      .foregroundStyle(.contentSecondary)
+      .lineLimit(2)
+  }
+
+  private var date: some View {
+    Text(dateWords(task)).contentFont().monospacedDigit().foregroundStyle(.contentSecondary)
+  }
+
+  /// A dot in the colour of the owner, and its name.
+  @ViewBuilder private var ownerName: some View {
+    if let owner {
+      HStack(alignment: .firstTextBaseline, spacing: 5) {
+        if let color = owner.color {
+          Text("●").foregroundStyle(WorkspaceLook.rgb(argb(color))).accessibilityHidden(true)
+        }
+        Text(owner.name).foregroundStyle(.contentSecondary).lineLimit(1)
+      }
+      .contentFont()
+    }
+  }
+
+  /// "Waiting for you" is in the accent colour, as in the inspector.
+  private var state: Text {
+    let waits = task.state == .status(.waiting)
+    return Text(stateTitle(task))
+      .foregroundStyle(waits ? AnyShapeStyle(.tint) : AnyShapeStyle(.contentSecondary))
+  }
+
+  /// The commands of the context menu and of the ⋯ menu. One that cannot run
+  /// is left out.
+  @ViewBuilder private var actions: some View {
+    if let owner {
+      Button("Show in \(owner.name)") { store.request = task.id }
+    }
+    if store.linked && task.state == .paused {
+      Button("Continue") { store.goOn(task.id) }
+    } else if store.linked && task.isOpen {
+      Button("Pause") { store.pause(task.id) }
+    }
+    Button("Copy Name") {
+      NSPasteboard.general.clearContents()
+      NSPasteboard.general.setString(name, forType: .string)
+    }
+  }
+}
+
+/// The state of a task as a symbol. Only the two states that ask for the
+/// person have a colour: it waits, or it failed.
+private struct StateSymbol: View {
+  let state: TaskState
+
+  var body: some View {
+    let (name, style): (String, AnyShapeStyle) =
+      switch state {
+      case .paused: ("pause.circle", AnyShapeStyle(.contentSecondary))
+      case .status(.waiting): ("questionmark.bubble.fill", AnyShapeStyle(.tint))
+      case .status(.starting), .status(.working):
+        ("ellipsis.circle", AnyShapeStyle(.contentSecondary))
+      case .status(.done): ("checkmark.circle", AnyShapeStyle(.contentSecondary))
+      case .status(.failed), .status(.lost): ("exclamationmark.triangle.fill", AnyShapeStyle(.red))
+      case .status(.cancelled): ("minus.circle", AnyShapeStyle(.contentSecondary))
+      }
+    Image(systemName: name)
+      .contentFont(.title3)
+      .foregroundStyle(style)
+      .frame(minWidth: 22)
+      // The state stands in words beside it.
+      .accessibilityHidden(true)
+  }
+}

@@ -51,7 +51,7 @@ final class SessionPlacesTests {
   }
 
   private func owner(of session: Session, listedBy agent: Agent) -> String? {
-    workspaces.owner(of: taskSummaries([session])[0], listedBy: agent, in: work)
+    workspaces.owner(of: taskSummaries([session])[0], listedBy: agent, in: work)?.name
   }
 
   @Test func theMainAgentOfAWorkspaceListsTheWholeWorkspace() {
