@@ -248,7 +248,10 @@ We will start each harness session this way.
   app that the session opened with `open` has no mark, nor has what
   comes from that app, so the person loses no work in it: macOS sets
   `__CFBundleIdentifier` to the identifier of the app, or removes it for
-  an app with none. Measured in #129 for both.
+  an app with none. Measured in #129 for both. A command can also send
+  its environment to an app that runs already, as `zed` does, and the app
+  gives it to its shells: a process with the mark whose parent started
+  with none gets no signal (`sentMark`).
   A stop while the session waits for the person after a turn ends it as
   done; any other stop ends it as cancelled. A process that ends with
   no stop ends the session as failed, with its code and the last line
@@ -388,7 +391,9 @@ access (ADR 0009). macOS hides the environment of its own programs, as
 `restrict`, as Google Chrome, so such a program that is alone in its
 group, outside the group of the harness, can stay after its session, and
 so can a process that drops the mark. On Linux an app of the person
-that the session opened ends with it, as nothing removes the mark.
+that the session opened ends with it, as nothing removes the mark. A process
+that such an app as Zed detached with the mark ends with the session, as
+no parent tells it.
 A program that reads `__CFBundleIdentifier`, to know the app it runs in,
 finds no app in a session.
 When the Servo dies with no stop, as at a panic or a SIGKILL, launchd
@@ -436,6 +441,7 @@ the clone; `TestClaudeResumeArgs`, `TestCodexResumeRequests` and
 `TestKillOldKillsOnlyItsProcess` check the resume and the stop of an
 old harness; `TestSignalMarked`, `TestSignalMarkedSparesTheServo`,
 `TestSignalMarkedSparesAnOpenedApp`,
+`TestSignalMarkedSparesAShellOfAnApp`,
 `TestClaudeEndsItsStraysWhenItEnds` and
 `TestKillOldStopsTheStraysOfAnEndedHarness` check the stop of the
 processes by their mark; `TestRunCommand` and `TestRunCommandEnd` check

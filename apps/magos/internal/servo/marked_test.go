@@ -84,6 +84,23 @@ func TestSignalMarkedSparesAnOpenedApp(t *testing.T) {
 	}
 }
 
+// A command of a session can send its environment to an app that runs already,
+// as zed does, and the app gives it to its shells: they have the mark, but
+// their parent has none, so they live.
+func TestSignalMarkedSparesAShellOfAnApp(t *testing.T) {
+	sid := uuid.NewV7()
+	app, err := strayCommand("app", sessionMark(sid))
+	require.NoError(t, err)
+	_, err = app.StdinPipe() // Its end, at the wait of the app, ends the shell.
+	require.NoError(t, err)
+	require.NoError(t, startReady(app))
+	waited := waitedFor(t, app)
+	n, err := signalMarked(sid, 0, syscall.SIGKILL)
+	require.NoError(t, err)
+	assert.Zero(t, n, "the groups that got the signal")
+	assert.Empty(t, waited, "the app ended with its shell")
+}
+
 // withoutMark gives env with no __CFBundleIdentifier, as open gives it to an
 // app.
 func withoutMark(env []string) []string {

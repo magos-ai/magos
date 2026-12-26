@@ -3,6 +3,7 @@ package servo
 import (
 	"bytes"
 	"errors"
+	"os"
 	"syscall"
 	"uuid"
 )
@@ -10,7 +11,8 @@ import (
 // markVariable holds the mark of a session. macOS sets this variable to the
 // identifier of an app that it opens, or removes it. So each process of a
 // harness session inherits the mark, but not an app that the session opened
-// with open, in which the person can work, nor a process from that app.
+// with open, in which the person can work, nor a process from that app, but
+// for the environment that a command sends to an app (sentMark).
 const markVariable = "__CFBundleIdentifier"
 
 // sessionMark gives the variable with the mark of the harness session sid.
@@ -30,9 +32,28 @@ func signalSession(pgid int, sid uuid.UUID, sig syscall.Signal) error {
 	return errors.Join(err, markedErr)
 }
 
+// hasVariable reports whether a variable of env, of processEnv, starts with v.
+func hasVariable(env []byte, v string) bool {
+	return bytes.HasPrefix(env, []byte(v)) || bytes.Contains(env, []byte("\x00"+v))
+}
+
+// sentMark reports whether the process pid with mark did not inherit it: a
+// parent below the Servo or launchd started with no mark. So does an app that
+// a command of the session sent its environment to, as zed does, and that
+// gives it to its shells, in which the person works. A parent whose
+// environment the system hides, with no HOME, tells nothing.
+func sentMark(pid int, mark string) bool {
+	for p := parentOf(pid); p > 1 && p != os.Getpid(); p = parentOf(p) {
+		if env := processEnv(p); hasVariable(env, "HOME=") && !hasVariable(env, mark+"\x00") {
+			return true
+		}
+	}
+	return false
+}
+
 // signalMarked sends sig to each group, but the group skip and the group of
-// the Servo itself, that holds a process with the mark of the session sid,
-// and gives the count of these groups. It reads the mark of a process right
+// the Servo itself, that holds a process that inherited the mark of the session
+// sid, and gives the count of these groups. It reads the mark of a process right
 // before the signal, not from a list, so a process that took the id of
 // another one gets no signal.
 // ponytail: one pass, so a process that starts in a new group during the pass
@@ -42,11 +63,11 @@ func signalMarked(sid uuid.UUID, skip int, sig syscall.Signal) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	mark := []byte("\x00" + sessionMark(sid) + "\x00")
+	mark := sessionMark(sid)
 	groups := map[int]bool{}
 	var errs []error
 	for _, pid := range pids {
-		if !bytes.Contains(append([]byte{0}, processEnv(pid)...), mark) {
+		if !hasVariable(processEnv(pid), mark+"\x00") || sentMark(pid, mark) {
 			continue
 		}
 		pgid, err := syscall.Getpgid(pid)

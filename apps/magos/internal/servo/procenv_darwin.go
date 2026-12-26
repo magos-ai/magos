@@ -42,3 +42,13 @@ func processEnv(pid int) []byte {
 	}
 	return b
 }
+
+// parentOf gives the id of the parent of the process pid, and 0 when no
+// process has the id.
+func parentOf(pid int) int {
+	procs, err := unix.SysctlKinfoProcSlice("kern.proc.pid", pid)
+	if err != nil || len(procs) == 0 {
+		return 0
+	}
+	return int(procs[0].Eproc.Ppid)
+}
