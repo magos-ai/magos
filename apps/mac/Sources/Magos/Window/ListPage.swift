@@ -98,8 +98,9 @@ private struct ListRow: View {
 
   var body: some View {
     // Not a NavigationLink: after Back, the list keeps its row selected, and a
-    // second click on the same task opens nothing. The button takes the whole
-    // row, its insets too: a click beside it would only select the row.
+    // second click on the same task opens nothing. The button takes the insets
+    // of the row too: a click beside it only selects the row. The narrow margin
+    // of the list at each side stays outside.
     Button(action: open) {
       content.frame(maxWidth: .infinity, alignment: .leading)
         .padding(.trailing, 36)
