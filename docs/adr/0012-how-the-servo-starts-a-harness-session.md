@@ -238,10 +238,13 @@ We will start each harness session this way.
   variable. The Servo reads it from `sysctl kern.procargs2` on macOS and
   `/proc/<pid>/environ` on Linux, right before the signal, so a process
   that took the id of another one gets none (`marked.go`). An app that
-  the session opened with `open` inherits the variable too, but launchd
-  starts it, with an `XPC_SERVICE_NAME` of its own: a process whose
-  `XPC_SERVICE_NAME` is not that of the Servo gets no signal, so no work
-  of the person in that app is lost. The group of the Servo gets none.
+  the session opened with `open` inherits the variable too, but it and
+  what it starts get no signal, so no work of the person in it is lost.
+  On macOS launchd starts it, with `XPC_SERVICE_NAME=application.…`. A
+  child that it forks has `0`, as has each child of a shell of the
+  session, so the parents of a process decide (`ofOpenedApp`). An app
+  that hides its environment, as Terminal, shows by its path. The group
+  of the Servo gets no signal.
   A stop while the session waits for the person after a turn ends it as
   done; any other stop ends it as cancelled. A process that ends with
   no stop ends the session as failed, with its code and the last line
@@ -380,7 +383,8 @@ access (ADR 0009). macOS hides the environment of its own programs, as
 `/bin/sh` and `/bin/sleep`, and of a program signed with the flag
 `restrict`, as Google Chrome, so such a program that is alone in its
 group, outside the group of the harness, can stay after its session, and
-so can a process that drops `MAGOS_SESSION`. When the
+so can a process that drops `MAGOS_SESSION`. On Linux an app of the
+person that the session opened ends with it: no launchd starts it. When the
 Servo dies with no stop, as at a panic or a SIGKILL, launchd kills the
 process group of the Servo, and the harness is not in it: the harness
 gets the end of its stdin, and ends after its turn, or when the next

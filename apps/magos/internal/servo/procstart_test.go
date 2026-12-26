@@ -128,7 +128,7 @@ func TestKillOldStopsTheStraysOfAnEndedHarness(t *testing.T) {
 			s := newTestServo(t, Config{Dir: t.TempDir()})
 			s.termWait = 200 * time.Millisecond
 			sid := uuid.NewV7()
-			_, waited := markedStray(t, "stubborn", sid)
+			waited := markedStray(t, "stubborn", sid)
 			s.killOld(run{start: protocol.Start{ID: uuid.NewV7(), Session: sid, Harness: "claude", Prompt: "Go."}, pid: tc.pid, since: "1"})
 			select {
 			case err := <-waited:
