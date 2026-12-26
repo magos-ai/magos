@@ -37,8 +37,11 @@ struct ListPage: View {
         }
       }
     }
-    .onKeyPress(.return) {
-      guard let selected else { return .ignored }
+    // Return, and the Enter key of a number pad.
+    .onKeyPress(keys: [.return, "\u{3}"]) { _ in
+      // The list keeps the choice of a row that the filter hides.
+      guard let selected, sections.contains(where: { $0.tasks.contains { $0.id == selected } })
+      else { return .ignored }
       open(selected)
       return .handled
     }
@@ -94,17 +97,21 @@ private struct ListRow: View {
   private var name: String { displayTitle(task.steps[0]) }
 
   var body: some View {
-    HStack(spacing: 8) {
-      // Not a NavigationLink: after Back, the list keeps its row selected, and
-      // a second click on the same task opens nothing.
-      Button(action: open) {
-        content.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
-      }
-      .buttonStyle(.plain)
+    // Not a NavigationLink: after Back, the list keeps its row selected, and a
+    // second click on the same task opens nothing. The button takes the whole
+    // row, its insets too: a click beside it would only select the row.
+    Button(action: open) {
+      content.frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.trailing, 36)
+        .padding(.vertical, 4)
+        .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .overlay(alignment: .trailing) {
       RowMenu(name: name) { actions }
         .opacity(hovering ? 1 : 0)
     }
-    .contentShape(.rect)
+    .listRowInsets(EdgeInsets())
     .onHover { hovering = $0 }
     .contextMenu { actions }
   }
