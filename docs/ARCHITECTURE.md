@@ -268,6 +268,9 @@ that touches `servo.db` (ADR 0018). Both open their file through
   text of a thread as it is, on the Mac of its session, also a login
   that a session printed in it. Before that text leaves the Mac, the
   filter of #61 takes the logins out.
+  Another exception: the Servo reads the environment of the processes of
+  the user in memory, to find `MAGOS_SESSION`, and keeps, logs and
+  passes nothing of it.
   ADR: 0001, 0006, 0012, 0018.
 - **I-5.** Each Servo starts the unmodified CLI of a harness, under the
   login of the person who owns that computer.

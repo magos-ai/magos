@@ -31,6 +31,13 @@ func startLeader(t *testing.T, argv ...string) (*exec.Cmd, <-chan error) {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	require.NoError(t, cmd.Start())
+	return cmd, waitedFor(t, cmd)
+}
+
+// waitedFor waits for the started cmd, and gives a channel that gets the
+// error of the wait. The process ends with the test.
+func waitedFor(t *testing.T, cmd *exec.Cmd) <-chan error {
+	t.Helper()
 	waited, done := make(chan error, 1), make(chan struct{})
 	go func() {
 		defer close(done)
@@ -40,7 +47,7 @@ func startLeader(t *testing.T, argv ...string) (*exec.Cmd, <-chan error) {
 		_ = cmd.Process.Kill() // It can have ended already.
 		<-done
 	})
-	return cmd, waited
+	return waited
 }
 
 // The start time of a process stays the same, and differs from the start

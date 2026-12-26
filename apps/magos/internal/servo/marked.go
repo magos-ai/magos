@@ -3,6 +3,7 @@ package servo
 import (
 	"bytes"
 	"errors"
+	"os"
 	"syscall"
 	"uuid"
 )
@@ -25,8 +26,26 @@ func signalSession(pgid int, sid uuid.UUID, sig syscall.Signal) error {
 	return errors.Join(err, markedErr)
 }
 
-// signalMarked sends sig to each group, but the group skip, that holds a
-// process with the mark of the session sid, and gives the count of these
+// hasMark reports whether env, of processEnv, is of a process of the session
+// sid: it has the mark, and the XPC_SERVICE_NAME of the Servo, or none as the
+// Servo. launchd gives each process that it starts a name of its own, so an
+// app of the person that the session opened with open, which passes the mark
+// on, is no process of the session.
+func hasMark(env []byte, sid uuid.UUID) bool {
+	const service = "XPC_SERVICE_NAME="
+	env = append([]byte{0}, env...)
+	if !bytes.Contains(env, []byte("\x00"+sessionMark(sid)+"\x00")) {
+		return false
+	}
+	name, ok := os.LookupEnv("XPC_SERVICE_NAME")
+	if !ok {
+		return !bytes.Contains(env, []byte("\x00"+service))
+	}
+	return bytes.Contains(env, []byte("\x00"+service+name+"\x00"))
+}
+
+// signalMarked sends sig to each group, but the group skip and the group of
+// the Servo itself, that holds a process of the session sid, and gives the count of these
 // groups. It reads the mark of a process right before the signal, not from a
 // list, so a process that took the id of another one gets no signal.
 // ponytail: one pass, so a process that starts in a new group during the pass
@@ -36,17 +55,16 @@ func signalMarked(sid uuid.UUID, skip int, sig syscall.Signal) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	mark := []byte("\x00" + sessionMark(sid) + "\x00")
 	groups := map[int]bool{}
 	var errs []error
 	for _, pid := range pids {
-		if !bytes.Contains(append([]byte{0}, processEnv(pid)...), mark) {
+		if !hasMark(processEnv(pid), sid) {
 			continue
 		}
 		pgid, err := syscall.Getpgid(pid)
 		// A process that ended has no group. A signal to the group 1 would go
 		// to each process of the user.
-		if err != nil || pgid <= 1 || pgid == skip || groups[pgid] {
+		if err != nil || pgid <= 1 || pgid == skip || pgid == syscall.Getpgrp() || groups[pgid] {
 			continue
 		}
 		groups[pgid] = true

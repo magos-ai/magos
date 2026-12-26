@@ -78,6 +78,10 @@
   Servo and can stay after its session, as a dev server that the agent
   starts." and "A process that it started in a group of its own can
   stay."
+- 2026-12-26 #129: Options considered. Two options added: the group of
+  the harness alone, and the OS session or the tree of the harness.
+- 2026-12-26 #129: Invariants. I-4 amended again: the environment of the
+  processes of the user.
 
 ## Context
 
@@ -233,7 +237,11 @@ We will start each harness session this way.
   process that it starts in another group or OS session inherits the
   variable. The Servo reads it from `sysctl kern.procargs2` on macOS and
   `/proc/<pid>/environ` on Linux, right before the signal, so a process
-  that took the id of another one gets none (`marked.go`).
+  that took the id of another one gets none (`marked.go`). An app that
+  the session opened with `open` inherits the variable too, but launchd
+  starts it, with an `XPC_SERVICE_NAME` of its own: a process whose
+  `XPC_SERVICE_NAME` is not that of the Servo gets no signal, so no work
+  of the person in that app is lost. The group of the Servo gets none.
   A stop while the session waits for the person after a turn ends it as
   done; any other stop ends it as cancelled. A process that ends with
   no stop ends the session as failed, with its code and the last line
@@ -247,6 +255,8 @@ We will start each harness session this way.
   SIGKILL 1 s after the SIGTERM, so that their processes can clean up.
   This ends a shared daemon too that a session started first, as
   `gpg-agent`: the owner chose it.
+- A pause and a stop of the Servo end these processes too, as a dev
+  server, though the run goes on later: the agent starts it again.
 - A pause ends the harness as a stop of the Servo does, with no event,
   and the run goes on later as after a restart (ADR 0019).
 - When the Servo dies with no stop, the next start of the Servo stops
@@ -367,7 +377,8 @@ none, it fails with "terminal prompts disabled". A grant of an owner
 covers each repository of it, also one made later, so the setup of a
 repository that the person never opened loads in a session with full
 access (ADR 0009). macOS hides the environment of its own programs, as
-`/bin/sh` and `/bin/sleep`, so such a program that is alone in its
+`/bin/sh` and `/bin/sleep`, and of a program signed with the flag
+`restrict`, as Google Chrome, so such a program that is alone in its
 group, outside the group of the harness, can stay after its session, and
 so can a process that drops `MAGOS_SESSION`. When the
 Servo dies with no stop, as at a panic or a SIGKILL, launchd kills the
@@ -393,6 +404,11 @@ or of a tool, as `gh` or `git`. The clone and the list command of a
 connector run with the person's own login of git and of `gh`, which the
 Servo does not read. I-5 holds as it is written.
 
+I-4, amended in #129: the Servo reads the environment of the processes of
+the user in memory, to find `MAGOS_SESSION`. A variable there can hold a
+login, as `ANTHROPIC_API_KEY`: the Servo keeps, logs and passes nothing
+of it.
+
 ## Confirmation
 
 Tests: `TestClaudeStartsIsolated` and `TestCodexStarts` check the
@@ -407,6 +423,9 @@ the lines that a recording of Codex keeps;
 `TestNewServoRemovesOldClones` and `TestStartWithNoCloneAddress` check
 the clone; `TestClaudeResumeArgs`, `TestCodexResumeRequests` and
 `TestKillOldKillsOnlyItsProcess` check the resume and the stop of an
-old harness; `TestRunCommand` and `TestRunCommandEnd` check the run of a
+old harness; `TestSignalMarked`, `TestSignalMarkedSparesTheServo`,
+`TestClaudeEndsItsStraysWhenItEnds` and
+`TestKillOldStopsTheStraysOfAnEndedHarness` check the stop of the
+processes by their `MAGOS_SESSION`; `TestRunCommand` and `TestRunCommandEnd` check the run of a
 command in its own group; `claude_extensions_test.go` checks the flags
 of the items and the three cases of the `init` line.

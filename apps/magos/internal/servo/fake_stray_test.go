@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	"uuid"
 )
 
 // strayMain runs a stray in mode, and gives its exit code: a process in a
@@ -16,7 +17,19 @@ import (
 // as macOS hides the environment of /bin/sh.
 //   - tidy writes the file stray-termed at SIGTERM, and ends.
 //   - stubborn ignores SIGTERM.
+//   - signals sends SIGKILL to the processes of the session of its last
+//     argument, and exits with 0 when it lives on.
 func strayMain(mode string) int {
+	if mode == "signals" {
+		sid, err := uuid.Parse(os.Args[len(os.Args)-1])
+		if err != nil {
+			return 1
+		}
+		if n, err := signalMarked(sid, 0, syscall.SIGKILL); n != 0 || err != nil {
+			return 1
+		}
+		return 0
+	}
 	terms := make(chan os.Signal, 1)
 	if mode == "stubborn" {
 		signal.Ignore(syscall.SIGTERM)
@@ -47,17 +60,18 @@ func strayCommand(mode string, args ...string) (*exec.Cmd, error) {
 	return cmd, nil
 }
 
-// startStray starts cmd, and returns once the stray handles SIGTERM.
-func startStray(cmd *exec.Cmd) error {
+// startReady starts cmd, and returns once it printed its first line, as it is
+// ready for a signal.
+func startReady(cmd *exec.Cmd) error {
 	out, err := cmd.StdoutPipe()
 	if err != nil {
-		return fmt.Errorf("start a stray: %w", err)
+		return fmt.Errorf("start %s: %w", cmd.Path, err)
 	}
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("start a stray: %w", err)
+		return fmt.Errorf("start %s: %w", cmd.Path, err)
 	}
 	if _, err := bufio.NewReader(out).ReadString('\n'); err != nil {
-		return fmt.Errorf("read the first line of a stray: %w", err)
+		return fmt.Errorf("read the first line of %s: %w", cmd.Path, err)
 	}
 	return nil
 }
@@ -68,7 +82,7 @@ func startStrays(modes ...string) []int {
 	var pids []int
 	for _, mode := range modes {
 		cmd, err := strayCommand(mode)
-		if err != nil || startStray(cmd) != nil {
+		if err != nil || startReady(cmd) != nil {
 			return pids
 		}
 		pids = append(pids, cmd.Process.Pid)

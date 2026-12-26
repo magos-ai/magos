@@ -24,7 +24,8 @@ func userProcesses() ([]int, error) {
 
 // processEnv gives the environment that the process pid started with, each
 // variable with a NUL after it, and then strings of the system. It gives none for a process that ended, and
-// for a program of macOS itself, as /bin/sh: the system hides it.
+// for a program of macOS itself, as /bin/sh, or signed with the flag
+// restrict, as Google Chrome: the system hides it.
 func processEnv(pid int) []byte {
 	// The count of the arguments, the path of the program, NULs up to the
 	// arguments, the arguments, the environment, and strings of the system.

@@ -170,11 +170,7 @@ func startChildren(scripts ...string) []int {
 	for _, script := range scripts {
 		c := exec.Command("/bin/sh", "-c", script)
 		c.Stderr = os.Stderr
-		out, err := c.StdoutPipe()
-		if err != nil || c.Start() != nil {
-			return pids
-		}
-		if _, err := bufio.NewReader(out).ReadString('\n'); err != nil {
+		if startReady(c) != nil {
 			return pids
 		}
 		pids = append(pids, c.Process.Pid)

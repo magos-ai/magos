@@ -18,6 +18,12 @@
   ends its turn. The gap is one transaction long." and "A process group
   whose leader is gone, but whose other processes live, is not stopped
   at a start: no process has the recorded start time."
+- 2026-12-26 #129: Decision. Was: the item "The stops of a process
+  group."
+- 2026-12-26 #129: Consequences. Was: "Each old harness that runs adds
+  up to two `termWait`".
+- 2026-12-26 #129: Options considered. The record of the process alone
+  is dropped.
 
 ## Context
 
@@ -70,7 +76,10 @@ the facts of a run on 2026-12-19. What the person sees is PDR 0028.
   each text of the person after the harness read it, and a resume needs
   only the facts that the state keeps.
 - A stop of the old harness by a record of its process: chosen by the
-  owner.
+  owner, and since #129 not alone: the record finds no process outside
+  the group of the harness, and none when the harness ended first.
+- A stop of the other old processes by their `MAGOS_SESSION` too: chosen
+  in #129 (ADR 0012).
 - A guard process for each session, which stops the group when the
   Servo dies: dropped. It adds one process for each session, and
   changes ADR 0012.
@@ -216,7 +225,7 @@ Servo.
   old groups are no children of this Servo, so the Servo checks with
   signal 0 until they are gone. When one is still there
   `termWait` after its SIGKILL, the Servo logs a `[WARN]` with the
-  process id and the session, and goes on. The start time comes from
+  session, and with the process id of a harness that ran, and goes on. The start time comes from
   `sysctl kern.proc.pid` on macOS (`procstart_darwin.go`), and from
   `/proc/<pid>/stat` with the boot id on Linux (`procstart_linux.go`).
   Then the Servo makes a session of each run. Only then does it empty
@@ -341,7 +350,7 @@ Good:
 
 Bad:
 
-- Each old harness that runs adds up to two `termWait`, 2 s, to the
+- Each session with old processes adds up to two `termWait`, 2 s, to the
   start of the Servo, one run after the other.
 - `servo.db` can hold a login as clear text, as `core.db` can, and a
   copy of it carries the login (ADR 0006).
@@ -360,6 +369,9 @@ Bad:
   - A process group whose leader is gone is stopped at a start only when
     one of its processes shows its `MAGOS_SESSION`: macOS hides the
     environment of its own programs, as `/bin/sh`.
+  - A crash of the Servo after it emitted the end of a session and before
+    it stopped the processes of it leaves them: the session has no run
+    any more.
   - An old group that is still there `termWait` after its SIGKILL, as a
     process in uninterruptible sleep, gets no longer wait: its run
     resumes beside it.
