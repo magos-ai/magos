@@ -250,11 +250,11 @@ We will start each harness session this way.
   `__CFBundleIdentifier` to the identifier of the app, or removes it for
   an app with none. Measured in #129 for both. A command can also send
   its environment to an app that runs already, as `zed` does, and the app
-  gives it to its shells: a process with the mark whose parent started
-  with none gets no signal (`inherited`), nor does a group that
-  holds a process that started with none and has no parent with the mark
-  (`foreign`). So does a process that a
-  daemon from outside the session started for it, as `pm2`.
+  gives it to its shells. So a group gets no signal when it holds a
+  process from outside the session (`foreign`): of the process and its
+  parents, the last one that tells started with no mark. A process that
+  a daemon from outside the session started for it, as `pm2`, gets none
+  either. A group that got the SIGTERM gets the SIGKILL too.
   A stop while the session waits for the person after a turn ends it as
   done; any other stop ends it as cancelled. A process that ends with
   no stop ends the session as failed, with its code and the last line
@@ -395,15 +395,13 @@ access (ADR 0009). macOS hides the environment of its own programs, as
 group, outside the group of the harness, can stay after its session, and
 so can a process that writes its title over its environment. A process
 that drops the mark can stay too, and its whole group with it, when no
-parent shows the mark: the parent ended, also at the SIGTERM of the Servo,
-so that the SIGKILL then spares the group, or the parent is a program of
-macOS, as the `/bin/zsh` of the Bash tool after the end of the harness.
+parent shows the mark: the parent ended before the stop, or it is a program
+of macOS with no child that has the mark.
 On Linux an app of the person
 that the session opened ends with it, as nothing removes the mark. A process
 that such an app as Zed detached with the mark, in a group of its own,
-ends with the session, as no parent tells it. When that process is in the
-group of a job in a shell of the app, the job ends too, unless the group
-holds a process that `foreign` finds. Below `systemd --user` on Linux, a process that lost
+ends with the session, as no parent tells it. So does a job from a shell of
+the app after the app ended. Below `systemd --user` on Linux, a process that lost
 its parent gets that manager as its parent, which has no mark, and stays.
 A program that reads `__CFBundleIdentifier`, to know the app it runs in,
 finds no app in a session.
@@ -454,6 +452,8 @@ old harness; `TestSignalMarked`, `TestSignalMarkedSparesTheServo`,
 `TestSignalMarkedSparesAnOpenedApp`,
 `TestSignalMarkedSparesAShellOfAnApp`,
 `TestSignalMarkedSparesTheGroupOfAnApp`,
+`TestSignalMarkedSparesAJobOfAnApp`,
+`TestSignalMarkedEndsAGroupInTwoSignals`,
 `TestSignalMarkedWithAChildThatDropsTheMark`, `TestSignalMarkedBelowAShell`,
 `TestClaudeEndsItsStraysWhenItEnds` and
 `TestKillOldStopsTheStraysOfAnEndedHarness` check the stop of the

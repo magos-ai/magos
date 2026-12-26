@@ -34,7 +34,7 @@ const loginScript = "/usr/bin/printf " + pathMark + "; /usr/bin/printenv PATH; /
 // harnessProc is a started harness process. wait returns after stdout ends,
 // with an error that has ExitCode() for a code other than 0. kill sends a
 // signal to the process group of the harness and to its strays
-// (signalSession).
+// (sessionGroups).
 type harnessProc struct {
 	pid    int // the id of the process and of its group
 	stdin  io.WriteCloser
@@ -85,7 +85,7 @@ func (e *execStarter) start(dir string, argv []string, sid uuid.UUID) (harnessPr
 		return harnessProc{}, fmt.Errorf("start %s: %w", bin, err)
 	}
 	pid := cmd.Process.Pid
-	p.pid, p.kill = pid, func(sig syscall.Signal) error { return signalSession(pid, sid, sig) }
+	p.pid, p.kill = pid, (&sessionGroups{harness: pid, sid: sid}).signal
 	return p, nil
 }
 

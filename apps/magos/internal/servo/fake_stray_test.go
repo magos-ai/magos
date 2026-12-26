@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 	"uuid"
@@ -24,6 +25,9 @@ import (
 //     app gives its shells the environment that a command of a session sent.
 //   - orphans starts a stray in the mode stubborn in its own group, with the
 //     variable of its last argument and no parent, and ignores SIGTERM.
+//   - job starts a stray in the mode orphans in a group of its own, with the
+//     variable of its last argument, writes its pid to the file job, and
+//     ignores SIGTERM: so an app has a job in its shell.
 //   - drops starts a stray in the mode piped in its own group, with HOME and
 //     no mark, as brew and the servers of the MCP SDK start, and ignores
 //     SIGTERM.
@@ -31,6 +35,8 @@ import (
 //     argument, and exits with 0 when it lives on.
 func strayMain(mode string) int {
 	switch mode {
+	case "signals":
+		return signalsMain()
 	case "piped":
 		fmt.Println()
 		_, _ = io.Copy(io.Discard, os.Stdin) // An error ends it too.
@@ -39,6 +45,17 @@ func strayMain(mode string) int {
 		child := exec.Command(os.Args[0])
 		child.Env = []string{"HOME=/", "MAGOS_FAKE_STRAY=piped"}
 		if _, err := child.StdinPipe(); err != nil || startReady(child) != nil {
+			return 1
+		}
+		mode = "stubborn"
+	case "job":
+		mark := os.Args[len(os.Args)-1]
+		child, err := strayCommand("orphans", mark)
+		if err != nil {
+			return 1
+		}
+		child.Env = append(child.Env, mark)
+		if startReady(child) != nil || os.WriteFile("job", []byte(strconv.Itoa(child.Process.Pid)), 0o600) != nil {
 			return 1
 		}
 		mode = "stubborn"
@@ -58,16 +75,6 @@ func strayMain(mode string) int {
 		}
 		return 0
 	}
-	if mode == "signals" {
-		sid, err := uuid.Parse(os.Args[len(os.Args)-1])
-		if err != nil {
-			return 1
-		}
-		if n, err := signalMarked(sid, 0, syscall.SIGKILL); n != 0 || err != nil {
-			return 1
-		}
-		return 0
-	}
 	terms := make(chan os.Signal, 1)
 	if mode == "stubborn" {
 		signal.Ignore(syscall.SIGTERM)
@@ -81,6 +88,18 @@ func strayMain(mode string) int {
 			return 1
 		}
 	case <-time.After(time.Hour):
+	}
+	return 0
+}
+
+// signalsMain runs the mode signals of strayMain.
+func signalsMain() int {
+	sid, err := uuid.Parse(os.Args[len(os.Args)-1])
+	if err != nil {
+		return 1
+	}
+	if n, err := (&sessionGroups{sid: sid}).signalMarked(syscall.SIGKILL); n != 0 || err != nil {
+		return 1
 	}
 	return 0
 }

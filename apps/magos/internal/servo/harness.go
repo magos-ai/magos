@@ -327,7 +327,7 @@ func (r *harnessRun) change(f func(*run) bool) {
 // end interrupts the turn, ends stdin after the lines before it, and reads
 // stdout up to its end, which comes when the process ends. When the process
 // has not ended after wait, end sends SIGTERM to its processes
-// (signalSession), so that they can clean up, and SIGKILL the termWait of the
+// (sessionGroups), so that they can clean up, and SIGKILL the termWait of the
 // Servo later. Once the process has ended, the others get the signals that
 // are left. Then end waits for the process.
 func (r *harnessRun) end(lines <-chan []byte, lastErr <-chan string, wait time.Duration) {
@@ -349,7 +349,7 @@ func (r *harnessRun) end(lines <-chan []byte, lastErr <-chan string, wait time.D
 	}
 }
 
-// groupStop gives the stop of the processes of r (signalSession).
+// groupStop gives the stop of the processes of r (sessionGroups).
 func (r *harnessRun) groupStop() *groupStop {
 	return newGroupStop(r.p.kill, r.bin+" of the session "+r.sid.String(), r.s.termWait)
 }
