@@ -21,15 +21,18 @@
   as data, a tool comes as a plugin of the library, with no grant. Their
   abilities differ, and the skill says what its tool cannot do.
 - Magos has a tool of its own: a review of HTML mockups with notes and
-  export. It is not an editor of drawings. HTML needs no connector and is
-  the default.
+  export. It is not an editor of drawings. HTML needs no connector.
+- When no tool is chosen, the agent asks at the first mockup, with cards in
+  the chat: Magos's own review, or a tool to connect, with its sign-in.
+  The answer becomes the preference. The settings of the workspace and of
+  the project show the same.
 - The person's preference is a rule in the person's words, for the
   workspace or the project (PDR 0013). The words in a task come first,
   then the project, then the workspace. When the preferred tool is
   missing or fails, the agent asks, and never changes the tool silently.
   The rule is text for the agent: Magos does not enforce it.
 - The order: the hand-over, mockups, Figma as the first outside tool,
-  sites in a browser inside Magos, then images. Images wait for a task
+  the connection of a service with its sign-in, sites in a browser inside Magos, then images. Images wait for a task
   that makes them.
 - Magos runs no service for files.
 

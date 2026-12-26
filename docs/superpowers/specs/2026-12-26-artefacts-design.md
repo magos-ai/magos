@@ -91,6 +91,11 @@ On 2026-12-26:
    running page and says what is wrong.
 5. A few tools come first, and the rest wait. The first outside tool is
    Figma.
+6. Each action works in the chat. When the person asks for a mockup and
+   no tool is chosen, the agent asks the first time: it offers the tools
+   that can be connected and Magos's own, and the sign-in when the tool
+   needs one, as cards in the chat. The same settings also have a place
+   in the app, for the workspace and for the project.
 
 Before that, in #15 and #9: the person talks about an artefact beside it;
 the page of a task shows its artefacts; a picture of an option and a
@@ -326,9 +331,17 @@ mockups writes the ADR.
   `connectors.json`, which the core embeds, and its fields are those of a
   git host. Such a plugin has no grant: the agent reaches each file that
   the person's account reaches, and the app says so.
-- **The connector**, with an account and granted files, comes when a
-  connector can be added as data. When the test of Figma passes, that is
-  an issue of its own, and part 3 does not build it.
+- **The connector**, with an account and granted files, is an issue of its
+  own (part 4), as it serves mail or a calendar as much as Figma.
+
+What Magos has for a connection today, and what it lacks:
+
+| | Has | Lacks |
+| --- | --- | --- |
+| The core | Grants of a path for any connector (ADR 0009); the library of skills and plugins (ADR 0017) | A connector that is not a git host; a connector added with no release |
+| The settings page of a workspace and a project | Two groups: repositories (#37), skills and plugins (#94) | Other services, and the state of a sign-in |
+| The sign-in | Nothing: `gh` and the harnesses have their own | A way to start the sign-in of an MCP server from the app, with the login kept by the harness (I-4) |
+| The chat | Cards of questions, in work (#15) | A card that connects a tool, and a tool of Magos for the agent to offer it. #115 plans both for a skill, a plugin and a repository |
 - First-class means the same place to connect it, the same way to choose
   it and the same hand-over. It does not mean the same abilities. The
   skill says plainly what its service cannot do.
@@ -376,7 +389,9 @@ library only after #133.
 - The order: the words in the task, then the project, then the workspace.
 - "Only HTML" forbids the others. "Paper when it is there" allows
   another one after a question.
-- With no rule: HTML.
+- With no rule, the agent asks at the first mockup, with HTML first as the
+  choice that needs no connection. The answer becomes the rule, and the
+  person sees it and can undo it.
 - The agent checks before the work that the tool answers. When it is
   missing or fails, the agent asks, with HTML as one option. The last
   version stays as it is.
@@ -390,9 +405,10 @@ library only after #133.
 | --- | --- | --- | --- |
 | 1 | The hand-over: an artefact with versions, from a real session of Claude Code and of Codex, shown on the page of its task | #15; shares the MCP server with #41 | M2 |
 | 2 | Mockups: compare, pin notes, approve | 1, #41 | M2 |
-| 3 | Figma through the contract, and the preference as a rule | 2; #133 for Codex; #115 for the page | M2 |
-| 4 | Sites: the browser in Magos | 2 | M2 |
-| 5 | Images: variants and a region | 2, and a real task that makes images | Later |
+| 3 | Figma through the contract, as a plugin of the library, and the preference as a rule | 2; #133 for Codex; #115 for the page | M2 |
+| 4 | Connect a service with its sign-in: on the settings page, and from a card in the chat | 3; #115 for the page and the card | M2 |
+| 5 | Sites: the browser in Magos | 2 | M2 |
+| 6 | Images: variants and a region | 2, and a real task that makes images | Later |
 
 Put off, each with what brings it back:
 
@@ -407,7 +423,7 @@ Five real tasks with a design step, after part 2. Each has two versions,
 three pinned notes and one approved version, and its code is written by
 the other harness. It works when all 15 notes reach the right version,
 and at least four of the five tasks need no note typed again. When fewer
-than three are better than an HTML file with Plannotator, parts 4 and 5
+than three are better than an HTML file with Plannotator, parts 5 and 6
 wait.
 
 ## Docs
