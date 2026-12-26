@@ -18,6 +18,10 @@ const markVariable = "__CFBundleIdentifier"
 // sessionMark gives the variable with the mark of the harness session sid.
 func sessionMark(sid uuid.UUID) string { return markVariable + "=magos.session." + sid.String() }
 
+// maxParents is how many parents of a process sentMark reads: a debugger that
+// attaches to a parent of its own makes the parents a circle.
+const maxParents = 64
+
 // signalSession sends sig to the group pgid of the harness of the session sid,
 // when it is not 0, and to each other group that holds a process with the
 // mark of the session: Claude Code starts each command of its Bash tool in an
@@ -43,7 +47,12 @@ func hasVariable(env []byte, v string) bool {
 // gives it to its shells, in which the person works. A parent whose
 // environment the system hides, with no HOME, tells nothing.
 func sentMark(pid int, mark string) bool {
-	for p := parentOf(pid); p > 1 && p != os.Getpid(); p = parentOf(p) {
+	p := pid
+	for range maxParents {
+		p = parentOf(p)
+		if p <= 1 || p == os.Getpid() {
+			return false
+		}
 		if env := processEnv(p); hasVariable(env, "HOME=") && !hasVariable(env, mark+"\x00") {
 			return true
 		}

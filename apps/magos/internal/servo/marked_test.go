@@ -2,6 +2,7 @@ package servo
 
 import (
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"syscall"
@@ -107,11 +108,39 @@ func withoutMark(env []string) []string {
 	return slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "__CFBundleIdentifier=") })
 }
 
-// A Servo that a process of the session started signals no group of its own.
-func TestSignalMarkedSparesTheServo(t *testing.T) {
-	sid := uuid.NewV7()
-	cmd, err := strayCommand("signals", sid.String())
+// A process of the session below a shell that runs is found: macOS hides the
+// environment of the shell, so the shell does not show that it has the mark.
+func TestSignalMarkedBelowAShell(t *testing.T) {
+	exe, err := os.Executable()
 	require.NoError(t, err)
+	sid := uuid.NewV7()
+	shell := exec.Command("/bin/bash", "-c", `"$0"; true`, exe)
+	shell.Env = append(harnessEnv(os.Environ(), sid), "MAGOS_FAKE_STRAY=stubborn")
+	shell.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	require.NoError(t, startReady(shell))
+	waited := waitedFor(t, shell)
+	n, err := signalMarked(sid, 0, syscall.SIGKILL)
+	require.NoError(t, err)
+	assert.Equal(t, 1, n, "the groups that got the signal")
+	select {
+	case err = <-waited:
+		require.Error(t, err, "SIGKILL ended the shell")
+	case <-time.After(waitLimit):
+		require.FailNow(t, "the shell still runs")
+	}
+}
+
+// A Servo that a process of the session left behind signals no group of its
+// own. The shell that starts it has ended when it signals, so no parent with
+// no mark spares it.
+func TestSignalMarkedSparesTheServo(t *testing.T) {
+	exe, err := os.Executable()
+	require.NoError(t, err)
+	sid := uuid.NewV7()
+	cmd := exec.Command("/bin/bash", "-c", `(sleep 0.3; "$0" "$1" && echo lives) &`, exe, sid.String())
 	cmd.Env = append(harnessEnv(os.Environ(), sid), "MAGOS_FAKE_STRAY=signals")
-	require.NoError(t, cmd.Run(), "the stray that signals its own session")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	out, err := cmd.Output() // It waits for the end of each process that holds stdout.
+	require.NoError(t, err)
+	assert.Equal(t, "lives\n", string(out), "the Servo after its signal")
 }

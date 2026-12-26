@@ -251,7 +251,8 @@ We will start each harness session this way.
   an app with none. Measured in #129 for both. A command can also send
   its environment to an app that runs already, as `zed` does, and the app
   gives it to its shells: a process with the mark whose parent started
-  with none gets no signal (`sentMark`).
+  with none gets no signal (`sentMark`). So does a process that a
+  daemon from outside the session started for it, as `pm2`.
   A stop while the session waits for the person after a turn ends it as
   done; any other stop ends it as cancelled. A process that ends with
   no stop ends the session as failed, with its code and the last line
@@ -393,7 +394,8 @@ group, outside the group of the harness, can stay after its session, and
 so can a process that drops the mark. On Linux an app of the person
 that the session opened ends with it, as nothing removes the mark. A process
 that such an app as Zed detached with the mark ends with the session, as
-no parent tells it.
+no parent tells it. Below `systemd --user` on Linux, a process that lost
+its parent gets that manager as its parent, which has no mark, and stays.
 A program that reads `__CFBundleIdentifier`, to know the app it runs in,
 finds no app in a session.
 When the Servo dies with no stop, as at a panic or a SIGKILL, launchd
@@ -441,7 +443,7 @@ the clone; `TestClaudeResumeArgs`, `TestCodexResumeRequests` and
 `TestKillOldKillsOnlyItsProcess` check the resume and the stop of an
 old harness; `TestSignalMarked`, `TestSignalMarkedSparesTheServo`,
 `TestSignalMarkedSparesAnOpenedApp`,
-`TestSignalMarkedSparesAShellOfAnApp`,
+`TestSignalMarkedSparesAShellOfAnApp`, `TestSignalMarkedBelowAShell`,
 `TestClaudeEndsItsStraysWhenItEnds` and
 `TestKillOldStopsTheStraysOfAnEndedHarness` check the stop of the
 processes by their mark; `TestRunCommand` and `TestRunCommandEnd` check

@@ -104,8 +104,10 @@ func TestKillOldKillsOnlyItsProcess(t *testing.T) {
 		require.FailNow(t, "the old process still runs")
 	}
 
+	// Linux counts the start in ticks of 10 ms, so other can have the start
+	// time of old: the record gets one that no process has.
 	other, otherWaited := startSleep(t)
-	s.killOld(run{start: start, pid: other.Process.Pid, since: since})
+	s.killOld(run{start: start, pid: other.Process.Pid, since: "0"})
 	require.NoError(t, syscall.Kill(other.Process.Pid, 0), "a process with another start time lives")
 	assert.Empty(t, otherWaited, "a process with another start time ended")
 	assert.Equal(t, 1, logs.count("[INFO] stop the old harness "), "lines of a stop in the log")

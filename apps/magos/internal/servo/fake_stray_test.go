@@ -19,9 +19,9 @@ import (
 //   - tidy writes the file stray-termed at SIGTERM, and ends.
 //   - stubborn ignores SIGTERM.
 //   - piped ends at the end of its stdin.
-//   - app starts a stray in the mode piped on its own stdin, with the
-//     variable of its last argument, and ends with it: so an app starts a
-//     shell with the environment that a command of a session sent to it.
+//   - app starts a shell with a stray in the mode piped, on its own stdin
+//     and with the variable of its last argument, and ends with it: so an
+//     app gives its shells the environment that a command of a session sent.
 //   - signals sends SIGKILL to the processes of the session of its last
 //     argument, and exits with 0 when it lives on.
 func strayMain(mode string) int {
@@ -31,11 +31,8 @@ func strayMain(mode string) int {
 		_, _ = io.Copy(io.Discard, os.Stdin) // An error ends it too.
 		return 0
 	case "app":
-		child, err := strayCommand("piped")
-		if err != nil {
-			return 1
-		}
-		child.Env = append(child.Env, os.Args[len(os.Args)-1])
+		child := exec.Command("/bin/bash", "-c", `"$0"; true`, os.Args[0])
+		child.Env = append(os.Environ(), "MAGOS_FAKE_STRAY=piped", os.Args[len(os.Args)-1])
 		child.Stdin, child.Stdout = os.Stdin, os.Stdout
 		if child.Run() != nil {
 			return 1
