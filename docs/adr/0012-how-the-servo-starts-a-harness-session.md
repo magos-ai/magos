@@ -393,11 +393,17 @@ access (ADR 0009). macOS hides the environment of its own programs, as
 `/bin/sh` and `/bin/sleep`, and of a program signed with the flag
 `restrict`, as Google Chrome, so such a program that is alone in its
 group, outside the group of the harness, can stay after its session, and
-so can a process that drops the mark, with its group when its parent
-ended, or that writes its title over its environment. On Linux an app of the person
+so can a process that writes its title over its environment. A process
+that drops the mark can stay too, and its whole group with it, when no
+parent shows the mark: the parent ended, also at the SIGTERM of the Servo,
+so that the SIGKILL then spares the group, or the parent is a program of
+macOS, as the `/bin/zsh` of the Bash tool after the end of the harness.
+On Linux an app of the person
 that the session opened ends with it, as nothing removes the mark. A process
 that such an app as Zed detached with the mark, in a group of its own,
-ends with the session, as no parent tells it. Below `systemd --user` on Linux, a process that lost
+ends with the session, as no parent tells it. When that process is in the
+group of a job in a shell of the app, the job ends too, unless the group
+holds a process that `foreign` finds. Below `systemd --user` on Linux, a process that lost
 its parent gets that manager as its parent, which has no mark, and stays.
 A program that reads `__CFBundleIdentifier`, to know the app it runs in,
 finds no app in a session.
