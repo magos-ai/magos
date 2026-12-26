@@ -13,12 +13,12 @@ private func ago(days: Int, minutes: Int = 0) -> Int {
 
 private func task(
   _ status: Status, started: Int = 0, ended: Int? = nil, step: String? = nil,
-  paused: Bool? = nil
+  paused: Bool? = nil, title: String = "Fix the login bug"
 ) -> TaskSummary {
   taskSummaries([
     Session(
       id: UUID(), servo: UUID(), harness: "claude", status: status, connected: true,
-      questions: [], lastStep: nil, title: "Fix the login bug", model: nil, startedAt: started,
+      questions: [], lastStep: nil, title: title, model: nil, startedAt: started,
       endedAt: ended, workspace: nil, agent: nil, step: step, paused: paused, taskPaused: paused)
   ])[0]
 }
@@ -64,4 +64,45 @@ private func list(_ tasks: [TaskSummary], keepDays: Int = 7) -> TaskList {
   #expect(stateTitle(task(.failed, ended: 1, step: "Review")) == "Review · failed")
   #expect(stateTitle(task(.working, paused: true)) == "Paused")
   #expect(stateWords(task(.working, paused: true).state) == "paused")
+}
+
+@Test func theFilterFindsAPartOfTheNameInAnyCaseAndWithNoAccents() {
+  let billing = task(.working, title: "#21 Billing migration")
+  let menu = task(.done, ended: 2, title: "Café menu")
+  let prices = task(.done, ended: 1, title: "Поднять Цены")
+  let page = list([billing, menu, prices], keepDays: 0)
+  #expect(page.named("bill", closed: false) == [billing])
+  #expect(page.named("#21", closed: false) == [billing])
+  #expect(page.named(" CAFE ", closed: false) == [menu])
+  #expect(page.named("цены", closed: false) == [prices])
+  #expect(page.named("shop", closed: false) == [])
+}
+
+@Test func theFilterTakesTheNameThatTheRowShows() {
+  let end = String(repeating: "long ", count: 60) + "needle"
+  let long = task(.done, ended: 2, title: end)
+  let blank = task(.done, ended: 1, title: " ")
+  let page = list([long, blank], keepDays: 0)
+  #expect(page.named("needle", closed: false) == [long])
+  #expect(page.named("claude", closed: false) == [blank], "it shows its harness")
+}
+
+@Test func thePageShowsTheOpenTasksFirstAndClosedOnlyTheEndedOnes() {
+  let working = task(.working, started: 1)
+  let waiting = task(.waiting, started: 2)
+  let old = task(.done, ended: ago(days: 90))
+  let new = task(.failed, ended: ago(days: 1))
+  let page = list([working, waiting, old, new], keepDays: 0)
+  #expect(page.named("", closed: false) == [waiting, working, new, old])
+  #expect(page.named("  ", closed: true) == [new, old])
+  #expect(page.named("login", closed: true) == [new, old])
+}
+
+@Test func theDateIsTheEndOfAClosedTaskAndTheStartOfAnOpenOne() {
+  let day = { (ms: Int) in
+    Date(timeIntervalSince1970: Double(ms) / 1000).formatted(date: .abbreviated, time: .omitted)
+  }
+  let (start, end) = (ago(days: 9), ago(days: 2))
+  #expect(dateWords(task(.done, started: start, ended: end)) == day(end))
+  #expect(dateWords(task(.working, started: start)) == "started \(day(start))")
 }

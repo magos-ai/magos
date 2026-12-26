@@ -1,3 +1,4 @@
+import Foundation
 import MagosProtocol
 
 /// The title of a session, or its harness when the prompt had no text.
@@ -32,4 +33,13 @@ func stateTitle(_ task: TaskSummary) -> String {
     return "\(step) · \(words)"
   }
   return words.prefix(1).uppercased() + words.dropFirst()
+}
+
+/// The day when a closed task ended, or "started" and the day when an open
+/// one started.
+func dateWords(_ task: TaskSummary) -> String {
+  let day = { (ms: Int) in
+    Date(timeIntervalSince1970: Double(ms) / 1000).formatted(date: .abbreviated, time: .omitted)
+  }
+  return task.endedAt.map(day) ?? "started \(day(task.steps[0].startedAt))"
 }

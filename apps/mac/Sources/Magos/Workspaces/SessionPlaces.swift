@@ -59,6 +59,31 @@ extension WorkspaceStore {
       })
   }
 
+  /// The sessions that the list page of an agent holds, the newest first: of
+  /// the whole workspace for its main agent, of the whole project for the
+  /// main agent of a project, else the agent's own.
+  func sessions(listedBy agent: Agent, in workspace: Workspace, overview: Overview) -> [Session] {
+    if agent.id == workspace.mainAgent.id {
+      return sessions(at: .workspace(workspace.id), in: overview)
+    }
+    if agent.main,
+      let project = workspace.projects.first(where: { $0.allAgents.contains { $0.id == agent.id } })
+    {
+      return sessions(of: project, in: workspace, overview: overview)
+    }
+    return sessions(of: agent.id, in: workspace, overview: overview)
+  }
+
+  /// The name of the agent of a task on the list page of another agent, for
+  /// the main agent of a project the project's name; nil on its own page.
+  func owner(of task: TaskSummary, listedBy agent: Agent, in workspace: Workspace) -> String? {
+    guard let id = location(of: task.steps[0]).agent, id != agent.id,
+      let project = workspace.projects.first(where: { $0.allAgents.contains { $0.id == id } }),
+      let owner = project.allAgents.first(where: { $0.id == id })
+    else { return nil }
+    return owner.main ? project.name : owner.name
+  }
+
   private func newestFirst(_ sessions: [Session]) -> [Session] {
     sessions.sorted { $0.startedAt > $1.startedAt }
   }

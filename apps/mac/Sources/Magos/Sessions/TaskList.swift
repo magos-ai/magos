@@ -24,6 +24,16 @@ struct TaskList: Equatable {
     older = Array(ended.dropFirst(kept.count))
   }
 
+  /// The open tasks and then the finished ones, or with `closed` only those,
+  /// whose name on the row has `text`, in any case and with or without
+  /// accents. A blank text finds all.
+  func named(_ text: String, closed: Bool) -> [TaskSummary] {
+    let tasks = closed ? finished : open + finished
+    let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty else { return tasks }
+    return tasks.filter { displayTitle($0.steps[0]).localizedStandardContains(text) }
+  }
+
   private static func rank(_ state: TaskState) -> Int {
     switch state {
     case .status(.waiting): 0
