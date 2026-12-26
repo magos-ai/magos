@@ -727,16 +727,23 @@ var unusualClones = []struct {
 		return gitDir
 	}},
 	{"a worktree", func(t *testing.T, clone string) string {
-		repo := filepath.Join(t.TempDir(), "repo")
-		require.NoError(t, os.Rename(clone, repo))
-		gitOf(t, repo).git("worktree", "add", "-q", "--detach", clone)
-		return filepath.Join(repo, ".git")
+		return filepath.Join(worktreeInstead(t, clone), ".git")
 	}},
 	{"a clone that is elsewhere", func(t *testing.T, clone string) string {
 		moved := filepath.Join(t.TempDir(), "moved")
 		require.NoError(t, os.Rename(clone, moved))
 		return filepath.Join(moved, ".git")
 	}},
+}
+
+// worktreeInstead moves the clone away, puts a worktree of it in its place, and
+// gives the new path of the clone.
+func worktreeInstead(t *testing.T, clone string) string {
+	t.Helper()
+	repo := filepath.Join(t.TempDir(), "repo")
+	require.NoError(t, os.Rename(clone, repo))
+	gitOf(t, repo).git("worktree", "add", "-q", "--detach", clone)
+	return repo
 }
 
 // unusualRemoval is stoppedRemoval with a clone that do of unusualClones
@@ -849,10 +856,27 @@ func TestServo_settle_replacedClone(t *testing.T) {
 	t.Run("a deleted clone", func(t *testing.T) {
 		s, m, _ := stoppedRemoval(t)
 		replace(t, s, m)
-		_, command, ok := strings.Cut(s.settleTask(t.Context(), *m.Task).Error(), "or, when that is gone, ")
+		_, command, ok := strings.Cut(s.settleTask(t.Context(), *m.Task).Error(), "or, when the git folder is gone or taken, run ")
 		require.True(t, ok)
 		require.NoError(t, exec.Command("sh", "-c", command).Run())
 		assert.FileExists(t, filepath.Join(folderOf(t, s, stepIn(*m.Task, *m.Clone)), "README.md"))
+	})
+	t.Run("a deleted clone, and a folder in the way after the error", func(t *testing.T) {
+		s, m, temp := stoppedRemoval(t)
+		replace(t, s, m)
+		_, command, ok := strings.Cut(s.settleTask(t.Context(), *m.Task).Error(), "or, when the git folder is gone or taken, run ")
+		require.True(t, ok)
+		require.NoError(t, os.MkdirAll(filepath.Join(s.taskPath(*m.Task), "cache"), 0o700))
+		require.Error(t, exec.Command("sh", "-c", command).Run())
+		assert.FileExists(t, filepath.Join(temp, "README.md"))
+	})
+	t.Run("a deleted clone, and a folder in the way", func(t *testing.T) {
+		s, m, temp := stoppedRemoval(t)
+		replace(t, s, m)
+		require.NoError(t, os.MkdirAll(filepath.Join(s.taskPath(*m.Task), "cache"), 0o700))
+		err := s.settleTask(t.Context(), *m.Task)
+		require.ErrorContains(t, err, "the clone of "+temp+" was replaced")
+		assert.NotContains(t, err.Error(), "mv ")
 	})
 	t.Run("the file .git of another task", func(t *testing.T) {
 		s, m, temp := stoppedRemoval(t)
@@ -864,18 +888,122 @@ func TestServo_settle_replacedClone(t *testing.T) {
 	})
 }
 
+// The command that the error gives brings the folder back, and takes no git folder
+// that another folder has.
+func TestServo_settle_replacedCloneCommand(t *testing.T) {
+	for _, row := range []struct {
+		name  string
+		taken bool // another folder has the git folder that the file .git names
+		do    func(t *testing.T, s *servo, m protocol.Start, note string) string
+	}{
+		{"a removal that stopped", false, func(_ *testing.T, _ *servo, _ protocol.Start, note string) string { return note }},
+		{"a kill before the move back", false, func(t *testing.T, s *servo, m protocol.Start, note string) string {
+			dir, err := filepath.EvalSymlinks(filepath.Dir(s.taskPath(*m.Task)))
+			require.NoError(t, err)
+			write(t, note, filepath.Join(dir, m.Task.String(), ".git")+"\n")
+			return note
+		}},
+		{"another task on a copy of the clone", false, func(t *testing.T, s *servo, m protocol.Start, note string) string {
+			dir, backup := folderOf(t, s, stepIn(uuid.NewV7(), *m.Clone)), filepath.Join(t.TempDir(), "backup")
+			gitDir := filepath.Dir(note)
+			require.NoError(t, exec.Command("cp", "-R", filepath.Dir(filepath.Dir(gitDir)), backup).Run())
+			made := gitOf(t, dir).git("rev-parse", "--absolute-git-dir")
+			text := "gitdir: " + filepath.Join(backup, "worktrees", filepath.Base(made)) + "\n"
+			write(t, filepath.Join(dir, ".git"), text)
+			t.Cleanup(func() {
+				b, err := os.ReadFile(filepath.Join(dir, ".git"))
+				require.NoError(t, err)
+				assert.Equal(t, text, string(b), "the file .git of the other task")
+			})
+			return note
+		}},
+		{"a note that ends with the path of the folder", true, func(t *testing.T, _ *servo, _ protocol.Start, note string) string {
+			b, err := os.ReadFile(note)
+			require.NoError(t, err)
+			write(t, note, "/x"+string(b))
+			return note
+		}},
+		{"the file .git of another task from an older build", true, func(t *testing.T, s *servo, m protocol.Start, _ string) string {
+			dir := folderOf(t, s, stepIn(uuid.NewV7(), *m.Clone))
+			made := gitOf(t, dir).git("rev-parse", "--absolute-git-dir")
+			old := filepath.Join(filepath.Dir(made), "-clone-"+uuid.NewV7().String())
+			require.NoError(t, os.Rename(made, old))
+			write(t, filepath.Join(dir, ".git"), "gitdir: "+old+"\n")
+			write(t, filepath.Join(s.removing(*m.Task), ".git"), "gitdir: "+old+"\n")
+			return filepath.Join(old, "gitdir")
+		}},
+		{"a relative note", true, func(t *testing.T, s *servo, m protocol.Start, note string) string {
+			// As git writes it with worktree.useRelativePaths, with no link in it.
+			to, err := filepath.EvalSymlinks(folderOf(t, s, stepIn(uuid.NewV7(), *m.Clone)))
+			require.NoError(t, err)
+			rel, err := filepath.Rel(filepath.Dir(note), to)
+			require.NoError(t, err)
+			write(t, note, rel+"/.git\n")
+			return note
+		}},
+		{"a copy of the data folder", true, func(t *testing.T, s *servo, _ protocol.Start, note string) string {
+			copyData(t, s)
+			return note
+		}},
+		{"a copy of the data folder, an empty note", true, func(t *testing.T, s *servo, _ protocol.Start, note string) string {
+			write(t, note, "")
+			copyData(t, s)
+			return note
+		}},
+		{"a copy of the data folder after a kill", true, func(t *testing.T, s *servo, m protocol.Start, note string) string {
+			dir, err := filepath.EvalSymlinks(filepath.Dir(s.taskPath(*m.Task)))
+			require.NoError(t, err)
+			write(t, note, filepath.Join(dir, m.Task.String(), ".git")+"\n")
+			copyData(t, s)
+			return note
+		}},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			s, m, temp := stoppedRemoval(t)
+			task, _, err := s.store.task(*m.Task)
+			require.NoError(t, err)
+			clone := s.clonePath(task)
+			note := row.do(t, s, m, filepath.Join(gitOf(t, temp).git("rev-parse", "--absolute-git-dir"), "gitdir"))
+			before, err := os.ReadFile(note)
+			require.NoError(t, err)
+			repo := worktreeInstead(t, clone)
+			note = filepath.Join(repo, ".git", "worktrees", filepath.Base(filepath.Dir(note)), "gitdir")
+			_, text, ok := strings.Cut(s.settleTask(t.Context(), *m.Task).Error(), "in the repository with its git folder, run ")
+			require.True(t, ok)
+			join, _, ok := strings.Cut(text, "; when this error stays, ")
+			require.True(t, ok)
+			_, move, ok := strings.Cut(text, "; or, when the git folder is gone or taken, run ")
+			require.True(t, ok)
+			// A process of an old step makes a folder after the error.
+			late := s.taskPath(*m.Task)
+			require.NoError(t, os.MkdirAll(filepath.Join(late, "cache"), 0o700))
+			cmd := exec.Command("sh", "-c", join)
+			cmd.Dir = repo
+			out, err := cmd.CombinedOutput()
+			assert.NoFileExists(t, filepath.Join(late, ".git"))
+			require.NoError(t, os.RemoveAll(late))
+			if row.taken {
+				require.Error(t, err)
+				require.NoError(t, exec.Command("sh", "-c", move).Run())
+				assert.FileExists(t, filepath.Join(folderOf(t, s, stepIn(*m.Task, *m.Clone)), "README.md"))
+				var after []byte
+				after, err = os.ReadFile(note)
+				require.NoError(t, err)
+				assert.Equal(t, string(before), string(after))
+				return
+			}
+			require.NoError(t, err, string(out))
+			dir := folderOf(t, s, stepIn(*m.Task, *m.Clone))
+			gitOf(t, dir).git("worktree", "prune", "--expire=now")
+			assert.Equal(t, "work", gitOf(t, dir).git("branch", "--show-current"))
+		})
+	}
+}
+
 // A person can put a clone whose .git is a file in place of the one of the Servo,
 // with no repair. A folder in its place stays usable. One that waits at its
 // hidden name stays there, where its note names it: a prune keeps its git data.
 func TestServo_taskDir_replacedClone(t *testing.T) {
-	replaced := func(t *testing.T, s *servo, m protocol.Start) (clone, repo string) {
-		row, _, err := s.store.task(*m.Task)
-		require.NoError(t, err)
-		clone, repo = s.clonePath(row), filepath.Join(t.TempDir(), "repo")
-		require.NoError(t, os.Rename(clone, repo))
-		gitOf(t, repo).git("worktree", "add", "-q", "--detach", clone)
-		return clone, repo
-	}
 	for _, hidden := range []bool{false, true} {
 		t.Run(fmt.Sprintf("a removal that stopped %v", hidden), func(t *testing.T) {
 			s, m, at := stoppedRemoval(t)
@@ -883,10 +1011,13 @@ func TestServo_taskDir_replacedClone(t *testing.T) {
 				require.NoError(t, s.settleTask(t.Context(), *m.Task))
 				at = s.taskPath(*m.Task)
 			}
-			clone, repo := replaced(t, s, m)
-			_, err := s.taskDir(t.Context(), stepIn(*m.Task, *m.Clone))
+			row, _, err := s.store.task(*m.Task)
+			require.NoError(t, err)
+			clone := s.clonePath(row)
+			repo := worktreeInstead(t, clone)
+			_, err = s.taskDir(t.Context(), stepIn(*m.Task, *m.Clone))
 			if hidden {
-				require.ErrorContains(t, err, "git worktree repair")
+				require.ErrorContains(t, err, "was replaced")
 			} else {
 				require.NoError(t, err)
 			}
@@ -913,13 +1044,19 @@ func TestServo_taskDir_unreadableNote(t *testing.T) {
 	gitOf(t, dir).git("status")
 }
 
-// copied moves s to a copy of its data folder, and checks that the end of the
-// removal there leaves note, which is on the folder of the first one.
-func copied(t *testing.T, s *servo, m protocol.Start, note string) {
+// copyData moves s to a copy of its data folder.
+func copyData(t *testing.T, s *servo) {
 	t.Helper()
 	away := filepath.Join(t.TempDir(), "copy")
 	require.NoError(t, exec.Command("cp", "-R", s.cfg.Dir, away).Run())
 	s.cfg.Dir = away
+}
+
+// copied moves s to a copy of its data folder, and checks that the end of the
+// removal there leaves note, which is on the folder of the first one.
+func copied(t *testing.T, s *servo, m protocol.Start, note string) {
+	t.Helper()
+	copyData(t, s)
 	require.Error(t, keepsNote(t, s, m, note))
 }
 
