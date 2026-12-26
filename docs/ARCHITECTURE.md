@@ -196,7 +196,7 @@ code inside a target is in `apps/mac/AGENTS.md`.
 In `apps/magos`, `main.go` is the edge: it reads the command and gives
 the output. The logic of each role is in its package under `internal/`.
 The data layer of the core is the type `store` in `internal/core`, the
-only code that touches `core.db`, in SQLite (ADR 0005). The data layer
+only code that touches `core.db`, in SQLite, through sqlx (ADR 0005). The data layer
 of the Servo is the type `servoStore` in `internal/servo`, the only code
 that touches `servo.db` (ADR 0018). Both open their file through
 `internal/sqlite`.
@@ -304,7 +304,7 @@ None yet: the code is too small to set them from its own sizes.
 - [0008 A client gets the overview of the sessions at connect](adr/0008-a-client-gets-the-overview-at-connect.md)
 - [0009 The core keeps workspaces, projects, their agents and grants in tables beside its log](adr/0009-where-the-core-keeps-workspaces-projects-and-grants.md)
 - [0010 The Go code passes golangci-lint, the race detector and a check of go generate](adr/0010-how-the-go-code-is-checked.md)
-- [0011 The Go program reads its flags with go-flags, logs through lgr, reads YAML with yaml/v3, and tests with testify and moq](adr/0011-the-libraries-of-the-go-program.md)
+- [0011 The Go program reads its flags with go-flags, logs through lgr, runs SQL through sqlx, reads YAML with yaml/v3, and tests with testify and moq](adr/0011-the-libraries-of-the-go-program.md)
 - [0012 The Servo starts the person's own harness CLI in a folder that it chooses](adr/0012-how-the-servo-starts-a-harness-session.md)
 - [0013 How the Mac app plays the agents' Rive characters](adr/0013-how-the-mac-app-plays-the-agents-rive-characters.md)
 - [0014 The Mac part of a pull request is checked on a Mac and signed off](adr/0014-where-the-mac-part-is-checked.md)
