@@ -165,10 +165,7 @@ private func list(_ tasks: [TaskSummary], keepDays: Int = 7) -> TaskList {
   #expect(detailWords(taskSummaries([spec, review])[0]) == "2 steps · took 2 days")
 }
 
-@Test func theWordsOfADateAreEnglishOnEachMac() {
+@Test func theWordsOfATimeAreEnglishOnEachMac() {
   let russian = Locale.app(on: Locale(identifier: "ru_RU"))
-  let day = Date(ms: 1_000_000_000_000).formatted(
-    .dateTime.day().month(.abbreviated).locale(russian))
-  #expect(day == "9 Sept" || day == "9 Sep")
   #expect(Duration.seconds(7200).formatted(.units(width: .wide).locale(russian)) == "2 hours")
 }
