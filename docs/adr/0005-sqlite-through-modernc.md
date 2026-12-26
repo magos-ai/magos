@@ -61,7 +61,8 @@ mode, through modernc.org/sqlite v1.63.0.
   `core`, 0 or 1 for a flag, the limits of the texts, and the form of a
   commit and of a kind (`0009_checks.sql`). A write that skips the check
   in Go then fails. Other rules stay in Go only, as the form of a path, a
-  source and a ref, and the list of connectors.
+  source and a ref, and the list of connectors. `length()` of SQLite
+  stops at a NUL, so a limit does not count what follows one.
 - The build for darwin/arm64 has FTS5, which the search of PDR 0008
   needs.
 - The licence of the driver is BSD 3-clause. I-7 allows it as a

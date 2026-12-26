@@ -246,7 +246,7 @@ func TestAfterReadsInOrder(t *testing.T) {
 }
 
 // openVersion makes a core.db of an older version, with a core and the rows of
-// inserts, and opens it as a store.
+// inserts, opens it as a store, and checks that the id of the core stays.
 func openVersion(t *testing.T, version int, inserts ...string) *store {
 	t.Helper()
 	dir := t.TempDir()
@@ -261,7 +261,8 @@ func openVersion(t *testing.T, version int, inserts ...string) *store {
 		require.NoError(t, rerr)
 		qs = append(qs, string(text))
 	}
-	qs = append(qs, `INSERT INTO core (id) VALUES ('`+uuid.NewV7().String()+`')`)
+	id := uuid.NewV7()
+	qs = append(qs, `INSERT INTO core (id) VALUES ('`+id.String()+`')`)
 	qs = append(qs, inserts...)
 	qs = append(qs, fmt.Sprintf(`PRAGMA user_version = %d`, version))
 	for _, q := range qs {
@@ -272,6 +273,7 @@ func openVersion(t *testing.T, version int, inserts ...string) *store {
 	s, err := openStore(dir)
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
+	require.Equal(t, id, s.coreID(), "the id of the core")
 	return s
 }
 
@@ -562,7 +564,7 @@ func TestSchemaRefusesBadRows(t *testing.T) {
 		{"extensions", "id", []any{nil}},
 		{"extensions", "removed", []any{2}},
 		{"extensions", "source", []any{"", long(2048)}},
-		{"extensions", "sha", []any{"", strings.Repeat("a", 39), strings.Repeat("A", 40)}},
+		{"extensions", "sha", []any{"", strings.Repeat("a", 39), strings.Repeat("a", 41), strings.Repeat("A", 40)}},
 		{"extensions", "name", []any{"", long(100)}},
 		{"extensions", "ref", []any{long(256)}},
 		{"extensions", "kind", []any{"theme"}},
