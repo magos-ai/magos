@@ -84,3 +84,9 @@ A connector's service cannot grant access to one resource only.
 ## Links
 
 ADR 0009, PDR 0003, PDR 0013, PDR 0024, PDR 0027, #8, #37, #104, #115
+
+## Got in the way
+
+- 2026-12-26 #50: a design tool, as Figma, comes first as a plugin of the
+  library with no grant, so its agent reaches the whole account (PDR
+  0030). A connector with a sign-in and granted files follows.

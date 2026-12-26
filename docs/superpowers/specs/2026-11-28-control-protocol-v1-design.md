@@ -443,7 +443,7 @@ that the core keeps (PDR 0018). #9 defines them, `file`, `link` and
 `turnEnded`, so that #10 and #11 share them; each adapter can add
 kinds of its own.
 Which files and links become an event is for the adapters; which kinds
-of artefacts come is Q-7 (#50).
+of artefacts come is PDR 0030 (#50).
 
 The core refuses an event of a kind that only the core makes, and a
 `link` whose URL is not `http` or `https`. It does not store a refused

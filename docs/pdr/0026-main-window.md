@@ -6,6 +6,7 @@
 
 ## Updates
 
+- 2026-12-26 #50: Decision. Was: "A topic, a task, a screen, the list page and the settings page open inside the agent's tab".
 - 2026-12-25 #151: Decision. Was: "In M1 the panel holds Chat and Tasks, the agent's sessions."
 - 2026-12-18 #94: Decision, Rests on and Options considered. Was: "The pictures, the controls, the rail, the tabs, the toolbar, the panel, the sheets, the tray and the Settings window keep the size of macOS; a symbol inside a line of text scales with it."
 - 2026-12-18 #137: Decision, Rests on, Options considered and Links. Was: "The same pane picks the appearance of the app: Auto, which follows macOS, Light or Dark." and "View holds the panel;".
@@ -88,9 +89,9 @@ The window opens a workspace on its main agent. A switch back to a
 workspace shows the project and the tab that were open in it last, and
 each tab keeps where the person was in it.
 
-A topic, a task, a screen, the list page and the settings page open
-inside the agent's tab; a click on the agent's name in the title opens
-its settings page:
+A topic, a task, a screen, an artefact (PDR 0030), the list page and the
+settings page open inside the agent's tab; a click on the agent's name in
+the title opens its settings page:
 
 - ‹ or ⌘[ goes back. A second click on the open tab goes to the
   agent's chat. ⌃Tab switches the agents of the open project (#108).
