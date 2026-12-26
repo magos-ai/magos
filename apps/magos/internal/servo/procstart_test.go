@@ -31,16 +31,29 @@ func startLeader(t *testing.T, argv ...string) (*exec.Cmd, <-chan error) {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	require.NoError(t, cmd.Start())
+	return cmd, waitedFor(t, cmd)
+}
+
+// waitedFor waits for the started cmd, and gives a channel that gets the
+// error of the wait. The process, the leader of its group, ends with the
+// test, and so does its group when the process still runs.
+func waitedFor(t *testing.T, cmd *exec.Cmd) <-chan error {
+	t.Helper()
 	waited, done := make(chan error, 1), make(chan struct{})
 	go func() {
 		defer close(done)
 		waited <- cmd.Wait()
 	}()
 	t.Cleanup(func() {
-		_ = cmd.Process.Kill() // It can have ended already.
-		<-done
+		select {
+		case <-done:
+			// Another process can have its id now.
+		default:
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // It can end at the same time.
+			<-done
+		}
 	})
-	return cmd, waited
+	return waited
 }
 
 // The start time of a process stays the same, and differs from the start
@@ -97,11 +110,44 @@ func TestKillOldKillsOnlyItsProcess(t *testing.T) {
 		require.FailNow(t, "the old process still runs")
 	}
 
+	// Linux counts the start in ticks of 10 ms, so other can have the start
+	// time of old: the record gets one that no process has.
 	other, otherWaited := startSleep(t)
-	s.killOld(run{start: start, pid: other.Process.Pid, since: since})
+	s.killOld(run{start: start, pid: other.Process.Pid, since: "0"})
 	require.NoError(t, syscall.Kill(other.Process.Pid, 0), "a process with another start time lives")
 	assert.Empty(t, otherWaited, "a process with another start time ended")
 	assert.Equal(t, 1, logs.count("[INFO] stop the old harness "), "lines of a stop in the log")
+}
+
+// killOld stops the strays of a session also when its old harness ended
+// already, or has no record: the mark in their environment tells them.
+func TestKillOldStopsTheStraysOfAnEndedHarness(t *testing.T) {
+	ended := exec.Command("true")
+	require.NoError(t, ended.Run())
+	for _, tc := range []struct {
+		name string
+		pid  int
+	}{
+		{"the harness ended", ended.Process.Pid},
+		{"no record of the harness", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logs := captureLog(t)
+			s := newTestServo(t, Config{Dir: t.TempDir()})
+			s.termWait = 200 * time.Millisecond
+			sid := uuid.NewV7()
+			waited := markedStray(t, "stubborn", sid)
+			s.killOld(run{start: protocol.Start{ID: uuid.NewV7(), Session: sid, Harness: "claude", Prompt: "Go."}, pid: tc.pid, since: "1"})
+			select {
+			case err := <-waited:
+				require.Error(t, err, "SIGKILL ended the stray")
+			case <-time.After(waitLimit):
+				require.FailNow(t, "the stray still runs")
+			}
+			assert.Equal(t, 1, logs.count("[INFO] stop the old processes of the session "+sid.String()), "lines of the stop in the log")
+			assert.Zero(t, logs.count("[WARN]"), "warnings in the log")
+		})
+	}
 }
 
 // The start of the Servo stops the old harness of a run before it empties

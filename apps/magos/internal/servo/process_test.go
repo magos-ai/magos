@@ -114,8 +114,10 @@ func TestHarnessLogFails(t *testing.T) {
 
 func TestHarnessEnv(t *testing.T) {
 	sid := uuid.NewV7()
-	got := harnessEnv([]string{"PATH=/a", "CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=x", "MAGOS_SESSION=old", "HOME=/h"}, sid)
-	assert.Equal(t, []string{"PATH=/a", "HOME=/h", "MAGOS_SESSION=" + sid.String()}, got)
+	got := harnessEnv([]string{
+		"PATH=/a", "CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=x", "MAGOS_SESSION=old", "__CFBundleIdentifier=terminal", "HOME=/h",
+	}, sid)
+	assert.Equal(t, []string{"PATH=/a", "HOME=/h", "MAGOS_SESSION=" + sid.String(), "__CFBundleIdentifier=magos.session." + sid.String()}, got)
 }
 
 // A line longer than maxLine is skipped with a log line, and the next line

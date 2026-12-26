@@ -33,7 +33,8 @@ const loginScript = "/usr/bin/printf " + pathMark + "; /usr/bin/printenv PATH; /
 
 // harnessProc is a started harness process. wait returns after stdout ends,
 // with an error that has ExitCode() for a code other than 0. kill sends a
-// signal to the process group of the harness.
+// signal to the process group of the harness and to its strays
+// (sessionGroups).
 type harnessProc struct {
 	pid    int // the id of the process and of its group
 	stdin  io.WriteCloser
@@ -84,7 +85,7 @@ func (e *execStarter) start(dir string, argv []string, sid uuid.UUID) (harnessPr
 		return harnessProc{}, fmt.Errorf("start %s: %w", bin, err)
 	}
 	pid := cmd.Process.Pid
-	p.pid, p.kill = pid, func(sig syscall.Signal) error { return signalGroup(pid, sig) }
+	p.pid, p.kill = pid, (&sessionGroups{harness: pid, sid: sid}).signal
 	return p, nil
 }
 
@@ -167,18 +168,18 @@ func (h *harnessLog) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-// harnessEnv gives base without CLAUDECODE, each CLAUDE_* and MAGOS_SESSION,
-// and with MAGOS_SESSION=sid.
+// harnessEnv gives base without CLAUDECODE, each CLAUDE_*, MAGOS_SESSION and
+// markVariable, and with MAGOS_SESSION=sid and the sessionMark of sid.
 func harnessEnv(base []string, sid uuid.UUID) []string {
 	env := make([]string, 0, len(base)+1)
 	for _, kv := range base {
 		name, _, _ := strings.Cut(kv, "=")
-		if name == "CLAUDECODE" || strings.HasPrefix(name, "CLAUDE_") || name == "MAGOS_SESSION" {
+		if name == "CLAUDECODE" || strings.HasPrefix(name, "CLAUDE_") || name == "MAGOS_SESSION" || name == markVariable {
 			continue
 		}
 		env = append(env, kv)
 	}
-	return append(env, "MAGOS_SESSION="+sid.String())
+	return append(env, "MAGOS_SESSION="+sid.String(), sessionMark(sid))
 }
 
 // readLines reads r a line at a time and gives each line that is not empty,

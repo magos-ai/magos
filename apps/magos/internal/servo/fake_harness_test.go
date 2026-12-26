@@ -14,11 +14,14 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// TestMain runs a Servo, the fake claude or the fake codex when a test
+// TestMain runs a Servo, a stray, the fake claude or the fake codex when a test
 // starts this binary as one of them.
 func TestMain(m *testing.M) {
 	if dir := os.Getenv("MAGOS_TEST_SERVO"); dir != "" {
 		os.Exit(servoMain(dir))
+	}
+	if mode := os.Getenv("MAGOS_FAKE_STRAY"); mode != "" {
+		os.Exit(strayMain(mode))
 	}
 	if mode := os.Getenv("MAGOS_FAKE_CLAUDE"); mode != "" {
 		os.Exit(fakeClaudeMain(mode))
@@ -78,7 +81,7 @@ type fakeInfo struct {
 	ClaudeCode bool     `json:"claudeCode"`
 	Pid        int      `json:"pid"`
 	Sid        int      `json:"sid"`      // the session of the process, -1 when it cannot read it
-	Children   []int    `json:"children"` // the pids of the children that deaf starts
+	Children   []int    `json:"children"` // the pids of the children that the fake starts
 }
 
 // writeFakeInfo writes fake.json in the folder of the fake harness, with the

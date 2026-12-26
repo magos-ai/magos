@@ -150,38 +150,41 @@ func (s *servo) prepareResume(ses *session, why resumeCause) (*resumption, bool)
 	return nil, true
 }
 
-// killOld stops the process group of the harness of r that a killed Servo
-// left, as a harness is stopped: SIGTERM, and SIGKILL termWait later. It
-// stops it only when the process r.pid has the start time of the record:
-// another one took the id of a process that ended. The group is no child of
-// this Servo, so killOld checks with signal 0 until it is gone, and returns
-// then, or termWait after the SIGKILL with a warning: a process in
-// uninterruptible sleep, a zombie that no process reaps on Linux, or a new
-// group with the same id can stay, and the start of the Servo goes on.
+// killOld stops the processes of the session of r that a killed Servo left, as
+// a harness is stopped: SIGTERM, and SIGKILL termWait later. It stops the
+// group of the harness only when the process r.pid has the start time of the
+// record: another one took the id of a process that ended. The mark of the
+// session tells the others (signalMarked), also when the harness ended or has
+// no record. They are no children of this Servo, so killOld checks with
+// signal 0 until they are gone, and returns then, or termWait after the
+// SIGKILL with a warning: a process in uninterruptible sleep, a zombie that no
+// process reaps on Linux, or a new group with the same id can stay, and the
+// start of the Servo goes on.
 func (s *servo) killOld(r run) {
-	if r.pid <= 0 || r.since == "" {
+	sid := r.start.Session
+	pgid, what := 0, fmt.Sprintf("the old processes of the session %v", sid)
+	if r.pid > 0 && r.since != "" {
+		since, err := procStart(r.pid)
+		if err != nil {
+			log.Printf("[WARN] session %v: %v", sid, err)
+		} else if since == r.since {
+			pgid, what = r.pid, fmt.Sprintf("the old harness %d of the session %v", r.pid, sid)
+		}
+	}
+	groups := &sessionGroups{harness: pgid, sid: sid}
+	if !oldRuns(groups) {
 		return
 	}
-	since, err := procStart(r.pid)
-	if err != nil {
-		log.Printf("[WARN] session %v: %v", r.start.Session, err)
-		return
-	}
-	if since != r.since {
-		return
-	}
-	what := fmt.Sprintf("the old harness %d of the session %v", r.pid, r.start.Session)
 	log.Printf("[INFO] stop %s", what)
-	g := newGroupStop(func(sig syscall.Signal) error { return signalGroup(r.pid, sig) }, what, s.termWait)
+	g := newGroupStop(groups.signal, what, s.termWait)
 	defer g.timer.Stop()
 	tick := time.NewTicker(s.goneWait)
 	defer tick.Stop()
-	// On macOS signal 0 fails for a group of a zombie alone: it runs no more.
-	for syscall.Kill(-r.pid, 0) == nil {
+	for oldRuns(groups) {
 		select {
 		case <-g.timer.C:
 			if g.next == 0 {
-				log.Printf("[WARN] %s is there %v after its SIGKILL: its run resumes", what, s.termWait)
+				log.Printf("[WARN] %s: a process is there %v after its SIGKILL: its run resumes", what, s.termWait)
 				return
 			}
 			g.send()
@@ -191,4 +194,17 @@ func (s *servo) killOld(r run) {
 		case <-tick.C:
 		}
 	}
+}
+
+// oldRuns reports whether a process of the groups g of a session is there. On macOS signal 0
+// fails for a group of a zombie alone: it runs no more.
+func oldRuns(g *sessionGroups) bool {
+	if g.harness > 0 && syscall.Kill(-g.harness, 0) == nil {
+		return true
+	}
+	n, err := g.signalMarked(0)
+	if err != nil {
+		log.Printf("[WARN] session %v: %v", g.sid, err)
+	}
+	return n > 0
 }

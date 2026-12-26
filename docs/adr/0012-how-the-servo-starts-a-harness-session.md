@@ -65,6 +65,23 @@
 - 2026-12-25 #151: Decision, *Every harness*. Was: "A session with no repository runs in a new folder of its own, `<servo data>/sessions/<session id>`, mode 0700. It stays after the session ends. A session with a repository runs in its clone, `<servo data>/repos/<connector>/<path>` (#37).", "A later session of the repository uses the clone as it is. The clone is disposable: when the person deletes it, the next session clones again." and no pause.
 - 2026-12-25 #151: Consequences. Was: "Two sessions of one repository share one clone until craft makes a worktree."
 - 2026-12-25 #151: Options considered. One option added: a session of a repository in the clone itself.
+- 2026-12-26 #129: Decision. Was: "Then the Servo sends SIGTERM to its
+  process group. The harness leads a session of processes of its own,
+  with no terminal, and each process that it starts is in its group,
+  unless the process makes a group of its own."
+- 2026-12-26 #129: Decision. Was: "no process that stays in the group
+  outlives its session."
+- 2026-12-26 #129: Decision. Was: "the next start of the Servo stops the
+  group of each harness that it left".
+- 2026-12-26 #129: Consequences. Was: "A child of the Bash tool, which
+  runs in a process group of its own (#24), gets no signal from the
+  Servo and can stay after its session, as a dev server that the agent
+  starts." and "A process that it started in a group of its own can
+  stay."
+- 2026-12-26 #129: Options considered. Two options added: the group of
+  the harness alone, and the OS session or the tree of the harness.
+- 2026-12-26 #129: Invariants. I-4 amended again: the environment of the
+  processes of the user.
 
 ## Context
 
@@ -132,6 +149,20 @@ and its socket (ADR 0003).
   session from its end and the Servo from its stop
   (`TestClaudeEndsItsGroupWhenItEnds`); the person chose that the group
   of a harness ends with its session.
+- The group of the harness alone, as #130 chose: dropped in #129. Claude
+  Code starts each command of its Bash tool in an OS session of its own,
+  so a dev server that the agent starts with `nohup … &` outlived its
+  session. Measured with Claude Code 2.1.352: at a SIGTERM it ends its
+  own background tasks, and leaves such a process.
+- The processes of the OS session of the harness, or the tree of its
+  children, as #129 proposed first: dropped. Such a process is in
+  another OS session, and its parent is launchd.
+- `MAGOS_SESSION` as the mark: dropped in #129. `open` passes it on, so
+  an app that the session opened ended with its unsaved work. Its
+  `XPC_SERVICE_NAME`, its parents and a compare of its identifier with
+  that of the Servo do not tell each such process: macOS gives `0` to
+  each child that a shell forks, a process that an app detached has
+  launchd as its parent, and an app can have no identifier.
 - The children of the login profile left running: dropped, as each one
   outlives the read for as long as it runs
   (`TestLoginPathEndsAChildOfTheProfile`).
@@ -198,17 +229,33 @@ We will start each harness session this way.
   end of the limit sends SIGTERM to its group, and the Servo kills the
   group after the read, so no child of the profile that stays in its
   group outlives it.
-- Each harness process gets `MAGOS_SESSION=<session id>`, and loses
-  `CLAUDECODE` and each `CLAUDE_*` variable: Claude Code sets them for
-  its own children, so a Servo that runs inside a Claude Code session
-  passes none of them on. With
-  `MAGOS_SESSION` set, `magos serve` and `magos servo` take no default
-  folder, so a session does not reach the live core by mistake (#13).
+- Each harness process gets `MAGOS_SESSION=<session id>` and the mark of
+  the session, `__CFBundleIdentifier=magos.session.<session id>`, and
+  loses `CLAUDECODE` and each `CLAUDE_*` variable: Claude Code sets them
+  for its own children, so a Servo that runs inside a Claude Code
+  session passes none of them on. With `MAGOS_SESSION` set, `magos
+  serve` and `magos servo` take no default folder, so a session does not
+  reach the live core by mistake (#13).
 - A stop interrupts the turn, closes stdin, and waits for the process
   to end, at most 10 s, or 5 s when the Servo stops. Then the Servo
-  sends SIGTERM to its process group. The harness leads a session of
-  processes of its own, with no terminal, and each process that it
-  starts is in its group, unless the process makes a group of its own.
+  sends SIGTERM to its process group, and to each other group that holds
+  a process with the mark of the session, but not to its own group. The
+  harness leads a session of processes of its own, with no terminal. A
+  process that it starts in another group or OS session inherits the
+  mark. The Servo reads the mark from `sysctl kern.procargs2` on macOS
+  and `/proc/<pid>/environ` on Linux, right before the signal, so a
+  process that took the id of another one gets none (`marked.go`). An
+  app that the session opened with `open` has no mark, nor has what
+  comes from that app, so the person loses no work in it: macOS sets
+  `__CFBundleIdentifier` to the identifier of the app, or removes it for
+  an app with none. Measured in #129 for both. A command can also send
+  its environment to an app that runs already, as `zed` does, and the app
+  gives it to its shells. So a group gets no signal when it holds a
+  process from outside the session (`foreign`): of the process and its
+  parents, the last one that tells started with no mark. A process that
+  a daemon from outside the session started for it, as `pm2`, gets none
+  either. A group that got the SIGTERM gets the SIGKILL too, by its id:
+  another group takes that id only when the ids wrap within 1 s.
   A stop while the session waits for the person after a turn ends it as
   done; any other stop ends it as cancelled. A process that ends with
   no stop ends the session as failed, with its code and the last line
@@ -218,14 +265,18 @@ We will start each harness session this way.
   Claude Code and Codex do at a SIGTERM: when the Servo stops, the
   session emits nothing, and its run resumes at the next start
   (ADR 0018). Once the stdout of the harness closes, as at its end by a
-  stop or by itself, its group gets SIGTERM, when none went out, and
-  SIGKILL 1 s after the SIGTERM, so that its processes can clean up: no
-  process that stays in the group outlives its session.
+  stop or by itself, these groups get SIGTERM, when none went out, and
+  SIGKILL 1 s after the SIGTERM, so that their processes can clean up.
+  This ends a shared daemon too that a session started first, as
+  `gpg-agent`: the owner chose it.
+- A pause and a stop of the Servo end these processes too, as a dev
+  server, though the run goes on later: the agent starts it again.
 - A pause ends the harness as a stop of the Servo does, with no event,
   and the run goes on later as after a restart (ADR 0019).
 - When the Servo dies with no stop, the next start of the Servo stops
   the group of each harness that it left, by the record of its process
-  id and its start time, and then resumes its run (ADR 0018).
+  id and its start time, and the other processes of its session, by
+  the mark, and then resumes its run (ADR 0018).
 
 **Claude Code.**
 
@@ -339,14 +390,33 @@ person's credential helper of git, as `gh auth setup-git` writes; with
 none, it fails with "terminal prompts disabled". A grant of an owner
 covers each repository of it, also one made later, so the setup of a
 repository that the person never opened loads in a session with full
-access (ADR 0009). A child of the Bash tool, which runs in a
-process group of its own (#24), gets no signal from the Servo and can
-stay after its session, as a dev server that the agent starts. When the
-Servo dies with no stop, as at a panic or a SIGKILL, launchd kills the
-process group of the Servo, and the harness is not in it: the harness
-gets the end of its stdin, and ends after its turn, or when the next
-start of the Servo stops its group, whichever comes first (ADR 0018). A
-process that it started in a group of its own can stay. With
+access (ADR 0009). macOS hides the environment of its own programs, as
+`/bin/sh` and `/bin/sleep`, and of a program signed with the flag
+`restrict`, as Google Chrome, so such a program that is alone in its
+group, outside the group of the harness, can stay after its session, and
+so can a process that writes its title over its environment. A process
+that drops the mark can stay too, and its whole group with it, when no
+parent shows the mark: the parent ended before the stop, or it is a program
+of macOS with no process below it that has the mark.
+On Linux an app of the person
+that the session opened ends with it, as nothing removes the mark. A process
+that such an app as Zed detached with the mark, in a group of its own,
+ends with the session, as no parent tells it. So does a job from a shell of
+the app after the app ended. Below a `systemd --user` that
+shows its environment, on Linux, a process that lost its parent gets that
+manager as its parent, which has no mark, and stays, with its group. A tool
+that the harness starts in the last moment before its SIGKILL can stay: Claude
+Code 2.1.352 ended 0.7 to 0.9 s after the SIGTERM in three runs, and in one
+of them its output had one more call of a tool. An app that takes the environment of a command, as Zed
+does, and hides its own gets no protection; no such app is known.
+A program that reads `__CFBundleIdentifier`, to know the app it runs in,
+finds no app in a session.
+When the Servo dies with no stop, as at a panic or a SIGKILL, launchd
+kills the process group of the Servo, and the harness is not in it: the
+harness gets the end of its stdin, and ends after its turn, or when the
+next start of the Servo stops its group, whichever comes first (ADR
+0018).
+With
 `bypassPermissions` a session can do what the person can: the guard of
 `MAGOS_SESSION` stops a mistake, not a session that wants to reach the
 core (#24). A `claude` that only a shell alias reaches is not found. A
@@ -365,6 +435,11 @@ or of a tool, as `gh` or `git`. The clone and the list command of a
 connector run with the person's own login of git and of `gh`, which the
 Servo does not read. I-5 holds as it is written.
 
+I-4, amended in #129: the Servo reads the environment of the processes
+of the user in memory, to find the mark of a session. A variable there
+can hold a login, as `ANTHROPIC_API_KEY`: the Servo keeps, logs and
+passes nothing of it.
+
 ## Confirmation
 
 Tests: `TestClaudeStartsIsolated` and `TestCodexStarts` check the
@@ -379,6 +454,17 @@ the lines that a recording of Codex keeps;
 `TestNewServoRemovesOldClones` and `TestStartWithNoCloneAddress` check
 the clone; `TestClaudeResumeArgs`, `TestCodexResumeRequests` and
 `TestKillOldKillsOnlyItsProcess` check the resume and the stop of an
-old harness; `TestRunCommand` and `TestRunCommandEnd` check the run of a
-command in its own group; `claude_extensions_test.go` checks the flags
+old harness; `TestSignalMarked`, `TestSignalMarkedSparesTheServo`,
+`TestSignalMarkedSparesAnOpenedApp`,
+`TestSignalMarkedSparesAShellOfAnApp`,
+`TestSignalMarkedSparesTheGroupOfAnApp`,
+`TestSignalMarkedSparesAJobOfAnApp`,
+`TestSignalMarkedEndsAGroupInTwoSignals`,
+`TestSignalEndsAHarnessThatStartsTools`,
+`TestSignalMarkedSparesAnAppBelowAManager`,
+`TestSignalMarkedWithAChildThatDropsTheMark`, `TestSignalMarkedBelowAShell`,
+`TestClaudeEndsItsStraysWhenItEnds` and
+`TestKillOldStopsTheStraysOfAnEndedHarness` check the stop of the
+processes by their mark; `TestRunCommand` and `TestRunCommandEnd` check
+the run of a command in its own group; `claude_extensions_test.go` checks the flags
 of the items and the three cases of the `init` line.

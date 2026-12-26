@@ -9,6 +9,21 @@
 - 2026-12-25 #151: Decision, *A run*. Was: no mark of a pause in the row.
 - 2026-12-25 #151: Decision, *A resume*. Was: no resume after a pause.
 - 2026-12-25 #151: Decision, *The writes*. Was: no write of the row at a pause.
+- 2026-12-26 #129: Decision, *The start of the Servo*. Was: "For each
+  run with a process, when a process with that id has the recorded start
+  time, the Servo logs an `[INFO]` line and stops its group as it stops
+  a harness".
+- 2026-12-26 #129: Consequences, *Known limits*. Was: "The next Servo
+  cannot stop it, and the session can have two writers until the old one
+  ends its turn. The gap is one transaction long." and "A process group
+  whose leader is gone, but whose other processes live, is not stopped
+  at a start: no process has the recorded start time."
+- 2026-12-26 #129: Decision. Was: the item "The stops of a process
+  group."
+- 2026-12-26 #129: Consequences. Was: "Each old harness that runs adds
+  up to two `termWait`".
+- 2026-12-26 #129: Options considered. The record of the process alone
+  is dropped.
 
 ## Context
 
@@ -61,7 +76,10 @@ the facts of a run on 2026-12-19. What the person sees is PDR 0028.
   each text of the person after the harness read it, and a resume needs
   only the facts that the state keeps.
 - A stop of the old harness by a record of its process: chosen by the
-  owner.
+  owner, and since #129 not alone: the record finds no process outside
+  the group of the harness, and none when the harness ended first.
+- A stop of the other old processes by the mark of their session too: chosen
+  in #129 (ADR 0012).
 - A guard process for each session, which stops the group when the
   Servo dies: dropped. It adds one process for each session, and
   changes ADR 0012.
@@ -199,13 +217,17 @@ Servo.
   order of their `seq`. A fact that this build cannot apply stops the
   start: a fact that does not decode, of a kind that this build does not
   know, or of a known kind with the field of that kind missing. For
-  each run with a process, when a process with that id has the
-  recorded start time, the Servo logs an `[INFO]` line and stops its
-  group as it stops a harness: SIGTERM, and SIGKILL `termWait` (1 s)
-  later. The old group is no child of this Servo, so the Servo checks
-  with signal 0 until the group is gone. When the group is still there
+  each run, the Servo stops what the old Servo left of its session, as
+  it stops a harness, after an `[INFO]` line: SIGTERM, and SIGKILL
+  `termWait` (1 s) later. That is the group of the recorded process, when
+  a process with that id has the recorded start time, and each group that
+  holds a process that inherited the mark of the session, but the group
+  of the Servo and a group with a process from outside the session
+  (ADR 0012). The
+  old groups are no children of this Servo, so the Servo checks with
+  signal 0 until they are gone. When one is still there
   `termWait` after its SIGKILL, the Servo logs a `[WARN]` with the
-  process id and the session, and goes on. The start time comes from
+  session, and with the process id of a harness that ran, and goes on. The start time comes from
   `sysctl kern.proc.pid` on macOS (`procstart_darwin.go`), and from
   `/proc/<pid>/stat` with the boot id on Linux (`procstart_linux.go`).
   Then the Servo makes a session of each run. Only then does it empty
@@ -297,7 +319,7 @@ Servo.
   when the stdout closes, before it signals the group of the harness:
   a stop that begins during those signals comes after a harness that
   ended by itself, which ends as failed.
-- **The stops of a process group.** The stop of a harness and the stop
+- **The stops of the processes.** The stop of a harness and the stop
   of an old harness share `groupStop` in `harness.go`. The run of a
   command keeps its own stop in `command.go`: SIGTERM at the end of its
   context, and SIGKILL right after its wait.
@@ -330,7 +352,7 @@ Good:
 
 Bad:
 
-- Each old harness that runs adds up to two `termWait`, 2 s, to the
+- Each session with old processes adds up to two `termWait`, 2 s, to the
   start of the Servo, one run after the other.
 - `servo.db` can hold a login as clear text, as `core.db` can, and a
   copy of it carries the login (ADR 0006).
@@ -344,12 +366,14 @@ Bad:
     session, and the message of a cut turn tells the agent to check
     what it did.
   - A kill between the start of a harness process and the write of its
-    process id leaves a harness with no record. The next Servo cannot
-    stop it, and the session can have two writers until the old one
-    ends its turn. The gap is one transaction long.
-  - A process group whose leader is gone, but whose other processes
-    live, is not stopped at a start: no process has the recorded start
-    time.
+    process id leaves a harness with no record. The next Servo stops it
+    by the mark of its session.
+  - A process group whose leader is gone is stopped at a start only when
+    one of its processes shows the mark of its session: macOS hides the
+    environment of its own programs, as `/bin/sh`.
+  - A crash of the Servo after it emitted the end of a session and before
+    it stopped the processes of it leaves them: the session has no run
+    any more.
   - An old group that is still there `termWait` after its SIGKILL, as a
     process in uninterruptible sleep, gets no longer wait: its run
     resumes beside it.

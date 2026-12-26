@@ -27,6 +27,9 @@ const (
 // childScripts gives the scripts of the children that each mode starts.
 var childScripts = map[string][]string{"deaf": {trapping, ignoring}, "leaves": {ignoring}, "tidy": {trapping}}
 
+// strayModes gives the modes of the strays that each mode starts.
+var strayModes = map[string][]string{"deaf": {"tidy", "stubborn"}, "strays": {"tidy", "stubborn"}}
+
 // fakeClaudeMain runs the fake claude in mode, and gives its exit code.
 //   - chat answers each user message with init, "echo: <content>" and a
 //     result; "flood" gets 16 texts of 256 KiB first. An interrupt gets a
@@ -35,13 +38,16 @@ var childScripts = map[string][]string{"deaf": {trapping, ignoring}, "leaves": {
 //     Claude Code exits with 143 and Codex with 0.
 //   - deaf starts two children, as the tools of a harness: one writes the
 //     file termed at SIGTERM and then ends, and one ignores SIGTERM and
-//     holds stderr. It reads nothing and sleeps for an hour.
+//     holds stderr. It starts two strays too, tidy and stubborn (strayMain).
+//     It reads nothing and sleeps for an hour.
 //   - numb ignores SIGTERM, reads nothing and sleeps for an hour.
 //   - leaves starts a child that ignores SIGTERM and holds stderr, and exits
 //     with 1 at its first line of stdin: an exit with 0 would wait for the
 //     stop of the Servo, as at a SIGTERM to Codex.
 //   - tidy starts a child that writes the file termed 50 ms after SIGTERM,
 //     and exits with 1 at its first line of stdin.
+//   - strays starts the two strays of deaf, and exits with 1 at its first
+//     line of stdin.
 //   - exit3 writes two lines to stderr and exits with 3.
 //   - lost writes that it finds no session of its --resume to stderr, as
 //     Claude Code does, and exits with 1.
@@ -58,7 +64,8 @@ func fakeClaudeMain(mode string) int {
 		}
 	}
 	scripts := childScripts[mode]
-	children := startChildren(scripts...)
+	strays := strayModes[mode]
+	children := append(startChildren(scripts...), startStrays(strays...)...)
 	if mode == "numb" {
 		// Before fake.json: a stop that comes after it finds SIGTERM ignored.
 		signal.Ignore(syscall.SIGTERM)
@@ -72,14 +79,14 @@ func fakeClaudeMain(mode string) int {
 			os.Exit(code)
 		}()
 	}
-	if len(children) != len(scripts) || !writeFakeInfo(children...) {
+	if len(children) != len(scripts)+len(strays) || !writeFakeInfo(children...) {
 		return 9
 	}
 	switch mode {
 	case "deaf", "numb":
 		time.Sleep(time.Hour)
 		return 0
-	case "leaves", "tidy":
+	case "leaves", "tidy", "strays":
 		_, _ = bufio.NewReader(os.Stdin).ReadString('\n') // Its end is the end of the fake, as is an error.
 		return 1
 	case "exit3":
@@ -163,11 +170,7 @@ func startChildren(scripts ...string) []int {
 	for _, script := range scripts {
 		c := exec.Command("/bin/sh", "-c", script)
 		c.Stderr = os.Stderr
-		out, err := c.StdoutPipe()
-		if err != nil || c.Start() != nil {
-			return pids
-		}
-		if _, err := bufio.NewReader(out).ReadString('\n'); err != nil {
+		if startReady(c) != nil {
 			return pids
 		}
 		pids = append(pids, c.Process.Pid)
