@@ -112,16 +112,8 @@ private struct ListRow: View {
           VStack(alignment: .leading, spacing: 3) {
             title
             details
-            ViewThatFits(in: .horizontal) {
-              HStack(alignment: .firstTextBaseline, spacing: 12) {
-                ownerName
-                date
-              }
-              VStack(alignment: .leading, spacing: 3) {
-                ownerName
-                date
-              }
-            }
+            ownerName
+            date
           }
         }
         if let refusal = store.taskRefusals[task.id] {
@@ -155,7 +147,7 @@ private struct ListRow: View {
   }
 
   private var date: some View {
-    Text(dateWords(task)).contentFont().monospacedDigit().foregroundStyle(.contentSecondary)
+    Text(dateWords(task)).contentFont().foregroundStyle(.contentSecondary)
   }
 
   /// A dot in the colour of the owner, and its name.
