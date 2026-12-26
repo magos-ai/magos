@@ -339,10 +339,7 @@ func (s *servo) notePlace(id uuid.UUID, at, dir string) error {
 	case !ownGitDir(gitDir, id):
 		return fmt.Errorf("the file .git of %s does not name the git folder of its task", at)
 	case replaced:
-		// Its git folder can be elsewhere, with a note that names at.
-		from, to := shellQuote(at), shellQuote(s.taskPath(id))
-		return fmt.Errorf("the clone of %s was replaced: run git worktree repair %s in the repository with its git folder,"+
-			" or, when that is gone, mv %s %s", at, from, from, to)
+		return s.replacedClone(id, at, dir, gitDir)
 	}
 	if _, err = os.Stat(gitDir); errors.Is(err, fs.ErrNotExist) {
 		log.Printf("[WARN] the git folder of %s is gone: %v", at, err)
@@ -364,6 +361,23 @@ func (s *servo) notePlace(id uuid.UUID, at, dir string) error {
 		return fmt.Errorf("note its place for git: %w", err)
 	}
 	return nil
+}
+
+// replacedClone is the error of notePlace for a clone whose .git is a file now.
+// The git folder of at can be elsewhere, and be that of another task, or shared
+// with a copy of the data folder. With no path, git worktree repair changes only
+// the folder that the note names; with one, it takes the git folder for at.
+func (s *servo) replacedClone(id uuid.UUID, at, dir, gitDir string) error {
+	if at == dir {
+		// Something is in the way: a mv puts at into it, and a repair can write
+		// a file .git there.
+		return fmt.Errorf("the clone of %s was replaced: move away what is at %s, and the next step gives the commands", at, s.taskPath(id))
+	}
+	from, to := shellQuote(at), shellQuote(dir)
+	return fmt.Errorf("the clone of %s was replaced: run git worktree repair in the repository with its git folder;"+
+		" when this error stays, another task or a copy of the data folder can have that git folder:"+
+		" only when no folder is at the path in worktrees/%s/gitdir of that git folder, run git worktree repair %s there;"+
+		" or, when the git folder is gone, run test ! -e %s && mv %s %s", at, filepath.Base(gitDir), from, to, from, to)
 }
 
 // shellQuote gives s as one word of a shell.
