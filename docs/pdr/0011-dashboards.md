@@ -6,6 +6,7 @@
 
 ## Updates
 
+- 2026-12-26 #50: Decision and Links. Was: "A research in M2 names the kinds and their order (#50)."
 - 2026-12-25 #20: Decision. Was: "The view language is chosen by research (#20)." and no line on new data.
 - 2026-12-25 #20: Rests on, Revisit when, Options considered and Links. Was: "The research of #20 chooses the view language.", and no options.
 - 2026-12-06 #109: Decision, a new line for the screens of each agent. Was: no line.
@@ -28,7 +29,7 @@
   builds the dashboard (M2).
 - Artefacts are a strength of Magos, because development needs them:
   mockups, images and sites, with versions and notes pinned to a
-  place. A research in M2 names the kinds and their order (#50).
+  place. The kinds and their order are in PDR 0030.
 
 ## Rests on
 
@@ -53,4 +54,5 @@ component is not the answer; or A2UI stops its Swift renderer.
 
 ## Links
 
-ADR 0020, PDR 0010, PDR 0014, PDR 0024, PDR 0026, #20, #50, #109
+ADR 0020, PDR 0010, PDR 0014, PDR 0024, PDR 0026, PDR 0030, #20, #50,
+#109
