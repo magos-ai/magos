@@ -3,18 +3,18 @@ package servo
 import (
 	"bytes"
 	"errors"
-	"os"
 	"syscall"
 	"uuid"
 )
 
-// appVariable holds the identifier of the app that a process comes from:
-// macOS sets it when it opens an app, and each child inherits it.
-const appVariable = "__CFBundleIdentifier"
+// markVariable holds the mark of a session. macOS sets this variable to the
+// identifier of an app that it opens, or removes it. So each process of a
+// harness session inherits the mark, but not an app that the session opened
+// with open, in which the person can work, nor a process from that app.
+const markVariable = "__CFBundleIdentifier"
 
-// sessionMark gives the variable that each process of the harness session sid
-// inherits from its harness.
-func sessionMark(sid uuid.UUID) string { return "MAGOS_SESSION=" + sid.String() }
+// sessionMark gives the variable with the mark of the harness session sid.
+func sessionMark(sid uuid.UUID) string { return markVariable + "=magos.session." + sid.String() }
 
 // signalSession sends sig to the group pgid of the harness of the session sid,
 // when it is not 0, and to each other group that holds a process with the
@@ -30,27 +30,11 @@ func signalSession(pgid int, sid uuid.UUID, sig syscall.Signal) error {
 	return errors.Join(err, markedErr)
 }
 
-// inSession reports whether env, of processEnv, is of a process of the
-// session sid: it has the mark, and comes from the same app as the Servo, or
-// from none as the Servo. open passes the mark on to an app that the session
-// opens, but the person can work in that app, so neither the app nor what it
-// starts is of the session.
-func inSession(env []byte, sid uuid.UUID) bool {
-	env = append([]byte{0}, env...)
-	if !bytes.Contains(env, []byte("\x00"+sessionMark(sid)+"\x00")) {
-		return false
-	}
-	app := "\x00" + appVariable + "="
-	if own, ok := os.LookupEnv(appVariable); ok {
-		return bytes.Contains(env, []byte(app+own+"\x00"))
-	}
-	return !bytes.Contains(env, []byte(app))
-}
-
 // signalMarked sends sig to each group, but the group skip and the group of
-// the Servo itself, that holds a process of the session sid, and gives the count of these
-// groups. It reads the mark of a process right before the signal, not from a
-// list, so a process that took the id of another one gets no signal.
+// the Servo itself, that holds a process with the mark of the session sid,
+// and gives the count of these groups. It reads the mark of a process right
+// before the signal, not from a list, so a process that took the id of
+// another one gets no signal.
 // ponytail: one pass, so a process that starts in a new group during the pass
 // of the SIGKILL can stay; passes until one finds none would catch it.
 func signalMarked(sid uuid.UUID, skip int, sig syscall.Signal) (int, error) {
@@ -58,10 +42,11 @@ func signalMarked(sid uuid.UUID, skip int, sig syscall.Signal) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	mark := []byte("\x00" + sessionMark(sid) + "\x00")
 	groups := map[int]bool{}
 	var errs []error
 	for _, pid := range pids {
-		if !inSession(processEnv(pid), sid) {
+		if !bytes.Contains(append([]byte{0}, processEnv(pid)...), mark) {
 			continue
 		}
 		pgid, err := syscall.Getpgid(pid)

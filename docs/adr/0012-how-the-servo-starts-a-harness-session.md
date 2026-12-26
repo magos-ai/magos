@@ -157,10 +157,12 @@ and its socket (ADR 0003).
 - The processes of the OS session of the harness, or the tree of its
   children, as #129 proposed first: dropped. Such a process is in
   another OS session, and its parent is launchd.
-- An opened app told by its `XPC_SERVICE_NAME`, or by its parents: dropped
-  in #129. macOS gives `0` to each child that a shell or an app forks,
-  and a process that an app detached has launchd as its parent, as a
-  process of the session does.
+- `MAGOS_SESSION` as the mark: dropped in #129. `open` passes it on, so
+  an app that the session opened ended with its unsaved work. Its
+  `XPC_SERVICE_NAME`, its parents and a compare of its identifier with
+  that of the Servo do not tell each such process: macOS gives `0` to
+  each child that a shell forks, a process that an app detached has
+  launchd as its parent, and an app can have no identifier.
 - The children of the login profile left running: dropped, as each one
   outlives the read for as long as it runs
   (`TestLoginPathEndsAChildOfTheProfile`).
@@ -227,28 +229,26 @@ We will start each harness session this way.
   end of the limit sends SIGTERM to its group, and the Servo kills the
   group after the read, so no child of the profile that stays in its
   group outlives it.
-- Each harness process gets `MAGOS_SESSION=<session id>`, and loses
-  `CLAUDECODE` and each `CLAUDE_*` variable: Claude Code sets them for
-  its own children, so a Servo that runs inside a Claude Code session
-  passes none of them on. With
-  `MAGOS_SESSION` set, `magos serve` and `magos servo` take no default
-  folder, so a session does not reach the live core by mistake (#13).
+- Each harness process gets `MAGOS_SESSION=<session id>` and the mark of
+  the session, `__CFBundleIdentifier=magos.session.<session id>`, and
+  loses `CLAUDECODE` and each `CLAUDE_*` variable: Claude Code sets them
+  for its own children, so a Servo that runs inside a Claude Code
+  session passes none of them on. With `MAGOS_SESSION` set, `magos
+  serve` and `magos servo` take no default folder, so a session does not
+  reach the live core by mistake (#13).
 - A stop interrupts the turn, closes stdin, and waits for the process
   to end, at most 10 s, or 5 s when the Servo stops. Then the Servo
   sends SIGTERM to its process group, and to each other group that holds
-  a process with `MAGOS_SESSION=<session id>` in its environment. The
+  a process with the mark of the session, but not to its own group. The
   harness leads a session of processes of its own, with no terminal. A
   process that it starts in another group or OS session inherits the
-  variable. The Servo reads it from `sysctl kern.procargs2` on macOS and
-  `/proc/<pid>/environ` on Linux, right before the signal, so a process
-  that took the id of another one gets none (`marked.go`). An app that
-  the session opened with `open` inherits the variable too, but it and
-  what it starts get no signal, so that the person loses no work in it.
-  macOS sets the identifier of the app in `__CFBundleIdentifier`, and
-  each process that comes from the app inherits it, also one that it
-  detached. So a process with another value than that of the Servo, which
-  has none under launchd, is not of the session (`inSession`). The group
-  of the Servo gets no signal.
+  mark. The Servo reads the mark from `sysctl kern.procargs2` on macOS
+  and `/proc/<pid>/environ` on Linux, right before the signal, so a
+  process that took the id of another one gets none (`marked.go`). An
+  app that the session opened with `open` has no mark, nor has what
+  comes from that app, so the person loses no work in it: macOS sets
+  `__CFBundleIdentifier` to the identifier of the app, or removes it for
+  an app with none. Measured in #129 for both.
   A stop while the session waits for the person after a turn ends it as
   done; any other stop ends it as cancelled. A process that ends with
   no stop ends the session as failed, with its code and the last line
@@ -269,7 +269,7 @@ We will start each harness session this way.
 - When the Servo dies with no stop, the next start of the Servo stops
   the group of each harness that it left, by the record of its process
   id and its start time, and the other processes of its session, by
-  their `MAGOS_SESSION`, and then resumes its run (ADR 0018).
+  the mark, and then resumes its run (ADR 0018).
 
 **Claude Code.**
 
@@ -387,10 +387,10 @@ access (ADR 0009). macOS hides the environment of its own programs, as
 `/bin/sh` and `/bin/sleep`, and of a program signed with the flag
 `restrict`, as Google Chrome, so such a program that is alone in its
 group, outside the group of the harness, can stay after its session, and
-so can a process that drops `MAGOS_SESSION`. A Servo that an app
-started, as in a terminal, cannot tell a process of the session from
-that same app, when the session opened the app. On Linux an app of the
-person that the session opened ends with it: it has no such variable.
+so can a process that drops the mark. On Linux an app of the person
+that the session opened ends with it, as nothing removes the mark.
+A program that reads `__CFBundleIdentifier`, to know the app it runs in,
+finds no app in a session.
 When the Servo dies with no stop, as at a panic or a SIGKILL, launchd
 kills the process group of the Servo, and the harness is not in it: the
 harness gets the end of its stdin, and ends after its turn, or when the
@@ -416,9 +416,9 @@ connector run with the person's own login of git and of `gh`, which the
 Servo does not read. I-5 holds as it is written.
 
 I-4, amended in #129: the Servo reads the environment of the processes
-of the user in memory, to find `MAGOS_SESSION` and
-`__CFBundleIdentifier`. A variable there can hold a login, as
-`ANTHROPIC_API_KEY`: the Servo keeps, logs and passes nothing of it.
+of the user in memory, to find the mark of a session. A variable there
+can hold a login, as `ANTHROPIC_API_KEY`: the Servo keeps, logs and
+passes nothing of it.
 
 ## Confirmation
 
@@ -438,6 +438,6 @@ old harness; `TestSignalMarked`, `TestSignalMarkedSparesTheServo`,
 `TestSignalMarkedSparesAnOpenedApp`,
 `TestClaudeEndsItsStraysWhenItEnds` and
 `TestKillOldStopsTheStraysOfAnEndedHarness` check the stop of the
-processes by their `MAGOS_SESSION`; `TestRunCommand` and `TestRunCommandEnd` check the run of a
-command in its own group; `claude_extensions_test.go` checks the flags
+processes by their mark; `TestRunCommand` and `TestRunCommandEnd` check
+the run of a command in its own group; `claude_extensions_test.go` checks the flags
 of the items and the three cases of the `init` line.

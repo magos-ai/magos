@@ -60,7 +60,7 @@ and in the centre (ADR 0013).
     of the questions of both;
     `process.go` starts a harness process with the login `PATH` and
     reads its lines; `marked.go` signals the processes of a session by
-    the `MAGOS_SESSION` in their environment, which `procenv_darwin.go`
+    the mark in their environment, which `procenv_darwin.go`
     and `procenv_linux.go` read; `command.go` runs a command in a process group of
     its own; `folder.go` gives the folder of a session, `worktree.go`
     makes the folder of a task, `clone.go` clones its repository,
@@ -269,8 +269,8 @@ file through `internal/sqlite`.
   that a session printed in it. Before that text leaves the Mac, the
   filter of #61 takes the logins out.
   Another exception: the Servo reads the environment of the processes of
-  the user in memory, to find `MAGOS_SESSION` and
-  `__CFBundleIdentifier`, and keeps, logs and passes nothing of it.
+  the user in memory, to find the mark of a session, and keeps, logs
+  and passes nothing of it.
   ADR: 0001, 0006, 0012, 0018.
 - **I-5.** Each Servo starts the unmodified CLI of a harness, under the
   login of the person who owns that computer.

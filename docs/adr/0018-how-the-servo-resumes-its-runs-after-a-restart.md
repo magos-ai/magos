@@ -78,7 +78,7 @@ the facts of a run on 2026-12-19. What the person sees is PDR 0028.
 - A stop of the old harness by a record of its process: chosen by the
   owner, and since #129 not alone: the record finds no process outside
   the group of the harness, and none when the harness ended first.
-- A stop of the other old processes by their `MAGOS_SESSION` too: chosen
+- A stop of the other old processes by the mark of their session too: chosen
   in #129 (ADR 0012).
 - A guard process for each session, which stops the group when the
   Servo dies: dropped. It adds one process for each session, and
@@ -221,8 +221,8 @@ Servo.
   it stops a harness, after an `[INFO]` line: SIGTERM, and SIGKILL
   `termWait` (1 s) later. That is the group of the recorded process, when
   a process with that id has the recorded start time, and each group that
-  holds a process with the `MAGOS_SESSION` of the session, but the group
-  of the Servo and the apps that the session opened (ADR 0012). The
+  holds a process with the mark of the session, but the group of the
+  Servo (ADR 0012). The
   old groups are no children of this Servo, so the Servo checks with
   signal 0 until they are gone. When one is still there
   `termWait` after its SIGKILL, the Servo logs a `[WARN]` with the
@@ -366,9 +366,9 @@ Bad:
     what it did.
   - A kill between the start of a harness process and the write of its
     process id leaves a harness with no record. The next Servo stops it
-    by its `MAGOS_SESSION`.
+    by the mark of its session.
   - A process group whose leader is gone is stopped at a start only when
-    one of its processes shows its `MAGOS_SESSION`: macOS hides the
+    one of its processes shows the mark of its session: macOS hides the
     environment of its own programs, as `/bin/sh`.
   - A crash of the Servo after it emitted the end of a session and before
     it stopped the processes of it leaves them: the session has no run

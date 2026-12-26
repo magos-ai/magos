@@ -168,18 +168,18 @@ func (h *harnessLog) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-// harnessEnv gives base without CLAUDECODE, each CLAUDE_* and MAGOS_SESSION,
-// and with MAGOS_SESSION=sid.
+// harnessEnv gives base without CLAUDECODE, each CLAUDE_*, MAGOS_SESSION and
+// markVariable, and with MAGOS_SESSION=sid and the sessionMark of sid.
 func harnessEnv(base []string, sid uuid.UUID) []string {
 	env := make([]string, 0, len(base)+1)
 	for _, kv := range base {
 		name, _, _ := strings.Cut(kv, "=")
-		if name == "CLAUDECODE" || strings.HasPrefix(name, "CLAUDE_") || name == "MAGOS_SESSION" {
+		if name == "CLAUDECODE" || strings.HasPrefix(name, "CLAUDE_") || name == "MAGOS_SESSION" || name == markVariable {
 			continue
 		}
 		env = append(env, kv)
 	}
-	return append(env, sessionMark(sid))
+	return append(env, "MAGOS_SESSION="+sid.String(), sessionMark(sid))
 }
 
 // readLines reads r a line at a time and gives each line that is not empty,

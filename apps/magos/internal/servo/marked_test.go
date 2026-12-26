@@ -2,6 +2,8 @@ package servo
 
 import (
 	"os"
+	"slices"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -54,33 +56,38 @@ func TestSignalMarked(t *testing.T) {
 }
 
 // An app that the session opened with open, and each process that comes from
-// it, have the mark, but another app identifier than the Servo: they live.
+// it, have the MAGOS_SESSION of the session, but macOS replaces or removes
+// the mark: they live.
 func TestSignalMarkedSparesAnOpenedApp(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
-		servo string // the app identifier of the Servo, and "" for none
-		stray string // the same of the process
-		want  int    // the count of the groups of the session
+		name string
+		app  string // the variable that macOS sets, and "" for none
 	}{
-		{"an app, and a Servo under launchd", "", "app", 0},
-		{"an app, and a Servo in a terminal", "terminal", "app", 0},
-		{"a process of a session in a terminal", "terminal", "terminal", 1},
+		{"an app with an identifier", "__CFBundleIdentifier=app"},
+		{"an app with none", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv(appVariable, tc.servo) // The end of the test sets it back.
-			if tc.servo == "" {
-				require.NoError(t, os.Unsetenv(appVariable))
-			}
 			sid := uuid.NewV7()
-			waited := markedStray(t, "stubborn", sid, appVariable+"="+tc.stray)
+			cmd, err := strayCommand("stubborn")
+			require.NoError(t, err)
+			cmd.Env = append(withoutMark(harnessEnv(os.Environ(), sid)), "MAGOS_FAKE_STRAY=stubborn")
+			if tc.app != "" {
+				cmd.Env = append(cmd.Env, tc.app)
+			}
+			require.NoError(t, startReady(cmd))
+			waited := waitedFor(t, cmd)
 			n, err := signalMarked(sid, 0, syscall.SIGKILL)
 			require.NoError(t, err)
-			assert.Equal(t, tc.want, n, "the groups that got the signal")
-			if tc.want == 0 {
-				assert.Empty(t, waited, "the app ended")
-			}
+			assert.Zero(t, n, "the groups that got the signal")
+			assert.Empty(t, waited, "the app ended")
 		})
 	}
+}
+
+// withoutMark gives env with no __CFBundleIdentifier, as open gives it to an
+// app.
+func withoutMark(env []string) []string {
+	return slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "__CFBundleIdentifier=") })
 }
 
 // A Servo that a process of the session started signals no group of its own.
