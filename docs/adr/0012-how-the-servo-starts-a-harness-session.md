@@ -414,9 +414,9 @@ connector run with the person's own login of git and of `gh`, which the
 Servo does not read. I-5 holds as it is written.
 
 I-4, amended in #129: the Servo reads the environment of the processes of
-the user in memory, to find `MAGOS_SESSION` and `XPC_SERVICE_NAME`. A variable there can hold a
-login, as `ANTHROPIC_API_KEY`: the Servo keeps, logs and passes nothing
-of it.
+the user in memory, to find `MAGOS_SESSION` and `XPC_SERVICE_NAME`. A
+variable there can hold a login, as `ANTHROPIC_API_KEY`: the Servo keeps,
+logs and passes nothing of it.
 
 ## Confirmation
 
