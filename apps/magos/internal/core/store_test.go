@@ -245,30 +245,45 @@ func TestAfterReadsInOrder(t *testing.T) {
 	check(1000, 1001, 200)
 }
 
-func TestVersionOneKeepsItsLog(t *testing.T) {
+// openVersion makes a core.db of an older version, with a core and the rows of
+// inserts, opens it as a store, and checks that the id of the core stays.
+func openVersion(t *testing.T, version int, inserts ...string) *store {
+	t.Helper()
 	dir := t.TempDir()
 	db, err := sql.Open("sqlite", filepath.Join(dir, "core.db"))
 	require.NoError(t, err)
-	text, err := migrationFiles.ReadFile("migrations/0001_log.sql")
+	defer db.Close()
+	names, err := migrationNames()
 	require.NoError(t, err)
-	cmd := uuid.NewV7()
-	for _, q := range []string{
-		string(text),
-		`INSERT INTO core (id) VALUES ('` + uuid.NewV7().String() + `')`,
-		`INSERT INTO log (at, kind, body) VALUES (1, 'servoLost', '{"kind":"servoLost"}')`,
-		`INSERT INTO log (at, kind, body, command) VALUES (2, ` +
-			`'dispatched', '{"kind":"dispatched","command":"` + cmd.String() + `","servo":"` + uuid.NewV7().String() +
-			`","harness":"claude","prompt":"p"}', '` + cmd.String() + `')`,
-		`PRAGMA user_version = 1`,
-	} {
+	qs := make([]string, 0, version+len(inserts)+2)
+	for _, name := range names[:version] {
+		text, rerr := migrationFiles.ReadFile("migrations/" + name)
+		require.NoError(t, rerr)
+		qs = append(qs, string(text))
+	}
+	id := uuid.NewV7()
+	qs = append(qs, `INSERT INTO core (id) VALUES ('`+id.String()+`')`)
+	qs = append(qs, inserts...)
+	qs = append(qs, fmt.Sprintf(`PRAGMA user_version = %d`, version))
+	for _, q := range qs {
 		_, err = db.Exec(q)
 		require.NoError(t, err, q)
 	}
-	db.Close()
-
+	require.NoError(t, db.Close())
 	s, err := openStore(dir)
 	require.NoError(t, err)
-	defer s.Close()
+	t.Cleanup(func() { s.Close() })
+	require.Equal(t, id, s.coreID(), "the id of the core")
+	return s
+}
+
+func TestVersionOneKeepsItsLog(t *testing.T) {
+	cmd := uuid.NewV7()
+	s := openVersion(t, 1,
+		`INSERT INTO log (at, kind, body) VALUES (1, 'servoLost', '{"kind":"servoLost"}')`,
+		`INSERT INTO log (at, kind, body, command) VALUES (2, `+
+			`'dispatched', '{"kind":"dispatched","command":"`+cmd.String()+`","servo":"`+uuid.NewV7().String()+
+			`","harness":"claude","prompt":"p"}', '`+cmd.String()+`')`)
 	names, err := migrationNames()
 	require.NoError(t, err)
 	var v int
@@ -414,29 +429,8 @@ func TestLiveGrantIsUnique(t *testing.T) {
 }
 
 func TestVersionTwoKeepsItsWorkspaces(t *testing.T) {
-	dir := t.TempDir()
-	db, err := sql.Open("sqlite", filepath.Join(dir, "core.db"))
-	require.NoError(t, err)
-	qs := make([]string, 0, 5)
-	for _, f := range []string{"0001_log.sql", "0002_workspaces.sql"} {
-		text, rerr := migrationFiles.ReadFile("migrations/" + f)
-		require.NoError(t, rerr)
-		qs = append(qs, string(text))
-	}
 	id := uuid.NewV7()
-	qs = append(qs,
-		`INSERT INTO core (id) VALUES ('`+uuid.NewV7().String()+`')`,
-		`INSERT INTO workspaces (id, name) VALUES ('`+id.String()+`', 'old')`,
-		`PRAGMA user_version = 2`)
-	for _, q := range qs {
-		_, err = db.Exec(q)
-		require.NoError(t, err, q)
-	}
-	db.Close()
-
-	s, err := openStore(dir)
-	require.NoError(t, err)
-	defer s.Close()
+	s := openVersion(t, 2, `INSERT INTO workspaces (id, name) VALUES ('`+id.String()+`', 'old')`)
 	ws, err := s.workspaces()
 	require.NoError(t, err)
 	require.Len(t, ws, 1, "workspaces")
@@ -447,30 +441,10 @@ func TestVersionTwoKeepsItsWorkspaces(t *testing.T) {
 }
 
 func TestVersionThreeGetsMainAgents(t *testing.T) {
-	dir := t.TempDir()
-	db, err := sql.Open("sqlite", filepath.Join(dir, "core.db"))
-	require.NoError(t, err)
-	qs := make([]string, 0, 7)
-	for _, f := range []string{"0001_log.sql", "0002_workspaces.sql", "0003_workspace_look.sql"} {
-		text, rerr := migrationFiles.ReadFile("migrations/" + f)
-		require.NoError(t, rerr)
-		qs = append(qs, string(text))
-	}
 	w, p := uuid.NewV7(), uuid.NewV7()
-	qs = append(qs,
-		`INSERT INTO core (id) VALUES ('`+uuid.NewV7().String()+`')`,
+	s := openVersion(t, 3,
 		`INSERT INTO workspaces (id, name) VALUES ('`+w.String()+`', 'old')`,
-		`INSERT INTO projects (id, workspace, name) VALUES ('`+p.String()+`', '`+w.String()+`', 'proj')`,
-		`PRAGMA user_version = 3`)
-	for _, q := range qs {
-		_, err = db.Exec(q)
-		require.NoError(t, err, q)
-	}
-	db.Close()
-
-	s, err := openStore(dir)
-	require.NoError(t, err)
-	defer s.Close()
+		`INSERT INTO projects (id, workspace, name) VALUES ('`+p.String()+`', '`+w.String()+`', 'proj')`)
 	ws, err := s.workspaces()
 	require.NoError(t, err)
 	require.Len(t, ws, 1, "workspaces")
@@ -480,36 +454,126 @@ func TestVersionThreeGetsMainAgents(t *testing.T) {
 }
 
 func TestVersionFourKeepsAgentsWithNoLook(t *testing.T) {
-	dir := t.TempDir()
-	db, err := sql.Open("sqlite", filepath.Join(dir, "core.db"))
-	require.NoError(t, err)
-	qs := make([]string, 0, 8)
-	for _, f := range []string{"0001_log.sql", "0002_workspaces.sql", "0003_workspace_look.sql"} {
-		text, rerr := migrationFiles.ReadFile("migrations/" + f)
-		require.NoError(t, rerr)
-		qs = append(qs, string(text))
-	}
 	w, p := uuid.NewV7(), uuid.NewV7()
-	qs = append(qs,
-		`INSERT INTO core (id) VALUES ('`+uuid.NewV7().String()+`')`,
+	s := openVersion(t, 4,
 		`INSERT INTO workspaces (id, name) VALUES ('`+w.String()+`', 'old')`,
-		`INSERT INTO projects (id, workspace, name) VALUES ('`+p.String()+`', '`+w.String()+`', 'proj')`)
-	agents, err := migrationFiles.ReadFile("migrations/0004_agents.sql")
-	require.NoError(t, err)
-	qs = append(qs, string(agents), `PRAGMA user_version = 4`)
-	for _, q := range qs {
-		_, err = db.Exec(q)
-		require.NoError(t, err, q)
-	}
-	db.Close()
-
-	s, err := openStore(dir)
-	require.NoError(t, err)
-	defer s.Close()
+		`INSERT INTO projects (id, workspace, name) VALUES ('`+p.String()+`', '`+w.String()+`', 'proj')`,
+		`INSERT INTO agents (id, workspace, name, main) VALUES ('`+w.String()+`', '`+w.String()+`', 'old', 1)`,
+		`INSERT INTO agents (id, project, name, main) VALUES ('`+p.String()+`', '`+p.String()+`', 'proj', 1)`)
 	ws, err := s.workspaces()
 	require.NoError(t, err)
 	require.Len(t, ws, 1, "workspaces")
 	same(t, ws[0].Agent, mainAgent(w, "old"))
 	require.Len(t, ws[0].Projects, 1, "projects")
 	same(t, ws[0].Projects[0].Agents, &[]protocol.Agent{*mainAgent(p, "proj")})
+}
+
+// The rows that an older core could write pass the checks of version 9, each
+// text at its limit in characters of two bytes, and a second row of the table
+// core goes.
+func TestVersionEightKeepsItsRows(t *testing.T) {
+	w, p, g, e := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	name, look, hint := strings.Repeat("é", 100), strings.Repeat("é", 32), strings.Repeat("é", 1000)
+	resource, source, sha := strings.Repeat("é", 400), "https://"+strings.Repeat("a", 2040), strings.Repeat("a", 64)
+	ref := "refs/tags/" + strings.Repeat("é", 246)
+	row := func(table string, values ...any) string {
+		quoted := make([]string, len(values))
+		for i, v := range values {
+			quoted[i] = fmt.Sprintf("'%v'", v)
+			if v == nil {
+				quoted[i] = "NULL"
+			}
+		}
+		return `INSERT INTO ` + table + ` VALUES (` + strings.Join(quoted, ", ") + `)`
+	}
+	s := openVersion(t, 8,
+		row("core (id)", uuid.NewV7()),
+		row("servos (id, acked)", w, 4),
+		row("log (at, kind, body)", 1, "servoLost", `{"kind":"servoLost"}`),
+		row("log (at, servo, kind, body, servo_seq)", 2, w, "text", `{"kind":"text","text":"a"}`, 1),
+		row("workspaces (id, name, color, glyph)", w, name, look, look),
+		row("projects (id, workspace, name)", p, w, name),
+		row("agents (id, workspace, name, main)", w, w, name, 1),
+		row("agents (id, project, name, main, color, detail)", p, p, name, 1, look, look),
+		row("grants (id, project, connector, resource, hint)", g, p, "acme-git", resource, hint),
+		row("grants (id, workspace, connector, resource, hint, removed)", uuid.NewV7(), w, "acme-git", "gone", "", 1),
+		row("extensions (id, workspace, source, path, sha, name, ref, kind)", e, w, source, "", sha, name, ref, "plugin"),
+	)
+	var cores int
+	require.NoError(t, s.db.Get(&cores, `SELECT COUNT(*) FROM core`))
+	assert.Equal(t, 1, cores, "rows of core")
+	acked, err := s.servoAcked(w)
+	require.NoError(t, err)
+	assert.Equal(t, int64(4), acked)
+	log, err := s.after(0, 10)
+	require.NoError(t, err)
+	same(t, log, []protocol.LogEntry{
+		{Seq: 1, At: 1, Body: protocol.ServoLost{}},
+		{Seq: 2, At: 2, Servo: &w, Body: protocol.AgentText{Text: "a"}},
+	})
+	ws, err := s.workspaces()
+	require.NoError(t, err)
+	kind := "plugin"
+	same(t, ws, []protocol.Workspace{{
+		ID: w, Name: name, Color: &look, Glyph: &look, Grants: []protocol.Grant{}, Agent: mainAgent(w, name),
+		Extensions: &[]protocol.Extension{{ID: e, Source: source, Commit: sha, Name: name, Ref: &ref, Kind: &kind}},
+		Projects: []protocol.Project{{
+			ID: p, Name: name, Grants: []protocol.Grant{{ID: g, Connector: "acme-git", Resource: resource, Hint: hint}},
+			Agents:     &[]protocol.Agent{{ID: p, Name: name, Main: true, Color: &look, Detail: &look}},
+			Extensions: &[]protocol.Extension{},
+		}},
+	}})
+}
+
+// The schema refuses each row that the code never writes.
+func TestSchemaRefusesBadRows(t *testing.T) {
+	s := newStore(t)
+	w, p, g, e := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	require.NoError(t, s.insertWorkspace(protocol.AddWorkspace{ID: w, Name: "W"}))
+	require.NoError(t, s.insertProject(protocol.AddProject{ID: p, Workspace: w, Name: "P"}))
+	require.NoError(t, s.insertGrant(protocol.Grant{ID: g, Connector: "acme-git", Resource: "a"}, &w, nil))
+	require.NoError(t, s.putExtension(protocol.Extension{ID: e, Source: "s", Commit: strings.Repeat("a", 40), Name: "n"}, &w, nil))
+	require.NoError(t, s.markAcked(w, 1))
+	_, _, err := s.add(entry(&w, protocol.AgentText{Text: "a"}), 1)
+	require.NoError(t, err)
+
+	_, err = s.db.Exec(`INSERT INTO core (id) VALUES (?)`, uuid.NewV7())
+	require.ErrorContains(t, err, "UNIQUE constraint failed", "a second core")
+	long := func(n int) string { return strings.Repeat("é", n+1) }
+	for _, tc := range []struct {
+		table, column string
+		values        []any
+	}{
+		{"servos", "id", []any{nil}},
+		{"log", "servo_seq", []any{0, -1}},
+		{"workspaces", "id", []any{nil}},
+		{"workspaces", "name", []any{"", long(100)}},
+		{"workspaces", "color", []any{"", long(32)}},
+		{"workspaces", "glyph", []any{"", long(32)}},
+		{"projects", "id", []any{nil}},
+		{"projects", "name", []any{"", long(100)}},
+		{"grants", "id", []any{nil}},
+		{"grants", "removed", []any{2, -1, "x"}},
+		{"grants", "resource", []any{"", long(400)}},
+		{"grants", "hint", []any{long(1000)}},
+		{"agents", "id", []any{nil}},
+		{"agents", "main", []any{2}},
+		{"agents", "name", []any{"", long(100)}},
+		{"agents", "color", []any{"", long(32)}},
+		{"agents", "detail", []any{"", long(32)}},
+		{"extensions", "id", []any{nil}},
+		{"extensions", "removed", []any{2}},
+		{"extensions", "source", []any{"", long(2048)}},
+		{"extensions", "sha", []any{"", strings.Repeat("a", 39), strings.Repeat("a", 41), strings.Repeat("A", 40)}},
+		{"extensions", "name", []any{"", long(100)}},
+		{"extensions", "ref", []any{long(256)}},
+		{"extensions", "kind", []any{"theme"}},
+	} {
+		t.Run("a bad "+tc.column+" of "+tc.table, func(t *testing.T) {
+			for _, v := range tc.values {
+				_, err := s.db.Exec(`UPDATE `+tc.table+` SET `+tc.column+` = ?`, v)
+				assert.Regexp(t, `(NOT NULL|CHECK) constraint failed`, err, "%.20v", v)
+			}
+		})
+	}
 }

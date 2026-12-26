@@ -139,10 +139,6 @@ linters:
       - linters: [errcheck]
         path: ^main\.go$
         text: "Error return value of `fmt\\.Fprint"
-      # parseNullable gives a nil id for a NULL column: nil is the value of a
-      # LogEntry with no Servo or no session, not a missing one.
-      - linters: [nilnil]
-        path: ^internal/core/store\.go$
       # The stores and the open of SQLite take no ctx: the core still writes entries after its ctx
       # ends, as the servoLost of a connection that the stop closes, the Servo
       # stores the events of its sessions after its ctx ends, and each query
@@ -152,7 +148,7 @@ linters:
         path: ^internal/(core|servo)/store\.go$
         text: internal/sqlite\.Open
       - linters: [noctx]
-        path: ^internal/(core/store(_workspaces|_agents|_extensions|_tasks)?|servo/store(_tasks)?|sqlite/sqlite)\.go$
+        path: ^internal/(core/store(_workspaces|_extensions|_tasks)?|servo/store(_tasks)?|sqlite/sqlite)\.go$
         text: database/sql
       # The cause of the ctx of the Servo's run is the error that fail gives,
       # which names its step already.

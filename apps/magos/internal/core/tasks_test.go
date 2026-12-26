@@ -53,7 +53,7 @@ func TestDispatch_secondStepTakesTheTask(t *testing.T) {
 	// goes to the Servo of its task.
 	servo(t, sock, uuid.NewV7(), resume{})
 	gh := builtIn.list[0].ID
-	require.Equal(t, "done", show(c.do(grantRow{"P00", "magos-ai", false}.add(l, uuid.NewV7()))))
+	require.Equal(t, "done", show(c.do(placeGrant{"P00", "magos-ai", false}.add(l, uuid.NewV7()))))
 	r := c.do(protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "[]", Servo: &v,
 		Project: l.ref("P00"), Repository: new("magos-ai/magos"), Connector: &gh})
 	require.Equal(t, protocol.OutcomeDone, r.Outcome, show(r))
@@ -83,7 +83,7 @@ func TestDispatch_stepRefused(t *testing.T) {
 	servo(t, sock, w, resume{})
 	gh := builtIn.list[0].ID
 	for _, name := range []string{"W0", "W1"} {
-		require.Equal(t, "done", show(c.do(grantRow{name, "magos-ai", false}.add(l, uuid.NewV7()))))
+		require.Equal(t, "done", show(c.do(placeGrant{name, "magos-ai", false}.add(l, uuid.NewV7()))))
 	}
 	first := func(d protocol.Dispatch) uuid.UUID {
 		d.ID, d.Harness, d.Prompt, d.Servo = uuid.NewV7(), "script", "[]", &v

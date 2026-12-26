@@ -188,14 +188,14 @@ func (l layout) ref(name string) *uuid.UUID {
 	return &l.p[i][int(name[2]-'0')]
 }
 
-// grantRow is a grant that a row of TestDispatchScope adds to name, and
+// placeGrant is a grant that a row of TestDispatchScope adds to name, and
 // removes again when removed is true.
-type grantRow struct {
+type placeGrant struct {
 	name, resource string
 	removed        bool
 }
 
-func (g grantRow) add(l layout, id uuid.UUID) protocol.AddGrant {
+func (g placeGrant) add(l layout, id uuid.UUID) protocol.AddGrant {
 	a := protocol.AddGrant{ID: id, Connector: builtIn.list[0].ID, Resource: g.resource}
 	if g.name[0] == 'W' {
 		a.Workspace = l.ref(g.name)
@@ -231,40 +231,40 @@ func TestDispatchScope(t *testing.T) {
 	}
 	for _, row := range []struct {
 		name     string
-		grants   []grantRow
+		grants   []placeGrant
 		dispatch func(layout) protocol.Dispatch
 		wantW    string // the workspace in Dispatched, for a done row
 		refused  string // the result of a refused row
 	}{
-		{"repository on the workspace", []grantRow{{"W0", repo, false}}, p00(new(repo)), "W0", ""},
-		{"owner on the workspace", []grantRow{{"W0", "magos-ai", false}}, p00(new(repo)), "W0", ""},
-		{"repository on the project", []grantRow{{"P00", repo, false}}, p00(new(repo)), "W0", ""},
-		{"owner on the project", []grantRow{{"P00", "magos-ai", false}}, p00(new(repo)), "W0", ""},
-		{"other case", []grantRow{{"W0", "magos-ai", false}}, p00(new("Magos-AI/Magos")), "W0", ""},
-		{"workspace only", []grantRow{{"W0", "magos-ai", false}}, w0(new(repo)), "W0", ""},
-		{"workspace and project", []grantRow{{"W0", "magos-ai", false}}, func(l layout) protocol.Dispatch {
+		{"repository on the workspace", []placeGrant{{"W0", repo, false}}, p00(new(repo)), "W0", ""},
+		{"owner on the workspace", []placeGrant{{"W0", "magos-ai", false}}, p00(new(repo)), "W0", ""},
+		{"repository on the project", []placeGrant{{"P00", repo, false}}, p00(new(repo)), "W0", ""},
+		{"owner on the project", []placeGrant{{"P00", "magos-ai", false}}, p00(new(repo)), "W0", ""},
+		{"other case", []placeGrant{{"W0", "magos-ai", false}}, p00(new("Magos-AI/Magos")), "W0", ""},
+		{"workspace only", []placeGrant{{"W0", "magos-ai", false}}, w0(new(repo)), "W0", ""},
+		{"workspace and project", []placeGrant{{"W0", "magos-ai", false}}, func(l layout) protocol.Dispatch {
 			return protocol.Dispatch{Workspace: l.ref("W0"), Project: l.ref("P00"), Repository: new(repo), Connector: &gh}
 		}, "W0", ""},
-		{"deep path", []grantRow{{"W0", "acme", false}}, p00(new("acme/group/proj")), "W0", ""},
+		{"deep path", []placeGrant{{"W0", "acme", false}}, p00(new("acme/group/proj")), "W0", ""},
 		{"workspace, no repository", nil, w0(nil), "W0", ""},
 		{"no repository", nil, p00(nil), "W0", ""},
 		{"nothing", nil, func(layout) protocol.Dispatch { return protocol.Dispatch{} }, "", ""},
-		{"sibling project", []grantRow{{"P01", "magos-ai", false}}, p00(new(repo)), "", noGrant + repo},
-		{"project grant, workspace dispatch", []grantRow{{"P00", "magos-ai", false}}, w0(new(repo)), "", noGrant + repo},
-		{"other workspace", []grantRow{{"W1", "magos-ai", false}}, p00(new(repo)), "", noGrant + repo},
-		{"removed grant", []grantRow{{"W0", "magos-ai", true}}, p00(new(repo)), "", noGrant + repo},
+		{"sibling project", []placeGrant{{"P01", "magos-ai", false}}, p00(new(repo)), "", noGrant + repo},
+		{"project grant, workspace dispatch", []placeGrant{{"P00", "magos-ai", false}}, w0(new(repo)), "", noGrant + repo},
+		{"other workspace", []placeGrant{{"W1", "magos-ai", false}}, p00(new(repo)), "", noGrant + repo},
+		{"removed grant", []placeGrant{{"W0", "magos-ai", true}}, p00(new(repo)), "", noGrant + repo},
 		{"no grant", nil, p00(new(repo)), "", noGrant + repo},
-		{"other owner", []grantRow{{"W0", "magos-ai", false}}, p00(new("other/magos")), "", noGrant + "other/magos"},
-		{"sibling name", []grantRow{{"W0", "acme/b", false}}, p00(new("acme/bc")), "", noGrant + "acme/bc"},
-		{"no workspace", []grantRow{{"W0", "magos-ai", false}}, func(layout) protocol.Dispatch {
+		{"other owner", []placeGrant{{"W0", "magos-ai", false}}, p00(new("other/magos")), "", noGrant + "other/magos"},
+		{"sibling name", []placeGrant{{"W0", "acme/b", false}}, p00(new("acme/bc")), "", noGrant + "acme/bc"},
+		{"no workspace", []placeGrant{{"W0", "magos-ai", false}}, func(layout) protocol.Dispatch {
 			return protocol.Dispatch{Repository: new(repo), Connector: &gh}
 		}, "", noGrant + repo},
-		{"empty repository", []grantRow{{"W0", "magos-ai", false}}, p00(new("")), "", notPath + "it is empty"},
-		{"dot name", []grantRow{{"W0", "magos-ai", false}}, p00(new("magos-ai/..")), "", notPath + "a part is . or .."},
-		{"no connector", []grantRow{{"W0", "magos-ai", false}}, func(l layout) protocol.Dispatch {
+		{"empty repository", []placeGrant{{"W0", "magos-ai", false}}, p00(new("")), "", notPath + "it is empty"},
+		{"dot name", []placeGrant{{"W0", "magos-ai", false}}, p00(new("magos-ai/..")), "", notPath + "a part is . or .."},
+		{"no connector", []placeGrant{{"W0", "magos-ai", false}}, func(l layout) protocol.Dispatch {
 			return protocol.Dispatch{Project: l.ref("P00"), Repository: new(repo)}
 		}, "", "refused: a repository needs its connector"},
-		{"unknown connector", []grantRow{{"W0", "magos-ai", false}}, func(l layout) protocol.Dispatch {
+		{"unknown connector", []placeGrant{{"W0", "magos-ai", false}}, func(l layout) protocol.Dispatch {
 			return protocol.Dispatch{Project: l.ref("P00"), Repository: new(repo), Connector: new("no-such")}
 		}, "", "refused: the core does not know the connector"},
 		{"project of the other workspace", nil, func(l layout) protocol.Dispatch {

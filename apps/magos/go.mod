@@ -5,6 +5,7 @@ go 1.27.4
 require (
 	github.com/go-pkgz/lgr v0.14.0
 	github.com/jessevdk/go-flags v1.6.1
+	github.com/jmoiron/sqlx v1.4.0
 	github.com/stretchr/testify v1.12.1
 	go.yaml.in/yaml/v3 v3.0.5
 	golang.org/x/sys v0.51.0

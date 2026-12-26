@@ -7,6 +7,8 @@
 
 - 2026-12-03 #8: Decision. Was: "The pragmas `busy_timeout` and `journal_mode` are in the DSN, so each new connection gets them."
 - 2026-12-18 #14: Consequences. Was: "The Servo needs SQLite too (#14). Then the code that opens the database moves from `internal/core` to a package of its own, as I-2 keeps the Servo from importing the core."
+- 2026-12-26 #126: Options considered and Decision. Was: no part on sqlx and on the rules that the schema holds.
+- 2026-12-26 #126: Consequences. Was: no cost of the rules in the schema.
 
 ## Context
 
@@ -24,6 +26,9 @@ build with `modernc.org/sqlite`. The owner chose the driver on
 - ncruces/go-sqlite3: no cgo either, but the spike did not measure it.
 - mattn/go-sqlite3: it needs cgo, and the numbers of ADR 0001 come from
   a build with no cgo. It was not offered.
+- The rules of a row in Go only, as before: dropped in #126, as the
+  schema took a NULL id and a second row of `core`, and a write that
+  skips the checks in Go could keep bad data.
 
 ## Decision
 
@@ -45,6 +50,19 @@ mode, through modernc.org/sqlite v1.63.0.
 - The pragmas `busy_timeout`, `journal_mode` and `foreign_keys` are in
   the DSN, so each new connection gets them. SQLite checks foreign keys
   only on a connection that turns `foreign_keys` on (ADR 0009).
+- The store of the core runs its plain SQL through
+  `github.com/jmoiron/sqlx` (ADR 0011), over the `*sql.DB` that
+  `internal/sqlite` opens. The rows of a table go into a struct of its
+  own with `db` tags, and its method `toDomain` gives the type of the
+  protocol. `database/sql` of Go 1.27 reads and binds a `uuid.UUID`, and
+  a nil pointer to one as NULL, so no code parses an id.
+- The schema holds the simple rules of a row, beside the check in Go
+  that gives the client its reason: a NOT NULL on each id, one row of
+  `core`, 0 or 1 for a flag, the limits of the texts, and the form of a
+  commit and of a kind (`0009_checks.sql`). A write that skips the check
+  in Go then fails. Other rules stay in Go only, as the form of a path, a
+  source and a ref, and the list of connectors. `length()` of SQLite
+  stops at a NUL, so a limit does not count what follows one.
 - The build for darwin/arm64 has FTS5, which the search of PDR 0008
   needs.
 - The licence of the driver is BSD 3-clause. I-7 allows it as a
@@ -68,6 +86,12 @@ Bad:
   weigh a second, read-only connection.
 - `go.mod` is tied to the `libc` version of the driver. A newer `libc`
   that `go get` selects must be pinned back.
+- A limit of a text is in Go and in the schema: a higher one needs a
+  migration too. A migration that adds a rule fails, and the core does
+  not start, when an old row breaks it, so each new rule must hold for
+  the rows of each older version.
+- `0009_checks.sql` adds a CHECK with `ALTER TABLE`, which SQLite 3.52
+  and older do not have: the driver cannot go back to such a version.
 - The driver is a big dependency: SQLite translated to Go adds to the
   build time and to the size of `magos` (ADR 0001).
 
