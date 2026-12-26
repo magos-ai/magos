@@ -239,7 +239,7 @@ We will start each harness session this way.
   `/proc/<pid>/environ` on Linux, right before the signal, so a process
   that took the id of another one gets none (`marked.go`). An app that
   the session opened with `open` inherits the variable too, but it and
-  what it starts get no signal, so no work of the person in it is lost.
+  what it starts get no signal, so that the person loses no work in it.
   On macOS launchd starts it, with `XPC_SERVICE_NAME=application.…`. A
   child that it forks has `0`, as has each child of a shell of the
   session, so the parents of a process decide (`ofOpenedApp`). An app
@@ -383,7 +383,12 @@ access (ADR 0009). macOS hides the environment of its own programs, as
 `/bin/sh` and `/bin/sleep`, and of a program signed with the flag
 `restrict`, as Google Chrome, so such a program that is alone in its
 group, outside the group of the harness, can stay after its session, and
-so can a process that drops `MAGOS_SESSION`. On Linux an app of the
+so can a process that drops `MAGOS_SESSION`. A process
+that an opened app detached, with launchd as its parent, looks as one of
+the session: it gets the signals, and so does the app when both are in
+one group. A program in an `.app` that hides its environment counts as
+opened, also when the session started it directly, so what it started can
+stay. On Linux an app of the
 person that the session opened ends with it: no launchd starts it. When the
 Servo dies with no stop, as at a panic or a SIGKILL, launchd kills the
 process group of the Servo, and the harness is not in it: the harness
@@ -409,7 +414,7 @@ connector run with the person's own login of git and of `gh`, which the
 Servo does not read. I-5 holds as it is written.
 
 I-4, amended in #129: the Servo reads the environment of the processes of
-the user in memory, to find `MAGOS_SESSION`. A variable there can hold a
+the user in memory, to find `MAGOS_SESSION` and `XPC_SERVICE_NAME`. A variable there can hold a
 login, as `ANTHROPIC_API_KEY`: the Servo keeps, logs and passes nothing
 of it.
 
