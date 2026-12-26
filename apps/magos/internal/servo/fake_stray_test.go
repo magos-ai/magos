@@ -28,6 +28,9 @@ import (
 //   - job starts a stray in the mode orphans in a group of its own, with the
 //     variable of its last argument, writes its pid to the file job, and
 //     ignores SIGTERM: so an app has a job in its shell.
+//   - tool starts a shell in a group of its own, writes its pid to the file
+//     job, and ends at SIGTERM, as a harness with its Bash tool. The group
+//     holds a stray with no mark, and one with the mark and no parent.
 //   - drops starts a stray in the mode piped in its own group, with HOME and
 //     no mark, as brew and the servers of the MCP SDK start, and ignores
 //     SIGTERM.
@@ -55,10 +58,18 @@ func strayMain(mode string) int {
 			return 1
 		}
 		child.Env = append(child.Env, mark)
-		if startReady(child) != nil || os.WriteFile("job", []byte(strconv.Itoa(child.Process.Pid)), 0o600) != nil {
+		if startJob(child) != nil {
 			return 1
 		}
 		mode = "stubborn"
+	case "tool":
+		child := exec.Command("/bin/bash", "-c", `("$0" >ready &); until [ -s ready ]; do sleep 0.01; done
+env -u __CFBundleIdentifier "$0"; true`, os.Args[0])
+		child.Env = append(os.Environ(), "MAGOS_FAKE_STRAY=stubborn")
+		child.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		if startJob(child) != nil {
+			return 1
+		}
 	case "orphans":
 		child := exec.Command("/bin/bash", "-c", `"$0" & true`, os.Args[0])
 		child.Env = append(os.Environ(), "MAGOS_FAKE_STRAY=stubborn", os.Args[len(os.Args)-1])
@@ -90,6 +101,17 @@ func strayMain(mode string) int {
 	case <-time.After(time.Hour):
 	}
 	return 0
+}
+
+// startJob starts cmd as startReady does, and writes its pid to the file job.
+func startJob(cmd *exec.Cmd) error {
+	if err := startReady(cmd); err != nil {
+		return err
+	}
+	if err := os.WriteFile("job", []byte(strconv.Itoa(cmd.Process.Pid)), 0o600); err != nil {
+		return fmt.Errorf("write the pid of %s: %w", cmd.Path, err)
+	}
+	return nil
 }
 
 // signalsMain runs the mode signals of strayMain.

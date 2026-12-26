@@ -159,50 +159,93 @@ func TestSignalMarkedSparesAJobOfAnApp(t *testing.T) {
 	app.Dir = t.TempDir()
 	require.NoError(t, startReady(app))
 	waitedFor(t, app)
-	b, err := os.ReadFile(filepath.Join(app.Dir, "job"))
-	require.NoError(t, err)
-	job, err := strconv.Atoi(string(b))
-	require.NoError(t, err)
+	job := jobOf(t, app.Dir)
 	t.Cleanup(func() { _ = syscall.Kill(-job, syscall.SIGKILL) }) // The app, its parent, still holds its id.
 	n, err := (&sessionGroups{sid: sid}).signalMarked(syscall.SIGKILL)
 	require.NoError(t, err)
 	assert.Zero(t, n, "the groups that got the signal")
 }
 
-// A group that got SIGTERM gets SIGKILL too, also when the SIGTERM ended the
-// shell that showed that the process with no mark is of the session. macOS
-// hides the environment of the shell, as of the /bin/zsh of the Bash tool.
+// A harness that ends at the signal does not hide which processes are of its
+// session: only its Bash tool shows that the process with no mark is.
+func TestSignalReadsTheParentsBeforeTheHarnessEnds(t *testing.T) {
+	sid := uuid.NewV7()
+	harness, err := strayCommand("tool")
+	require.NoError(t, err)
+	harness.Env = append(harnessEnv(os.Environ(), sid), "MAGOS_FAKE_STRAY=tool")
+	harness.Dir = t.TempDir()
+	require.NoError(t, startReady(harness))
+	waitedFor(t, harness)
+	tool := jobOf(t, harness.Dir)
+	require.NoError(t, (&sessionGroups{harness: harness.Process.Pid, sid: sid}).signal(syscall.SIGKILL))
+	require.Eventually(t, func() bool { return syscall.Kill(-tool, 0) != nil }, waitLimit, 10*time.Millisecond, "the group of the tool ends")
+}
+
+// jobOf gives the group that startJob wrote to dir. It ends with a test that
+// fails.
+func jobOf(t *testing.T, dir string) int {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, "job"))
+	require.NoError(t, err)
+	job, err := strconv.Atoi(string(b))
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		if t.Failed() {
+			_ = syscall.Kill(-job, syscall.SIGKILL) // It can have ended already.
+		}
+	})
+	return job
+}
+
+// A group that got SIGTERM gets SIGKILL too, also when the SIGTERM ended each
+// process that showed that the process with no mark is of the session. macOS
+// hides the environment of a shell, as of the /bin/zsh of the Bash tool.
 func TestSignalMarkedEndsAGroupInTwoSignals(t *testing.T) {
 	exe, err := os.Executable()
 	require.NoError(t, err)
-	sid := uuid.NewV7()
-	shell := exec.Command("/bin/bash", "-c", `"$0" >ready & until [ -s ready ]; do sleep 0.01; done
+	for _, tc := range []struct {
+		name   string
+		marked string // the command that starts the process with the mark
+	}{
+		{"a process with the mark stays", `"$0"`},
+		{"no process with the mark stays", `MAGOS_FAKE_STRAY=tidy "$0"`},
+		{"a script starts the process with the mark", `/bin/bash -c '"$0"; true' "$0"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sid := uuid.NewV7()
+			shell := exec.Command("/bin/bash", "-c", tc.marked+` >ready & until [ -s ready ]; do sleep 0.01; done
 env -u __CFBundleIdentifier "$0"; true`, exe)
-	shell.Env = append(harnessEnv(os.Environ(), sid), "MAGOS_FAKE_STRAY=stubborn")
-	shell.Dir = t.TempDir()
-	shell.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	require.NoError(t, startReady(shell))
-	waited := waitedFor(t, shell)
-	pgid := shell.Process.Pid
-	t.Cleanup(func() {
-		if t.Failed() {
-			_ = syscall.Kill(-pgid, syscall.SIGKILL) // Its processes outlive the shell.
-		}
-	})
-	groups := &sessionGroups{sid: sid}
-	n, err := groups.signalMarked(syscall.SIGTERM)
-	require.NoError(t, err)
-	require.Equal(t, 1, n, "the groups that got SIGTERM")
-	select {
-	case err = <-waited:
-		require.Error(t, err, "SIGTERM ended the shell")
-	case <-time.After(waitLimit):
-		require.FailNow(t, "the shell still runs")
+			shell.Env = append(harnessEnv(os.Environ(), sid), "MAGOS_FAKE_STRAY=stubborn")
+			shell.Dir = t.TempDir()
+			shell.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+			require.NoError(t, startReady(shell))
+			waited := waitedFor(t, shell)
+			pgid := shell.Process.Pid
+			t.Cleanup(func() {
+				if t.Failed() {
+					_ = syscall.Kill(-pgid, syscall.SIGKILL) // Its processes outlive the shell.
+				}
+			})
+			groups := &sessionGroups{sid: sid}
+			n, err := groups.signalMarked(syscall.SIGTERM)
+			require.NoError(t, err)
+			require.Equal(t, 1, n, "the groups that got SIGTERM")
+			select {
+			case err = <-waited:
+				require.Error(t, err, "SIGTERM ended the shell")
+			case <-time.After(waitLimit):
+				require.FailNow(t, "the shell still runs")
+			}
+			time.Sleep(100 * time.Millisecond) // The tidy process ends.
+			n, err = groups.signalMarked(syscall.SIGKILL)
+			require.NoError(t, err)
+			assert.Equal(t, 1, n, "the groups that got SIGKILL")
+			require.Eventually(t, func() bool { return syscall.Kill(-pgid, 0) != nil }, waitLimit, 10*time.Millisecond, "the group ends")
+			n, err = groups.signalMarked(0)
+			require.NoError(t, err)
+			assert.Zero(t, n, "the groups after their end")
+		})
 	}
-	n, err = groups.signalMarked(syscall.SIGKILL)
-	require.NoError(t, err)
-	assert.Equal(t, 1, n, "the groups that got SIGKILL")
-	require.Eventually(t, func() bool { return syscall.Kill(-pgid, 0) != nil }, waitLimit, 10*time.Millisecond, "the group ends")
 }
 
 func TestHasVariable(t *testing.T) {

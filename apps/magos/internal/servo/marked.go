@@ -3,7 +3,6 @@ package servo
 import (
 	"bytes"
 	"errors"
-	"maps"
 	"os"
 	"syscall"
 	"uuid"
@@ -31,26 +30,25 @@ const maxParents = 64
 type sessionGroups struct {
 	harness int          // the group of the harness, and 0 for none
 	sid     uuid.UUID    // the session
-	chosen  map[int]bool // the other groups that got a signal
+	chosen  map[int]bool // the other groups that got a signal, up to their end
 }
 
-// signal sends sig to each group of the session.
+// signal sends sig to each group of the session, to the harness last: it is
+// the parent that shows that the processes of its tools are of the session.
 func (g *sessionGroups) signal(sig syscall.Signal) error {
-	var err error
+	_, err := g.signalMarked(sig)
 	if g.harness > 0 {
-		err = signalGroup(g.harness, sig)
+		err = errors.Join(err, signalGroup(g.harness, sig))
 	}
-	_, markedErr := g.signalMarked(sig)
-	return errors.Join(err, markedErr)
+	return err
 }
 
 // signalMarked sends sig to each group that holds a process with the mark and
 // no foreign process, but the group of the harness and the group of the Servo
 // itself, and gives the count of these groups. A group that got a signal
-// before gets the next one while it holds a process with the mark: the first
-// one can end the parent that showed that a process is not foreign. It reads
-// the marks at each signal, so a process that took the id of another one gets
-// no signal.
+// before gets the next one while it is there: the first one can end each
+// process that showed that the group is of the session. It reads the marks at
+// each signal, so a process that took the id of another one gets no signal.
 // ponytail: one pass, so a process that starts in a new group during the pass
 // of the SIGKILL can stay; passes until one finds none would catch it.
 func (g *sessionGroups) signalMarked(sig syscall.Signal) (int, error) {
@@ -59,12 +57,20 @@ func (g *sessionGroups) signalMarked(sig syscall.Signal) (int, error) {
 		return 0, err
 	}
 	mark := sessionMark(g.sid) + "\x00"
-	groups, parents := map[int]bool{}, map[int]bool{} // of the processes with the mark
+	groups, shells := map[int]bool{}, map[int]bool{}
 	for _, pid := range pids {
 		if !hasVariable(processEnv(pid), mark) {
 			continue
 		}
-		parents[parentOf(pid)] = true
+		// The parents that hide their environment passed the mark on.
+		p := parentOf(pid)
+		for range maxParents {
+			if p <= 1 || hasVariable(processEnv(p), "HOME=") {
+				break
+			}
+			shells[p] = true
+			p = parentOf(p)
+		}
 		// A process that ended has no group. A signal to the group 1 would go
 		// to each process of the user.
 		pgid, err := syscall.Getpgid(pid)
@@ -74,18 +80,24 @@ func (g *sessionGroups) signalMarked(sig syscall.Signal) (int, error) {
 	}
 	for _, pid := range pids {
 		pgid, err := syscall.Getpgid(pid)
-		if err == nil && groups[pgid] && !g.chosen[pgid] && foreign(pid, mark, parents) {
+		if err == nil && groups[pgid] && foreign(pid, mark, shells) {
 			delete(groups, pgid)
+		}
+	}
+	for pgid := range g.chosen {
+		if syscall.Kill(-pgid, 0) == nil {
+			groups[pgid] = true
+		} else {
+			delete(g.chosen, pgid) // Another group can take its id.
 		}
 	}
 	var errs []error
 	for pgid := range groups {
 		errs = append(errs, signalGroup(pgid, sig))
 	}
-	if g.chosen == nil {
-		g.chosen = map[int]bool{}
+	if sig != 0 {
+		g.chosen = groups
 	}
-	maps.Copy(g.chosen, groups)
 	return len(groups), errors.Join(errs...)
 }
 
@@ -96,9 +108,9 @@ func (g *sessionGroups) signalMarked(sig syscall.Signal) (int, error) {
 // have the mark, but the app has none. A process that dropped the mark, as
 // brew and the servers of the MCP SDK do, has a parent with it. A process
 // whose environment the system hides, with no HOME, tells nothing, unless it
-// is in parents, the parents of the processes with the mark: they got the mark
-// from it.
-func foreign(pid int, mark string, parents map[int]bool) bool {
+// is in shells: a process with the mark got it from there. Parents in a circle
+// tell nothing, so the process counts as foreign.
+func foreign(pid int, mark string, shells map[int]bool) bool {
 	outside := false
 	for range maxParents {
 		env := processEnv(pid)
@@ -107,15 +119,15 @@ func foreign(pid int, mark string, parents map[int]bool) bool {
 			outside = false
 		case hasVariable(env, "HOME="):
 			outside = true
-		case parents[pid]:
+		case shells[pid]:
 			outside = false
 		}
 		pid = parentOf(pid)
 		if pid <= 1 || pid == os.Getpid() {
-			break
+			return outside
 		}
 	}
-	return outside
+	return true
 }
 
 // hasVariable reports whether a variable of env, of processEnv, starts with v.

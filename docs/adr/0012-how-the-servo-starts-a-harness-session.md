@@ -396,13 +396,15 @@ group, outside the group of the harness, can stay after its session, and
 so can a process that writes its title over its environment. A process
 that drops the mark can stay too, and its whole group with it, when no
 parent shows the mark: the parent ended before the stop, or it is a program
-of macOS with no child that has the mark.
+of macOS with no process below it that has the mark.
 On Linux an app of the person
 that the session opened ends with it, as nothing removes the mark. A process
 that such an app as Zed detached with the mark, in a group of its own,
 ends with the session, as no parent tells it. So does a job from a shell of
 the app after the app ended. Below `systemd --user` on Linux, a process that lost
-its parent gets that manager as its parent, which has no mark, and stays.
+its parent gets that manager as its parent, which has no mark, and stays,
+with its group. An app that takes the environment of a command, as Zed
+does, and hides its own gets no protection; no such app is known.
 A program that reads `__CFBundleIdentifier`, to know the app it runs in,
 finds no app in a session.
 When the Servo dies with no stop, as at a panic or a SIGKILL, launchd
