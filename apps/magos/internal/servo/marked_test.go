@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -177,8 +178,61 @@ func TestSignalReadsTheParentsBeforeTheHarnessEnds(t *testing.T) {
 	require.NoError(t, startReady(harness))
 	waitedFor(t, harness)
 	tool := jobOf(t, harness.Dir)
-	require.NoError(t, (&sessionGroups{harness: harness.Process.Pid, sid: sid}).signal(syscall.SIGKILL))
+	groups := &sessionGroups{harness: harness.Process.Pid, sid: sid}
+	require.NoError(t, groups.signal(syscall.SIGTERM))
+	require.NoError(t, groups.signal(syscall.SIGKILL))
 	require.Eventually(t, func() bool { return syscall.Kill(-tool, 0) != nil }, waitLimit, 10*time.Millisecond, "the group of the tool ends")
+}
+
+// A harness that starts tools up to its SIGKILL leaves none: the SIGKILL ends
+// it before the pass over the processes.
+func TestSignalEndsAHarnessThatStartsTools(t *testing.T) {
+	sid := uuid.NewV7()
+	harness, err := strayCommand("busy")
+	require.NoError(t, err)
+	harness.Env = append(harnessEnv(os.Environ(), sid), "MAGOS_FAKE_STRAY=busy")
+	require.NoError(t, startReady(harness))
+	waitedFor(t, harness)
+	groups := &sessionGroups{harness: harness.Process.Pid, sid: sid}
+	require.NoError(t, groups.signal(syscall.SIGTERM))
+	time.Sleep(50 * time.Millisecond) // It starts more tools.
+	require.NoError(t, groups.signal(syscall.SIGKILL))
+	assert.Eventually(t, func() bool {
+		n, scanErr := (&sessionGroups{sid: sid}).signalMarked(0)
+		return scanErr == nil && n == 0
+	}, 2*time.Second, 50*time.Millisecond, "a tool stays")
+	_, err = (&sessionGroups{sid: sid}).signalMarked(syscall.SIGKILL) // None outlives a test that fails.
+	require.NoError(t, err)
+}
+
+// On Linux a manager that hides its environment, as systemd --user can, is
+// the parent of the person's apps and of each process that lost its parent.
+// So it does not count as of the session. A program that its user cannot read
+// hides its environment.
+func TestSignalMarkedSparesAnAppBelowAManager(t *testing.T) {
+	if runtime.GOOS != "linux" || os.Getuid() == 0 {
+		t.Skip("needs Linux, and a user that is not root")
+	}
+	exe, err := os.Executable()
+	require.NoError(t, err)
+	b, err := os.ReadFile(exe)
+	require.NoError(t, err)
+	hidden := filepath.Join(t.TempDir(), "manager")
+	require.NoError(t, os.WriteFile(hidden, b, 0o600))
+	require.NoError(t, os.Chmod(hidden, 0o100))
+	sid := uuid.NewV7()
+	manager, err := strayCommand("manager", exe, sessionMark(sid))
+	require.NoError(t, err)
+	manager.Path, manager.Dir = hidden, t.TempDir()
+	require.NoError(t, startReady(manager))
+	waitedFor(t, manager)
+	require.False(t, hasVariable(processEnv(manager.Process.Pid), "HOME="), "the manager shows its environment")
+	job := jobOf(t, manager.Dir)
+	t.Cleanup(func() { _ = syscall.Kill(-job, syscall.SIGKILL) }) // The app, its parent, still holds its id.
+	n, err := (&sessionGroups{sid: sid}).signalMarked(syscall.SIGKILL)
+	require.NoError(t, err)
+	assert.Equal(t, 1, n, "the groups that got the signal")
+	require.NoError(t, syscall.Kill(job, 0), "the job of the app lives")
 }
 
 // jobOf gives the group that startJob wrote to dir. It ends with a test that

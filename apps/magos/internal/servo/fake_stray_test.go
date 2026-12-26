@@ -34,12 +34,17 @@ import (
 //   - drops starts a stray in the mode piped in its own group, with HOME and
 //     no mark, as brew and the servers of the MCP SDK start, and ignores
 //     SIGTERM.
+//   - manager starts a stray with the mark, and an app in the mode job, from
+//     the test binary of its first argument. Its last one is the mark.
+//   - busy starts strays in the mode stubborn up to its end, as a harness that
+//     still works after its SIGTERM.
 //   - signals sends SIGKILL to the processes of the session of its last
 //     argument, and exits with 0 when it lives on.
 func strayMain(mode string) int {
+	if run := map[string]func() int{"signals": signalsMain, "manager": managerMain, "busy": busyMain}[mode]; run != nil {
+		return run()
+	}
 	switch mode {
-	case "signals":
-		return signalsMain()
 	case "piped":
 		fmt.Println()
 		_, _ = io.Copy(io.Discard, os.Stdin) // An error ends it too.
@@ -112,6 +117,38 @@ func startJob(cmd *exec.Cmd) error {
 		return fmt.Errorf("write the pid of %s: %w", cmd.Path, err)
 	}
 	return nil
+}
+
+// managerMain runs the mode manager of strayMain.
+func managerMain() int {
+	mark := os.Args[len(os.Args)-1]
+	stray, err := strayCommand("stubborn")
+	if err != nil {
+		return 1
+	}
+	stray.Path, stray.Env = os.Args[1], append(stray.Env, mark)
+	app := exec.Command(os.Args[1], mark)
+	app.Env = append(os.Environ(), "MAGOS_FAKE_STRAY=job")
+	if startReady(stray) != nil || startReady(app) != nil {
+		return 1
+	}
+	fmt.Println()
+	time.Sleep(time.Hour)
+	return 0
+}
+
+// busyMain runs the mode busy of strayMain.
+func busyMain() int {
+	signal.Ignore(syscall.SIGTERM)
+	fmt.Println()
+	for range 1000 {
+		cmd, err := strayCommand("stubborn")
+		if err != nil || cmd.Start() != nil {
+			return 1
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	return 0
 }
 
 // signalsMain runs the mode signals of strayMain.

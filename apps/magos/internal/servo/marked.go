@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"runtime"
 	"syscall"
 	"uuid"
 )
@@ -19,8 +20,9 @@ const markVariable = "__CFBundleIdentifier"
 func sessionMark(sid uuid.UUID) string { return markVariable + "=magos.session." + sid.String() }
 
 // maxParents is how many processes foreign reads, from a process up: a
-// debugger that attaches to a parent of its own makes the parents a circle.
-const maxParents = 64
+// debugger that attaches to a parent of its own makes the parents a circle. A
+// script that calls itself can have some hundred parents.
+const maxParents = 4096
 
 // sessionGroups are the process groups of the session sid: the group of its
 // harness, and each other group that holds a process with the mark of the
@@ -33,14 +35,24 @@ type sessionGroups struct {
 	chosen  map[int]bool // the other groups that got a signal, up to their end
 }
 
-// signal sends sig to each group of the session, to the harness last: it is
-// the parent that shows that the processes of its tools are of the session.
+// signal sends sig to each group of the session. The harness gets the SIGTERM
+// last, as it is the parent that shows that the processes of its tools are of
+// the session, and the SIGKILL first, so that it starts no tool after the pass.
+// The SIGKILL can come in the middle of the start of a tool, which the first
+// pass then does not see: a second one ends it.
 func (g *sessionGroups) signal(sig syscall.Signal) error {
-	_, err := g.signalMarked(sig)
-	if g.harness > 0 {
-		err = errors.Join(err, signalGroup(g.harness, sig))
+	var errs []error
+	if g.harness > 0 && sig == syscall.SIGKILL {
+		errs = append(errs, signalGroup(g.harness, sig))
+		_, err := g.signalMarked(sig)
+		errs = append(errs, err)
 	}
-	return err
+	_, err := g.signalMarked(sig)
+	errs = append(errs, err)
+	if g.harness > 0 && sig != syscall.SIGKILL {
+		errs = append(errs, signalGroup(g.harness, sig))
+	}
+	return errors.Join(errs...)
 }
 
 // signalMarked sends sig to each group that holds a process with the mark and
@@ -48,28 +60,22 @@ func (g *sessionGroups) signal(sig syscall.Signal) error {
 // itself, and gives the count of these groups. A group that got a signal
 // before gets the next one while it is there: the first one can end each
 // process that showed that the group is of the session. It reads the marks at
-// each signal, so a process that took the id of another one gets no signal.
-// ponytail: one pass, so a process that starts in a new group during the pass
+// the first signal, so a process that took the id of another one gets none.
+// ponytail: a process that a tool starts in a new group during the last pass
 // of the SIGKILL can stay; passes until one finds none would catch it.
 func (g *sessionGroups) signalMarked(sig syscall.Signal) (int, error) {
-	pids, err := userProcesses()
-	if err != nil {
-		return 0, err
-	}
+	pids, listErr := userProcesses() // With no list, the chosen groups still get sig.
 	mark := sessionMark(g.sid) + "\x00"
 	groups, shells := map[int]bool{}, map[int]bool{}
 	for _, pid := range pids {
 		if !hasVariable(processEnv(pid), mark) {
 			continue
 		}
-		// The parents that hide their environment passed the mark on.
-		p := parentOf(pid)
-		for range maxParents {
-			if p <= 1 || hasVariable(processEnv(p), "HOME=") {
-				break
-			}
+		// On macOS the parents that hide their environment, as /bin/zsh, passed
+		// the mark on. On Linux no shell hides it, but systemd --user can, and
+		// it is the parent of the person's apps too.
+		for p := parentOf(pid); runtime.GOOS == "darwin" && p > 1 && !shells[p] && !hasVariable(processEnv(p), "HOME="); p = parentOf(p) {
 			shells[p] = true
-			p = parentOf(p)
 		}
 		// A process that ended has no group. A signal to the group 1 would go
 		// to each process of the user.
@@ -91,7 +97,8 @@ func (g *sessionGroups) signalMarked(sig syscall.Signal) (int, error) {
 			delete(g.chosen, pgid) // Another group can take its id.
 		}
 	}
-	var errs []error
+	errs := make([]error, 0, 1+len(groups))
+	errs = append(errs, listErr)
 	for pgid := range groups {
 		errs = append(errs, signalGroup(pgid, sig))
 	}

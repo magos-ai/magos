@@ -254,7 +254,8 @@ We will start each harness session this way.
   process from outside the session (`foreign`): of the process and its
   parents, the last one that tells started with no mark. A process that
   a daemon from outside the session started for it, as `pm2`, gets none
-  either. A group that got the SIGTERM gets the SIGKILL too.
+  either. A group that got the SIGTERM gets the SIGKILL too, by its id:
+  another group takes that id only when the ids wrap within 1 s.
   A stop while the session waits for the person after a turn ends it as
   done; any other stop ends it as cancelled. A process that ends with
   no stop ends the session as failed, with its code and the last line
@@ -456,6 +457,8 @@ old harness; `TestSignalMarked`, `TestSignalMarkedSparesTheServo`,
 `TestSignalMarkedSparesTheGroupOfAnApp`,
 `TestSignalMarkedSparesAJobOfAnApp`,
 `TestSignalMarkedEndsAGroupInTwoSignals`,
+`TestSignalEndsAHarnessThatStartsTools`,
+`TestSignalMarkedSparesAnAppBelowAManager`,
 `TestSignalMarkedWithAChildThatDropsTheMark`, `TestSignalMarkedBelowAShell`,
 `TestClaudeEndsItsStraysWhenItEnds` and
 `TestKillOldStopsTheStraysOfAnEndedHarness` check the stop of the
