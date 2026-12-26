@@ -381,10 +381,11 @@ func replacedClone(at, dir, gitDir string) error {
 	line := func(path string) string { return shellQuote(filepath.Join(parent, filepath.Base(path), ".git")) }
 	own := `(cd "$(git rev-parse --git-common-dir)"/worktrees/` + shellQuote(filepath.Base(gitDir)) +
 		" && grep -qxF -e " + line(at) + " -e " + line(dir) + " gitdir" +
-		` && printf 'gitdir: %s\n' "$PWD" > ` + shellQuote(filepath.Join(at, ".git")) + ")"
+		` && printf 'gitdir: %s\n' "$(pwd -P)" >| ` + shellQuote(filepath.Join(at, ".git")) + ")"
 	return fmt.Errorf("the clone of %s was replaced: in the repository with its git folder, run %s;"+
 		" when this error stays, another task or a copy of the data folder can have that git folder:"+
-		" only if you know that none has, run git worktree repair %s;"+
+		" only if you know that none has, run git worktree repair %s,"+
+		" which also writes the file .git of each other folder that the repository lists;"+
 		" or, when the git folder is gone or taken, run test ! -e %s && mv %s %s",
 		at, own, shellQuote(at), shellQuote(dir), shellQuote(at), shellQuote(dir))
 }
