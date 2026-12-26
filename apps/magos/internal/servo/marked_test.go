@@ -104,18 +104,33 @@ func TestSignalMarkedSparesAShellOfAnApp(t *testing.T) {
 }
 
 // A process with the mark that lost its parent can still be in the group of
-// the app that started it: the app has no mark, so its group lives.
+// the app that started it: the app has no mark, so its group lives, also when
+// a script that hides its environment leads the group.
 func TestSignalMarkedSparesTheGroupOfAnApp(t *testing.T) {
-	sid := uuid.NewV7()
-	app, err := strayCommand("orphans", sessionMark(sid))
-	require.NoError(t, err)
-	require.NoError(t, startReady(app))
-	waited := waitedFor(t, app)
-	n, err := signalMarked(sid, 0, syscall.SIGKILL)
-	require.NoError(t, err)
-	assert.Zero(t, n, "the groups that got the signal")
-	require.NoError(t, syscall.Kill(app.Process.Pid, 0), "the app lives")
-	assert.Empty(t, waited, "the app ended")
+	for _, tc := range []struct {
+		name   string
+		script bool // the app is below a script
+	}{
+		{"the app leads the group", false},
+		{"a script leads the group", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sid := uuid.NewV7()
+			app, err := strayCommand("orphans", sessionMark(sid))
+			require.NoError(t, err)
+			if tc.script {
+				app.Args = []string{"/bin/bash", "-c", `"$0" "$1"; true`, app.Path, sessionMark(sid)}
+				app.Path = "/bin/bash"
+			}
+			require.NoError(t, startReady(app))
+			waited := waitedFor(t, app)
+			n, err := signalMarked(sid, 0, syscall.SIGKILL)
+			require.NoError(t, err)
+			assert.Zero(t, n, "the groups that got the signal")
+			require.NoError(t, syscall.Kill(app.Process.Pid, 0), "the app lives")
+			assert.Empty(t, waited, "the app ended")
+		})
+	}
 }
 
 func TestHasVariable(t *testing.T) {

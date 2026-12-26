@@ -45,8 +45,13 @@ func waitedFor(t *testing.T, cmd *exec.Cmd) <-chan error {
 		waited <- cmd.Wait()
 	}()
 	t.Cleanup(func() {
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // It can have ended already.
-		<-done
+		select {
+		case <-done:
+			// Another process can have its id now.
+		default:
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // It can end at the same time.
+			<-done
+		}
 	})
 	return waited
 }

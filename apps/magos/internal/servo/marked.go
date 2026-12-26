@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"slices"
 	"syscall"
 	"uuid"
 )
@@ -48,6 +49,12 @@ func unmarked(pid int, mark string) bool {
 	return hasVariable(env, "HOME=") && !hasVariable(env, mark+"\x00")
 }
 
+// inGroup reports whether the process pid is in the group pgid.
+func inGroup(pid, pgid int) bool {
+	g, err := syscall.Getpgid(pid)
+	return err == nil && g == pgid
+}
+
 // sentMark reports whether the process pid with mark did not inherit it: a
 // parent below the Servo or launchd started with no mark. So does an app that
 // a command of the session sent its environment to, as zed does, and that
@@ -68,9 +75,9 @@ func sentMark(pid int, mark string) bool {
 
 // signalMarked sends sig to each group, but the group skip and the group of
 // the Servo itself, that holds a process that inherited the mark of the session
-// sid, and gives the count of these groups. It reads the mark of a process right
-// before the signal, not from a list, so a process that took the id of
-// another one gets no signal.
+// sid, and no process that started with none. It gives the count of these
+// groups. It reads the mark of a process right before the signal, not from a
+// list, so a process that took the id of another one gets no signal.
 // ponytail: one pass, so a process that starts in a new group during the pass
 // of the SIGKILL can stay; passes until one finds none would catch it.
 func signalMarked(sid uuid.UUID, skip int, sig syscall.Signal) (int, error) {
@@ -79,7 +86,7 @@ func signalMarked(sid uuid.UUID, skip int, sig syscall.Signal) (int, error) {
 		return 0, err
 	}
 	mark := sessionMark(sid)
-	groups := map[int]bool{}
+	n, groups := 0, map[int]bool{} // the groups that got the signal, and those seen
 	var errs []error
 	for _, pid := range pids {
 		if !hasVariable(processEnv(pid), mark+"\x00") || sentMark(pid, mark) {
@@ -91,12 +98,13 @@ func signalMarked(sid uuid.UUID, skip int, sig syscall.Signal) (int, error) {
 		if err != nil || pgid <= 1 || pgid == skip || pgid == syscall.Getpgrp() || groups[pgid] {
 			continue
 		}
-		// An app with no mark leads the group: its process lost its parent.
-		if unmarked(pgid, mark) {
+		groups[pgid] = true
+		if slices.ContainsFunc(pids, func(p int) bool { return inGroup(p, pgid) && unmarked(p, mark) }) {
+			// An app can be in the group: its process lost its parent.
 			continue
 		}
-		groups[pgid] = true
+		n++
 		errs = append(errs, signalGroup(pgid, sig))
 	}
-	return len(groups), errors.Join(errs...)
+	return n, errors.Join(errs...)
 }
