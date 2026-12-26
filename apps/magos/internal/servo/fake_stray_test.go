@@ -24,6 +24,9 @@ import (
 //     app gives its shells the environment that a command of a session sent.
 //   - orphans starts a stray in the mode stubborn in its own group, with the
 //     variable of its last argument and no parent, and ignores SIGTERM.
+//   - drops starts a stray in the mode piped in its own group, with HOME and
+//     no mark, as brew and the servers of the MCP SDK start, and ignores
+//     SIGTERM.
 //   - signals sends SIGKILL to the processes of the session of its last
 //     argument, and exits with 0 when it lives on.
 func strayMain(mode string) int {
@@ -32,6 +35,13 @@ func strayMain(mode string) int {
 		fmt.Println()
 		_, _ = io.Copy(io.Discard, os.Stdin) // An error ends it too.
 		return 0
+	case "drops":
+		child := exec.Command(os.Args[0])
+		child.Env = []string{"HOME=/", "MAGOS_FAKE_STRAY=piped"}
+		if _, err := child.StdinPipe(); err != nil || startReady(child) != nil {
+			return 1
+		}
+		mode = "stubborn"
 	case "orphans":
 		child := exec.Command("/bin/bash", "-c", `"$0" & true`, os.Args[0])
 		child.Env = append(os.Environ(), "MAGOS_FAKE_STRAY=stubborn", os.Args[len(os.Args)-1])

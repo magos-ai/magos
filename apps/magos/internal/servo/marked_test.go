@@ -133,6 +133,22 @@ func TestSignalMarkedSparesTheGroupOfAnApp(t *testing.T) {
 	}
 }
 
+// A child of the session that dropped the mark spares nothing: its parent has
+// the mark.
+func TestSignalMarkedWithAChildThatDropsTheMark(t *testing.T) {
+	sid := uuid.NewV7()
+	waited := markedStray(t, "drops", sid)
+	n, err := signalMarked(sid, 0, syscall.SIGKILL)
+	require.NoError(t, err)
+	assert.Equal(t, 1, n, "the groups that got the signal")
+	select {
+	case err = <-waited:
+		require.Error(t, err, "SIGKILL ended the process")
+	case <-time.After(waitLimit):
+		require.FailNow(t, "the process still runs")
+	}
+}
+
 func TestHasVariable(t *testing.T) {
 	for _, tc := range []struct {
 		name string

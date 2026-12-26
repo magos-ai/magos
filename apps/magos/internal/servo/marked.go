@@ -13,13 +13,13 @@ import (
 // identifier of an app that it opens, or removes it. So each process of a
 // harness session inherits the mark, but not an app that the session opened
 // with open, in which the person can work, nor a process from that app, but
-// for the environment that a command sends to an app (sentMark).
+// for the environment that a command sends to an app (inherited).
 const markVariable = "__CFBundleIdentifier"
 
 // sessionMark gives the variable with the mark of the harness session sid.
 func sessionMark(sid uuid.UUID) string { return markVariable + "=magos.session." + sid.String() }
 
-// maxParents is how many parents of a process sentMark reads: a debugger that
+// maxParents is how many parents of a process parentsOf gives: a debugger that
 // attaches to a parent of its own makes the parents a circle.
 const maxParents = 64
 
@@ -42,6 +42,9 @@ func hasVariable(env []byte, v string) bool {
 	return bytes.HasPrefix(env, []byte(v)) || bytes.Contains(env, []byte("\x00"+v))
 }
 
+// marked reports whether the process pid started with mark.
+func marked(pid int, mark string) bool { return hasVariable(processEnv(pid), mark+"\x00") }
+
 // unmarked reports whether the process pid started with no mark. A process
 // whose environment the system hides, with no HOME, tells nothing.
 func unmarked(pid int, mark string) bool {
@@ -49,33 +52,39 @@ func unmarked(pid int, mark string) bool {
 	return hasVariable(env, "HOME=") && !hasVariable(env, mark+"\x00")
 }
 
-// inGroup reports whether the process pid is in the group pgid.
-func inGroup(pid, pgid int) bool {
-	g, err := syscall.Getpgid(pid)
-	return err == nil && g == pgid
+// parentsOf gives the parents of the process pid, up to the Servo or launchd.
+func parentsOf(pid int) []int {
+	var parents []int
+	for range maxParents {
+		pid = parentOf(pid)
+		if pid <= 1 || pid == os.Getpid() {
+			break
+		}
+		parents = append(parents, pid)
+	}
+	return parents
 }
 
-// sentMark reports whether the process pid with mark did not inherit it: a
-// parent below the Servo or launchd started with no mark. So does an app that
-// a command of the session sent its environment to, as zed does, and that
-// gives it to its shells, in which the person works.
-func sentMark(pid int, mark string) bool {
-	p := pid
-	for range maxParents {
-		p = parentOf(p)
-		if p <= 1 || p == os.Getpid() {
-			return false
-		}
-		if unmarked(p, mark) {
-			return true
-		}
-	}
-	return false
+// inherited reports whether the process pid with mark got it from its parents:
+// none of them started with no mark. An app that a command of the session sent
+// its environment to, as zed does, gives the mark to its shells, in which the
+// person works, but has none.
+func inherited(pid int, mark string) bool {
+	return !slices.ContainsFunc(parentsOf(pid), func(p int) bool { return unmarked(p, mark) })
+}
+
+// foreign reports whether the process pid is in the group pgid and not of the
+// session: it started with no mark, and so did its parents. A process whose
+// parent has the mark dropped it, as brew and the servers of the MCP SDK do.
+func foreign(pid, pgid int, mark string) bool {
+	g, err := syscall.Getpgid(pid)
+	return err == nil && g == pgid && unmarked(pid, mark) &&
+		!slices.ContainsFunc(parentsOf(pid), func(p int) bool { return marked(p, mark) })
 }
 
 // signalMarked sends sig to each group, but the group skip and the group of
 // the Servo itself, that holds a process that inherited the mark of the session
-// sid, and no process that started with none. It gives the count of these
+// sid, and no foreign process. It gives the count of these
 // groups. It reads the mark of a process right before the signal, not from a
 // list, so a process that took the id of another one gets no signal.
 // ponytail: one pass, so a process that starts in a new group during the pass
@@ -89,7 +98,7 @@ func signalMarked(sid uuid.UUID, skip int, sig syscall.Signal) (int, error) {
 	n, groups := 0, map[int]bool{} // the groups that got the signal, and those seen
 	var errs []error
 	for _, pid := range pids {
-		if !hasVariable(processEnv(pid), mark+"\x00") || sentMark(pid, mark) {
+		if !marked(pid, mark) || !inherited(pid, mark) {
 			continue
 		}
 		pgid, err := syscall.Getpgid(pid)
@@ -99,7 +108,7 @@ func signalMarked(sid uuid.UUID, skip int, sig syscall.Signal) (int, error) {
 			continue
 		}
 		groups[pgid] = true
-		if slices.ContainsFunc(pids, func(p int) bool { return inGroup(p, pgid) && unmarked(p, mark) }) {
+		if slices.ContainsFunc(pids, func(p int) bool { return foreign(p, pgid, mark) }) {
 			// An app can be in the group: its process lost its parent.
 			continue
 		}

@@ -222,7 +222,8 @@ Servo.
   `termWait` (1 s) later. That is the group of the recorded process, when
   a process with that id has the recorded start time, and each group that
   holds a process that inherited the mark of the session, but the group
-  of the Servo (ADR 0012). The
+  of the Servo and a group with a process from outside the session
+  (ADR 0012). The
   old groups are no children of this Servo, so the Servo checks with
   signal 0 until they are gone. When one is still there
   `termWait` after its SIGKILL, the Servo logs a `[WARN]` with the
