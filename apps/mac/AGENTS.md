@@ -121,8 +121,13 @@ These skills are for Swift work in this repository.
 them into each checkout and worktree, as `apps/mac/README.md` tells.
 Claude Code loads them when it first reads or edits a file in a Swift
 folder (a folder with a `Package.swift` or an `.xcodeproj`), and Codex
-in each session. With the skills of two folders loaded, Claude Code
-names each one with its folder, as `apps/mac:xctrace`. The hooks in
+in each session. With the skills of one folder loaded, the name of a
+skill is plain, as `xctrace`. With those of two folders, Claude Code
+names each one with the path of its folder from the start folder of the
+session: `apps/mac:xctrace`, and for a worktree in a session that
+started at the root of the clone,
+`.claude/worktrees/<name>/apps/mac:xctrace`. Take the name from the list
+of the skills in the session. The hooks in
 `.claude/settings.json` run the script of the local `origin/main`, as
 the last `git fetch` left it, not the one of the branch. The script
 takes each of the three skills from GitHub at one commit, which was

@@ -8,6 +8,12 @@ extension Workspace {
     agent ?? Agent(id: id, name: name, main: true, color: nil, detail: nil)
   }
 
+  /// The project of an agent; nil for the main agent of the workspace, and
+  /// for an agent that the workspace does not hold.
+  func project(of agent: UUID) -> Project? {
+    projects.first { $0.allAgents.contains { $0.id == agent } }
+  }
+
   /// The slot of an agent's look: 0 for the main agent, then the agents of
   /// the projects in the order of the welcome; nil for an agent of no
   /// project of this workspace.

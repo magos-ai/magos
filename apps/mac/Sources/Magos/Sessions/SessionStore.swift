@@ -26,6 +26,9 @@ final class SessionStore {
   private(set) var chosenTaskDays: Int?
   /// Why the core refused the last choice.
   private(set) var keepRefusal: String?
+  /// Why the core refused the last pause of a task, or the last way on, by the
+  /// task's id.
+  private(set) var taskRefusals: [UUID: String] = [:]
   /// A session that the tray or a notification asks the window to open,
   /// once: the window takes it and sets it back to nil.
   var request: UUID?
@@ -105,6 +108,32 @@ final class SessionStore {
       // A later choice can wait for its own result.
       if chosenTaskDays == days {
         chosenTaskDays = nil
+      }
+    }
+  }
+
+  /// Pauses a task: nothing of it runs, and everything stays (PDR 0029). The
+  /// entries of the core change its state.
+  @discardableResult
+  func pause(_ task: UUID) -> Task<Void, Never> {
+    let id = UUID()
+    return change(task, .pauseTask(PauseTask(id: id, task: task)), id)
+  }
+
+  /// Lets a paused task go on in the same sessions.
+  @discardableResult
+  func goOn(_ task: UUID) -> Task<Void, Never> {
+    let id = UUID()
+    return change(task, .continueTask(ContinueTask(id: id, task: task)), id)
+  }
+
+  private func change(_ task: UUID, _ message: Message, _ id: UUID) -> Task<Void, Never> {
+    taskRefusals[task] = nil
+    return Task {
+      let result = await send(message, id)
+      switch result.outcome {
+      case .done, .alreadyDone: taskRefusals[task] = nil
+      default: taskRefusals[task] = result.reason ?? "The core did not change the task."
       }
     }
   }

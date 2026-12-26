@@ -110,3 +110,18 @@ private func only(_ steps: Session...) throws -> TaskSummary {
   let summary = try only(step(.working, at: -5), step(.done, first: true, endedAt: 1))
   #expect(summary.steps[0].id == task)
 }
+
+@Test func thePauseIsOfferedOnlyWhereTheCoreTakesIt() throws {
+  let offers = { (steps: [Session]) in
+    let task = taskSummaries(steps)[0]
+    return [task.canPause, task.canContinue]
+  }
+  #expect(offers([step(.working, first: true)]) == [true, false])
+  #expect(offers([step(.done, first: true, endedAt: 1)]) == [false, false])
+  #expect(offers([step(.waiting, first: true, paused: true, taskPaused: true)]) == [false, true])
+  let woken = [step(.working, first: true, taskPaused: true), step(.waiting, paused: true)]
+  #expect(offers(woken) == [true, true], "a message woke a step")
+  var old = step(.working, first: true)
+  old.task = nil
+  #expect(offers([old]) == [false, false], "the task is from an older build")
+}

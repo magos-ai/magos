@@ -54,8 +54,9 @@ piece by piece; an earlier private prototype is its reference.
   of a rail, the main agent and the projects of the open workspace on
   the rail, and the agents of a project as tabs. The tasks of the open
   agent are in an inspector, the finished ones for the days of a
-  setting. The menu bar shows the open tasks, and each question of an
-  agent gives a notification.
+  setting, and a page lists all of them and filters them by name. The
+  menu bar shows the open tasks, and each question of an agent gives a
+  notification.
 - The settings page of a main agent connects repositories and
   organizations to its workspace or project, with suggestions from the
   person's own `gh`. It also adds a skill or a plugin from its git link,

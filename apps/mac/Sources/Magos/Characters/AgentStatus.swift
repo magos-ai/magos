@@ -46,7 +46,7 @@ struct AgentStatus: Equatable {
       state: failed ? .failed : .idle,
       caption: last.status == .failed ? "Failed" : last.status == .lost ? "Lost" : "Free",
       line: displayTitle(last),
-      ended: last.endedAt.map { Date(timeIntervalSince1970: Double($0) / 1000) })
+      ended: last.endedAt.map(Date.init(ms:)))
   }
 }
 

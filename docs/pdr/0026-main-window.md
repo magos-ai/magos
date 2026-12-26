@@ -6,6 +6,7 @@
 
 ## Updates
 
+- 2026-12-26 #106: Decision, Options considered and Links. Was: "its last row, "Show All Finished Tasks", the older ones, until the list page (#106).", "The list page holds one field and filters by kind: All, Topics, Tasks, Screens, Closed. Typing filters the list at once, by name and by text." and "Whether the page of a project's main agent finds those of each agent of its project is open in #106."
 - 2026-12-26 #50: Decision. Was: "A topic, a task, a screen, the list page and the settings page open inside the agent's tab".
 - 2026-12-25 #151: Decision. Was: "In M1 the panel holds Chat and Tasks, the agent's sessions."
 - 2026-12-18 #94: Decision, Rests on and Options considered. Was: "The pictures, the controls, the rail, the tabs, the toolbar, the panel, the sheets, the tray and the Settings window keep the size of macOS; a symbol inside a line of text scales with it."
@@ -62,8 +63,8 @@ The window follows Safari. Left to right:
   Settings and Tasks. Tasks shows the open tasks of the agent always:
   those that wait for the person, those that failed, those that work,
   then the paused ones. Under them, Finished shows the finished tasks for
-  the days of the setting (PDR 0029), and its last row, "Show All
-  Finished Tasks", the older ones, until the list page (#106).
+  the days of the setting (PDR 0029). The last row, "All tasks · 57 ›",
+  opens the list page, which holds the older ones too.
 
 An agent shows as its character's flame, or as its initials by the
 setting Agent icons in the pane Appearance of Settings (⌘,). The same
@@ -100,14 +101,20 @@ the title opens its settings page:
 - A screen has a field under it that changes it in words; the agent's
   answer stands above the field.
 - The list page holds one field and filters by kind: All, Topics,
-  Tasks, Screens, Closed. Typing filters the list at once, by name and
-  by text. Enter sends the text to the agent, which answers across
-  kinds: topics, a screen, a task. The page finds what its agent
-  holds: a project agent's own topics, tasks and screens, and for the
-  main agent of a workspace those of the whole workspace. Whether the
-  page of a project's main agent finds those of each agent of its
-  project is open in #106. It reads no other
-  workspace.
+  Tasks, Screens, Closed. Typing filters the list at once, by name, and
+  from #180 by text. Enter sends the text to the agent, which answers
+  across kinds: topics, a screen, a task (#181). The page finds what its
+  agent holds: a project agent's own topics, tasks and screens, for the
+  main agent of a project those of each agent of the project, and for
+  the main agent of a workspace those of the whole workspace. It reads
+  no other workspace. In M1 it holds tasks, with the filters All and
+  Closed, and the filter by name.
+- A row of the list page says what the person needs to pick a task: the
+  symbol and the words of its state, the question that it waits with or
+  its last action, its date, and its agent with a dot in the agent's
+  colour. The open tasks come first, then the closed ones by month. The
+  commands of a task, as its pause, are in the context menu of the row
+  and in a ⋯ menu that shows under the pointer.
 
 No search field stands in the toolbar, anywhere.
 
@@ -206,6 +213,16 @@ The chat of #15 is built, and the owner walks the window with it.
 
 ## Options considered
 
+- The search by text on the list page in M1: put off on 2026-12-26 (#106)
+  to #180, because the page of a task shows no talk until #15, so a quote
+  leads nowhere.
+- The older tasks in the panel, with no page in M1: dropped on 2026-12-26
+  (#106). About 45 tasks unfold into the narrow panel after a month.
+- A ⋯ button that always shows on each row of the list page: dropped on
+  2026-12-26 (#106), as 700 of them are noise.
+- The flame of the agent on each row of the list page: dropped on
+  2026-12-26 (#106) for a dot in its colour. Each flame is a live view of
+  its own (ADR 0016).
 - A zoom of the whole window, as Slack's and Chrome's: dropped on
   2026-12-18 (#137) for the text of the content, as Messages and Mail.
   The toolbar and the window buttons keep their size in any case.
@@ -269,4 +286,4 @@ The chat of #15 is built, and the owner walks the window with it.
 
 PDR 0003, PDR 0008, PDR 0010, PDR 0013, PDR 0017, PDR 0023, PDR 0024,
 PDR 0025, PDR 0029, #15, #63, #81, #103, #104, #105, #106, #107, #108, #109,
-#112, #115, #136, #137, #151
+#112, #115, #136, #137, #151, #180, #181, #182

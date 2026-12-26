@@ -105,8 +105,8 @@ and in the centre (ADR 0013).
     the core and the Servo. `Helper.swift` registers them.
     `Window/MainView.swift` holds the frame of the window: the rail,
     the tab row (`AgentTabs.swift`), the centre (`AgentPane.swift`)
-    over a page stack for each agent, and the inspector
-    (`AgentInspector.swift`). `WindowPlaces.swift` keeps where the
+    over a page stack for each agent, the list page of an agent
+    (`ListPage.swift`), and the inspector (`AgentInspector.swift`). `WindowPlaces.swift` keeps where the
     window is: the open workspace, the rail item and the tab of each,
     and the page stacks. `Window/RunnersButton.swift` is the runners
     button, which the rail draws. `Workspaces/` holds the rail with its
@@ -141,9 +141,11 @@ and in the centre (ADR 0013).
     (`ThemeManifest.swift`), and the state of an agent,
     made from its sessions (`AgentStatus.swift`). `Sessions/` holds
     `SessionStore.swift`, the state of the sessions and of the Servos
-    online that the views, the badge and `Notifier.swift` read, and the
-    list and the row of a task in the inspector (`TaskList.swift`,
-    `TaskRow.swift`). `CoreLink.swift` is its one connection to the
+    online that the views, the badge and `Notifier.swift` read, and
+    which sends the pause of a task; the order, the filter and the
+    groups of the tasks (`TaskList.swift`); the words of a task
+    (`SessionDisplay.swift`); and its row in the inspector
+    (`TaskRow.swift`). `CoreLink.swift` is its one connection to the
     core, and it gives the answer of an inspection to the library. `Notices.swift` decides which questions `Notifier.swift` posts
     and takes away, apart from the calls to macOS, so that `Tests/` can
     test it. It depends on

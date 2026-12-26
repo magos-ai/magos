@@ -208,6 +208,8 @@ final class WindowPlaces {
 enum Page: Hashable {
   /// It holds the id of the task.
   case task(UUID)
+  /// The list page: all tasks that the agent holds.
+  case list
   /// The settings of a main agent: the connections of its workspace or its
   /// project.
   case settings

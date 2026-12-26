@@ -138,6 +138,19 @@ final class WindowPlacesTests {
     #expect(places.stacks[dev.id] == [])
   }
 
+  /// A task opened from the list page goes back to it, and a second click
+  /// on the tab goes to the chat.
+  @Test func backFromATaskOfTheListPageShowsTheList() {
+    workspaces.replace([work])
+    places.choose(.workspace(work.id))
+    places.choose(.project(shop.id), in: work)
+    places[path: shopMain.id] = [.list, .task(UUID())]
+    places.back(for: shopMain.id)
+    #expect(places[path: shopMain.id] == [.list])
+    places.choose(shopMain, in: shop)
+    #expect(places[path: shopMain.id] == [])
+  }
+
   /// A second click on the open tile or tab goes back to the agent's chat.
   @Test func aSecondChoiceOfTheOpenTabOrTileEmptiesItsStack() {
     workspaces.replace([work])

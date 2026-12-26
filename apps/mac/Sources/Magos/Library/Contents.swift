@@ -77,7 +77,7 @@ func otherLine(_ answer: Inspected) -> String? {
 }
 
 private func fileRow(_ file: ExtensionFile) -> ContentsRow {
-  var tag = file.size.formatted(.byteCount(style: .file))
+  var tag = file.size.formatted(.byteCount(style: .file).locale(.app()))
   if file.executable {
     tag += " · program"
   }

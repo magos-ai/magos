@@ -1,3 +1,4 @@
+import Foundation
 import MagosProtocol
 
 /// The title of a session, or its harness when the prompt had no text.
@@ -32,4 +33,50 @@ func stateTitle(_ task: TaskSummary) -> String {
     return "\(step) · \(words)"
   }
   return words.prefix(1).uppercased() + words.dropFirst()
+}
+
+/// What a task does now or how it went, in the words after its state: the
+/// question that waits for the person, else the last action of the step that
+/// works; for a closed one, its steps when it had several, and the time from
+/// its start to its end.
+func detailWords(_ task: TaskSummary) -> String? {
+  if let end = task.endedAt {
+    let took = Duration.milliseconds(max(1000, end - task.steps[0].startedAt))
+    let time = took.formatted(
+      .units(
+        allowed: [.days, .hours, .minutes, .seconds], width: .wide, maximumUnitCount: 1,
+        fractionalPart: .hide(rounded: .down)
+      ).locale(.app()))
+    return (task.steps.count > 1 ? "\(task.steps.count) steps · " : "") + "took \(time)"
+  }
+  switch task.state {
+  case .status(.waiting):
+    return task.steps.first { $0.waits && !$0.questions.isEmpty }?.questions[0].text
+  case .status(.working): return task.steps.last(where: \.works)?.lastStep
+  default: return nil
+  }
+}
+
+/// The day when a closed task ended; its year stands in the header of its
+/// month. For an open one, "since" and the day when it started, with the year
+/// when that is not the year of `now`.
+func dateWords(_ task: TaskSummary, now: Date = .now) -> String {
+  let day = Date.FormatStyle.dateTime.day().month(.abbreviated).locale(.app())
+  if let end = task.endedAt { return Date(ms: end).formatted(day) }
+  let start = Date(ms: task.steps[0].startedAt)
+  let thisYear = Calendar.current.isDate(start, equalTo: now, toGranularity: .year)
+  return "since \(start.formatted(thisYear ? day : day.year()))"
+}
+
+extension Locale {
+  /// The language of the app, English, with the region of the Mac: the words of
+  /// a date match the words around it, and its order is the one of the region.
+  static func app(on mac: Locale = .current) -> Locale {
+    Locale(languageCode: .english, languageRegion: mac.region)
+  }
+}
+
+extension Date {
+  /// A time of the protocol, in milliseconds since the Unix epoch.
+  init(ms: Int) { self.init(timeIntervalSince1970: Double(ms) / 1000) }
 }

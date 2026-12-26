@@ -38,6 +38,14 @@ public struct TaskSummary: Identifiable, Equatable, Sendable {
     isOpen ? nil : steps.compactMap(\.endedAt).max()
   }
 
+  /// True when the core can pause the task. A session of an older build names
+  /// no task, and the core refuses its pause.
+  public var canPause: Bool { isOpen && state != .paused && steps[0].task != nil }
+
+  /// True when a paused task can go on. A message can wake a step of it: then
+  /// the task can also be paused again.
+  public var canContinue: Bool { isPaused && steps[0].task != nil }
+
   private var isPaused: Bool { steps[0].taskPaused == true }
 }
 
