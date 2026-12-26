@@ -35,7 +35,8 @@ func startLeader(t *testing.T, argv ...string) (*exec.Cmd, <-chan error) {
 }
 
 // waitedFor waits for the started cmd, and gives a channel that gets the
-// error of the wait. The process ends with the test.
+// error of the wait. The process, the leader of its group, ends with the
+// test, and so does its group.
 func waitedFor(t *testing.T, cmd *exec.Cmd) <-chan error {
 	t.Helper()
 	waited, done := make(chan error, 1), make(chan struct{})
@@ -44,7 +45,7 @@ func waitedFor(t *testing.T, cmd *exec.Cmd) <-chan error {
 		waited <- cmd.Wait()
 	}()
 	t.Cleanup(func() {
-		_ = cmd.Process.Kill() // It can have ended already.
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // It can have ended already.
 		<-done
 	})
 	return waited

@@ -3,6 +3,7 @@ package servo
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -100,6 +101,52 @@ func TestSignalMarkedSparesAShellOfAnApp(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, n, "the groups that got the signal")
 	assert.Empty(t, waited, "the app ended with its shell")
+}
+
+// A process with the mark that lost its parent can still be in the group of
+// the app that started it: the app has no mark, so its group lives.
+func TestSignalMarkedSparesTheGroupOfAnApp(t *testing.T) {
+	sid := uuid.NewV7()
+	app, err := strayCommand("orphans", sessionMark(sid))
+	require.NoError(t, err)
+	require.NoError(t, startReady(app))
+	waited := waitedFor(t, app)
+	n, err := signalMarked(sid, 0, syscall.SIGKILL)
+	require.NoError(t, err)
+	assert.Zero(t, n, "the groups that got the signal")
+	require.NoError(t, syscall.Kill(app.Process.Pid, 0), "the app lives")
+	assert.Empty(t, waited, "the app ended")
+}
+
+func TestHasVariable(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		env  string
+		want bool
+	}{
+		{"the first variable", "MARK=a\x00B=b\x00", true},
+		{"a later variable", "B=b\x00MARK=a\x00", true},
+		{"a longer name", "B=b\x00XMARK=a\x00", false},
+		{"a longer value", "B=b\x00MARK=ab\x00", false},
+		{"no environment", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, hasVariable([]byte(tc.env), "MARK=a\x00"))
+		})
+	}
+}
+
+// The name of a program can hold spaces and parentheses, which Linux writes
+// before the parent.
+func TestParentOf(t *testing.T) {
+	cmd, err := strayCommand("stubborn")
+	require.NoError(t, err)
+	link := filepath.Join(t.TempDir(), "x) y (z")
+	require.NoError(t, os.Symlink(cmd.Path, link))
+	cmd.Path = link
+	require.NoError(t, startReady(cmd))
+	waitedFor(t, cmd)
+	assert.Equal(t, os.Getpid(), parentOf(cmd.Process.Pid))
 }
 
 // withoutMark gives env with no __CFBundleIdentifier, as open gives it to an

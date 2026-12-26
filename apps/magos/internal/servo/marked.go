@@ -41,11 +41,17 @@ func hasVariable(env []byte, v string) bool {
 	return bytes.HasPrefix(env, []byte(v)) || bytes.Contains(env, []byte("\x00"+v))
 }
 
+// unmarked reports whether the process pid started with no mark. A process
+// whose environment the system hides, with no HOME, tells nothing.
+func unmarked(pid int, mark string) bool {
+	env := processEnv(pid)
+	return hasVariable(env, "HOME=") && !hasVariable(env, mark+"\x00")
+}
+
 // sentMark reports whether the process pid with mark did not inherit it: a
 // parent below the Servo or launchd started with no mark. So does an app that
 // a command of the session sent its environment to, as zed does, and that
-// gives it to its shells, in which the person works. A parent whose
-// environment the system hides, with no HOME, tells nothing.
+// gives it to its shells, in which the person works.
 func sentMark(pid int, mark string) bool {
 	p := pid
 	for range maxParents {
@@ -53,7 +59,7 @@ func sentMark(pid int, mark string) bool {
 		if p <= 1 || p == os.Getpid() {
 			return false
 		}
-		if env := processEnv(p); hasVariable(env, "HOME=") && !hasVariable(env, mark+"\x00") {
+		if unmarked(p, mark) {
 			return true
 		}
 	}
@@ -83,6 +89,10 @@ func signalMarked(sid uuid.UUID, skip int, sig syscall.Signal) (int, error) {
 		// A process that ended has no group. A signal to the group 1 would go
 		// to each process of the user.
 		if err != nil || pgid <= 1 || pgid == skip || pgid == syscall.Getpgrp() || groups[pgid] {
+			continue
+		}
+		// An app with no mark leads the group: its process lost its parent.
+		if unmarked(pgid, mark) {
 			continue
 		}
 		groups[pgid] = true

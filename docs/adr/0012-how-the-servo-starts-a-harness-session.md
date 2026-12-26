@@ -251,7 +251,8 @@ We will start each harness session this way.
   an app with none. Measured in #129 for both. A command can also send
   its environment to an app that runs already, as `zed` does, and the app
   gives it to its shells: a process with the mark whose parent started
-  with none gets no signal (`sentMark`). So does a process that a
+  with none gets no signal (`sentMark`), nor does a group whose leader
+  started with none. So does a process that a
   daemon from outside the session started for it, as `pm2`.
   A stop while the session waits for the person after a turn ends it as
   done; any other stop ends it as cancelled. A process that ends with
@@ -391,7 +392,8 @@ access (ADR 0009). macOS hides the environment of its own programs, as
 `/bin/sh` and `/bin/sleep`, and of a program signed with the flag
 `restrict`, as Google Chrome, so such a program that is alone in its
 group, outside the group of the harness, can stay after its session, and
-so can a process that drops the mark. On Linux an app of the person
+so can a process that drops the mark, or that writes its title over its
+environment. On Linux an app of the person
 that the session opened ends with it, as nothing removes the mark. A process
 that such an app as Zed detached with the mark ends with the session, as
 no parent tells it. Below `systemd --user` on Linux, a process that lost
@@ -443,7 +445,8 @@ the clone; `TestClaudeResumeArgs`, `TestCodexResumeRequests` and
 `TestKillOldKillsOnlyItsProcess` check the resume and the stop of an
 old harness; `TestSignalMarked`, `TestSignalMarkedSparesTheServo`,
 `TestSignalMarkedSparesAnOpenedApp`,
-`TestSignalMarkedSparesAShellOfAnApp`, `TestSignalMarkedBelowAShell`,
+`TestSignalMarkedSparesAShellOfAnApp`,
+`TestSignalMarkedSparesTheGroupOfAnApp`, `TestSignalMarkedBelowAShell`,
 `TestClaudeEndsItsStraysWhenItEnds` and
 `TestKillOldStopsTheStraysOfAnEndedHarness` check the stop of the
 processes by their mark; `TestRunCommand` and `TestRunCommandEnd` check
