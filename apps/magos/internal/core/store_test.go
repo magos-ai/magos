@@ -452,32 +452,12 @@ func TestVersionThreeGetsMainAgents(t *testing.T) {
 }
 
 func TestVersionFourKeepsAgentsWithNoLook(t *testing.T) {
-	dir := t.TempDir()
-	db, err := sql.Open("sqlite", filepath.Join(dir, "core.db"))
-	require.NoError(t, err)
-	qs := make([]string, 0, 8)
-	for _, f := range []string{"0001_log.sql", "0002_workspaces.sql", "0003_workspace_look.sql"} {
-		text, rerr := migrationFiles.ReadFile("migrations/" + f)
-		require.NoError(t, rerr)
-		qs = append(qs, string(text))
-	}
 	w, p := uuid.NewV7(), uuid.NewV7()
-	qs = append(qs,
-		`INSERT INTO core (id) VALUES ('`+uuid.NewV7().String()+`')`,
+	s := openVersion(t, 4,
 		`INSERT INTO workspaces (id, name) VALUES ('`+w.String()+`', 'old')`,
-		`INSERT INTO projects (id, workspace, name) VALUES ('`+p.String()+`', '`+w.String()+`', 'proj')`)
-	agents, err := migrationFiles.ReadFile("migrations/0004_agents.sql")
-	require.NoError(t, err)
-	qs = append(qs, string(agents), `PRAGMA user_version = 4`)
-	for _, q := range qs {
-		_, err = db.Exec(q)
-		require.NoError(t, err, q)
-	}
-	db.Close()
-
-	s, err := openStore(dir)
-	require.NoError(t, err)
-	defer s.Close()
+		`INSERT INTO projects (id, workspace, name) VALUES ('`+p.String()+`', '`+w.String()+`', 'proj')`,
+		`INSERT INTO agents (id, workspace, name, main) VALUES ('`+w.String()+`', '`+w.String()+`', 'old', 1)`,
+		`INSERT INTO agents (id, project, name, main) VALUES ('`+p.String()+`', '`+p.String()+`', 'proj', 1)`)
 	ws, err := s.workspaces()
 	require.NoError(t, err)
 	require.Len(t, ws, 1, "workspaces")
@@ -587,9 +567,11 @@ func TestSchemaRefusesBadRows(t *testing.T) {
 		{"extensions", "ref", []any{long(256)}},
 		{"extensions", "kind", []any{"theme"}},
 	} {
-		for _, v := range tc.values {
-			_, err := s.db.Exec(`UPDATE `+tc.table+` SET `+tc.column+` = ?`, v)
-			assert.Regexp(t, `(NOT NULL|CHECK) constraint failed`, err, "%s.%s = %.20v", tc.table, tc.column, v)
-		}
+		t.Run("a bad "+tc.column+" of "+tc.table, func(t *testing.T) {
+			for _, v := range tc.values {
+				_, err := s.db.Exec(`UPDATE `+tc.table+` SET `+tc.column+` = ?`, v)
+				assert.Regexp(t, `(NOT NULL|CHECK) constraint failed`, err, "%.20v", v)
+			}
+		})
 	}
 }

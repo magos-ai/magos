@@ -61,7 +61,8 @@ We will use these libraries in the module `apps/magos`, each added with
   module graph already, so a direct require adds no new module.
 - `github.com/jmoiron/sqlx` runs the plain SQL of the store of the core
   and reads its rows into structs (ADR 0005). The store of the Servo
-  stays on `database/sql`.
+  stays on `database/sql` until #167 moves it: #126 was about the core
+  only, and new store code uses sqlx.
 - `github.com/stretchr/testify` in the tests: `require` where a failure
   ends the test, `assert` for values.
 - `github.com/matryer/moq`, a tool of the module, added with

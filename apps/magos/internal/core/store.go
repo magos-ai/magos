@@ -172,9 +172,9 @@ func insertEntry(tx *sql.Tx, e protocol.LogEntry, servoSeq int64) (protocol.LogE
 	if servoSeq > 0 {
 		seqArg = servoSeq
 	}
-	res, err := tx.Exec(`INSERT OR IGNORE INTO log
+	res, err := tx.Exec(`INSERT INTO log
 		(at, servo, session, kind, body, servo_seq, command, question)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
 		e.At, e.Servo, e.Session, kind, string(body),
 		seqArg, command, question)
 	if err != nil {
