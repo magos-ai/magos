@@ -113,8 +113,8 @@ October 2026
   of a paused task; and Copy Name. A command that cannot run is left out, as
   the pause of a task from an older build. When the core refuses a pause, the
   row says why while the task is open.
-- **A click on the lit row** "All tasks" of the panel, under a task of the
-  page, goes back to the page.
+- **With the keyboard,** Tab goes from the field to the list, the arrow keys
+  choose a row and Return opens its task.
 - **No row to show:** "No tasks yet.", "No closed tasks yet." or "No task
   has “x” in its name."
 - Enter in the field does nothing, and the page draws no ↑ and no hint of
@@ -143,11 +143,11 @@ workspace it can be larger than the panel shows.
 
 - "All tasks · N ›" is the last row, under Tasks and Finished. It shows
   while the page has a task, also when the agent has none of its own.
-- The row stays lit while the page is open, also while a task that the
-  person opened from the page covers it. So the lit row follows the first
-  page of the stack, not the last. When that task has a row of its own in
-  the panel, only "All tasks" is lit. Every other stack has one page, so
-  nothing else changes.
+- What is open is lit (PDR 0026): the row while the page shows. Under a task
+  that the person opened from the page, the row of that task is lit, when the
+  panel has one. A click on "All tasks" then goes back to the page. The first
+  design kept "All tasks" lit there. The review of the build changed it: a
+  list takes no click on the row that is lit, so there was no way back by it.
 - Finished keeps the tasks of the days of the setting.
 
 ## The code

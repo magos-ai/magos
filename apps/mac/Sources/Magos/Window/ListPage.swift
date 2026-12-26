@@ -18,22 +18,29 @@ struct ListPage: View {
 
   @State private var text = ""
   @State private var closed = false
+  /// The row that the arrow keys are on.
+  @State private var selected: UUID?
   @FocusState private var typing: Bool
 
   var body: some View {
     let sections = tasks.sections(text, closed: closed)
-    List {
+    List(selection: $selected) {
       ForEach(sections) { section in
         Section {
           ForEach(section.tasks) { task in
             ListRow(task: task, owner: owners[task.id], store: store) {
-              path = [.list, .task(task.id)]
+              open(task.id)
             }
           }
         } header: {
           Text(section.title).contentFont(.title3).foregroundStyle(.contentSecondary)
         }
       }
+    }
+    .onKeyPress(.return) {
+      guard let selected else { return .ignored }
+      open(selected)
+      return .handled
     }
     .overlay {
       if sections.isEmpty {
@@ -59,6 +66,8 @@ struct ListPage: View {
     // pushes the page.
     .onAppear { Task { typing = true } }
   }
+
+  private func open(_ task: UUID) { path = [.list, .task(task)] }
 
   private var noHit: String {
     let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -88,7 +97,10 @@ private struct ListRow: View {
     HStack(spacing: 8) {
       // Not a NavigationLink: after Back, the list keeps its row selected, and
       // a second click on the same task opens nothing.
-      Button(action: open) { content.contentShape(.rect) }.buttonStyle(.plain)
+      Button(action: open) {
+        content.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+      }
+      .buttonStyle(.plain)
       RowMenu(name: name) { actions }
         .opacity(hovering ? 1 : 0)
     }
@@ -115,7 +127,7 @@ private struct ListRow: View {
           }
         }
         if task.isOpen, let refusal = store.taskRefusals[task.id] {
-          Text(refusal).contentFont().foregroundStyle(.red)
+          Text(refusal).contentFont().foregroundStyle(OnRow(.red))
         }
       }
     }
@@ -140,12 +152,12 @@ private struct ListRow: View {
   private var details: some View {
     Text("\(state)\(detailWords(task).map { " · \($0)" } ?? "")")
       .contentFont()
-      .foregroundStyle(.contentSecondary)
+      .foregroundStyle(OnRow(.contentSecondary))
       .lineLimit(2)
   }
 
   private var date: some View {
-    Text(dateWords(task)).contentFont().foregroundStyle(.contentSecondary)
+    Text(dateWords(task)).contentFont().foregroundStyle(OnRow(.contentSecondary))
   }
 
   /// A dot in the colour of the owner, and its name.
@@ -153,9 +165,9 @@ private struct ListRow: View {
     if let owner {
       HStack(alignment: .firstTextBaseline, spacing: 5) {
         if let color = owner.color {
-          Text("●").foregroundStyle(WorkspaceLook.rgb(argb(color))).accessibilityHidden(true)
+          Text("●").foregroundStyle(OnRow(WorkspaceLook.rgb(argb(color)))).accessibilityHidden(true)
         }
-        Text(owner.name).foregroundStyle(.contentSecondary).lineLimit(1)
+        Text(owner.name).foregroundStyle(OnRow(.contentSecondary)).lineLimit(1)
       }
       .contentFont()
     }
@@ -165,7 +177,7 @@ private struct ListRow: View {
   private var state: Text {
     let waits = task.state == .status(.waiting)
     return Text(stateTitle(task))
-      .foregroundStyle(waits ? AnyShapeStyle(.tint) : AnyShapeStyle(.contentSecondary))
+      .foregroundStyle(waits ? OnRow(.tint) : OnRow(.contentSecondary))
   }
 
   /// The commands of the context menu and of the ⋯ menu. One that cannot run
@@ -197,15 +209,15 @@ private struct StateSymbol: View {
   let state: TaskState
 
   var body: some View {
-    let (name, style): (String, AnyShapeStyle) =
+    let (name, style): (String, OnRow) =
       switch state {
-      case .paused: ("pause.circle", AnyShapeStyle(.contentSecondary))
-      case .status(.waiting): ("questionmark.bubble.fill", AnyShapeStyle(.tint))
+      case .paused: ("pause.circle", OnRow(.contentSecondary))
+      case .status(.waiting): ("questionmark.bubble.fill", OnRow(.tint))
       case .status(.starting), .status(.working):
-        ("ellipsis.circle", AnyShapeStyle(.contentSecondary))
-      case .status(.done): ("checkmark.circle", AnyShapeStyle(.contentSecondary))
-      case .status(.failed), .status(.lost): ("exclamationmark.triangle.fill", AnyShapeStyle(.red))
-      case .status(.cancelled): ("minus.circle", AnyShapeStyle(.contentSecondary))
+        ("ellipsis.circle", OnRow(.contentSecondary))
+      case .status(.done): ("checkmark.circle", OnRow(.contentSecondary))
+      case .status(.failed), .status(.lost): ("exclamationmark.triangle.fill", OnRow(.red))
+      case .status(.cancelled): ("minus.circle", OnRow(.contentSecondary))
       }
     Image(systemName: name)
       .contentFont(.title3)
@@ -213,5 +225,18 @@ private struct StateSymbol: View {
       .frame(minWidth: 22)
       // The state stands in words beside it.
       .accessibilityHidden(true)
+  }
+}
+
+/// A style of a row. On the accent colour of the row that the arrow keys are
+/// on, it is the primary style: a grey or the accent colour does not read
+/// there.
+private struct OnRow: ShapeStyle {
+  private let style: AnyShapeStyle
+
+  init(_ style: some ShapeStyle) { self.style = AnyShapeStyle(style) }
+
+  func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
+    environment.backgroundProminence == .increased ? AnyShapeStyle(.primary) : style
   }
 }

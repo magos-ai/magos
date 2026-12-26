@@ -22,11 +22,12 @@ struct AgentInspector: View {
     case list
   }
 
-  /// The lit row follows the first page of the stack, so "All tasks" stays
-  /// lit under a task that the list page opened. A click sets the stack.
+  /// The lit row follows the page that shows, and a click sets the stack. The
+  /// list sets the selection only on a change, so "All tasks" is not lit under
+  /// a task of its page: then a click on it goes back to the page.
   private var selection: Binding<Row?> {
     Binding {
-      switch path.first {
+      switch path.last {
       case .task(let id): return .task(id)
       case .settings: return .settings
       case .list: return .list
@@ -61,11 +62,6 @@ struct AgentInspector: View {
         Section {
           Text("All tasks · \(listed) ›")
             .accessibilityLabel("All tasks, \(listed)")
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(.rect)
-            // The list sets the selection only on a change, and this row is
-            // lit under a task of the page: a click goes back to the page.
-            .simultaneousGesture(TapGesture().onEnded { path = [.list] })
             .tag(Row.list)
         }
       }

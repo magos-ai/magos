@@ -152,6 +152,8 @@ private func list(_ tasks: [TaskSummary], keepDays: Int = 7) -> TaskList {
   #expect(detailWords(taskSummaries([spec])[0]) == "took 1 hour")
   let day = task(.done, started: 0, ended: 24 * hour - 1).steps[0]
   #expect(detailWords(taskSummaries([day])[0]) == "took 23 hours", "not 24 hours")
+  let short = task(.failed, started: 0, ended: 400).steps[0]
+  #expect(detailWords(taskSummaries([short])[0]) == "took 1 second", "not 0 seconds")
   var review = task(.failed, started: 2 * hour, ended: 50 * hour).steps[0]
   review.task = spec.id
   #expect(detailWords(taskSummaries([spec, review])[0]) == "2 steps · took 2 days")

@@ -41,7 +41,7 @@ func stateTitle(_ task: TaskSummary) -> String {
 /// its start to its end.
 func detailWords(_ task: TaskSummary) -> String? {
   if let end = task.endedAt {
-    let took = Duration.milliseconds(max(0, end - task.steps[0].startedAt))
+    let took = Duration.milliseconds(max(1000, end - task.steps[0].startedAt))
     let time = took.formatted(
       .units(
         allowed: [.days, .hours, .minutes, .seconds], width: .wide, maximumUnitCount: 1,

@@ -187,7 +187,7 @@ two agents of Shop, the agent of Blog, Home, and no workspace. Tests:
   a text in the field "No task has “x” in its name.", with Closed "No closed
   tasks yet.", else "No tasks yet.".
 - [ ] **Step 4:** `AgentInspector`: `Row` gets `list`; the selection reads
-  `path.first`; after both sections comes the row "All tasks · N ›" while
+  `path.last`; after both sections comes the row "All tasks · N ›" while
   `listed > 0`, with the accessibility label "All tasks, N". `showsOlder`,
   its button and `older` go.
 - [ ] **Step 5:** `MainView`: the sessions of the page are
