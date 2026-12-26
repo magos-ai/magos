@@ -104,6 +104,37 @@ func TestKillOldKillsOnlyItsProcess(t *testing.T) {
 	assert.Equal(t, 1, logs.count("[INFO] stop the old harness "), "lines of a stop in the log")
 }
 
+// killOld stops the strays of a session also when its old harness ended
+// already, or has no record: the mark in their environment tells them.
+func TestKillOldStopsTheStraysOfAnEndedHarness(t *testing.T) {
+	ended := exec.Command("true")
+	require.NoError(t, ended.Run())
+	for _, tc := range []struct {
+		name string
+		pid  int
+	}{
+		{"the harness ended", ended.Process.Pid},
+		{"no record of the harness", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logs := captureLog(t)
+			s := newTestServo(t, Config{Dir: t.TempDir()})
+			s.termWait = 200 * time.Millisecond
+			sid := uuid.NewV7()
+			_, waited := markedStray(t, "stubborn", sid)
+			s.killOld(run{start: protocol.Start{ID: uuid.NewV7(), Session: sid, Harness: "claude", Prompt: "Go."}, pid: tc.pid, since: "1"})
+			select {
+			case err := <-waited:
+				require.Error(t, err, "SIGKILL ended the stray")
+			case <-time.After(waitLimit):
+				require.FailNow(t, "the stray still runs")
+			}
+			assert.Equal(t, 1, logs.count("[INFO] stop the old processes of the session "+sid.String()), "lines of the stop in the log")
+			assert.Zero(t, logs.count("[WARN]"), "warnings in the log")
+		})
+	}
+}
+
 // The start of the Servo stops the old harness of a run before it empties
 // the trees of the sessions: a harness that writes into its tree until it
 // stops leaves nothing there, and the resume can make the tree again.

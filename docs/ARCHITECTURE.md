@@ -59,7 +59,9 @@ and in the centre (ADR 0013).
     `jsonrpc.go` is the JSON-RPC of Codex; `questions.go` holds the rules
     of the questions of both;
     `process.go` starts a harness process with the login `PATH` and
-    reads its lines; `command.go` runs a command in a process group of
+    reads its lines; `marked.go` signals the processes of a session by
+    the `MAGOS_SESSION` in their environment, which `procenv_darwin.go`
+    and `procenv_linux.go` read; `command.go` runs a command in a process group of
     its own; `folder.go` gives the folder of a session, `worktree.go`
     makes the folder of a task, `clone.go` clones its repository,
     `sweep.go` removes the folder of a finished task, `store_tasks.go`

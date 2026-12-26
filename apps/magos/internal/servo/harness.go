@@ -326,10 +326,10 @@ func (r *harnessRun) change(f func(*run) bool) {
 
 // end interrupts the turn, ends stdin after the lines before it, and reads
 // stdout up to its end, which comes when the process ends. When the process
-// has not ended after wait, end sends SIGTERM to its group, so that its
-// processes can clean up, and SIGKILL the termWait of the Servo later. Once
-// the process has ended, its group gets the signals that are left. Then end
-// waits for the process.
+// has not ended after wait, end sends SIGTERM to its processes
+// (signalSession), so that they can clean up, and SIGKILL the termWait of the
+// Servo later. Once the process has ended, the others get the signals that
+// are left. Then end waits for the process.
 func (r *harnessRun) end(lines <-chan []byte, lastErr <-chan string, wait time.Duration) {
 	r.h.interrupt(r)
 	close(r.in)
@@ -349,28 +349,28 @@ func (r *harnessRun) end(lines <-chan []byte, lastErr <-chan string, wait time.D
 	}
 }
 
-// groupStop gives the stop of the process group of r.
+// groupStop gives the stop of the processes of r (signalSession).
 func (r *harnessRun) groupStop() *groupStop {
 	return newGroupStop(r.p.kill, r.bin+" of the session "+r.sid.String(), r.s.termWait)
 }
 
-// groupStop sends the signals that end a process group: SIGTERM when its
-// timer fires, and SIGKILL termWait later.
+// groupStop sends the signals that end the groups of a session: SIGTERM when
+// its timer fires, and SIGKILL termWait later.
 type groupStop struct {
-	kill     func(syscall.Signal) error // sends a signal to the group
-	what     string                     // the group, as the log names it
+	kill     func(syscall.Signal) error // sends a signal to the groups
+	what     string                     // the groups, as the log names them
 	termWait time.Duration              // the wait between the SIGTERM and the SIGKILL
 	timer    *time.Timer
 	next     syscall.Signal // the next signal, and 0 after the SIGKILL
 }
 
-// newGroupStop gives the stop of a group whose SIGTERM is due at once: a
+// newGroupStop gives the stop of groups whose SIGTERM is due at once: a
 // caller that waits before it resets the timer.
 func newGroupStop(kill func(syscall.Signal) error, what string, termWait time.Duration) *groupStop {
 	return &groupStop{kill: kill, what: what, termWait: termWait, timer: time.NewTimer(0), next: syscall.SIGTERM}
 }
 
-// send sends the next signal to the group.
+// send sends the next signal to the groups.
 func (g *groupStop) send() {
 	if err := g.kill(g.next); err != nil {
 		log.Printf("[WARN] stop %s: %v", g.what, err)
@@ -384,8 +384,8 @@ func (g *groupStop) send() {
 }
 
 // finish sends the signals that are left, once the stdout of the harness has
-// closed, as at its end, so that no process of its group outlives it, also
-// one that holds its stderr. The group keeps its id up to the wait of the
+// closed, as at its end, so that no process of its session outlives it, also
+// one that holds its stderr. The group of the harness keeps its id up to the wait of the
 // harness, which comes after.
 // ponytail: each end of a session waits termWait, also for a group with no
 // process left; a check of the group would end it at once, but macOS and

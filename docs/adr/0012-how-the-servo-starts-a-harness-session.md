@@ -65,6 +65,19 @@
 - 2026-12-25 #151: Decision, *Every harness*. Was: "A session with no repository runs in a new folder of its own, `<servo data>/sessions/<session id>`, mode 0700. It stays after the session ends. A session with a repository runs in its clone, `<servo data>/repos/<connector>/<path>` (#37).", "A later session of the repository uses the clone as it is. The clone is disposable: when the person deletes it, the next session clones again." and no pause.
 - 2026-12-25 #151: Consequences. Was: "Two sessions of one repository share one clone until craft makes a worktree."
 - 2026-12-25 #151: Options considered. One option added: a session of a repository in the clone itself.
+- 2026-12-26 #129: Decision. Was: "Then the Servo sends SIGTERM to its
+  process group. The harness leads a session of processes of its own,
+  with no terminal, and each process that it starts is in its group,
+  unless the process makes a group of its own."
+- 2026-12-26 #129: Decision. Was: "no process that stays in the group
+  outlives its session."
+- 2026-12-26 #129: Decision. Was: "the next start of the Servo stops the
+  group of each harness that it left".
+- 2026-12-26 #129: Consequences. Was: "A child of the Bash tool, which
+  runs in a process group of its own (#24), gets no signal from the
+  Servo and can stay after its session, as a dev server that the agent
+  starts." and "A process that it started in a group of its own can
+  stay."
 
 ## Context
 
@@ -132,6 +145,14 @@ and its socket (ADR 0003).
   session from its end and the Servo from its stop
   (`TestClaudeEndsItsGroupWhenItEnds`); the person chose that the group
   of a harness ends with its session.
+- The group of the harness alone, as #130 chose: dropped in #129. Claude
+  Code starts each command of its Bash tool in an OS session of its own,
+  so a dev server that the agent starts with `nohup … &` outlived its
+  session. Measured with Claude Code 2.1.352: at a SIGTERM it ends its
+  own background tasks, and leaves such a process.
+- The processes of the OS session of the harness, or the tree of its
+  children, as #129 proposed first: dropped. Such a process is in
+  another OS session, and its parent is launchd.
 - The children of the login profile left running: dropped, as each one
   outlives the read for as long as it runs
   (`TestLoginPathEndsAChildOfTheProfile`).
@@ -206,9 +227,13 @@ We will start each harness session this way.
   folder, so a session does not reach the live core by mistake (#13).
 - A stop interrupts the turn, closes stdin, and waits for the process
   to end, at most 10 s, or 5 s when the Servo stops. Then the Servo
-  sends SIGTERM to its process group. The harness leads a session of
-  processes of its own, with no terminal, and each process that it
-  starts is in its group, unless the process makes a group of its own.
+  sends SIGTERM to its process group, and to each other group that holds
+  a process with `MAGOS_SESSION=<session id>` in its environment. The
+  harness leads a session of processes of its own, with no terminal. A
+  process that it starts in another group or OS session inherits the
+  variable. The Servo reads it from `sysctl kern.procargs2` on macOS and
+  `/proc/<pid>/environ` on Linux, right before the signal, so a process
+  that took the id of another one gets none (`marked.go`).
   A stop while the session waits for the person after a turn ends it as
   done; any other stop ends it as cancelled. A process that ends with
   no stop ends the session as failed, with its code and the last line
@@ -218,14 +243,16 @@ We will start each harness session this way.
   Claude Code and Codex do at a SIGTERM: when the Servo stops, the
   session emits nothing, and its run resumes at the next start
   (ADR 0018). Once the stdout of the harness closes, as at its end by a
-  stop or by itself, its group gets SIGTERM, when none went out, and
-  SIGKILL 1 s after the SIGTERM, so that its processes can clean up: no
-  process that stays in the group outlives its session.
+  stop or by itself, these groups get SIGTERM, when none went out, and
+  SIGKILL 1 s after the SIGTERM, so that their processes can clean up.
+  This ends a shared daemon too that a session started first, as
+  `gpg-agent`: the owner chose it.
 - A pause ends the harness as a stop of the Servo does, with no event,
   and the run goes on later as after a restart (ADR 0019).
 - When the Servo dies with no stop, the next start of the Servo stops
   the group of each harness that it left, by the record of its process
-  id and its start time, and then resumes its run (ADR 0018).
+  id and its start time, and the other processes of its session, by
+  their `MAGOS_SESSION`, and then resumes its run (ADR 0018).
 
 **Claude Code.**
 
@@ -339,14 +366,15 @@ person's credential helper of git, as `gh auth setup-git` writes; with
 none, it fails with "terminal prompts disabled". A grant of an owner
 covers each repository of it, also one made later, so the setup of a
 repository that the person never opened loads in a session with full
-access (ADR 0009). A child of the Bash tool, which runs in a
-process group of its own (#24), gets no signal from the Servo and can
-stay after its session, as a dev server that the agent starts. When the
+access (ADR 0009). macOS hides the environment of its own programs, as
+`/bin/sh` and `/bin/sleep`, so such a program that is alone in its
+group, outside the group of the harness, can stay after its session, and
+so can a process that drops `MAGOS_SESSION`. When the
 Servo dies with no stop, as at a panic or a SIGKILL, launchd kills the
 process group of the Servo, and the harness is not in it: the harness
 gets the end of its stdin, and ends after its turn, or when the next
-start of the Servo stops its group, whichever comes first (ADR 0018). A
-process that it started in a group of its own can stay. With
+start of the Servo stops its group, whichever comes first (ADR 0018).
+With
 `bypassPermissions` a session can do what the person can: the guard of
 `MAGOS_SESSION` stops a mistake, not a session that wants to reach the
 core (#24). A `claude` that only a shell alias reaches is not found. A

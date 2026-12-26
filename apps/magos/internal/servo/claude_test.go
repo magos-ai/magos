@@ -127,7 +127,8 @@ func TestClaudeLongSendDuringOutput(t *testing.T) {
 }
 
 // A process that does not end at the end of stdin gets SIGTERM after the wait,
-// with its group, and a process of the group that outlives it gets SIGKILL.
+// with its group and its strays, and each process that outlives it gets
+// SIGKILL.
 func TestClaudeKilledAfterTheWait(t *testing.T) {
 	s, _, p := connected(t, Config{}, fakeHarness(t, "claude", "deaf"), func(s *servo) { s.stopWait = time.Millisecond })
 	m := p.startHarness("claude", "Hello.", nil)
@@ -138,11 +139,28 @@ func TestClaudeKilledAfterTheWait(t *testing.T) {
 	p.bodies(3, m.Session, protocol.Ended{Outcome: protocol.EndingCancelled, Text: "stopped"})
 	assert.Less(t, time.Since(start), 3*time.Second, "the kill comes after the stop wait, not after quitWait")
 	gone(t, info.Pid)
-	require.Len(t, info.Children, 2, "the children of the fake")
+	require.Len(t, info.Children, 4, "the children of the fake")
 	for _, pid := range info.Children {
 		ended(t, pid)
 	}
 	assert.Equal(t, "\n", string(fakeFile(t, s, m.Session, "termed")), "the child got SIGTERM first")
+	assert.Equal(t, "\n", string(fakeFile(t, s, m.Session, "stray-termed")), "the stray got SIGTERM first")
+}
+
+// A process that ends by itself ends its strays too, the processes in an OS
+// session of their own, as the Bash tool of Claude Code starts them: each
+// gets SIGTERM, and SIGKILL when it ignores it.
+func TestClaudeEndsItsStraysWhenItEnds(t *testing.T) {
+	s, _, p := connected(t, Config{}, fakeHarness(t, "claude", "strays"))
+	m := p.startHarness("claude", "Hello.", nil)
+	p.bodies(1, m.Session, protocol.Taken{Command: m.ID})
+	info := fakeInfoOf(t, s, m.Session)
+	body[protocol.Ended](p, 2, m.Session)
+	require.Len(t, info.Children, 2, "the strays of the fake")
+	for _, pid := range info.Children {
+		ended(t, pid)
+	}
+	assert.Equal(t, "\n", string(fakeFile(t, s, m.Session, "stray-termed")), "the stray cleaned up")
 }
 
 // A process that ends by itself ends its group too: its child, which ignores
