@@ -1,13 +1,14 @@
 package servo
 
 import (
-	"database/sql"
 	"embed"
 	"fmt"
 	"io/fs"
 	"path/filepath"
 	"time"
 	"uuid"
+
+	"github.com/jmoiron/sqlx"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 	"github.com/magos-ai/magos/apps/magos/internal/sqlite"
@@ -22,7 +23,7 @@ var migrationFiles embed.FS
 // calls never interleave; the store needs no lock of its own, as it has one
 // connection.
 type servoStore struct {
-	db *sql.DB
+	db *sqlx.DB
 }
 
 // saved is what servo.db holds.
@@ -45,6 +46,30 @@ type runRow struct {
 	Quick  int            `json:"quick"`
 	Resume int64          `json:"resume"`
 	Paused bool           `json:"paused,omitzero"`
+}
+
+// numbersRow is the row of the table numbers.
+type numbersRow struct {
+	Last int64      `db:"last"`
+	Core *uuid.UUID `db:"core"` // nil before the first welcome
+}
+
+// factRow is a row of the table facts, with the JSON of its fact.
+type factRow struct {
+	Seq     int64     `db:"seq"`
+	Session uuid.UUID `db:"session"`
+	Fact    string    `db:"fact"`
+}
+
+func (r factRow) toDomain() (storedFact, error) {
+	f := storedFact{seq: r.Seq}
+	if err := protocol.Unmarshal([]byte(r.Fact), &f.fact); err != nil {
+		return f, fmt.Errorf("read the fact %d of servo.db: %w", r.Seq, err)
+	}
+	if !f.fact.known() {
+		return f, fmt.Errorf("read the facts of servo.db: this build does not read the fact %d of kind %q", r.Seq, f.fact.Kind)
+	}
+	return f, nil
 }
 
 // storedFact is a fact with its seq in the table facts.
@@ -83,21 +108,20 @@ func openServoStore(dir string) (*servoStore, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &servoStore{db: db}, nil
+	return &servoStore{db: sqlx.NewDb(db, "sqlite")}, nil
 }
 
 // load gives what servo.db holds: the queue in the order of its numbers.
 func (st *servoStore) load() (saved, error) {
 	var sv saved
-	var core sql.NullString
-	err := st.db.QueryRow(`SELECT last, core FROM numbers`).Scan(&sv.last, &core)
+	var n numbersRow
+	err := st.db.Get(&n, `SELECT last, core FROM numbers`)
 	if err != nil {
-		return sv, fmt.Errorf("read last of servo.db: %w", err)
+		return sv, fmt.Errorf("read the numbers of servo.db: %w", err)
 	}
-	if core.Valid {
-		if sv.core, err = uuid.Parse(core.String); err != nil {
-			return sv, fmt.Errorf("read the core of servo.db: %w", err)
-		}
+	sv.last = n.Last
+	if n.Core != nil {
+		sv.core = *n.Core
 	}
 	sv.queue, err = rowsOf[protocol.Event](st.db, "the queue", `SELECT event FROM queue ORDER BY seq`)
 	if err != nil {
@@ -118,34 +142,24 @@ func (st *servoStore) load() (saved, error) {
 // the order of their seqs, and gives the highest seq. A fact that this build
 // cannot apply is an error.
 func (st *servoStore) foldFacts(runs []run) (int64, error) {
-	bySession := make(map[string]*factState, len(runs))
+	bySession := make(map[uuid.UUID]*factState, len(runs))
 	for i := range runs {
-		bySession[runs[i].start.Session.String()] = &runs[i].state
+		bySession[runs[i].start.Session] = &runs[i].state
 	}
-	rows, err := st.db.Query(`SELECT seq, session, fact FROM facts ORDER BY seq`)
-	if err != nil {
+	var rows []factRow
+	if err := st.db.Select(&rows, `SELECT seq, session, fact FROM facts ORDER BY seq`); err != nil {
 		return 0, fmt.Errorf("read the facts of servo.db: %w", err)
 	}
-	defer rows.Close()
 	var last int64
-	for rows.Next() {
-		var session, text string
-		if err = rows.Scan(&last, &session, &text); err != nil {
-			return 0, fmt.Errorf("read the facts of servo.db: %w", err)
+	for _, r := range rows {
+		f, err := r.toDomain()
+		if err != nil {
+			return 0, err
 		}
-		var f fact
-		if err = protocol.Unmarshal([]byte(text), &f); err != nil {
-			return 0, fmt.Errorf("read the fact %d of servo.db: %w", last, err)
+		last = f.seq
+		if state := bySession[r.Session]; state != nil {
+			state.apply(f.seq, f.fact)
 		}
-		if !f.known() {
-			return 0, fmt.Errorf("read the facts of servo.db: this build does not read the fact %d of kind %q", last, f.Kind)
-		}
-		if state := bySession[session]; state != nil {
-			state.apply(last, f)
-		}
-	}
-	if err = rows.Err(); err != nil {
-		return 0, fmt.Errorf("read the facts of servo.db: %w", err)
 	}
 	return last, nil
 }
@@ -188,7 +202,7 @@ func (st *servoStore) dropTo(seq int64) error {
 
 // welcomed keeps core as the id of the core.
 func (st *servoStore) welcomed(core uuid.UUID) error {
-	return st.write("store the core "+core.String(), statement{`UPDATE numbers SET core = ?`, []any{core.String()}})
+	return st.write("store the core "+core.String(), statement{`UPDATE numbers SET core = ?`, []any{core}})
 }
 
 // reset deletes the runs with their facts and the queue, sets last to 0, and
@@ -199,7 +213,7 @@ func (st *servoStore) reset(core uuid.UUID) error {
 			[]any{time.Now().UnixMilli()}},
 		statement{`DELETE FROM runs`, nil},
 		statement{`DELETE FROM queue`, nil},
-		statement{`UPDATE numbers SET last = 0, core = ?`, []any{core.String()}},
+		statement{`UPDATE numbers SET last = 0, core = ?`, []any{core}},
 	)
 }
 
@@ -231,7 +245,6 @@ func (st *servoStore) write(what string, stmts ...statement) error {
 // statements gives the statements of rw, in the order of runWrite. The trim
 // is one statement.
 func (rw *runWrite) statements() ([]statement, error) {
-	sid := rw.sid.String()
 	stmts := make([]statement, 0, len(rw.facts)+3)
 	if r := rw.row; r != nil {
 		b, err := protocol.Marshal(runRow{
@@ -243,13 +256,13 @@ func (rw *runWrite) statements() ([]statement, error) {
 		}
 		stmts = append(stmts, statement{
 			`INSERT INTO runs (session, run) VALUES (?, ?) ON CONFLICT (session) DO UPDATE SET run = excluded.run`,
-			[]any{sid, string(b)},
+			[]any{rw.sid, string(b)},
 		})
 	}
 	if rw.end {
-		stmts = append(stmts, statement{`DELETE FROM runs WHERE session = ?`, []any{sid}})
+		stmts = append(stmts, statement{`DELETE FROM runs WHERE session = ?`, []any{rw.sid}})
 		if rw.task != nil {
-			stmts = append(stmts, statement{`UPDATE tasks SET ended = ? WHERE task = ?`, []any{rw.at, rw.task.String()}})
+			stmts = append(stmts, statement{`UPDATE tasks SET ended = ? WHERE task = ?`, []any{rw.at, *rw.task}})
 		}
 	}
 	for _, f := range rw.facts {
@@ -257,14 +270,14 @@ func (rw *runWrite) statements() ([]statement, error) {
 		if err != nil {
 			return nil, fmt.Errorf("encode the fact %d of the run %v: %w", f.seq, rw.sid, err)
 		}
-		stmts = append(stmts, statement{`INSERT INTO facts (seq, session, fact) VALUES (?, ?, ?)`, []any{f.seq, sid, string(b)}})
+		stmts = append(stmts, statement{`INSERT INTO facts (seq, session, fact) VALUES (?, ?, ?)`, []any{f.seq, rw.sid, string(b)}})
 	}
 	if rw.trim > 0 {
 		// A list of numbers always encodes.
 		keep, _ := protocol.Marshal(rw.keep)
 		stmts = append(stmts, statement{
 			`DELETE FROM facts WHERE session = ? AND seq < ? AND seq NOT IN (SELECT value FROM json_each(?))`,
-			[]any{sid, rw.trim, string(keep)},
+			[]any{rw.sid, rw.trim, string(keep)},
 		})
 	}
 	return stmts, nil
@@ -277,26 +290,18 @@ func (rr *runRow) toRun() run {
 
 // rowsOf decodes the JSON of each row that query gives, in one column, in
 // order. what names the rows in its error.
-func rowsOf[T any](db *sql.DB, what, query string) ([]T, error) {
-	rows, err := db.Query(query)
-	if err != nil {
+func rowsOf[T any](db *sqlx.DB, what, query string) ([]T, error) {
+	var texts []string
+	if err := db.Select(&texts, query); err != nil {
 		return nil, fmt.Errorf("read %s of servo.db: %w", what, err)
 	}
-	defer rows.Close()
 	var out []T
-	for rows.Next() {
-		var text string
-		if err = rows.Scan(&text); err != nil {
-			return nil, fmt.Errorf("read %s of servo.db: %w", what, err)
-		}
+	for _, text := range texts {
 		var v T
-		if err = protocol.Unmarshal([]byte(text), &v); err != nil {
+		if err := protocol.Unmarshal([]byte(text), &v); err != nil {
 			return nil, fmt.Errorf("read %s of servo.db: %w", what, err)
 		}
 		out = append(out, v)
-	}
-	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("read %s of servo.db: %w", what, err)
 	}
 	return out, nil
 }

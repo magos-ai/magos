@@ -38,8 +38,8 @@ func (s *servo) taskDir(ctx context.Context, m protocol.Start) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if row.removed > 0 {
-		return "", errors.New(removedText(row.removed))
+	if row.Removed > 0 {
+		return "", errors.New(removedText(row.Removed))
 	}
 	// A removal that stopped on its way can hold the folder, also when another
 	// one is in its place.
@@ -62,9 +62,9 @@ func (s *servo) taskDir(ctx context.Context, m protocol.Start) (string, error) {
 	case found:
 		return dir, nil
 	}
-	row.ended = time.Now().UnixMilli()
+	row.Ended = time.Now().UnixMilli()
 	if hasRepository(m) {
-		row.connector, row.repository = *m.Connector, *m.Repository
+		row.Connector, row.Repository = *m.Connector, *m.Repository
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -75,16 +75,16 @@ func (s *servo) taskDir(ctx context.Context, m protocol.Start) (string, error) {
 // removal stopped on its way, and else corrects the note of git on it. The caller holds the lock of the task.
 func (s *servo) bringBack(ctx context.Context, row taskRow) error {
 	// Most steps find none, and wait for no git of another task.
-	if _, err := os.Lstat(s.removing(row.task)); errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Lstat(s.removing(row.Task)); errors.Is(err, fs.ErrNotExist) {
 		// A prune in the step would drop the git data of a wrong note.
-		return s.correctNote(row.task)
+		return s.correctNote(row.Task)
 	}
-	unlock, err := s.lockKey(ctx, cloneKey(row.connector, row.repository))
+	unlock, err := s.lockKey(ctx, cloneKey(row.Connector, row.Repository))
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	return s.settle(ctx, row.task)
+	return s.settle(ctx, row.Task)
 }
 
 // taskPath is the folder of the task id.
