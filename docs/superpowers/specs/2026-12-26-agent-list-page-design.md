@@ -56,8 +56,11 @@ with only an issue number. #41 now holds the fix.
 | The agent brings up an abandoned task by itself | #182 |
 | Topics and screens on the page, and the filters by kind | #105, #109 |
 | A way to end a task | #15, #41 |
+| Copy Session ID and Open in Terminal in the menu | #142 |
+| A button to pause a task on its page | #15 |
 
-The core and the protocol do not change.
+The core and the protocol do not change: the protocol has the pause of a
+task since #151, and the app sends it here for the first time.
 
 ## The page
 
@@ -66,10 +69,13 @@ The core and the protocol do not change.
 [ Filter by name                         ]
 ( All · 57 | Closed · 45 )
 
-#21 Billing migration
-Waiting for you · started Dec 3, 2026
-#19 Retention policy
-Marketing · Done · Oct 12, 2026
+Open
+ ?  #21 Billing migration                      since 3 Dec
+    Waiting for you · Round the tax for each line?  ● Shop
+
+October 2026
+ ✓  #19 Retention policy                            12 Oct
+    Done · took 2 days                          ● Marketing
 ```
 
 - The field and the two filters stay above the list while it scrolls. The
@@ -84,14 +90,27 @@ Marketing · Done · Oct 12, 2026
 - **The counts** beside All and Closed count the tasks of the page, not the
   hits.
 - **The order:** the open tasks in the order of the panel (they wait for
-  the person, they failed, they work, they are paused), then the closed
-  ones, the last one that ended first.
-- **A row:** the title, and under it the owner of the task when it is
-  another agent than the one of the page, the state as in the panel
-  (`stateTitle`, so a named step gives "Review · failed"), and a
-  date. The date is the end of a closed task, and "started" with the start
-  of an open one. "Waiting for you" is in the accent colour, as in the
-  panel.
+  the person, they failed, they work, they are paused) under the header
+  Open, then the closed ones, the last one that ended first, under a
+  header for each month.
+- **A row** has at its start the symbol of its state. Only the two states
+  that ask for the person have a colour: the accent colour for a task that
+  waits, red for one that failed. The words beside it say the same.
+  - The title, and under it the state as in the panel (`stateTitle`, so a
+    named step gives "Review · failed") with more: the question that waits
+    for the person, else the last action of a task that works; for a closed
+    task its count of steps, when it had several, and the time that it took.
+    "Waiting for you" is in the accent colour, as in the panel.
+  - At the end of the row, the date: the end of a closed task, and "since"
+    with the start of an open one. Under it, the owner of the task when it
+    is another agent than the one of the page, with a dot in its colour. In
+    a narrow window or with large text, both stand under the other lines, so
+    the title keeps the width.
+- **The commands of a task** are in the context menu of its row, and in a ⋯
+  menu that shows while the pointer is over the row, as on the rows of the
+  library: Show in <the owner>, which opens the task at its own agent;
+  Pause, or Continue for a paused one; and Copy Name. A command that cannot
+  run is left out. When the core refuses a pause, the row says why.
 - **No row to show:** "No tasks yet.", "No closed tasks yet." or "No task
   has “x” in its name."
 - Enter in the field does nothing, and the page draws no ↑ and no hint of
@@ -137,7 +156,9 @@ workspace it can be larger than the panel shows.
   `TaskList` with `keepDays: 0`, which keeps every closed task in
   `finished`. The filter by name is a pure function beside it.
 - `SessionPlaces.swift` gets one function for the table above, which uses
-  the three look-ups that are there, and one for the name of the owner.
+  the three look-ups that are there, and one for the owner.
+- `SessionStore` sends the pause and the way on, and keeps why the core
+  refused one.
 - The typed text and the filter are state of the page. The page has the
   identity of its agent, so the text of one agent never shows on the page
   of another. A switch to another tab and back opens the page with an
@@ -163,22 +184,41 @@ Servo, licences and names of services.
 3. **Keep the row in the panel, and move #106 back to M2.** Dropped: about
    45 tasks unfold into the narrow panel after a month.
 
+## The look of the rows
+
+On 2026-12-26 the owner saw the first build, two plain lines in each row,
+and asked for a review with the design skill for the Mac: more to read in a
+row, a less dull list, and the commands of a task in a menu, with three dots
+or by a right click. The review by Apple's guidelines gave:
+
+- The right half of the page was empty, each state looked the same, and 700
+  rows ran with no break. So: a symbol, the date and the owner at the end of
+  the row, and the months.
+- The question that a task waits with was not on the page. It is what the
+  person needs first.
+- Both menus, from one list: the context menu is what a Mac user tries, and
+  the guidelines ask to show its commands in the window too. A ⋯ on each of
+  700 rows is noise, so it shows under the pointer.
+- No flame in a row, only a dot in the agent's colour: each flame is a live
+  Metal view of its own (ADR 0016), and nobody measured a list of them.
+
 ## Decided by whom
 
 The owner: the page in M1 (2026-12-25), the filter by name first
-(2026-12-26), and from PDR 0026 the field above the list, no field in the
+(2026-12-26), a richer row with a menu (2026-12-26), and from PDR 0026 the field above the list, no field in the
 toolbar, and the page in the tab.
 
 My calls, open to correction: the scope of a project's main agent; no
 filter Tasks until topics come; the count of the page in the panel; the
 order; the dates; the focus in the field; the empty field after a switch
-of the tab.
+of the tab; what a row shows, and the commands in its menus.
 
 ## The check
 
 - Tests of the pure parts: the filter by name (case, accents, Cyrillic,
   spaces, no text), Closed with a text, the order, the three scopes and
-  "Other", and the name of the owner.
+  "Other", the name of the owner, the groups, the words of a row, and the
+  pause with a refusal.
 - A walk in a debug build on a scratch core with made-up tasks: the row in
   the panel and its lit state, the filter, a task and back, two agents
   with the page open, the largest text size, Light and Dark, and VoiceOver

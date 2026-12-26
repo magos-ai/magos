@@ -19,8 +19,8 @@ worktree gets links to them:
   `packages/protocol`). Claude Code does not load them at the start of
   a session at the root, only when it first reads or edits a file in
   that folder, or after `/add-dir` with that folder. With the skills of
-  two folders loaded, it names each one with its folder, as
-  `apps/mac:xctrace`.
+  two folders loaded, it names each one with the path of its folder, as
+  `apps/mac:xctrace`; `apps/mac/AGENTS.md` tells the names in a worktree.
 - in `.agents/skills/` at the root, where Codex reads them in each of
   its sessions in this repository.
 
