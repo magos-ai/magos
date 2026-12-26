@@ -23,11 +23,11 @@ func userProcesses() ([]int, error) {
 }
 
 // processEnv gives the environment that the process pid started with, each
-// variable with a NUL after it. It gives none for a process that ended, and
+// variable with a NUL after it, and then strings of the system. It gives none for a process that ended, and
 // for a program of macOS itself, as /bin/sh: the system hides it.
 func processEnv(pid int) []byte {
 	// The count of the arguments, the path of the program, NULs up to the
-	// arguments, the arguments, the environment, and an empty string.
+	// arguments, the arguments, the environment, and strings of the system.
 	b, err := unix.SysctlRaw("kern.procargs2", pid)
 	if err != nil || len(b) < 4 {
 		return nil
@@ -37,9 +37,6 @@ func processEnv(pid int) []byte {
 	b = bytes.TrimLeft(b, "\x00")
 	for ; argc > 0 && len(b) > 0; argc-- {
 		_, b, _ = bytes.Cut(b, []byte{0})
-	}
-	if end := bytes.Index(b, []byte{0, 0}); end >= 0 {
-		b = b[:end+1]
 	}
 	return b
 }
