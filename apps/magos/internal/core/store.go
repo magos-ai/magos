@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"uuid"
 
+	"github.com/jmoiron/sqlx"
+
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
 	"github.com/magos-ai/magos/apps/magos/internal/sqlite"
 )
@@ -23,8 +25,25 @@ var migrationFiles embed.FS
 // caller holds one mutex around its calls that must not interleave; the store
 // needs none of its own, as it has one connection.
 type store struct {
-	db *sql.DB
+	db *sqlx.DB
 	id uuid.UUID
+}
+
+// logRow is a row of the table log, with the columns that an entry needs.
+type logRow struct {
+	Seq     int64      `db:"seq"`
+	At      int64      `db:"at"`
+	Servo   *uuid.UUID `db:"servo"`
+	Session *uuid.UUID `db:"session"`
+	Body    string     `db:"body"`
+}
+
+func (r logRow) toDomain() (protocol.LogEntry, error) {
+	e := protocol.LogEntry{Seq: r.Seq, At: r.At, Servo: r.Servo, Session: r.Session}
+	if err := protocol.Unmarshal([]byte(r.Body), &e.Body); err != nil {
+		return e, fmt.Errorf("decode entry %d: %w", r.Seq, err)
+	}
+	return e, nil
 }
 
 // openStore opens <dir>/core.db, runs the migrations, and reads the core's
@@ -38,7 +57,7 @@ func openStore(dir string) (*store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &store{db: db}
+	s := &store{db: sqlx.NewDb(db, "sqlite")}
 	err = s.init()
 	if err != nil {
 		db.Close()
@@ -48,20 +67,16 @@ func openStore(dir string) (*store, error) {
 }
 
 func (s *store) init() error {
-	var id string
-	err := s.db.QueryRow(`SELECT id FROM core`).Scan(&id)
+	err := s.db.Get(&s.id, `SELECT id FROM core`)
 	if errors.Is(err, sql.ErrNoRows) {
 		s.id = uuid.NewV7()
-		_, err = s.db.Exec(`INSERT INTO core (id) VALUES (?)`, s.id.String())
+		_, err = s.db.Exec(`INSERT INTO core (id) VALUES (?)`, s.id)
 		if err != nil {
 			return fmt.Errorf("store the id of the core: %w", err)
 		}
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("read the id of the core: %w", err)
-	}
-	if s.id, err = uuid.Parse(id); err != nil {
 		return fmt.Errorf("read the id of the core: %w", err)
 	}
 	return nil
@@ -75,13 +90,6 @@ func (s *store) Close() error {
 }
 
 func (s *store) coreID() uuid.UUID { return s.id }
-
-func nullable(id *uuid.UUID) any {
-	if id == nil {
-		return nil
-	}
-	return id.String()
-}
 
 // errTooLong means that the body of an entry is longer than
 // protocol.MaxBodyBytes as JSON, so that the entry does not fit in a line.
@@ -167,8 +175,8 @@ func insertEntry(tx *sql.Tx, e protocol.LogEntry, servoSeq int64) (protocol.LogE
 	res, err := tx.Exec(`INSERT OR IGNORE INTO log
 		(at, servo, session, kind, body, servo_seq, command, question)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		e.At, nullable(e.Servo), nullable(e.Session), kind, string(body),
-		seqArg, nullable(command), nullable(question))
+		e.At, e.Servo, e.Session, kind, string(body),
+		seqArg, command, question)
 	if err != nil {
 		return e, false, fmt.Errorf("add an entry: %w", err)
 	}
@@ -232,7 +240,7 @@ func kindOf(body []byte) (string, error) {
 func raiseAcked(tx *sql.Tx, servo uuid.UUID, seq int64) error {
 	_, err := tx.Exec(`INSERT INTO servos (id, acked) VALUES (?, ?)
 		ON CONFLICT (id) DO UPDATE SET acked = MAX(acked, excluded.acked)`,
-		servo.String(), seq)
+		servo, seq)
 	if err != nil {
 		return fmt.Errorf("raise the acked number of Servo %v: %w", servo, err)
 	}
@@ -241,72 +249,32 @@ func raiseAcked(tx *sql.Tx, servo uuid.UUID, seq int64) error {
 
 // after returns up to limit entries with a seq above seq, in order.
 func (s *store) after(seq int64, limit int) ([]protocol.LogEntry, error) {
-	rows, err := s.db.Query(`SELECT seq, at, servo, session, body FROM log
+	return s.readEntries(`SELECT seq, at, servo, session, body FROM log
 		WHERE seq > ? ORDER BY seq LIMIT ?`, seq, limit)
-	if err != nil {
-		return nil, fmt.Errorf("read the log after %d: %w", seq, err)
-	}
-	return readEntries(rows)
 }
 
-// readEntries reads the rows of the columns seq, at, servo, session and body,
-// and closes them.
-func readEntries(rows *sql.Rows) ([]protocol.LogEntry, error) {
-	defer rows.Close()
+// readEntries reads the rows of a query of the columns seq, at, servo, session
+// and body.
+func (s *store) readEntries(query string, args ...any) ([]protocol.LogEntry, error) {
+	var rows []logRow
+	if err := s.db.Select(&rows, query, args...); err != nil {
+		return nil, fmt.Errorf("read the entries of the log: %w", err)
+	}
 	var out []protocol.LogEntry
-	for rows.Next() {
-		var (
-			e           protocol.LogEntry
-			servo, sess sql.NullString
-			body        string
-		)
-		err := rows.Scan(&e.Seq, &e.At, &servo, &sess, &body)
-		if err != nil {
-			return nil, fmt.Errorf("read an entry of the log: %w", err)
-		}
-		e, err = decodeEntry(e, servo, sess, body)
+	for _, r := range rows {
+		e, err := r.toDomain()
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, e)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read the entries of the log: %w", err)
-	}
 	return out, nil
-}
-
-func decodeEntry(e protocol.LogEntry, servo, session sql.NullString, body string) (protocol.LogEntry, error) {
-	var err error
-	if e.Servo, err = parseNullable(servo); err != nil {
-		return e, err
-	}
-	if e.Session, err = parseNullable(session); err != nil {
-		return e, err
-	}
-	var b protocol.EventBody
-	if err := protocol.Unmarshal([]byte(body), &b); err != nil {
-		return e, fmt.Errorf("decode entry %d: %w", e.Seq, err)
-	}
-	e.Body = b
-	return e, nil
-}
-
-func parseNullable(s sql.NullString) (*uuid.UUID, error) {
-	if !s.Valid {
-		return nil, nil
-	}
-	id, err := uuid.Parse(s.String)
-	if err != nil {
-		return nil, fmt.Errorf("read an id: %w", err)
-	}
-	return &id, nil
 }
 
 // last returns the highest seq, and 0 for an empty log.
 func (s *store) last() (int64, error) {
 	var n int64
-	if err := s.db.QueryRow(`SELECT COALESCE(MAX(seq), 0) FROM log`).Scan(&n); err != nil {
+	if err := s.db.Get(&n, `SELECT COALESCE(MAX(seq), 0) FROM log`); err != nil {
 		return 0, fmt.Errorf("read the last seq: %w", err)
 	}
 	return n, nil
@@ -333,7 +301,7 @@ func (s *store) markAcked(servo uuid.UUID, seq int64) error {
 // refused or skipped, and 0 for none.
 func (s *store) servoAcked(servo uuid.UUID) (int64, error) {
 	var n int64
-	err := s.db.QueryRow(`SELECT acked FROM servos WHERE id = ?`, servo.String()).Scan(&n)
+	err := s.db.Get(&n, `SELECT acked FROM servos WHERE id = ?`, servo)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}
@@ -344,27 +312,22 @@ func (s *store) servoAcked(servo uuid.UUID) (int64, error) {
 }
 
 func (s *store) byCommand(id uuid.UUID) (protocol.LogEntry, bool, error) {
-	var (
-		e           protocol.LogEntry
-		servo, sess sql.NullString
-		body        string
-	)
-	err := s.db.QueryRow(`SELECT seq, at, servo, session, body FROM log WHERE command = ?`,
-		id.String()).Scan(&e.Seq, &e.At, &servo, &sess, &body)
+	var r logRow
+	err := s.db.Get(&r, `SELECT seq, at, servo, session, body FROM log WHERE command = ?`, id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return e, false, nil
+		return protocol.LogEntry{}, false, nil
 	}
 	if err != nil {
-		return e, false, fmt.Errorf("read the entry of command %v: %w", id, err)
+		return protocol.LogEntry{}, false, fmt.Errorf("read the entry of command %v: %w", id, err)
 	}
-	e, err = decodeEntry(e, servo, sess, body)
+	e, err := r.toDomain()
 	return e, err == nil, err
 }
 
 func (s *store) answered(question uuid.UUID) (bool, error) {
-	var n int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM log WHERE question = ?`, question.String()).Scan(&n); err != nil {
+	var ok bool
+	if err := s.db.Get(&ok, `SELECT EXISTS (SELECT 1 FROM log WHERE question = ?)`, question); err != nil {
 		return false, fmt.Errorf("read the answers of question %v: %w", question, err)
 	}
-	return n > 0, nil
+	return ok, nil
 }
