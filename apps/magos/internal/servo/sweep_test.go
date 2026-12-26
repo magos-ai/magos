@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"syscall"
 	"testing"
@@ -728,16 +727,23 @@ var unusualClones = []struct {
 		return gitDir
 	}},
 	{"a worktree", func(t *testing.T, clone string) string {
-		repo := filepath.Join(t.TempDir(), "repo")
-		require.NoError(t, os.Rename(clone, repo))
-		gitOf(t, repo).git("worktree", "add", "-q", "--detach", clone)
-		return filepath.Join(repo, ".git")
+		return filepath.Join(worktreeInstead(t, clone), ".git")
 	}},
 	{"a clone that is elsewhere", func(t *testing.T, clone string) string {
 		moved := filepath.Join(t.TempDir(), "moved")
 		require.NoError(t, os.Rename(clone, moved))
 		return filepath.Join(moved, ".git")
 	}},
+}
+
+// worktreeInstead moves the clone away, puts a worktree of it in its place, and
+// gives the new path of the clone.
+func worktreeInstead(t *testing.T, clone string) string {
+	t.Helper()
+	repo := filepath.Join(t.TempDir(), "repo")
+	require.NoError(t, os.Rename(clone, repo))
+	gitOf(t, repo).git("worktree", "add", "-q", "--detach", clone)
+	return repo
 }
 
 // unusualRemoval is stoppedRemoval with a clone that do of unusualClones
@@ -850,7 +856,7 @@ func TestServo_settle_replacedClone(t *testing.T) {
 	t.Run("a deleted clone", func(t *testing.T) {
 		s, m, _ := stoppedRemoval(t)
 		replace(t, s, m)
-		_, command, ok := strings.Cut(s.settleTask(t.Context(), *m.Task).Error(), "or, when the git folder is gone, run ")
+		_, command, ok := strings.Cut(s.settleTask(t.Context(), *m.Task).Error(), "or, when the git folder is gone or taken, run ")
 		require.True(t, ok)
 		require.NoError(t, exec.Command("sh", "-c", command).Run())
 		assert.FileExists(t, filepath.Join(folderOf(t, s, stepIn(*m.Task, *m.Clone)), "README.md"))
@@ -858,7 +864,7 @@ func TestServo_settle_replacedClone(t *testing.T) {
 	t.Run("a deleted clone, and a folder in the way after the error", func(t *testing.T) {
 		s, m, temp := stoppedRemoval(t)
 		replace(t, s, m)
-		_, command, ok := strings.Cut(s.settleTask(t.Context(), *m.Task).Error(), "or, when the git folder is gone, run ")
+		_, command, ok := strings.Cut(s.settleTask(t.Context(), *m.Task).Error(), "or, when the git folder is gone or taken, run ")
 		require.True(t, ok)
 		require.NoError(t, os.MkdirAll(filepath.Join(s.taskPath(*m.Task), "cache"), 0o700))
 		require.Error(t, exec.Command("sh", "-c", command).Run())
@@ -871,7 +877,6 @@ func TestServo_settle_replacedClone(t *testing.T) {
 		err := s.settleTask(t.Context(), *m.Task)
 		require.ErrorContains(t, err, "the clone of "+temp+" was replaced")
 		assert.NotContains(t, err.Error(), "mv ")
-		assert.NotContains(t, err.Error(), "git worktree repair", "it can write a file .git into the folder in the way")
 	})
 	t.Run("the file .git of another task", func(t *testing.T) {
 		s, m, temp := stoppedRemoval(t)
@@ -883,9 +888,9 @@ func TestServo_settle_replacedClone(t *testing.T) {
 	})
 }
 
-// The repair that the error gives brings the folder back, and takes no git folder
+// The command that the error gives brings the folder back, and takes no git folder
 // that another folder has.
-func TestServo_settle_replacedCloneRepair(t *testing.T) {
+func TestServo_settle_replacedCloneCommand(t *testing.T) {
 	for _, row := range []struct {
 		name  string
 		taken bool // another folder has the git folder that the file .git names
@@ -905,6 +910,11 @@ func TestServo_settle_replacedCloneRepair(t *testing.T) {
 			write(t, filepath.Join(s.removing(*m.Task), ".git"), "gitdir: "+old+"\n")
 			return filepath.Join(old, "gitdir")
 		}},
+		{"a relative note", true, func(t *testing.T, s *servo, m protocol.Start, note string) string {
+			dir := folderOf(t, s, stepIn(uuid.NewV7(), *m.Clone))
+			write(t, note, filepath.Join(dir, ".git")+"\n")
+			return note
+		}},
 		{"a copy of the data folder", true, func(t *testing.T, s *servo, _ protocol.Start, note string) string {
 			away := filepath.Join(t.TempDir(), "copy")
 			require.NoError(t, exec.Command("cp", "-R", s.cfg.Dir, away).Run())
@@ -916,21 +926,45 @@ func TestServo_settle_replacedCloneRepair(t *testing.T) {
 			s, m, temp := stoppedRemoval(t)
 			task, _, err := s.store.task(*m.Task)
 			require.NoError(t, err)
-			clone, repo := s.clonePath(task), filepath.Join(t.TempDir(), "repo")
+			clone := s.clonePath(task)
 			note := row.do(t, s, m, filepath.Join(gitOf(t, temp).git("rev-parse", "--absolute-git-dir"), "gitdir"))
 			before, err := os.ReadFile(note)
 			require.NoError(t, err)
-			require.NoError(t, os.Rename(clone, repo))
-			gitOf(t, repo).git("worktree", "add", "-q", "--detach", clone)
+			repo := worktreeInstead(t, clone)
 			note = filepath.Join(repo, ".git", "worktrees", filepath.Base(filepath.Dir(note)), "gitdir")
+			if row.name == "a relative note" {
+				// As git writes it with worktree.useRelativePaths, with no link in it.
+				ends := []string{filepath.Dir(note), filepath.Dir(strings.TrimSpace(string(before)))}
+				for i := range ends {
+					ends[i], err = filepath.EvalSymlinks(ends[i])
+					require.NoError(t, err)
+				}
+				var rel string
+				rel, err = filepath.Rel(ends[0], ends[1])
+				require.NoError(t, err)
+				before = []byte(rel + "/.git\n")
+				write(t, note, string(before))
+			}
 
-			repairAsTold(t, s.settleTask(t.Context(), *m.Task), repo)
+			_, text, ok := strings.Cut(s.settleTask(t.Context(), *m.Task).Error(), "in the repository with its git folder, run ")
+			require.True(t, ok)
+			join, move, ok := strings.Cut(text, "; or, when the git folder is gone or taken, run ")
+			require.True(t, ok)
+			cmd := exec.Command("sh", "-c", join)
+			cmd.Dir = repo
+			out, err := cmd.CombinedOutput()
 			if row.taken {
-				after, err := os.ReadFile(note)
+				require.Error(t, err)
+				assert.Contains(t, string(out), "taken by ")
+				require.NoError(t, exec.Command("sh", "-c", move).Run())
+				assert.FileExists(t, filepath.Join(folderOf(t, s, stepIn(*m.Task, *m.Clone)), "README.md"))
+				var after []byte
+				after, err = os.ReadFile(note)
 				require.NoError(t, err)
 				assert.Equal(t, string(before), string(after))
 				return
 			}
+			require.NoError(t, err, string(out))
 			dir := folderOf(t, s, stepIn(*m.Task, *m.Clone))
 			gitOf(t, dir).git("worktree", "prune", "--expire=now")
 			assert.Equal(t, "work", gitOf(t, dir).git("branch", "--show-current"))
@@ -938,42 +972,10 @@ func TestServo_settle_replacedCloneRepair(t *testing.T) {
 	}
 }
 
-// repairAsTold runs in repo each repair that the text of err gives, as a person
-// does: one after the word on a note only when no folder is where the note says.
-func repairAsTold(t *testing.T, err error, repo string) {
-	t.Helper()
-	require.Error(t, err)
-	safe, rest, _ := strings.Cut(err.Error(), "when no folder is at the path in ")
-	repair := regexp.MustCompile(`git worktree repair( '[^']+')?`)
-	commands := repair.FindAllString(safe, -1)
-	require.NotEmpty(t, commands)
-	if in, _, ok := strings.Cut(rest, " of that git folder"); ok {
-		b, err := os.ReadFile(filepath.Join(repo, ".git", in))
-		require.NoError(t, err)
-		if !dirThere(filepath.Dir(strings.TrimSpace(string(b)))) {
-			commands = append(commands, repair.FindAllString(rest, -1)...)
-		}
-	}
-	for _, command := range commands {
-		cmd := exec.Command("sh", "-c", command)
-		cmd.Dir = repo
-		out, err := cmd.CombinedOutput()
-		require.NoError(t, err, "%s: %s", command, out)
-	}
-}
-
 // A person can put a clone whose .git is a file in place of the one of the Servo,
 // with no repair. A folder in its place stays usable. One that waits at its
 // hidden name stays there, where its note names it: a prune keeps its git data.
 func TestServo_taskDir_replacedClone(t *testing.T) {
-	replaced := func(t *testing.T, s *servo, m protocol.Start) (clone, repo string) {
-		row, _, err := s.store.task(*m.Task)
-		require.NoError(t, err)
-		clone, repo = s.clonePath(row), filepath.Join(t.TempDir(), "repo")
-		require.NoError(t, os.Rename(clone, repo))
-		gitOf(t, repo).git("worktree", "add", "-q", "--detach", clone)
-		return clone, repo
-	}
 	for _, hidden := range []bool{false, true} {
 		t.Run(fmt.Sprintf("a removal that stopped %v", hidden), func(t *testing.T) {
 			s, m, at := stoppedRemoval(t)
@@ -981,10 +983,13 @@ func TestServo_taskDir_replacedClone(t *testing.T) {
 				require.NoError(t, s.settleTask(t.Context(), *m.Task))
 				at = s.taskPath(*m.Task)
 			}
-			clone, repo := replaced(t, s, m)
-			_, err := s.taskDir(t.Context(), stepIn(*m.Task, *m.Clone))
+			row, _, err := s.store.task(*m.Task)
+			require.NoError(t, err)
+			clone := s.clonePath(row)
+			repo := worktreeInstead(t, clone)
+			_, err = s.taskDir(t.Context(), stepIn(*m.Task, *m.Clone))
 			if hidden {
-				require.ErrorContains(t, err, "git worktree repair")
+				require.ErrorContains(t, err, "was replaced")
 			} else {
 				require.NoError(t, err)
 			}

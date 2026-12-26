@@ -3,6 +3,10 @@
 - Status: accepted
 - Date: 2026-12-25
 
+## Updates
+
+- 2026-12-26 #165: Consequences. Was: "until a `git worktree repair`", for a folder at its temporary name whose clone was replaced.
+
 ## Context
 
 Until #151 each session stood alone, and each session of a repository
@@ -146,8 +150,8 @@ Bad:
   of the data folder can share that note, so the person decides: the error
   gives the command. A folder at its temporary name also waits for the
   person when the clone was replaced by one whose `.git` is a file: the
-  error gives a repair that takes no git folder from another folder, and a
-  move for when the git folder is gone.
+  error gives a command that joins the folder to its git folder when no
+  other folder has that one, and else a move back with no git data.
 - A folder takes the space of its build for as long as the setting keeps
   it. Files that git ignores go with the folder.
 - Two steps that write at once in one folder can overwrite each other.

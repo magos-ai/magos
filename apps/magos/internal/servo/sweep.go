@@ -339,7 +339,7 @@ func (s *servo) notePlace(id uuid.UUID, at, dir string) error {
 	case !ownGitDir(gitDir, id):
 		return fmt.Errorf("the file .git of %s does not name the git folder of its task", at)
 	case replaced:
-		return s.replacedClone(id, at, dir, gitDir)
+		return replacedClone(at, dir, gitDir)
 	}
 	if _, err = os.Stat(gitDir); errors.Is(err, fs.ErrNotExist) {
 		log.Printf("[WARN] the git folder of %s is gone: %v", at, err)
@@ -365,19 +365,20 @@ func (s *servo) notePlace(id uuid.UUID, at, dir string) error {
 
 // replacedClone is the error of notePlace for a clone whose .git is a file now.
 // The git folder of at can be elsewhere, and be that of another task, or shared
-// with a copy of the data folder. With no path, git worktree repair changes only
-// the folder that the note names; with one, it takes the git folder for at.
-func (s *servo) replacedClone(id uuid.UUID, at, dir, gitDir string) error {
+// with a copy of the data folder: the command refuses one that another folder
+// has. It is not a git worktree repair, which asks nothing, and writes into the
+// other folders of the repository too.
+func replacedClone(at, dir, gitDir string) error {
 	if at == dir {
-		// Something is in the way: a mv puts at into it, and a repair can write
-		// a file .git there.
-		return fmt.Errorf("the clone of %s was replaced: move away what is at %s, and the next step gives the commands", at, s.taskPath(id))
+		return fmt.Errorf("the clone of %s was replaced: move away what is in its place, and the next step gives the commands", at)
 	}
-	from, to := shellQuote(at), shellQuote(dir)
-	return fmt.Errorf("the clone of %s was replaced: run git worktree repair in the repository with its git folder;"+
-		" when this error stays, another task or a copy of the data folder can have that git folder:"+
-		" only when no folder is at the path in worktrees/%s/gitdir of that git folder, run git worktree repair %s there;"+
-		" or, when the git folder is gone, run test ! -e %s && mv %s %s", at, filepath.Base(gitDir), from, to, from, to)
+	file := shellQuote(filepath.Join(at, ".git"))
+	// In that folder, a relative note works too.
+	join := `(cd "$(git rev-parse --git-common-dir)"/worktrees/` + shellQuote(filepath.Base(gitDir)) + ` && n=$(cat gitdir) &&` +
+		` if [ -e "$n" ] && ! [ "$n" -ef ` + file + ` ]; then printf 'taken by %s\n' "$n"; exit 1; fi &&` +
+		` printf 'gitdir: %s\n' "$PWD" > ` + file + ` && printf '%s\n' ` + file + ` > gitdir)`
+	return fmt.Errorf("the clone of %s was replaced: in the repository with its git folder, run %s;"+
+		" or, when the git folder is gone or taken, run test ! -e %s && mv %s %s", at, join, shellQuote(dir), shellQuote(at), shellQuote(dir))
 }
 
 // shellQuote gives s as one word of a shell.
