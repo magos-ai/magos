@@ -21,8 +21,9 @@ func sessionMark(sid uuid.UUID) string { return markVariable + "=magos.session."
 
 // maxParents is how many processes foreign reads, from a process up: a
 // debugger that attaches to a parent of its own makes the parents a circle. A
-// script that calls itself can have some hundred parents.
-const maxParents = 4096
+// pass over a script that calls itself costs the square of its depth, about
+// 1 s at this one.
+const maxParents = 256
 
 // sessionGroups are the process groups of the session sid: the group of its
 // harness, and each other group that holds a process with the mark of the
@@ -62,7 +63,9 @@ func (g *sessionGroups) signal(sig syscall.Signal) error {
 // process that showed that the group is of the session. It reads the marks at
 // the first signal, so a process that took the id of another one gets none.
 // ponytail: a process that a tool starts in a new group during the last pass
-// of the SIGKILL can stay; passes until one finds none would catch it.
+// of the SIGKILL can stay, and so can a tool that started some 20 ms before
+// it: its shell hides the mark, and its program is not there yet. A later pass
+// would catch both.
 func (g *sessionGroups) signalMarked(sig syscall.Signal) (int, error) {
 	pids, listErr := userProcesses() // With no list, the chosen groups still get sig.
 	mark := sessionMark(g.sid) + "\x00"

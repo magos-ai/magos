@@ -402,9 +402,12 @@ On Linux an app of the person
 that the session opened ends with it, as nothing removes the mark. A process
 that such an app as Zed detached with the mark, in a group of its own,
 ends with the session, as no parent tells it. So does a job from a shell of
-the app after the app ended. Below `systemd --user` on Linux, a process that lost
-its parent gets that manager as its parent, which has no mark, and stays,
-with its group. An app that takes the environment of a command, as Zed
+the app after the app ended. Below a `systemd --user` that
+shows its environment, on Linux, a process that lost its parent gets that
+manager as its parent, which has no mark, and stays, with its group. A tool
+that the harness starts in the last moment before its SIGKILL can stay: Claude
+Code 2.1.352 ended 0.7 to 0.9 s after the SIGTERM in three runs, and in one
+of them its output had one more call of a tool. An app that takes the environment of a command, as Zed
 does, and hides its own gets no protection; no such app is known.
 A program that reads `__CFBundleIdentifier`, to know the app it runs in,
 finds no app in a session.
