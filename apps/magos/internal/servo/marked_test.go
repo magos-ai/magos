@@ -25,12 +25,10 @@ func markedStray(t *testing.T, mode string, sid uuid.UUID, env ...string) <-chan
 
 // A signal to the marked processes of a session reaches the groups of that
 // session only: a process of another session lives, also when an argument
-// of its command is the mark. A shell of the session gives its children the
-// XPC_SERVICE_NAME 0 on macOS, not the name of the Servo.
+// of its command is the mark.
 func TestSignalMarked(t *testing.T) {
 	sid := uuid.NewV7()
-	t.Setenv("XPC_SERVICE_NAME", "servo")
-	waited := markedStray(t, "stubborn", sid, "XPC_SERVICE_NAME=0")
+	waited := markedStray(t, "stubborn", sid)
 	other, err := strayCommand("stubborn", sessionMark(sid))
 	require.NoError(t, err)
 	require.NoError(t, startReady(other))
@@ -53,6 +51,36 @@ func TestSignalMarked(t *testing.T) {
 	assert.Zero(t, n, "the groups of the session after its end")
 	require.NoError(t, syscall.Kill(other.Process.Pid, 0), "the process of another session lives")
 	assert.Empty(t, otherWaited, "the process of another session ended")
+}
+
+// An app that the session opened with open, and each process that comes from
+// it, have the mark, but another app identifier than the Servo: they live.
+func TestSignalMarkedSparesAnOpenedApp(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		servo string // the app identifier of the Servo, and "" for none
+		stray string // the same of the process
+		want  int    // the count of the groups of the session
+	}{
+		{"an app, and a Servo under launchd", "", "app", 0},
+		{"an app, and a Servo in a terminal", "terminal", "app", 0},
+		{"a process of a session in a terminal", "terminal", "terminal", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(appVariable, tc.servo) // The end of the test sets it back.
+			if tc.servo == "" {
+				require.NoError(t, os.Unsetenv(appVariable))
+			}
+			sid := uuid.NewV7()
+			waited := markedStray(t, "stubborn", sid, appVariable+"="+tc.stray)
+			n, err := signalMarked(sid, 0, syscall.SIGKILL)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, n, "the groups that got the signal")
+			if tc.want == 0 {
+				assert.Empty(t, waited, "the app ended")
+			}
+		})
+	}
 }
 
 // A Servo that a process of the session started signals no group of its own.

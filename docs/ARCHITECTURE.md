@@ -269,8 +269,8 @@ file through `internal/sqlite`.
   that a session printed in it. Before that text leaves the Mac, the
   filter of #61 takes the logins out.
   Another exception: the Servo reads the environment of the processes of
-  the user in memory, to find `MAGOS_SESSION` and `XPC_SERVICE_NAME`,
-  and keeps, logs and passes nothing of it.
+  the user in memory, to find `MAGOS_SESSION` and
+  `__CFBundleIdentifier`, and keeps, logs and passes nothing of it.
   ADR: 0001, 0006, 0012, 0018.
 - **I-5.** Each Servo starts the unmodified CLI of a harness, under the
   login of the person who owns that computer.

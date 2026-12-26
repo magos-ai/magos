@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-	"uuid"
 )
 
 // userProcesses gives the ids of the processes of the computer: processEnv
@@ -33,7 +32,3 @@ func processEnv(pid int) []byte {
 	}
 	return b
 }
-
-// ofOpenedApp reports false: Linux has no launchd, which starts an app that a
-// process opened on macOS.
-func ofOpenedApp(int, uuid.UUID) bool { return false }

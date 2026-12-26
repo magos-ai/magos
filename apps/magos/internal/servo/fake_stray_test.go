@@ -3,7 +3,6 @@ package servo
 import (
 	"bufio"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -18,29 +17,9 @@ import (
 // as macOS hides the environment of /bin/sh.
 //   - tidy writes the file stray-termed at SIGTERM, and ends.
 //   - stubborn ignores SIGTERM.
-//   - piped ends at the end of its stdin.
-//   - app starts a stray in the mode piped on its own stdin, with the
-//     XPC_SERVICE_NAME 0, as a child that an app forks, and ends with it.
 //   - signals sends SIGKILL to the processes of the session of its last
 //     argument, and exits with 0 when it lives on.
 func strayMain(mode string) int {
-	switch mode {
-	case "piped":
-		fmt.Println()
-		_, _ = io.Copy(io.Discard, os.Stdin) // An error ends it too.
-		return 0
-	case "app":
-		child, err := strayCommand("piped")
-		if err != nil {
-			return 1
-		}
-		child.Env = append(child.Env, "XPC_SERVICE_NAME=0")
-		child.Stdin, child.Stdout = os.Stdin, os.Stdout
-		if child.Run() != nil {
-			return 1
-		}
-		return 0
-	}
 	if mode == "signals" {
 		sid, err := uuid.Parse(os.Args[len(os.Args)-1])
 		if err != nil {

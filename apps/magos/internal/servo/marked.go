@@ -3,9 +3,14 @@ package servo
 import (
 	"bytes"
 	"errors"
+	"os"
 	"syscall"
 	"uuid"
 )
+
+// appVariable holds the identifier of the app that a process comes from:
+// macOS sets it when it opens an app, and each child inherits it.
+const appVariable = "__CFBundleIdentifier"
 
 // sessionMark gives the variable that each process of the harness session sid
 // inherits from its harness.
@@ -25,16 +30,26 @@ func signalSession(pgid int, sid uuid.UUID, sig syscall.Signal) error {
 	return errors.Join(err, markedErr)
 }
 
-// hasMark reports whether env, of processEnv, holds the mark of the session
-// sid.
-func hasMark(env []byte, sid uuid.UUID) bool {
-	return bytes.Contains(append([]byte{0}, env...), []byte("\x00"+sessionMark(sid)+"\x00"))
+// inSession reports whether env, of processEnv, is of a process of the
+// session sid: it has the mark, and comes from the same app as the Servo, or
+// from none as the Servo. open passes the mark on to an app that the session
+// opens, but the person can work in that app, so neither the app nor what it
+// starts is of the session.
+func inSession(env []byte, sid uuid.UUID) bool {
+	env = append([]byte{0}, env...)
+	if !bytes.Contains(env, []byte("\x00"+sessionMark(sid)+"\x00")) {
+		return false
+	}
+	app := "\x00" + appVariable + "="
+	if own, ok := os.LookupEnv(appVariable); ok {
+		return bytes.Contains(env, []byte(app+own+"\x00"))
+	}
+	return !bytes.Contains(env, []byte(app))
 }
 
 // signalMarked sends sig to each group, but the group skip and the group of
 // the Servo itself, that holds a process of the session sid, and gives the count of these
-// groups. An app that the session opened, and what that app starts, get no
-// signal (ofOpenedApp). It reads the mark of a process right before the signal, not from a
+// groups. It reads the mark of a process right before the signal, not from a
 // list, so a process that took the id of another one gets no signal.
 // ponytail: one pass, so a process that starts in a new group during the pass
 // of the SIGKILL can stay; passes until one finds none would catch it.
@@ -46,7 +61,7 @@ func signalMarked(sid uuid.UUID, skip int, sig syscall.Signal) (int, error) {
 	groups := map[int]bool{}
 	var errs []error
 	for _, pid := range pids {
-		if !hasMark(processEnv(pid), sid) || ofOpenedApp(pid, sid) {
+		if !inSession(processEnv(pid), sid) {
 			continue
 		}
 		pgid, err := syscall.Getpgid(pid)

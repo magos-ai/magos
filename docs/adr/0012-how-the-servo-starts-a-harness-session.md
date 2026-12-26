@@ -157,6 +157,10 @@ and its socket (ADR 0003).
 - The processes of the OS session of the harness, or the tree of its
   children, as #129 proposed first: dropped. Such a process is in
   another OS session, and its parent is launchd.
+- An opened app told by its `XPC_SERVICE_NAME`, or by its parents: dropped
+  in #129. macOS gives `0` to each child that a shell or an app forks,
+  and a process that an app detached has launchd as its parent, as a
+  process of the session does.
 - The children of the login profile left running: dropped, as each one
   outlives the read for as long as it runs
   (`TestLoginPathEndsAChildOfTheProfile`).
@@ -240,10 +244,10 @@ We will start each harness session this way.
   that took the id of another one gets none (`marked.go`). An app that
   the session opened with `open` inherits the variable too, but it and
   what it starts get no signal, so that the person loses no work in it.
-  On macOS launchd starts it, with `XPC_SERVICE_NAME=application.…`. A
-  child that it forks has `0`, as has each child of a shell of the
-  session, so the parents of a process decide (`ofOpenedApp`). An app
-  that hides its environment, as Terminal, shows by its path. The group
+  macOS sets the identifier of the app in `__CFBundleIdentifier`, and
+  each process that comes from the app inherits it, also one that it
+  detached. So a process with another value than that of the Servo, which
+  has none under launchd, is not of the session (`inSession`). The group
   of the Servo gets no signal.
   A stop while the session waits for the person after a turn ends it as
   done; any other stop ends it as cancelled. A process that ends with
@@ -383,17 +387,15 @@ access (ADR 0009). macOS hides the environment of its own programs, as
 `/bin/sh` and `/bin/sleep`, and of a program signed with the flag
 `restrict`, as Google Chrome, so such a program that is alone in its
 group, outside the group of the harness, can stay after its session, and
-so can a process that drops `MAGOS_SESSION`. A process
-that an opened app detached, with launchd as its parent, looks as one of
-the session: it gets the signals, and so does the app when both are in
-one group. A program in an `.app` that hides its environment counts as
-opened, also when the session started it directly, so what it started can
-stay. On Linux an app of the
-person that the session opened ends with it: no launchd starts it. When the
-Servo dies with no stop, as at a panic or a SIGKILL, launchd kills the
-process group of the Servo, and the harness is not in it: the harness
-gets the end of its stdin, and ends after its turn, or when the next
-start of the Servo stops its group, whichever comes first (ADR 0018).
+so can a process that drops `MAGOS_SESSION`. A Servo that an app
+started, as in a terminal, cannot tell a process of the session from
+that same app, when the session opened the app. On Linux an app of the
+person that the session opened ends with it: it has no such variable.
+When the Servo dies with no stop, as at a panic or a SIGKILL, launchd
+kills the process group of the Servo, and the harness is not in it: the
+harness gets the end of its stdin, and ends after its turn, or when the
+next start of the Servo stops its group, whichever comes first (ADR
+0018).
 With
 `bypassPermissions` a session can do what the person can: the guard of
 `MAGOS_SESSION` stops a mistake, not a session that wants to reach the
@@ -413,10 +415,10 @@ or of a tool, as `gh` or `git`. The clone and the list command of a
 connector run with the person's own login of git and of `gh`, which the
 Servo does not read. I-5 holds as it is written.
 
-I-4, amended in #129: the Servo reads the environment of the processes of
-the user in memory, to find `MAGOS_SESSION` and `XPC_SERVICE_NAME`. A
-variable there can hold a login, as `ANTHROPIC_API_KEY`: the Servo keeps,
-logs and passes nothing of it.
+I-4, amended in #129: the Servo reads the environment of the processes
+of the user in memory, to find `MAGOS_SESSION` and
+`__CFBundleIdentifier`. A variable there can hold a login, as
+`ANTHROPIC_API_KEY`: the Servo keeps, logs and passes nothing of it.
 
 ## Confirmation
 
@@ -433,6 +435,7 @@ the lines that a recording of Codex keeps;
 the clone; `TestClaudeResumeArgs`, `TestCodexResumeRequests` and
 `TestKillOldKillsOnlyItsProcess` check the resume and the stop of an
 old harness; `TestSignalMarked`, `TestSignalMarkedSparesTheServo`,
+`TestSignalMarkedSparesAnOpenedApp`,
 `TestClaudeEndsItsStraysWhenItEnds` and
 `TestKillOldStopsTheStraysOfAnEndedHarness` check the stop of the
 processes by their `MAGOS_SESSION`; `TestRunCommand` and `TestRunCommandEnd` check the run of a
