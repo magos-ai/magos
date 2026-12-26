@@ -45,7 +45,8 @@ func detailWords(_ task: TaskSummary) -> String? {
     let time = took.formatted(
       .units(
         allowed: [.days, .hours, .minutes, .seconds], width: .wide, maximumUnitCount: 1,
-        fractionalPart: .hide(rounded: .down)))
+        fractionalPart: .hide(rounded: .down)
+      ).locale(.app()))
     return (task.steps.count > 1 ? "\(task.steps.count) steps · " : "") + "took \(time)"
   }
   switch task.state {
@@ -60,11 +61,19 @@ func detailWords(_ task: TaskSummary) -> String? {
 /// month. For an open one, "since" and the day when it started, with the year
 /// when that is not the year of `now`.
 func dateWords(_ task: TaskSummary, now: Date = .now) -> String {
-  let day = Date.FormatStyle.dateTime.day().month(.abbreviated)
+  let day = Date.FormatStyle.dateTime.day().month(.abbreviated).locale(.app())
   if let end = task.endedAt { return Date(ms: end).formatted(day) }
   let start = Date(ms: task.steps[0].startedAt)
   let thisYear = Calendar.current.isDate(start, equalTo: now, toGranularity: .year)
   return "since \(start.formatted(thisYear ? day : day.year()))"
+}
+
+extension Locale {
+  /// The language of the app, English, with the region of the Mac: the words of
+  /// a date match the words around it, and its order is the one of the region.
+  static func app(on mac: Locale = .current) -> Locale {
+    Locale(languageCode: .english, languageRegion: mac.region)
+  }
 }
 
 extension Date {

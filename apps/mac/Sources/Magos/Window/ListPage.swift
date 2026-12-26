@@ -194,15 +194,11 @@ private struct ListRow: View {
     if let owner {
       Button("Show in \(owner.name)") { store.request = task.id }
     }
-    // A session of a core from before #151 names no task, and has no pause.
-    if store.linked && task.isOpen && task.steps[0].task != nil {
-      if task.isPaused {
-        Button("Continue") { store.goOn(task.id) }
-      }
-      // A message wakes a step of a paused task: then both can run.
-      if task.state != .paused {
-        Button("Pause") { store.pause(task.id) }
-      }
+    if store.linked && task.canContinue {
+      Button("Continue") { store.goOn(task.id) }
+    }
+    if store.linked && task.canPause {
+      Button("Pause") { store.pause(task.id) }
     }
     Button("Copy Name") {
       NSPasteboard.general.clearContents()

@@ -131,8 +131,9 @@ final class SessionStore {
     taskRefusals[task] = nil
     return Task {
       let result = await send(message, id)
-      if result.outcome != .done && result.outcome != .alreadyDone {
-        taskRefusals[task] = result.reason ?? "The core did not change the task."
+      switch result.outcome {
+      case .done, .alreadyDone: taskRefusals[task] = nil
+      default: taskRefusals[task] = result.reason ?? "The core did not change the task."
       }
     }
   }

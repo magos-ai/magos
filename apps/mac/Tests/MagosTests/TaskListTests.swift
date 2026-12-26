@@ -99,7 +99,8 @@ private func list(_ tasks: [TaskSummary], keepDays: Int = 7) -> TaskList {
 
 @Test func thePageGroupsTheOpenTasksAndThenEachMonth() {
   let month = { (ms: Int) in
-    Date(timeIntervalSince1970: Double(ms) / 1000).formatted(.dateTime.month(.wide).year())
+    Date(timeIntervalSince1970: Double(ms) / 1000).formatted(
+      .dateTime.month(.wide).year().locale(.app()))
   }
   let open = task(.waiting, started: 1, title: "Fix it")
   let first = task(.done, ended: ago(days: 1), title: "Fix the menu")
@@ -119,7 +120,8 @@ private func list(_ tasks: [TaskSummary], keepDays: Int = 7) -> TaskList {
 
 @Test func theDateIsTheEndOfAClosedTaskAndTheStartOfAnOpenOne() {
   let day = { (ms: Int, style: Date.FormatStyle) in
-    Date(timeIntervalSince1970: Double(ms) / 1000).formatted(style.day().month(.abbreviated))
+    Date(timeIntervalSince1970: Double(ms) / 1000).formatted(
+      style.day().month(.abbreviated).locale(.app()))
   }
   let (start, end) = (ago(days: 9), ago(days: 2))
   #expect(dateWords(task(.done, started: start, ended: end), now: now) == day(end, .dateTime))
@@ -143,6 +145,10 @@ private func list(_ tasks: [TaskSummary], keepDays: Int = 7) -> TaskList {
   var works = task(.working).steps[0]
   works.lastStep = "Edit menu.swift"
   #expect(detailWords(taskSummaries([works])[0]) == "Edit menu.swift")
+  var next = task(.working, started: works.startedAt + 1).steps[0]
+  next.task = works.id
+  next.lastStep = "Run the tests"
+  #expect(detailWords(taskSummaries([works, next])[0]) == "Run the tests", "the last step")
   works.paused = true
   works.taskPaused = true
   #expect(detailWords(taskSummaries([works])[0]) == nil, "a paused task does nothing")
@@ -157,4 +163,12 @@ private func list(_ tasks: [TaskSummary], keepDays: Int = 7) -> TaskList {
   var review = task(.failed, started: 2 * hour, ended: 50 * hour).steps[0]
   review.task = spec.id
   #expect(detailWords(taskSummaries([spec, review])[0]) == "2 steps · took 2 days")
+}
+
+@Test func theWordsOfADateAreEnglishOnEachMac() {
+  let russian = Locale.app(on: Locale(identifier: "ru_RU"))
+  let day = Date(ms: 1_000_000_000_000).formatted(
+    .dateTime.day().month(.abbreviated).locale(russian))
+  #expect(day == "9 Sept" || day == "9 Sep")
+  #expect(Duration.seconds(7200).formatted(.units(width: .wide).locale(russian)) == "2 hours")
 }

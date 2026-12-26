@@ -85,6 +85,8 @@ struct MainView: View {
         listed: listed.open.count + listed.finished.count,
         path: $places[path: key]
       )
+      // The panel of each agent starts at its top.
+      .id(key)
       .inspectorColumnWidth(min: 220, ideal: 260, max: 360)
       // In the inspector's part of the toolbar, which stays while it hides.
       // An item of the outer view stands above the inspector while it shows

@@ -38,6 +38,17 @@ final class TaskPauseTests {
     #expect(store.taskRefusals == [:], "the next command clears it")
   }
 
+  @Test func aLaterResultClearsTheRefusalOfAnOlderCommand() async {
+    core.answer(.refused, reason: "update the Servo")
+    let older = store.pause(task)
+    let newer = store.goOn(task)
+    await older.value
+    #expect(store.taskRefusals == [task: "update the Servo"])
+    core.answer(.done)
+    await newer.value
+    #expect(store.taskRefusals == [:])
+  }
+
   @Test func aCoreThatGoesAwayIsSaidToo() async {
     core.answer(.unavailable)
     await store.goOn(task).value
