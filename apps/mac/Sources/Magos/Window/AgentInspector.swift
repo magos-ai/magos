@@ -61,6 +61,11 @@ struct AgentInspector: View {
         Section {
           Text("All tasks · \(listed) ›")
             .accessibilityLabel("All tasks, \(listed)")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+            // The list sets the selection only on a change, and this row is
+            // lit under a task of the page: a click goes back to the page.
+            .simultaneousGesture(TapGesture().onEnded { path = [.list] })
             .tag(Row.list)
         }
       }

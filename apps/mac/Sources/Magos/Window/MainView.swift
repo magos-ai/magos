@@ -51,7 +51,9 @@ struct MainView: View {
       }
       .scrollBounceBehavior(.basedOnSize)
       .navigationTitle(title)
-      .navigationDestination(for: Page.self) { page($0, listed: listed).navigationTitle(title) }
+      .navigationDestination(for: Page.self) {
+        page($0, of: key, listed: listed).navigationTitle(title)
+      }
     }
     // Over the chat column only: the inspector keeps its full height.
     .safeAreaBar(edge: .top, spacing: 0) {
@@ -180,7 +182,7 @@ struct MainView: View {
     }
   }
 
-  @ViewBuilder private func page(_ page: Page, listed: TaskList) -> some View {
+  @ViewBuilder private func page(_ page: Page, of key: UUID, listed: TaskList) -> some View {
     switch page {
     case .task(let id):
       let steps = store.overview.sessions.filter { $0.taskID == id }
@@ -191,7 +193,11 @@ struct MainView: View {
       }
     case .list:
       // Each agent has a page of its own, with its own text in the field.
-      ListPage(tasks: listed, owners: owners(of: listed), store: store).id(places.shownKey)
+      ListPage(
+        tasks: listed, owners: owners(of: listed), store: store,
+        path: $places[path: key]
+      )
+      .id(key)
     case .settings:
       if let workspace = places.shownWorkspace {
         AgentSettingsPage(

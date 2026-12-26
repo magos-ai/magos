@@ -155,16 +155,7 @@ private struct GrantRow: View {
           if removing {
             ProgressView().controlSize(.small)
           } else if page != nil || owner != nil {
-            Menu {
-              actions(connector, page)
-            } label: {
-              Image(systemName: "ellipsis").frame(width: 28, height: 28).contentShape(.rect)
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .accessibilityLabel("Actions of \(grant.resource)")
+            RowMenu(name: grant.resource) { actions(connector, page) }
           }
         }
         .frame(width: 28)

@@ -35,9 +35,7 @@ extension WorkspaceStore {
     else {
       return SessionLocation(place: .other, item: nil, agent: nil)
     }
-    if let agent = session.agent,
-      let project = workspace.projects.first(where: { $0.allAgents.contains { $0.id == agent } })
-    {
+    if let agent = session.agent, let project = workspace.project(of: agent) {
       return SessionLocation(place: .workspace(id), item: .project(project.id), agent: agent)
     }
     return SessionLocation(place: .workspace(id), item: .main, agent: workspace.mainAgent.id)
@@ -66,9 +64,7 @@ extension WorkspaceStore {
     if agent.id == workspace.mainAgent.id {
       return sessions(at: .workspace(workspace.id), in: overview)
     }
-    if agent.main,
-      let project = workspace.projects.first(where: { $0.allAgents.contains { $0.id == agent.id } })
-    {
+    if agent.main, let project = workspace.project(of: agent.id) {
       return sessions(of: project, in: workspace, overview: overview)
     }
     return sessions(of: agent.id, in: workspace, overview: overview)
@@ -78,7 +74,7 @@ extension WorkspaceStore {
   /// page.
   func owner(of task: TaskSummary, listedBy agent: Agent, in workspace: Workspace) -> TaskOwner? {
     guard let id = location(of: task.steps[0]).agent, id != agent.id,
-      let project = workspace.projects.first(where: { $0.allAgents.contains { $0.id == id } }),
+      let project = workspace.project(of: id),
       let owner = project.allAgents.first(where: { $0.id == id })
     else { return nil }
     return TaskOwner(

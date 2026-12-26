@@ -109,8 +109,12 @@ October 2026
 - **The commands of a task** are in the context menu of its row, and in a ⋯
   menu that shows while the pointer is over the row, as on the rows of the
   library: Show in <the owner>, which opens the task at its own agent;
-  Pause, or Continue for a paused one; and Copy Name. A command that cannot
-  run is left out. When the core refuses a pause, the row says why.
+  Pause, or Continue for a paused one, and both when a message woke a step
+  of a paused task; and Copy Name. A command that cannot run is left out, as
+  the pause of a task from an older build. When the core refuses a pause, the
+  row says why while the task is open.
+- **A click on the lit row** "All tasks" of the panel, under a task of the
+  page, goes back to the page.
 - **No row to show:** "No tasks yet.", "No closed tasks yet." or "No task
   has “x” in its name."
 - Enter in the field does nothing, and the page draws no ↑ and no hint of

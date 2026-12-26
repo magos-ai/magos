@@ -175,7 +175,7 @@ two agents of Shop, the agent of Blog, Home, and no workspace. Tests:
 - [ ] **Step 2:** Run
   `swift test --package-path apps/mac --filter 'TaskList|WindowPlaces'`.
   Expected: it does not compile, as `Page.list` is missing.
-- [ ] **Step 3:** `ListPage`: a `List` of `NavigationLink(value: Page.task(id))`,
+- [ ] **Step 3:** `ListPage`: a `List` of buttons that push `Page.task(id)`,
   each with a row of the title and one line under it: the owner, `stateTitle`
   and `dateWords`, joined by " · ", with "Waiting for you" in `.tint`. A
   `safeAreaBar(edge: .top)` holds `SheetField("Filter by name", …)` and a

@@ -92,7 +92,7 @@ private struct SessionTime: View {
   let session: Session
 
   var body: some View {
-    let start = Date(timeIntervalSince1970: Double(session.startedAt) / 1000)
+    let start = Date(ms: session.startedAt)
     if !hasEnded(session.status) {
       Text(timerInterval: start...Date.distantFuture, countsDown: false)
     } else if let end = session.endedAt {

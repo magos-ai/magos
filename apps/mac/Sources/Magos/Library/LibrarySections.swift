@@ -164,16 +164,7 @@ private struct ItemRow: View {
           if removing {
             ProgressView().controlSize(.small)
           } else {
-            Menu {
-              actions(source)
-            } label: {
-              Image(systemName: "ellipsis").frame(width: 28, height: 28).contentShape(.rect)
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .accessibilityLabel("Actions of \(item.name)")
+            RowMenu(name: item.name) { actions(source) }
           }
         }
         .frame(width: 28)

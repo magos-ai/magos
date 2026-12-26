@@ -13,6 +13,8 @@ struct ListPage: View {
   /// The owner of each task of another agent than the one of the page.
   let owners: [UUID: TaskOwner]
   let store: SessionStore
+  /// The page stack that this page is on.
+  @Binding var path: [Page]
 
   @State private var text = ""
   @State private var closed = false
@@ -24,7 +26,9 @@ struct ListPage: View {
       ForEach(sections) { section in
         Section {
           ForEach(section.tasks) { task in
-            ListRow(task: task, owner: owners[task.id], store: store)
+            ListRow(task: task, owner: owners[task.id], store: store) {
+              path = [.list, .task(task.id)]
+            }
           }
         } header: {
           Text(section.title).contentFont(.title3).foregroundStyle(.contentSecondary)
@@ -73,6 +77,7 @@ private struct ListRow: View {
   let task: TaskSummary
   let owner: TaskOwner?
   let store: SessionStore
+  let open: () -> Void
 
   @State private var hovering = false
   @AppStorage(TextSize.key) private var textSize = TextSize.normal
@@ -81,18 +86,11 @@ private struct ListRow: View {
 
   var body: some View {
     HStack(spacing: 8) {
-      NavigationLink(value: Page.task(task.id)) { content }
-      Menu {
-        actions
-      } label: {
-        Image(systemName: "ellipsis").frame(width: 28, height: 28).contentShape(.rect)
-      }
-      .menuStyle(.button)
-      .buttonStyle(.plain)
-      .menuIndicator(.hidden)
-      .fixedSize()
-      .accessibilityLabel("Actions of \(name)")
-      .opacity(hovering ? 1 : 0)
+      // Not a NavigationLink: after Back, the list keeps its row selected, and
+      // a second click on the same task opens nothing.
+      Button(action: open) { content.contentShape(.rect) }.buttonStyle(.plain)
+      RowMenu(name: name) { actions }
+        .opacity(hovering ? 1 : 0)
     }
     .contentShape(.rect)
     .onHover { hovering = $0 }
@@ -116,7 +114,7 @@ private struct ListRow: View {
             date
           }
         }
-        if let refusal = store.taskRefusals[task.id] {
+        if task.isOpen, let refusal = store.taskRefusals[task.id] {
           Text(refusal).contentFont().foregroundStyle(.red)
         }
       }
@@ -176,10 +174,15 @@ private struct ListRow: View {
     if let owner {
       Button("Show in \(owner.name)") { store.request = task.id }
     }
-    if store.linked && task.state == .paused {
-      Button("Continue") { store.goOn(task.id) }
-    } else if store.linked && task.isOpen {
-      Button("Pause") { store.pause(task.id) }
+    // A session of a core from before #151 names no task, and has no pause.
+    if store.linked && task.isOpen && task.steps[0].task != nil {
+      if task.isPaused {
+        Button("Continue") { store.goOn(task.id) }
+      }
+      // A message wakes a step of a paused task: then both can run.
+      if task.state != .paused {
+        Button("Pause") { store.pause(task.id) }
+      }
     }
     Button("Copy Name") {
       NSPasteboard.general.clearContents()

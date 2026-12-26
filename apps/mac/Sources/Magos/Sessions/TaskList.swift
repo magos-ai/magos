@@ -38,7 +38,7 @@ struct TaskList: Equatable {
     for task in named(text, closed: closed) {
       let title =
         task.endedAt.map {
-          Date(timeIntervalSince1970: Double($0) / 1000).formatted(.dateTime.month(.wide).year())
+          Date(ms: $0).formatted(.dateTime.month(.wide).year())
         } ?? "Open"
       if sections.last?.title == title {
         sections[sections.count - 1].tasks.append(task)

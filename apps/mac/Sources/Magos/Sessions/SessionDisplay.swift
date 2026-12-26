@@ -43,7 +43,9 @@ func detailWords(_ task: TaskSummary) -> String? {
   if let end = task.endedAt {
     let took = Duration.milliseconds(max(0, end - task.steps[0].startedAt))
     let time = took.formatted(
-      .units(allowed: [.days, .hours, .minutes, .seconds], width: .wide, maximumUnitCount: 1))
+      .units(
+        allowed: [.days, .hours, .minutes, .seconds], width: .wide, maximumUnitCount: 1,
+        fractionalPart: .hide(rounded: .down)))
     return (task.steps.count > 1 ? "\(task.steps.count) steps · " : "") + "took \(time)"
   }
   switch task.state {
@@ -59,10 +61,13 @@ func detailWords(_ task: TaskSummary) -> String? {
 /// when that is not the year of `now`.
 func dateWords(_ task: TaskSummary, now: Date = .now) -> String {
   let day = Date.FormatStyle.dateTime.day().month(.abbreviated)
-  if let end = task.endedAt { return date(end).formatted(day) }
-  let start = date(task.steps[0].startedAt)
+  if let end = task.endedAt { return Date(ms: end).formatted(day) }
+  let start = Date(ms: task.steps[0].startedAt)
   let thisYear = Calendar.current.isDate(start, equalTo: now, toGranularity: .year)
   return "since \(start.formatted(thisYear ? day : day.year()))"
 }
 
-private func date(_ ms: Int) -> Date { Date(timeIntervalSince1970: Double(ms) / 1000) }
+extension Date {
+  /// A time of the protocol, in milliseconds since the Unix epoch.
+  init(ms: Int) { self.init(timeIntervalSince1970: Double(ms) / 1000) }
+}

@@ -38,7 +38,8 @@ public struct TaskSummary: Identifiable, Equatable, Sendable {
     isOpen ? nil : steps.compactMap(\.endedAt).max()
   }
 
-  private var isPaused: Bool { steps[0].taskPaused == true }
+  /// True while the person holds the task, also when a message woke a step.
+  public var isPaused: Bool { steps[0].taskPaused == true }
 }
 
 /// The state of a task: paused by the person, or the status that its steps
