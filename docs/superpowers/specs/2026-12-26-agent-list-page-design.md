@@ -77,7 +77,8 @@ Marketing · Done · Oct 12, 2026
 - **The filter by name** takes the title that the row shows. It ignores the
   case and the accents, in each alphabet, by the rules of the system
   (`localizedStandardContains`). Spaces around the text do not count. An
-  empty field shows all.
+  empty field shows all. A number, as "#21", is a part of the title: a
+  task has no number of its own.
 - **Closed** and the text work together: the list shows the closed tasks
   whose name has the text.
 - **The counts** beside All and Closed count the tasks of the page, not the
@@ -86,7 +87,8 @@ Marketing · Done · Oct 12, 2026
   the person, they failed, they work, they are paused), then the closed
   ones, the last one that ended first.
 - **A row:** the title, and under it the owner of the task when it is
-  another agent than the one of the page, the state as in the panel, and a
+  another agent than the one of the page, the state as in the panel
+  (`stateTitle`, so a named step gives "Review · failed"), and a
   date. The date is the end of a closed task, and "started" with the start
   of an open one. "Waiting for you" is in the accent colour, as in the
   panel.
@@ -120,7 +122,8 @@ workspace it can be larger than the panel shows.
   while the page has a task, also when the agent has none of its own.
 - The row stays lit while the page is open, also while a task that the
   person opened from the page covers it. So the lit row follows the first
-  page of the stack, not the last. Every other stack has one page, so
+  page of the stack, not the last. When that task has a row of its own in
+  the panel, only "All tasks" is lit. Every other stack has one page, so
   nothing else changes.
 - Finished keeps the tasks of the days of the setting.
 
@@ -129,7 +132,8 @@ workspace it can be larger than the panel shows.
 - `Page` gets the case `list`.
 - `Window/ListPage.swift`, new: the page and its row. The name is the one
   of PDR 0026, as topics and screens join it.
-- `TaskList` loses `older`, which only the old row reads. The page makes a
+- `TaskList` loses `older`, which only the old row and one test read. The
+  test changes with it. The page makes a
   `TaskList` with `keepDays: 0`, which keeps every closed task in
   `finished`. The filter by name is a pure function beside it.
 - `SessionPlaces.swift` gets one function for the table above, which uses
