@@ -77,8 +77,7 @@ func (s *servo) bringBack(ctx context.Context, row taskRow) error {
 	// Most steps find none, and wait for no git of another task.
 	if _, err := os.Lstat(s.removing(row.task)); errors.Is(err, fs.ErrNotExist) {
 		// A prune in the step would drop the git data of a wrong note.
-		s.correctNote(row.task)
-		return nil
+		return s.correctNote(row.task)
 	}
 	unlock, err := s.lockKey(ctx, cloneKey(row.connector, row.repository))
 	if err != nil {
