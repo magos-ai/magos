@@ -30,4 +30,19 @@ extension SessionStore {
       }
     }
   }
+
+  /// Answers an open question, once. The core says `alreadyAnswered` when
+  /// another window was first.
+  func answer(_ answer: Answer) -> Task<String?, Never>? {
+    guard answering.insert(answer.question).inserted else { return nil }
+    return Task {
+      let result = await send(.answer(answer), answer.id)
+      switch result.outcome {
+      case .done, .alreadyDone, .alreadyAnswered: return nil
+      default:
+        answering.remove(answer.question)
+        return result.reason ?? "The core did not take the answer."
+      }
+    }
+  }
 }

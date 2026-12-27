@@ -35,6 +35,9 @@ final class SessionStore {
   private(set) var taskRefusals: [UUID: String] = [:]
   /// True while a start of a task waits for its result.
   var starting = false
+  /// The questions whose answer is on its way or taken. Their cards take no
+  /// second one.
+  var answering: Set<UUID> = []
   /// A session that the tray or a notification asks the window to open,
   /// once: the window takes it and sets it back to nil.
   var request: UUID?
