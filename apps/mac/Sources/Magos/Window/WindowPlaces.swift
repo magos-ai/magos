@@ -32,6 +32,13 @@ final class WindowPlaces {
     get { stacks[agent] ?? [] }
     set { stacks[agent] = newValue }
   }
+  /// The text in the field of each chat and each task page, by the id of its
+  /// agent or its task. It lasts while the app runs.
+  private var drafts: [UUID: String] = [:]
+  subscript(draft id: UUID) -> String {
+    get { drafts[id] ?? "" }
+    set { drafts[id] = newValue.isEmpty ? nil : newValue }
+  }
   /// The rail item of each workspace, by the workspace's id.
   private var items: [UUID: RailItem]
   /// The open tab of each project: the agent's id, by the project's id.

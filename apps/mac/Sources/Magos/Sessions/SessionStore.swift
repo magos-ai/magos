@@ -33,6 +33,8 @@ final class SessionStore {
   /// Why the core refused the last pause of a task, or the last way on, by the
   /// task's id.
   private(set) var taskRefusals: [UUID: String] = [:]
+  /// True while a start of a task waits for its result.
+  var starting = false
   /// A session that the tray or a notification asks the window to open,
   /// once: the window takes it and sets it back to nil.
   var request: UUID?
@@ -57,7 +59,7 @@ final class SessionStore {
 
   /// The number of the last entry in the overview.
   private var last = 0
-  private let send: @MainActor (Message, UUID) async -> CommandResult
+  let send: @MainActor (Message, UUID) async -> CommandResult
 
   init(
     send: @escaping @MainActor (Message, UUID) async -> CommandResult = { _, id in

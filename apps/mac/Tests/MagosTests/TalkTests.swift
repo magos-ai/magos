@@ -185,7 +185,7 @@ private struct CaseFile: Decodable { let entries: [LogEntry] }
     let entries = try JSONDecoder().decode(CaseFile.self, from: Data(contentsOf: file)).entries
     for id in Set(entries.compactMap(\.session)) {
       var talk = Talk(session: id)
-      entries.forEach { talk.add($0) }
+      for entry in entries { talk.add(entry) }
       #expect(talk.last == entries.map(\.seq).max(), "\(file.lastPathComponent)")
       let answers = entries.count {
         if $0.session == id, case .answered = $0.body { true } else { false }

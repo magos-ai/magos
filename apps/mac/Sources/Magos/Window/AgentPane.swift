@@ -1,7 +1,7 @@
 import MagosProtocol
 import SwiftUI
 
-/// The centre of an agent until #15: its character at 112, which follows the
+/// The centre of an agent's chat: its character at 112, which follows the
 /// pointer, and one state line under it; in a workspace with no project, the
 /// way to make one. At "Other", which has no agent, the tray glyph.
 struct AgentPane: View {

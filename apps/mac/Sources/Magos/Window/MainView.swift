@@ -38,7 +38,7 @@ struct MainView: View {
     let listed = self.listed(by: agent, in: workspace)
     let title = project?.name ?? workspace?.name ?? (places.shown == .other ? "Other" : "Magos")
     NavigationStack(path: $places[path: key]) {
-      // A scroll view, as the chat of #15 will be: macOS draws the toolbar
+      // A scroll view, as the talk of a task: macOS draws the toolbar
       // over it as a scroll edge, not as a bar, so the rail shows under the
       // window buttons. The centre is at least as tall as the view, and
       // taller with a large text size: then it scrolls.
@@ -50,6 +50,19 @@ struct MainView: View {
         .frame(maxWidth: .infinity)
       }
       .scrollBounceBehavior(.basedOnSize)
+      // No line between the talk and the field under it.
+      .scrollEdgeEffectStyle(.soft, for: .bottom)
+      .safeAreaBar(edge: .bottom, spacing: 0) {
+        // Only a main agent can start a task: a dispatch names a workspace
+        // or a project, not an agent.
+        if store.loaded, let workspace, let agent, agent.main {
+          StartField(
+            agent: agent, workspace: workspace.id, project: project?.id, workspaces: workspaces,
+            store: store, places: places
+          )
+          .id(agent.id)
+        }
+      }
       .navigationTitle(title)
       .navigationDestination(for: Page.self) {
         page($0, of: key, listed: listed).navigationTitle(title)

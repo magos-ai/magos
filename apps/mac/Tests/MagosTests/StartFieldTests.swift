@@ -1,0 +1,78 @@
+import AppKit
+import MagosProtocol
+import SwiftUI
+import Testing
+
+@testable import Magos
+
+/// SwiftUI can keep the action of `onSubmit` from before a change of the
+/// stores: Return must send the place that the line shows now, not the one
+/// from when the person began to write.
+@MainActor
+@Test func returnSendsThePlaceOfNow() async throws {
+  let core = FakeCore()
+  let store = SessionStore(send: core.send)
+  var lists: [CheckedContinuation<(CommandResult, Data), Never>] = []
+  let workspaces = WorkspaceStore(
+    send: core.send, fetch: { _ in await withCheckedContinuation { lists.append($0) } })
+  let grant = Grant(id: UUID(), connector: "git", resource: "acme/shop", hint: "")
+  let project = Project(id: UUID(), name: "Shop", grants: [grant])
+  let workspace = Workspace(id: UUID(), name: "Work", grants: [], projects: [project])
+  let git = Connector(
+    id: "git", title: "Git", many: "an organization", one: "a repository", list: true)
+  workspaces.replace([workspace], connectors: [git])
+  store.replace(Overview(sessions: []), stored: 0, servos: [])
+  store.linked = true
+  let places = WindowPlaces(workspaces: workspaces, sessions: store, defaults: MemoryDefaults())
+
+  let view = NSHostingView(
+    rootView: StartField(
+      agent: project.allAgents[0], workspace: workspace.id, project: project.id,
+      workspaces: workspaces, store: store, places: places))
+  let window = NSWindow(
+    contentRect: NSRect(x: 0, y: 0, width: 700, height: 200), styleMask: .titled,
+    backing: .buffered, defer: false)
+  window.isReleasedWhenClosed = false
+  window.contentView = view
+  defer { window.close() }
+
+  /// Lets SwiftUI and the tasks run until the condition holds, at most 5 s.
+  func wait(_ condition: () -> Bool) async -> Bool {
+    for _ in 0..<500 where !condition() {
+      view.layoutSubtreeIfNeeded()
+      try? await Task.sleep(for: .milliseconds(10))
+    }
+    return condition()
+  }
+  func answer(_ outcome: Outcome, _ list: String) {
+    lists.removeFirst().resume(
+      returning: (CommandResult(id: UUID(), outcome: outcome), Data(list.utf8)))
+  }
+
+  #expect(await wait { window.firstResponder is NSTextView && lists.count == 1 })
+  answer(.unavailable, "")
+  #expect(await wait { workspaces.resources["git"]?.failure != nil })
+  (window.firstResponder as? NSTextView)?.insertText(
+    "#23", replacementRange: NSRange(location: NSNotFound, length: 0))
+  #expect(await wait { places[draft: project.id] == "#23" })
+  // The Servo connects, and the list comes.
+  store.replace(Overview(sessions: []), stored: 0, servos: [UUID()])
+  try #require(await wait { lists.count == 1 })
+  answer(.done, "acme/shop\n")
+  #expect(await wait { workspaces.resources["git"]?.paths == ["acme/shop"] })
+  try await Task.sleep(for: .milliseconds(100))
+
+  let enter = try #require(
+    NSEvent.keyEvent(
+      with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+      windowNumber: window.windowNumber, context: nil, characters: "\r",
+      charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+  window.sendEvent(enter)
+  #expect(await wait { !core.sent.isEmpty })
+  guard case .dispatch(let sent)? = core.sent.first else {
+    Issue.record("no dispatch")
+    return
+  }
+  #expect(sent.prompt == "#23")
+  #expect(sent.repository == "acme/shop")
+}
