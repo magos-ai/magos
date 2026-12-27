@@ -105,7 +105,14 @@ app:
 	  cp -R "$$bin"/*.framework $(APP)/Contents/Frameworks/ && \
 	  cp -R "$$bin"/*.bundle $(APP)/Contents/Resources/
 	@[ -d $(APP)/Contents/Resources/Magos_Magos.bundle ] || { echo "make app: the build made no Magos_Magos.bundle"; exit 1; }
-	cp apps/mac/.build/checkouts/rive-ios/LICENSE $(APP)/Contents/Resources/LICENSE-rive-ios
+	cd apps/mac/.build/checkouts && to=$(CURDIR)/$(APP)/Contents/Resources && \
+	  cp rive-ios/LICENSE $$to/LICENSE-rive-ios && \
+	  cp MarkdownView/LICENSE $$to/LICENSE-MarkdownView && \
+	  cp RichText/LICENSE $$to/LICENSE-RichText && \
+	  cat swift-markdown/LICENSE.txt swift-markdown/NOTICE.txt > $$to/LICENSE-swift-markdown && \
+	  cp swift-cmark/COPYING $$to/LICENSE-swift-cmark && \
+	  cp Highlightr/LICENSE $$to/LICENSE-Highlightr && \
+	  cp Highlightr/src/assets/highlighter/LICENSE $$to/LICENSE-highlight.js
 	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go -C apps/magos build -trimpath -ldflags="-s -w" -o $(CURDIR)/$(APP)/Contents/Helpers/magos .
 	for f in $(APP)/Contents/Frameworks/*.framework; do \
 	  codesign --force --options runtime --timestamp=none -s "$(IDENTITY)" "$$f" || exit 1; done

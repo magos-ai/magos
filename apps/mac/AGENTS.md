@@ -15,7 +15,7 @@ root of the repository.
   one that `make app IDENTITY=<name>` names. It also puts
   `RiveRuntime.framework` into `Contents/Frameworks`, and
   `Magos_Magos.bundle`, with the files of the built-in theme, and
-  `LICENSE-rive-ios` into `Contents/Resources`. Open it with
+  a `LICENSE-<name>` of each library into `Contents/Resources`. Open it with
   `open apps/mac/.build/Magos.app`. At each start, the app registers
   the core and the Servo as LaunchAgents, and registers them again
   when the helper changed, so the copy that opened last runs them
@@ -41,7 +41,11 @@ root of the repository.
 
 The app plays the agents' characters with RiveRuntime of rive-ios, at
 the exact version in `Package.swift` (ADR 0013). The first build
-fetches it from GitHub, so it needs the network. To move the pin, read
+fetches it from GitHub, so it needs the network. The clone is large: in
+a new worktree, copy the `artifacts`, `checkouts`, `repositories` and
+`workspace-state.json` of another checkout's `apps/mac/.build` first,
+and put the path of the worktree into the last one and into
+`checkouts/rive-ios/.git/objects/info/alternates`. To move the pin, read
 the release notes of rive-ios from the pinned version, walk the
 rail, the tabs, the centre of the window and the sheet of a new
 project again, and commit `Package.resolved`. The four tests of the

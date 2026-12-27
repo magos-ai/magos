@@ -321,3 +321,4 @@ None yet: the code is too small to set them from its own sizes.
 - [0018 The Servo keeps its runs and its events with no ack in SQLite, and resumes its runs at its start](adr/0018-how-the-servo-resumes-its-runs-after-a-restart.md)
 - [0019 A task is folded from the log, and its steps share a folder of the Servo](adr/0019-tasks-and-steps.md)
 - [0020 Agents describe screens and cards in A2UI, with a catalog of Magos](adr/0020-the-view-language-of-screens-and-cards.md)
+- [0021 The talk draws the Markdown of an agent with MarkdownView, from a cleaned document](adr/0021-markdown-of-the-talk.md)
