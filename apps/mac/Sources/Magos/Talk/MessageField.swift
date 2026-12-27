@@ -4,10 +4,9 @@ import SwiftUI
 /// submits, and ⇧Return or ⌥Return makes a new line. It grows up to 8 lines
 /// and then scrolls. `messageFrame()` draws its border.
 struct MessageField<End: View>: View {
-  let prompt: String
+  let prompt: LocalizedStringKey
   @Binding var text: String
   var secret = false
-  var takesText = true
   let submit: () -> Void
   @ViewBuilder let end: End
   @FocusState private var focused: Bool
@@ -18,7 +17,6 @@ struct MessageField<End: View>: View {
         .textFieldStyle(.plain)
         .contentFont()
         .focused($focused)
-        .disabled(!takesText)
         .onSubmit {
           submit()
           // A submit takes the focus away.

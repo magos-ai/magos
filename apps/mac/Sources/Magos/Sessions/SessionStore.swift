@@ -38,6 +38,8 @@ final class SessionStore {
   /// The questions whose answer is on its way or taken. Their cards take no
   /// second one.
   var answering: Set<UUID> = []
+  /// The tasks with a message on its way.
+  var saying: Set<UUID> = []
   /// A session that the tray or a notification asks the window to open,
   /// once: the window takes it and sets it back to nil.
   var request: UUID?

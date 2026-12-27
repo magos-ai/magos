@@ -50,9 +50,8 @@ struct MainView: View {
         .frame(maxWidth: .infinity)
       }
       .scrollBounceBehavior(.basedOnSize)
-      // No line between the talk and the field under it.
-      .scrollEdgeEffectStyle(.soft, for: .bottom)
-      .safeAreaBar(edge: .bottom, spacing: 0) {
+      // Not a bar: macOS draws a line over that.
+      .safeAreaInset(edge: .bottom, spacing: 0) {
         // Only a main agent can start a task: a dispatch names a workspace
         // or a project, not an agent.
         if store.loaded, let workspace, let agent, agent.main {
@@ -65,7 +64,7 @@ struct MainView: View {
       }
       .navigationTitle(title)
       .navigationDestination(for: Page.self) {
-        page($0, of: key, listed: listed).navigationTitle(title)
+        page($0, of: key, listed: listed, title: title)
       }
     }
     // Over the chat column only: the inspector keeps its full height.
@@ -197,14 +196,17 @@ struct MainView: View {
     }
   }
 
-  @ViewBuilder private func page(_ page: Page, of key: UUID, listed: TaskList) -> some View {
+  @ViewBuilder private func page(
+    _ page: Page, of key: UUID, listed: TaskList, title: String
+  ) -> some View {
     switch page {
     case .task(let id):
       let steps = store.overview.sessions.filter { $0.taskID == id }
       if let task = taskSummaries(steps).first {
-        TaskPage(task: task)
+        TaskPage(task: task, store: store, draft: $places[draft: id]).id(id)
       } else {
         Text("This task is gone.").contentFont().foregroundStyle(.contentSecondary)
+          .navigationTitle(title)
       }
     case .list:
       // Each agent has a page of its own, with its own text in the field.
@@ -213,12 +215,14 @@ struct MainView: View {
         path: $places[path: key]
       )
       .id(key)
+      .navigationTitle(title)
     case .settings:
       if let workspace = places.shownWorkspace {
         AgentSettingsPage(
           workspace: workspace, project: places.shownProject, workspaces: workspaces,
           online: !store.online.isEmpty
         ) { places.openSettings(of: workspace) }
+        .navigationTitle(title)
       }
     }
   }
@@ -269,31 +273,6 @@ struct MainView: View {
       }
       .multilineTextAlignment(.center)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-  }
-}
-
-/// The bar over the content after the first welcome: while macOS waits for
-/// the approval of the helper, and while the app has no link to the core.
-private struct ContentBar: View {
-  let helper: Helper.State
-  let connection: String?
-
-  var body: some View {
-    if helper.needsApproval || connection != nil {
-      VStack(alignment: .leading, spacing: 4) {
-        if helper.needsApproval {
-          HelperNotice(state: helper)
-        }
-        if let connection {
-          Text(connection)
-        }
-      }
-      .font(.callout)
-      .padding(.horizontal, 12)
-      .padding(.vertical, 8)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .background(.bar)
     }
   }
 }

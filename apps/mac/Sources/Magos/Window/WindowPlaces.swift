@@ -211,7 +211,7 @@ final class WindowPlaces {
   }
 }
 
-/// A page over an agent's chat. Until #15 a task page is a stand-in.
+/// A page over an agent's chat.
 enum Page: Hashable {
   /// It holds the id of the task.
   case task(UUID)

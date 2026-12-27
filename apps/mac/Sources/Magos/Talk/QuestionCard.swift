@@ -32,6 +32,8 @@ struct QuestionCard: View {
       .padding([.horizontal, .top], 8)
     }
     .scrollBounceBehavior(.basedOnSize)
+    // Says that there are more options.
+    .scrollIndicatorsFlash(onAppear: true)
     .frame(maxHeight: maxHeight)
     // As high as its content, up to the maximum.
     .fixedSize(horizontal: false, vertical: true)

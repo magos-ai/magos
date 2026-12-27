@@ -99,3 +99,39 @@ private let question = UUID()
   #expect(await store.answer(answer)?.value == nil)
   #expect(core.sent.count == 2)
 }
+
+@MainActor
+@Test func aMessageGoesToTheFirstSession() async {
+  let core = FakeCore()
+  let store = SessionStore(send: core.send)
+  let task = sampleTask(.working)
+  let first = store.say(" use the old one\n", to: task)
+  // The text stays in the field until the result: a second Return says it
+  // no second time.
+  #expect(store.say("use the old one", to: task) == nil)
+  core.answer(.done)
+  #expect(await first?.value == nil)
+  guard case .send(let sent)? = core.sent.first else {
+    Issue.record("no message")
+    return
+  }
+  #expect(sent == Send(id: sent.id, session: task.steps[0].id, text: "use the old one"))
+  #expect(core.sent.count == 1)
+}
+
+@MainActor
+@Test func aRefusedMessageGivesItsReason() async {
+  let core = FakeCore()
+  let store = SessionStore(send: core.send)
+  let task = sampleTask(.working)
+  core.answer(.refused, reason: "the session has ended")
+  #expect(await store.say("go on", to: task)?.value == "the session has ended")
+  core.answer(.done)
+  #expect(await store.say("go on", to: task)?.value == nil)
+  #expect(core.sent.count == 2)
+}
+
+@MainActor
+@Test func spacesSayNothing() {
+  #expect(SessionStore(send: FakeCore().send).say(" \n", to: sampleTask(.working)) == nil)
+}

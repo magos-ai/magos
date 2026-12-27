@@ -22,12 +22,22 @@ extension SessionStore {
     return Task {
       defer { starting = false }
       let result = await send(.dispatch(dispatch), dispatch.id)
-      switch result.outcome {
-      case .done, .alreadyDone:
-        request = result.session
-        return nil
-      default: return result.reason ?? "The core did not start the task."
-      }
+      guard result.taken else { return result.reason ?? "The core did not start the task." }
+      request = result.session
+      return nil
+    }
+  }
+
+  /// Says something to the agent of a task. One message to a task runs at a
+  /// time, so a second Return says nothing twice.
+  func say(_ text: String, to task: TaskSummary) -> Task<String?, Never>? {
+    let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty, saying.insert(task.id).inserted else { return nil }
+    let message = Send(id: UUID(), session: task.steps[0].id, text: text)
+    return Task {
+      defer { saying.remove(task.id) }
+      let result = await send(.send(message), message.id)
+      return result.taken ? nil : result.reason ?? "The core did not take the message."
     }
   }
 
@@ -37,12 +47,13 @@ extension SessionStore {
     guard answering.insert(answer.question).inserted else { return nil }
     return Task {
       let result = await send(.answer(answer), answer.id)
-      switch result.outcome {
-      case .done, .alreadyDone, .alreadyAnswered: return nil
-      default:
-        answering.remove(answer.question)
-        return result.reason ?? "The core did not take the answer."
-      }
+      if result.taken || result.outcome == .alreadyAnswered { return nil }
+      answering.remove(answer.question)
+      return result.reason ?? "The core did not take the answer."
     }
   }
+}
+
+extension CommandResult {
+  fileprivate var taken: Bool { outcome == .done || outcome == .alreadyDone }
 }
