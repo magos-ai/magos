@@ -112,6 +112,25 @@ import Testing
   #expect(parts.take(a) == Data("new".utf8))
 }
 
+/// The entries of a read gather by its id, and a new welcome sends the read
+/// again whole.
+@Test func entriesGoToTheReadThatWaits() {
+  func entry(_ seq: Int) -> LogEntry {
+    LogEntry(seq: seq, at: 0, servo: nil, session: nil, body: .turnEnded(TurnEnded()))
+  }
+  let (a, b) = (UUID(), UUID())
+  var reads = TaskReads()
+  reads.start(a)
+  reads.add(TaskEntry(id: a, entry: entry(1)))
+  reads.add(TaskEntry(id: b, entry: entry(9)))
+  #expect(reads.take(b) == [])
+  reads.restart()
+  reads.add(TaskEntry(id: a, entry: entry(1)))
+  reads.add(TaskEntry(id: a, entry: entry(2)))
+  #expect(reads.take(a).map(\.seq) == [1, 2])
+  #expect(reads.take(a) == [])
+}
+
 /// The answer of an inspection waits for its result, and goes with it once.
 @Test func anInspectAnswerWaitsForItsResult() {
   var answers = InspectAnswers()

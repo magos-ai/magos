@@ -16,7 +16,11 @@ final class SessionStore {
   /// runners popover.
   var connection = "Connecting to the core…"
   /// True from a welcome to the end of its connection.
-  var linked = false
+  var linked = false {
+    didSet {
+      if oldValue, !linked { talk.reload() }
+    }
+  }
   /// The Servos that are connected to the core now.
   private(set) var online: Set<UUID> = []
   /// The days that a finished task stays in the panel, and its folder on disk:
@@ -48,6 +52,9 @@ final class SessionStore {
   /// no link plays nothing.
   @ObservationIgnored let finished = PassthroughSubject<LogEntry, Never>()
 
+  /// The talk of the task whose page is open.
+  let talk: TalkStore
+
   /// The number of the last entry in the overview.
   private var last = 0
   private let send: @MainActor (Message, UUID) async -> CommandResult
@@ -55,9 +62,13 @@ final class SessionStore {
   init(
     send: @escaping @MainActor (Message, UUID) async -> CommandResult = { _, id in
       CommandResult(id: id, outcome: .unavailable)
+    },
+    read: @escaping ReadEntries = {
+      (CommandResult(id: $0.id, outcome: .unavailable), [])
     }
   ) {
     self.send = send
+    talk = TalkStore(read: read)
   }
 
   func replace(_ overview: Overview, stored: Int, servos: [UUID]) {
@@ -75,6 +86,7 @@ final class SessionStore {
     guard entry.seq == last + 1 else { return false }
     overview = fold(overview, entry)
     last = entry.seq
+    talk.take(entry)
     if case .ended(let body) = entry.body, body.outcome == .done {
       finished.send(entry)
     }

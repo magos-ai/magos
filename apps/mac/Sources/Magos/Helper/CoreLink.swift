@@ -36,6 +36,7 @@ final class CoreLink {
   private var ends = LinkEnds()
   private var pending = PendingCommands()
   private var parts = FetchParts()
+  private var reads = TaskReads()
   private var answers = InspectAnswers()
 
   init(store: SessionStore, workspaces: WorkspaceStore, agents: Agents) {
@@ -61,6 +62,14 @@ final class CoreLink {
     parts.start(fetch.id)
     let result = await send(.fetch(fetch), id: fetch.id)
     return (result, parts.take(fetch.id))
+  }
+
+  /// Reads the entries of a task, and gives its result and the entries. While
+  /// the link is down, the read waits for the next welcome, as a command.
+  func read(_ read: ReadTask) async -> (CommandResult, [LogEntry]) {
+    reads.start(read.id)
+    let result = await send(.readTask(read), id: read.id)
+    return (result, reads.take(read.id))
   }
 
   /// Sends an inspection, and gives its result and the answer of the Servo
@@ -193,6 +202,7 @@ final class CoreLink {
         store.linked = true
         workspaces.replace(list, connectors: welcome.connectors ?? [])
         parts.restart()
+        reads.restart()
         answers.restart()
         if let connection {
           for message in pending.messages {
@@ -203,6 +213,8 @@ final class CoreLink {
         pending.finish(result)
       case .part(let part):
         parts.add(part)
+      case .taskEntry(let entry):
+        reads.add(entry)
       case .inspected(let answer):
         answers.add(answer)
       case .versionMismatch(let mismatch):
@@ -347,6 +359,33 @@ struct FetchParts {
 
   mutating func take(_ id: UUID) -> Data {
     data.removeValue(forKey: id) ?? Data()
+  }
+}
+
+/// The entries of each read of a task that waits, by its id.
+struct TaskReads {
+  private var entries: [UUID: [LogEntry]] = [:]
+
+  mutating func start(_ id: UUID) {
+    entries[id] = []
+  }
+
+  /// Adds an entry of a read that waits. An entry of another id changes
+  /// nothing.
+  mutating func add(_ entry: TaskEntry) {
+    entries[entry.id]?.append(entry.entry)
+  }
+
+  /// A new connection sends each read that waits again, whole: its entries
+  /// start again.
+  mutating func restart() {
+    for id in entries.keys {
+      entries[id] = []
+    }
+  }
+
+  mutating func take(_ id: UUID) -> [LogEntry] {
+    entries.removeValue(forKey: id) ?? []
   }
 }
 
