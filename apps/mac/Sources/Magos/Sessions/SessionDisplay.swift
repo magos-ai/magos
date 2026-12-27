@@ -41,12 +41,7 @@ func stateTitle(_ task: TaskSummary) -> String {
 /// its start to its end.
 func detailWords(_ task: TaskSummary) -> String? {
   if let end = task.endedAt {
-    let took = Duration.milliseconds(max(1000, end - task.steps[0].startedAt))
-    let time = took.formatted(
-      .units(
-        allowed: [.days, .hours, .minutes, .seconds], width: .wide, maximumUnitCount: 1,
-        fractionalPart: .hide(rounded: .down)
-      ).locale(.app()))
+    let time = spanWords(end - task.steps[0].startedAt, width: .wide)
     return (task.steps.count > 1 ? "\(task.steps.count) steps · " : "") + "took \(time)"
   }
   switch task.state {
@@ -55,6 +50,16 @@ func detailWords(_ task: TaskSummary) -> String? {
   case .status(.working): return task.steps.last(where: \.works)?.lastStep
   default: return nil
   }
+}
+
+/// A span of milliseconds in its largest unit only, as "3 min" or
+/// "3 minutes", and at least one second.
+func spanWords(_ ms: Int, width: Duration.UnitsFormatStyle.UnitWidth) -> String {
+  Duration.milliseconds(max(1000, ms)).formatted(
+    .units(
+      allowed: [.days, .hours, .minutes, .seconds], width: width, maximumUnitCount: 1,
+      fractionalPart: .hide(rounded: .down)
+    ).locale(.app()))
 }
 
 /// The day when a closed task ended; its year stands in the header of its
