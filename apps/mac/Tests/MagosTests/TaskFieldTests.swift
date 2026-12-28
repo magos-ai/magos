@@ -188,6 +188,19 @@ extension FieldsInWindows {
     #expect(stand.draft == "")
   }
 
+  @Test func aSecretGoesWithAQuestionThatClosedBehindAnotherPage() async throws {
+    var secret = sampleQuestion()
+    secret.secret = true
+    let stand = Stand(sampleTask(.working))
+    stand.store.talk.picks[stand.session.id] = Picks(secret, draft: "")
+    stand.draft = "hunter2"
+    stand.show()
+    let window = window(of: stand.view, height: 300)
+    defer { window.close() }
+    #expect(await wait(stand.view) { stand.draft.isEmpty })
+    #expect(stand.store.talk.picks.isEmpty, "the next draft stays")
+  }
+
   /// The person looks at another page before the answer.
   @Test func aPickOutlivesThePage() async throws {
     let question = choice("Keep", "Drop")
@@ -199,6 +212,10 @@ extension FieldsInWindows {
     let window = window(of: stand.view, height: 300)
     defer { window.close() }
     #expect(await wait(stand.view) { window.firstResponder is NSTextView })
+    try press("\r", 36, in: window)
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(stand.core.sent.isEmpty, "in the first second of the page")
+    await pastTheFirstSecond(stand.view)
     try press("\r", 36, in: window)
     #expect(await wait(stand.view) { stand.core.sent.count == 1 })
     guard case .answer(let sent)? = stand.core.sent.first else {

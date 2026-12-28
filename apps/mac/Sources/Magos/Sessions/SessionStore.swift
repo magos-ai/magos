@@ -209,10 +209,10 @@ final class SessionStore {
   /// Finishes a task: ends each step of it, and takes the pause off, which
   /// would stay on it for good. The Servo gives the end, as "Done" for a task
   /// that replied.
-  func finish(_ task: TaskSummary) async {
-    // An agent can wake by itself while the menu is open.
-    let steps = (openTasks.first { $0.id == task.id } ?? task).steps
-    guard !steps.contains(where: \.works), finishing.insert(task.id).inserted else { return }
+  func finish(_ shown: TaskSummary) async {
+    // The menu can be older than the task: an agent can wake by itself.
+    let task = openTasks.first { $0.id == shown.id } ?? shown
+    guard !task.steps.contains(where: \.works), finishing.insert(task.id).inserted else { return }
     taskRefusals[task.id] = nil
     for step in task.steps where !hasEnded(step.status) {
       let cancel = Cancel(id: UUID(), session: step.id)

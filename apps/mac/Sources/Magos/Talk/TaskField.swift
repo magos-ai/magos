@@ -49,12 +49,15 @@ struct TaskField: View {
     }
     .onExitCommand(perform: action(typed: false) == .pause ? { pause() } : nil)
     .onChange(of: questions.first?.id, initial: true) {
-      // It can be a password, and the next field is a plain one.
-      if picks?.question.secret == true { draft = "" }
-      let kept = store.talk.picks[task.id]
-      picks = questions.first.map { question in
-        kept.flatMap { $0.question.id == question.id ? $0 : nil } ?? Picks(question, draft: draft)
+      var kept = store.talk.picks[task.id]
+      if kept?.question.id != questions.first?.id {
+        // It can be a password, and the next field is a plain one.
+        if kept?.question.secret == true { draft = "" }
+        kept = nil
       }
+      kept?.shown = .now
+      picks = kept ?? questions.first.map { Picks($0, draft: draft) }
+      store.talk.picks[task.id] = picks
       refusal = nil
     }
     .onChange(of: picks) { store.talk.picks[task.id] = picks }

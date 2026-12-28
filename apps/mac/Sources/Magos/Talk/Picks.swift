@@ -6,7 +6,8 @@ import MagosProtocol
 struct Picks: Equatable {
   let question: Question
   private(set) var picked: Set<Int> = []
-  private let shown: Date
+  /// Since when the page shows the question.
+  var shown: Date
 
   /// The recommended options are picked at the start, so Return takes them.
   /// A draft was meant for the agent before the question came, so it goes

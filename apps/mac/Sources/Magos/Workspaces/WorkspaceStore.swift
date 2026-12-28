@@ -354,18 +354,21 @@ final class WorkspaceStore {
         continue
       }
       resources[id, default: ResourceList()].loading = true
-      let (result, data) = await fetch(
-        Fetch(id: UUID(), file: nil, session: nil, connector: id, command: nil))
-      var list = resources[id] ?? ResourceList()
-      list.loading = false
-      if result.outcome == .done {
-        list.paths = ResourceList.paths(in: data)
-        list.failure = nil
-      } else {
-        list.failure = result.reason ?? "the list did not come"
-      }
+      var list: ResourceList
+      repeat {
+        reload.remove(id)
+        let (result, data) = await fetch(
+          Fetch(id: UUID(), file: nil, session: nil, connector: id, command: nil))
+        list = resources[id] ?? ResourceList()
+        list.loading = false
+        if result.outcome == .done {
+          list.paths = ResourceList.paths(in: data)
+          list.failure = nil
+        } else {
+          list.failure = result.reason ?? "the list did not come"
+        }
+      } while list.failure != nil && reload.contains(id)
       resources[id] = list
-      if reload.remove(id) != nil, list.failure != nil { await loadResources() }
     }
   }
 }

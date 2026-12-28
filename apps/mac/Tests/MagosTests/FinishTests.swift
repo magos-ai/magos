@@ -86,6 +86,17 @@ final class FinishTests {
     #expect(!store.finishing.contains(id))
   }
 
+  /// The task was paused while the menu was open.
+  @Test func aFinishTakesOffAPauseThatTheMenuDidNotKnow() async {
+    var replied = paused.steps[0]
+    (replied.paused, replied.taskPaused) = (nil, nil)
+    show(paused)
+    core.answer(.done)
+    core.answer(.done)
+    await store.finish(taskSummaries([replied])[0])
+    #expect(sent == ["cancel \(paused.id)", "continue \(paused.id)"])
+  }
+
   /// The pause would stay on the task after its end.
   @Test func aTaskThatFinishesTakesNoPause() async {
     let task = sampleTask(.waiting)
