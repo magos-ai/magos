@@ -401,6 +401,7 @@ func TestServo_sweep_changeMeanwhile(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, row.file, string(b))
 			gitOf(t, dir).git("status")
+			s.unlink(*m.Task) // Only the link of a folder that came back.
 			left, err := os.ReadDir(filepath.Dir(dir))
 			require.NoError(t, err)
 			assert.Len(t, left, 1, "the folders of sessions")
@@ -707,6 +708,15 @@ func TestServo_sweep_keepsTheLink(t *testing.T) {
 			require.NoError(t, os.CopyFS(clone, os.DirFS(moved)))
 			gitOf(t, clone).git("worktree", "lock", dir)
 			s.keepDays = new(int64(7))
+			s.sweep(t.Context())
+			assert.DirExists(t, dir)
+		}},
+		{"a kill in a removal", func(t *testing.T, s *servo, dir, clone, moved string) {
+			require.NoError(t, os.CopyFS(clone, os.DirFS(moved)))
+			s.sweep(t.Context())
+			temp := filepath.Join(filepath.Dir(dir), removePrefix+filepath.Base(dir))
+			require.NoError(t, os.Remove(temp))
+			gitOf(t, clone).git("worktree", "move", dir, temp)
 			s.sweep(t.Context())
 			assert.DirExists(t, dir)
 		}},

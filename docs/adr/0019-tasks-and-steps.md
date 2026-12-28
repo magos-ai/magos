@@ -6,7 +6,7 @@
 ## Updates
 
 - 2026-12-26 #165: Consequences. Was: "until a `git worktree repair`", for a folder at its temporary name whose clone was replaced.
-- 2026-12-28 #166: Consequences. Added: the link that stays when the clone is gone.
+- 2026-12-28 #166: Consequences. Added: the link at the temporary name of a task folder.
 
 ## Context
 
@@ -155,17 +155,18 @@ Bad:
   the note of git is the absolute path of this folder. On each other note
   the person decides between a `git worktree repair` and a move back with
   no git data.
-- The Servo cannot tell a clone that a person moved from a deleted one. In
-  both cases a folder whose removal is called off goes back to its place.
-  The note of git in a moved clone can still name the temporary name, and a
-  `git worktree prune` there would drop the git data of the task. So each
-  task folder whose git folder is gone gets a link to it at that name. The
-  link stays when a git folder is back, as that can be a backup. It goes
-  when the folder is removed, or when a sweep or a step finds the worktree
-  of a person in the place of the task. While it is there, a
-  `git worktree repair` in the moved clone joins what is in that place to
-  the moved clone. The link does not help a relative note, as git writes
-  with `worktree.useRelativePaths`.
+- The Servo cannot tell a clone that a person moved from a deleted one, nor
+  a backup from the clone. The note of git in a moved clone can still name
+  the temporary name of a task folder, and a `git worktree prune` there would
+  drop the git data of the task. So a link to the task folder is at that name
+  after a removal that is called off, and when the git folder is gone. It
+  stays until the folder is removed. The cost: a `git worktree repair` in the
+  moved clone can join the worktree in the place of the task to that clone,
+  also one that a person put there. No commit goes, and a repair in the other
+  repository joins it back. The Servo removes the link when it sees such a
+  worktree, but it does not see each one. The link does not help a relative
+  note, as git writes with `worktree.useRelativePaths`, nor against a kill in
+  the moment before it is made.
 - A folder takes the space of its build for as long as the setting keeps
   it. Files that git ignores go with the folder.
 - Two steps that write at once in one folder can overwrite each other.

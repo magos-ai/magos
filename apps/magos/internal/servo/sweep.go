@@ -194,20 +194,17 @@ func (s *servo) sweepTask(ctx context.Context, row taskRow) error {
 	if err != nil {
 		return err
 	}
-	if s.linked(row.Task) {
-		s.unlink(row.Task)
-		defer func() {
-			if _, serr := os.Lstat(dir); serr == nil {
-				s.linkBack(row.Task)
-			}
-		}()
-	}
+	linked := s.linked(row.Task)
+	s.unlink(row.Task)
 	if _, err = os.Lstat(temp); !errors.Is(err, fs.ErrNotExist) {
 		return errors.Join(fmt.Errorf("something is in the way at %s", temp), err)
 	}
 	// The end of the connection does not stop the move: git can stop between
 	// the folder and its note of the new place.
 	_, err = s.repoGit(context.WithoutCancel(ctx), s.clonePath(row), "worktree", "move", dir, temp)
+	if err != nil && linked {
+		s.linkBack(row.Task)
+	}
 	if err == nil {
 		err = s.noWorktreeIn(ctx, temp, old)
 	}
@@ -344,16 +341,17 @@ func (s *servo) moveBack(id uuid.UUID) error {
 	if err != nil {
 		return errors.Join(fmt.Errorf("move it back from %s: %w", temp, err), s.notePlace(id, temp, temp))
 	}
-	// This leaves the link when the git folder is gone.
-	return s.correctNote(id)
+	s.linkBack(id)
+	return nil
 }
 
 // linkBack leaves a link to the folder of the task id at its temporary place,
-// when the git folder is gone. A person can have moved the clone, and the note
-// of git in it can still name that place: git drops the git data of a folder
-// that is not at its note, and follows a link. The link stays when a git folder
-// is back: it can be that of a backup, and the moved clone still needs the link.
-// The folder is in its place also with no link, so an error only goes to the log.
+// when the folder comes back from there, and when its git folder is gone. A
+// person can have moved the clone, and the note of git in it can still name that
+// place: git drops the git data of a folder that is not at its note, and follows
+// a link. A git folder that is there does not show that the clone is: it can be
+// that of a backup. The folder is in its place also with no link, so an error
+// only goes to the log.
 func (s *servo) linkBack(id uuid.UUID) {
 	if s.linked(id) {
 		return
@@ -537,9 +535,9 @@ func (s *servo) correctNote(id uuid.UUID) error {
 	gitDir, _ := gitDirOf(filepath.Join(dir, ".git"))
 	if !ownGitDir(gitDir, id) {
 		// A task with no repository has no note. A git worktree repair in a moved
-		// clone would follow the link into a worktree that a person put here, whose
-		// note names this place. A cut file .git, or that of another task, leads to
-		// no such note.
+		// clone would follow the link into a worktree that a person put here. The
+		// link goes only when the note of that one names this place: a cut file .git,
+		// or that of another task, can still be the folder of this task.
 		if gitDir != "" {
 			if name, _, _ := noteOf(gitDir); name == id.String() {
 				s.unlink(id)
