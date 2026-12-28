@@ -590,7 +590,8 @@ func TestServo_sweep_movesBackWithNoClone(t *testing.T) {
 	assert.Equal(t, s.taskPath(*m.Task), folderOf(t, s, stepIn(*m.Task, *m.Clone)), "the next step")
 	s.sweep(t.Context())
 	assert.FileExists(t, filepath.Join(s.taskPath(*m.Task), "README.md"), "after one more sweep")
-	assert.Equal(t, 0, logs.count(removePrefix), "no more lines on the removal")
+	assert.Equal(t, 1, logs.count("[WARN] the git folder of "+temp+" is gone"), "no more lines on the way back")
+	assert.Equal(t, 0, logs.count("[WARN] the removal of the folder"), "the removal ended")
 }
 
 // A clone that a person moved looks the same as a deleted one. A prune in it
