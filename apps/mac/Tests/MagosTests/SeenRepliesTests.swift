@@ -79,6 +79,28 @@ struct RepliesOfTheStore {
     #expect(second.asks(task) == replied)
   }
 
+  /// Its reply shows only once the person goes on with the task.
+  @Test func aReplyOfAPausedTaskIsNew() async {
+    let task = sampleTask(.waiting, paused: true)
+    var marks = SeenReplies(defaults: defaults)
+    marks.see(task.id, at: 9)
+    let store = SessionStore(
+      read: { [entry = turnEnded(12, task)] in
+        (CommandResult(id: $0.id, outcome: .done), [entry])
+      }, defaults: defaults)
+    show([task], in: store, stored: 20)
+    for _ in 0..<20 { await Task.yield() }
+    for (seq, body) in [
+      (21, EventBody.taskContinued(TaskContinued(command: UUID()))),
+      (22, .continued(Continued(command: UUID()))),
+    ] {
+      let entry = LogEntry(seq: seq, at: seq, servo: nil, session: task.id, body: body)
+      #expect(store.take(entry))
+    }
+    #expect(store.openTasks[0].replied)
+    #expect(store.asks(store.openTasks[0]))
+  }
+
   @Test func aTaskThatIsGoneLosesItsMark() {
     let store = SessionStore(defaults: defaults)
     let task = sampleTask(.waiting)
@@ -109,6 +131,8 @@ struct RepliesOfTheStore {
     await store.finish(task)
     #expect(!store.asks(task))
     #expect(store.waitingCount == 0)
+    #expect(store.openQuestionCount == 0)
+    #expect(store.quiet == [task.id])
   }
 
   @Test func theTrayCountsWhatAsks() {

@@ -25,8 +25,8 @@ struct AgentTabs: View {
           agent: agent, pinned: index == 0, project: project.name,
           pair: workspace.pair(of: agent.id),
           status: AgentStatus.of(
-            sessions, linked: store.linked, runnersOnline: store.online.count, seen: store.seen),
-          count: countOpenQuestions(sessions), open: agent == open,
+            sessions, linked: store.linked, runnersOnline: store.online.count, quiet: store.quiet),
+          count: countOpenQuestions(sessions, quiet: store.quiet), open: agent == open,
           // A separator stands between two closed tabs only.
           separator: next != nil && agent != open && next != open,
           nudge: nudges[agent.id, default: 0]

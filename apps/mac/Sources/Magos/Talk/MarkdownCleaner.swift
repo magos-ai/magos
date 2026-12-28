@@ -10,11 +10,6 @@ func cleaned(_ text: String) -> Document {
   return cleaner.visit(Document(parsing: text)) as? Document ?? Document()
 }
 
-/// True for an address that the browser opens.
-func isWeb(_ url: URL?) -> Bool {
-  ["http", "https"].contains(url?.scheme?.lowercased())
-}
-
 private struct MarkdownCleaner: MarkupRewriter {
   func visitHTMLBlock(_ html: HTMLBlock) -> (any Markup)? {
     CodeBlock(language: "html", html.rawHTML)

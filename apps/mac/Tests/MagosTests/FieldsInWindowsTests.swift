@@ -182,6 +182,60 @@ struct FieldsInWindows {
     }
   }
 
+  /// The entry of an answer can come before its result: its text is no draft
+  /// for the next question.
+  @Test func theTextOfAnAnswerIsNotForTheNextQuestion() async throws {
+    let core = FakeCore()
+    let store = SessionStore(send: core.send)
+    store.linked = true
+    var next = sampleQuestion()
+    next.form = .choice(
+      Choice(
+        options: [Option(label: "Yes", description: "", recommended: true)], multiple: false,
+        freeText: true))
+    var session = sampleTask(.waiting, questions: [sampleQuestion(), next]).steps[0]
+    var draft = "In Lisbon"
+    func field() -> TaskField {
+      store.replace(Overview(sessions: [session]), stored: 0, servos: [])
+      return TaskField(
+        task: taskSummaries([session])[0], store: store,
+        draft: Binding(get: { draft }, set: { draft = $0 }), maxHeight: 200)
+    }
+    let view = NSHostingView(rootView: field())
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 700, height: 300), styleMask: .titled,
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = view
+    defer { window.close() }
+    func rest(_ ms: Int) async throws {
+      for _ in 0..<ms / 10 {
+        view.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(10))
+      }
+    }
+
+    // A card takes no Return in its first second.
+    try await rest(1100)
+    try press("\r", 36, in: window)
+    try await rest(50)
+    #expect(core.sent.count == 1)
+    session.questions.removeFirst()
+    view.rootView = field()
+    try await rest(1100)
+    #expect(draft == "")
+    core.answer(.done)
+    try press("\r", 36, in: window)
+    try await rest(50)
+    guard core.sent.count == 2, case .answer(let sent) = core.sent[1] else {
+      Issue.record("sent \(core.sent)")
+      return
+    }
+    #expect(sent.question == next.id)
+    #expect(sent.options == [0])
+    #expect(sent.text == nil)
+  }
+
   /// Half of the page, not of what the question leaves over it: that is a
   /// third, and options hide with room above them.
   @Test func aLongQuestionTakesHalfOfThePage() async throws {

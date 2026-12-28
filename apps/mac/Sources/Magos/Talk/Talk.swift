@@ -127,3 +127,8 @@ private func words(of answer: Answered, to question: Question) -> String {
   if let text = answer.text, !text.isEmpty { parts.append(text) }
   return parts.isEmpty ? "Answered" : parts.joined(separator: "\n")
 }
+
+/// True for an address that the browser opens.
+func isWeb(_ url: URL?) -> Bool {
+  ["http", "https"].contains(url?.scheme?.lowercased())
+}

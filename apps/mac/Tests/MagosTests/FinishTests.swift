@@ -41,6 +41,18 @@ final class FinishTests {
     #expect(sent == ["send", "continue \(paused.id)"])
   }
 
+  /// The person wrote before the page showed the pause.
+  @Test func aMessageGoesOnWithAPauseThatWasOnItsWay() async {
+    var working = paused.steps[0]
+    (working.status, working.paused, working.taskPaused) = (.working, nil, nil)
+    let sending = store.say("use the old one", to: taskSummaries([working])[0])
+    show(paused)
+    core.answer(.done)
+    core.answer(.done)
+    #expect(await sending?.value == nil)
+    #expect(sent == ["send", "continue \(paused.id)"])
+  }
+
   @Test(arguments: [Outcome.done, .alreadyAnswered])
   func anAnswerToAPausedTaskGoesOnWithIt(_ outcome: Outcome) async {
     core.answer(outcome)

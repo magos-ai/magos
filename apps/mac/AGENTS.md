@@ -122,7 +122,9 @@ the size of macOS. The text that a sheet shows to read is content:
 the block of the contents of a skill or a plugin, and the changes of an
 update with its diff (#94). The title of the sheet, its fields and its
 buttons stay chrome. Code is `contentFont(.subheadline, monospaced: true)`:
-the one text of the content smaller than the body.
+the one text of the content smaller than the body. A text of an agent is
+the exception: MarkdownView takes a group of fonts, so `MarkdownBody.swift`
+gives it the same sizes through `TextSize.font(_:at:)`.
 
 ## Agent skills
 

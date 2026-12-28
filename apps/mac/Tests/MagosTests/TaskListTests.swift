@@ -51,7 +51,7 @@ private func list(_ tasks: [TaskSummary], keepDays: Int = 7) -> TaskList {
   let (reply, paused) = (task(.waiting, started: 8), task(.working, started: 10, paused: true))
   let tasks = [paused, newer, reply, older, failed, question]
   #expect(
-    TaskList(tasks, keepDays: 7, now: now, seen: [reply.id]).open
+    TaskList(tasks, keepDays: 7, now: now, quiet: [reply.id]).open
       == [question, failed, newer, reply, older, paused])
 }
 

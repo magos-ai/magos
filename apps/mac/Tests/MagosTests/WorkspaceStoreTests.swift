@@ -181,7 +181,9 @@ final class WorkspaceStoreTests {
       session(personal.id, status: .working, questions: 1),
       session(nil, status: .waiting, questions: 4),
     ])
-    #expect(store.openQuestions(at: .workspace(personal.id), in: overview) == 3)
+    let sessions = SessionStore()
+    sessions.replace(overview, stored: 0, servos: [])
+    #expect(store.openQuestions(at: .workspace(personal.id), in: sessions) == 3)
   }
 
   /// A core from before #119 sends no main agents: the app takes them from

@@ -35,9 +35,9 @@ final class CoreLink {
   private var registeredAgain = false
   private var ends = LinkEnds()
   private var pending = PendingCommands()
-  private var parts = FetchParts()
-  private var reads = TaskReads()
-  private var answers = InspectAnswers()
+  private var parts = Gathered<Data>()
+  private var reads = Gathered<[LogEntry]>()
+  private var answers = Gathered<[Inspected]>()
 
   init(store: SessionStore, workspaces: WorkspaceStore, agents: Agents) {
     self.store = store
@@ -78,7 +78,7 @@ final class CoreLink {
   func inspect(_ inspect: Inspect) async -> (CommandResult, Inspected?) {
     answers.start(inspect.id)
     let result = await send(.inspect(inspect), id: inspect.id)
-    return (result, answers.take(inspect.id))
+    return (result, answers.take(inspect.id).last)
   }
 
   /// The overview, the workspaces and the Servos online of a welcome, or nil
@@ -212,11 +212,11 @@ final class CoreLink {
       case .result(let result):
         pending.finish(result)
       case .part(let part):
-        parts.add(part)
+        parts.add(part.data, to: part.id)
       case .taskEntry(let entry):
-        reads.add(entry)
+        reads.add([entry.entry], to: entry.id)
       case .inspected(let answer):
-        answers.add(answer)
+        answers.add([answer], to: answer.id)
       case .versionMismatch(let mismatch):
         self.mismatch(
           "The core speaks protocol version \(mismatch.version), and the app \(Constants.version).")
@@ -335,86 +335,31 @@ private final class Reader: @unchecked Sendable {
   var ready = false
 }
 
-/// The data of the parts of each fetch that waits, by its id.
-struct FetchParts {
-  private var data: [UUID: Data] = [:]
+/// What the core sends before the result of each command that waits, by the
+/// id of the command: the parts of a fetch, the entries of a read, the answer
+/// of an inspection.
+struct Gathered<Value: RangeReplaceableCollection> {
+  private var values: [UUID: Value] = [:]
 
   mutating func start(_ id: UUID) {
-    data[id] = Data()
+    values[id] = Value()
   }
 
-  /// Adds the data of a part of a fetch that waits. A part of another id
-  /// changes nothing.
-  mutating func add(_ part: Part) {
-    data[part.id]?.append(part.data)
+  /// Adds to a command that waits. For another id it changes nothing.
+  mutating func add(_ more: Value, to id: UUID) {
+    values[id]?.append(contentsOf: more)
   }
 
-  /// A new connection sends each fetch that waits again, whole: its parts
-  /// start again.
+  /// A new connection sends each command that waits again, and what belongs to
+  /// it comes again whole.
   mutating func restart() {
-    for id in data.keys {
-      data[id] = Data()
+    for id in values.keys {
+      values[id] = Value()
     }
   }
 
-  mutating func take(_ id: UUID) -> Data {
-    data.removeValue(forKey: id) ?? Data()
-  }
-}
-
-/// The entries of each read of a task that waits, by its id.
-struct TaskReads {
-  private var entries: [UUID: [LogEntry]] = [:]
-
-  mutating func start(_ id: UUID) {
-    entries[id] = []
-  }
-
-  /// Adds an entry of a read that waits. An entry of another id changes
-  /// nothing.
-  mutating func add(_ entry: TaskEntry) {
-    entries[entry.id]?.append(entry.entry)
-  }
-
-  /// A new connection sends each read that waits again, whole: its entries
-  /// start again.
-  mutating func restart() {
-    for id in entries.keys {
-      entries[id] = []
-    }
-  }
-
-  mutating func take(_ id: UUID) -> [LogEntry] {
-    entries.removeValue(forKey: id) ?? []
-  }
-}
-
-/// The answer of each inspection that waits, by its id.
-struct InspectAnswers {
-  private var waiting: Set<UUID> = []
-  private var answers: [UUID: Inspected] = [:]
-
-  mutating func start(_ id: UUID) {
-    waiting.insert(id)
-  }
-
-  /// Keeps the answer of an inspection that waits. An answer of another id
-  /// changes nothing.
-  mutating func add(_ answer: Inspected) {
-    if waiting.contains(answer.id) {
-      answers[answer.id] = answer
-    }
-  }
-
-  /// A new connection sends each inspection that waits again: its answer
-  /// comes again.
-  mutating func restart() {
-    answers = [:]
-  }
-
-  mutating func take(_ id: UUID) -> Inspected? {
-    waiting.remove(id)
-    return answers.removeValue(forKey: id)
+  mutating func take(_ id: UUID) -> Value {
+    values.removeValue(forKey: id) ?? Value()
   }
 }
 

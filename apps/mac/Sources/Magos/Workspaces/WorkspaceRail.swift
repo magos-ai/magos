@@ -56,7 +56,7 @@ struct WorkspaceRail: View {
     RailTile(
       name: main.name, pair: workspace.pair(of: main.id),
       status: status(of: mainSessions), main: true, open: item == .main,
-      count: countOpenQuestions(mainSessions), nudge: nudges[.main, default: 0],
+      count: countOpenQuestions(mainSessions, quiet: store.quiet), nudge: nudges[.main, default: 0],
       help: "\(workspace.name), the main agent · ⌘1"
     ) {
       places.choose(.main, in: workspace)
@@ -76,7 +76,7 @@ struct WorkspaceRail: View {
               name: project.name,
               pair: workspace.pair(of: face.id),
               status: status(of: sessions), main: false, open: open,
-              count: countOpenQuestions(sessions),
+              count: countOpenQuestions(sessions, quiet: store.quiet),
               // The tabs beside the open project show its counts; with one
               // agent there is no tab row, and the tile keeps them.
               badge: !(open && project.allAgents.count > 1),
@@ -100,7 +100,7 @@ struct WorkspaceRail: View {
 
   private func status(of sessions: [Session]) -> AgentStatus {
     AgentStatus.of(
-      sessions, linked: store.linked, runnersOnline: store.online.count, seen: store.seen)
+      sessions, linked: store.linked, runnersOnline: store.online.count, quiet: store.quiet)
   }
 }
 
@@ -122,7 +122,7 @@ private struct WorkspaceSwitcher: View {
     Menu {
       ForEach(Array(workspaces.workspaces.enumerated()), id: \.element.id) { index, workspace in
         item(workspace.name, place: .workspace(workspace.id))
-          .badge(workspaces.openQuestions(at: .workspace(workspace.id), in: store.overview))
+          .badge(workspaces.openQuestions(at: .workspace(workspace.id), in: store))
           .keyboardShortcut(
             index < 9
               ? KeyboardShortcut(
@@ -131,7 +131,7 @@ private struct WorkspaceSwitcher: View {
       }
       if workspaces.places(in: store.overview).contains(.other) {
         item("Other", place: .other)
-          .badge(workspaces.openQuestions(at: .other, in: store.overview))
+          .badge(workspaces.openQuestions(at: .other, in: store))
       }
       // As File › New Workspace…: with no link to the core, no add.
       if store.linked {

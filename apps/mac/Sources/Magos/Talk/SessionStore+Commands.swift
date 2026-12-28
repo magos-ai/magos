@@ -39,7 +39,7 @@ extension SessionStore {
       defer { saying.remove(task.id) }
       let result = await send(.send(message), message.id)
       guard result.taken else { return result.reason ?? "The core did not take the message." }
-      if task.canContinue { await goOn(task.id).value }
+      await wake(task)
       return nil
     }
   }
@@ -54,9 +54,16 @@ extension SessionStore {
         answering.remove(answer.question)
         return result.reason ?? "The core did not take the answer."
       }
-      if task.canContinue { await goOn(task.id).value }
+      await wake(task)
       return nil
     }
+  }
+
+  /// Takes the pause off a task, also one that came while the command was on
+  /// its way.
+  private func wake(_ task: TaskSummary) async {
+    let now = openTasks.first { $0.id == task.id } ?? task
+    if now.canContinue { await goOn(task.id).value }
   }
 }
 

@@ -139,7 +139,8 @@ and in the centre (ADR 0013).
     flame or its initials by the setting (`AgentFace.swift`), the pair
     of each slot and of a look that the core keeps
     (`ThemeManifest.swift`), and the state of an agent,
-    made from its sessions (`AgentStatus.swift`). `Sessions/` holds
+    made from its sessions and from the tasks that ask for nothing
+    (`AgentStatus.swift`). `Sessions/` holds
     `SessionStore.swift`, the state of the sessions and of the Servos
     online that the views, the badge and `Notifier.swift` read, and
     which sends the pause and the finish of a task; which replies the

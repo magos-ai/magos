@@ -22,7 +22,7 @@ struct MarkdownBody: View {
     // In the accent color, code would look as a link.
     .tint(.primary, for: .inlineCodeBlock)
     .tint(.secondary, for: .blockQuote)
-    .markdownFontGroup(TalkFonts(factor: TextSize.factor(of: size)))
+    .markdownFontGroup(TalkFonts(size: size))
   }
 
   private func replacing(
@@ -36,12 +36,9 @@ struct MarkdownBody: View {
 
 /// The fonts of a text of an agent, at the text size of the content.
 private struct TalkFonts: MarkdownFontGroup {
-  let factor: Double
+  let size: Double
 
-  private func font(_ style: NSFont.TextStyle) -> NSFont {
-    let font = NSFont.preferredFont(forTextStyle: style)
-    return font.withSize(font.pointSize * factor)
-  }
+  private func font(_ style: NSFont.TextStyle) -> NSFont { TextSize.font(style, at: size) }
 
   var body: any CustomCTFontConvertible { font(.body) }
   var h1: any CustomCTFontConvertible { font(.title2) }

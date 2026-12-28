@@ -45,11 +45,12 @@ final class TalkStore {
     }
   }
 
-  /// The link ended: reads what comes until the next welcome. A read that
-  /// runs does that itself, as the link sends it again.
+  /// The link ended: reads what comes until the next welcome. Also while a read
+  /// runs: its result can be here already, and then the link does not send it
+  /// again.
   @discardableResult
   func reload() -> Task<Void, Never>? {
-    guard let task, reading == nil else { return nil }
+    guard let task else { return nil }
     return start(task)
   }
 

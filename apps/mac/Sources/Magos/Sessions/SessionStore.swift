@@ -95,7 +95,8 @@ final class SessionStore {
     online = Set(servos)
     loaded = true
     replies.keep(only: Set(openTasks.map(\.id)))
-    for task in openTasks where task.replied {
+    // Also of a paused one: its reply shows once the person goes on with it.
+    for task in openTasks {
       if let mark = replies.marks[task.id] { readReplies(of: task.id, after: mark) }
     }
     tell()
@@ -153,10 +154,14 @@ final class SessionStore {
     updateSeen()
   }
 
+  /// The tasks that ask for nothing though they wait: their reply was seen, or
+  /// they finish.
+  var quiet: Set<UUID> { seen.union(finishing) }
+
   /// True for a task that waits for the person: it has a question, or a reply
   /// that was not seen.
   func asks(_ task: TaskSummary) -> Bool {
-    task.state == .status(.waiting) && !finishing.contains(task.id) && !seen.contains(task.id)
+    task.state == .status(.waiting) && !quiet.contains(task.id)
   }
 
   /// Sends the choice of the person for `keepTaskDays`, which changes when the
@@ -268,11 +273,12 @@ final class SessionStore {
 
   /// The count of the open questions of the sessions that wait.
   var openQuestionCount: Int {
-    countOpenQuestions(overview.sessions)
+    countOpenQuestions(overview.sessions, quiet: quiet)
   }
 }
 
-/// The count of the open questions of the sessions that wait.
-func countOpenQuestions(_ sessions: [Session]) -> Int {
-  sessions.filter(\.waits).reduce(0) { $0 + $1.questions.count }
+/// The count of the open questions of the sessions that wait, but not of the
+/// tasks of `quiet`.
+func countOpenQuestions(_ sessions: [Session], quiet: Set<UUID> = []) -> Int {
+  sessions.filter { $0.waits && !quiet.contains($0.taskID) }.reduce(0) { $0 + $1.questions.count }
 }

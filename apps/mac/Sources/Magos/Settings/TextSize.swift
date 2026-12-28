@@ -15,6 +15,12 @@ enum TextSize {
     (steps.contains(size) ? size : normal) / normal
   }
 
+  /// The font of `style` at its size of macOS times the text size over 13.
+  static func font(_ style: NSFont.TextStyle, at size: Double) -> NSFont {
+    let base = NSFont.preferredFont(forTextStyle: style)
+    return base.withSize(base.pointSize * factor(of: size))
+  }
+
   /// The step `offset` steps away from `size`, nil past an end. A size that
   /// is no step counts as 13.
   static func step(from size: Double, by offset: Int) -> Double? {
@@ -49,8 +55,7 @@ private struct ContentFont: ViewModifier {
   @AppStorage(TextSize.key) private var size = TextSize.normal
 
   func body(content: Content) -> some View {
-    let base = NSFont.preferredFont(forTextStyle: style)
-    let sized = Font(base.withSize(base.pointSize * TextSize.factor(of: size)) as CTFont)
+    let sized = Font(TextSize.font(style, at: size) as CTFont)
     let font = monospaced ? sized.monospaced() : sized
     content.font(weight.map(font.weight) ?? font)
   }

@@ -15,6 +15,7 @@
 - 2026-12-18 #136: Context. Was: "Since #103 the window plays it on the rail (48 pt), on the tabs of a project (18 pt) and in the centre (112 pt, until #15), and since #112 the sheet of a new project plays a character for each shape (48 pt) and its preview."
 
 - 2026-12-28 #15: Context. Was: "in the centre (112 pt, until #15)" and "The character in a session's thread comes with #15, and themes from outside with #93."
+- 2026-12-28 #15: Decision. Was: "The state of an agent comes from its own sessions, and that of a project's tile from all the sessions of the project, by the map of PDR 0023."
 
 ## Context
 
@@ -71,7 +72,8 @@ We will play the characters with RiveRuntime of rive-ios, as follows.
   more 50 ms after the next settle, and settles again.
 - **The values.** The state of an agent comes from its own sessions,
   and that of a project's tile from all the sessions of the project, by
-  the map of PDR 0023. The pointer comes from one tracking area on
+  the map of PDR 0023. A session of a task that asks for nothing, as one
+  whose reply was seen, does not count as waiting. The pointer comes from one tracking area on
   the window (`Pointer.swift`): `lookX` and `lookY` are the offset from
   the character's centre over 240 pt, clamped to −1…1, and 0, 0 when
   the pointer leaves the window. Only the character of the centre

@@ -71,8 +71,6 @@ extension TalkStore {
   let (reads, task) = (FakeReads(), UUID())
   let store = TalkStore(read: reads.read)
   let first = store.open(task)
-  // The link sends a read that waits again by itself.
-  #expect(store.reload() == nil)
   await reads.arrived(1)
   reads.answer(0, (1...3).map { entry($0, task) })
   await first?.value
@@ -83,6 +81,25 @@ extension TalkStore {
   store.take(entry(7, task))
   #expect(store.numbers == [1, 2, 3], "7 would hide the missed ones")
   reads.answer(1, (4...7).map { entry($0, task) })
+  await second?.value
+  #expect(store.numbers == [1, 2, 3, 4, 5, 6, 7])
+}
+
+/// The link can end between the result of a read and the turn that takes it.
+/// Without a new read, a live entry after the reconnect would hide the missed
+/// ones for good.
+@MainActor
+@Test func aLinkThatEndsWithTheResultReadsAgain() async {
+  let (reads, task) = (FakeReads(), UUID())
+  let store = TalkStore(read: reads.read)
+  let first = store.open(task)
+  await reads.arrived(1)
+  reads.answer(0, (1...3).map { entry($0, task) })
+  let second = store.reload()
+  await first?.value
+  store.take(entry(7, task))
+  await reads.arrived(2)
+  reads.answer(1, (1...7).map { entry($0, task) })
   await second?.value
   #expect(store.numbers == [1, 2, 3, 4, 5, 6, 7])
 }

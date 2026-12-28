@@ -12,18 +12,16 @@ struct AgentStatus: Equatable {
   /// that holds is the answer: no link, a session that waits, a session that
   /// works, no runner online, then the session that ended last: failed when
   /// it failed or was lost, else free. A paused session neither waits nor
-  /// works, nor does one that replied in a task of `seen`.
+  /// works, nor does one of a task of `quiet`.
   static func of(
-    _ sessions: [Session], linked: Bool, runnersOnline: Int, seen: Set<UUID> = []
+    _ sessions: [Session], linked: Bool, runnersOnline: Int, quiet: Set<UUID> = []
   ) -> AgentStatus {
     func step(_ session: Session) -> String { session.lastStep ?? displayTitle(session) }
 
     if !linked {
       return AgentStatus(state: .off, caption: "No link to the core", line: "", ended: nil)
     }
-    let waiting = sessions.filter {
-      $0.waits && !($0.questions.isEmpty && seen.contains($0.taskID))
-    }
+    let waiting = sessions.filter { $0.waits && !quiet.contains($0.taskID) }
     if let newest = waiting.first {
       // The count of the tile and of the Dock badge.
       let count = countOpenQuestions(waiting)

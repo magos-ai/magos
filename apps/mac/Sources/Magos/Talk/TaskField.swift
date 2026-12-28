@@ -14,6 +14,8 @@ struct TaskField: View {
   /// the draft of that moment.
   @State private var picks: Picks?
   @State private var refusal: String?
+  /// The text of the answer that is on its way.
+  @State private var answered: String?
 
   var body: some View {
     let questions = task.steps[0].questions
@@ -49,7 +51,10 @@ struct TaskField: View {
     }
     .onExitCommand(perform: action(typed: false) == .pause ? { pause() } : nil)
     .onChange(of: questions.first?.id, initial: true) {
-      picks = questions.first.map { Picks($0, draft: draft) }
+      // The answer can take effect before its result comes.
+      let text = draft == answered ? "" : draft
+      if text != draft { draft = text }
+      picks = questions.first.map { Picks($0, draft: text) }
       refusal = nil
     }
   }
@@ -121,6 +126,7 @@ struct TaskField: View {
       else { return }
       takesText = picks.takesText
       sent = store.answer(answer, of: task)
+      if takesText { answered = text }
     case .goOn:
       store.goOn(task.id)
       return
@@ -131,6 +137,7 @@ struct TaskField: View {
     refusal = nil
     Task {
       refusal = await sent.value
+      answered = nil
       // The person can have written on since.
       if refusal == nil, takesText, draft == text { draft = "" }
     }
