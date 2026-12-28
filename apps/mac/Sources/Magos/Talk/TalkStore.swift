@@ -19,6 +19,8 @@ final class TalkStore {
   @ObservationIgnored private var held: [LogEntry]? = []
   /// The read that runs. The end of an older one changes nothing.
   @ObservationIgnored private var reading: UUID?
+  /// The link ended while the read ran.
+  @ObservationIgnored private var broken = false
   private let read: ReadEntries
 
   init(read: @escaping ReadEntries) {
@@ -45,12 +47,16 @@ final class TalkStore {
     }
   }
 
-  /// The link ended: reads what comes until the next welcome. Also while a read
-  /// runs: its result can be here already, and then the link does not send it
-  /// again.
+  /// The link ended: reads what comes until the next welcome. While a read
+  /// runs, that waits for its end: the link sends it again, but not when its
+  /// result was here already.
   @discardableResult
   func reload() -> Task<Void, Never>? {
     guard let task else { return nil }
+    if reading != nil {
+      broken = true
+      return nil
+    }
     return start(task)
   }
 
@@ -58,6 +64,7 @@ final class TalkStore {
     let read = ReadTask(id: UUID(), task: task, after: talk?.last ?? 0)
     reading = read.id
     held = []
+    broken = false
     refusal = nil
     return Task {
       let (result, entries) = await self.read(read)
@@ -69,9 +76,13 @@ final class TalkStore {
       }
       // The first session of a task has the id of the task.
       var talk = talk ?? Talk(session: task)
-      for entry in entries + (held ?? []) { talk.add(entry) }
+      for entry in entries + (broken ? [] : held ?? []) { talk.add(entry) }
       self.talk = talk
-      held = nil
+      if broken {
+        await start(task).value
+      } else {
+        held = nil
+      }
     }
   }
 }

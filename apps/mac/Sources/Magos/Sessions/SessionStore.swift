@@ -35,7 +35,11 @@ final class SessionStore {
   private(set) var taskRefusals: [UUID: String] = [:]
   /// The tasks that the person finished and that have not ended. The core has
   /// no such state, so a new start of the app forgets them.
-  private(set) var finishing: Set<UUID> = []
+  private(set) var finishing: Set<UUID> = [] {
+    didSet {
+      if finishing != oldValue { callHooks() }
+    }
+  }
   /// The tasks whose agent replied and whose reply the person has seen. They
   /// ask for nothing.
   private(set) var seen: Set<UUID> = []
@@ -96,7 +100,7 @@ final class SessionStore {
     loaded = true
     replies.keep(only: Set(openTasks.map(\.id)))
     // Also of a paused one: its reply shows once the person goes on with it.
-    for task in openTasks {
+    for task in openTasks where task.replied || task.state == .paused {
       if let mark = replies.marks[task.id] { readReplies(of: task.id, after: mark) }
     }
     tell()
@@ -248,6 +252,10 @@ final class SessionStore {
   private func tell() {
     updateSeen()
     if !finishing.isEmpty { finishing.formIntersection(openTasks.map(\.id)) }
+    callHooks()
+  }
+
+  private func callHooks() {
     for hook in changed {
       hook(overview)
     }

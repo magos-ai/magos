@@ -12,7 +12,7 @@ struct AgentStatus: Equatable {
   /// that holds is the answer: no link, a session that waits, a session that
   /// works, no runner online, then the session that ended last: failed when
   /// it failed or was lost, else free. A paused session neither waits nor
-  /// works, nor does one of a task of `quiet`.
+  /// works, and one of a task of `quiet` does not wait.
   static func of(
     _ sessions: [Session], linked: Bool, runnersOnline: Int, quiet: Set<UUID> = []
   ) -> AgentStatus {

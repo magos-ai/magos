@@ -14,8 +14,6 @@ struct TaskField: View {
   /// the draft of that moment.
   @State private var picks: Picks?
   @State private var refusal: String?
-  /// The text of the answer that is on its way.
-  @State private var answered: String?
 
   var body: some View {
     let questions = task.steps[0].questions
@@ -51,10 +49,7 @@ struct TaskField: View {
     }
     .onExitCommand(perform: action(typed: false) == .pause ? { pause() } : nil)
     .onChange(of: questions.first?.id, initial: true) {
-      // The answer can take effect before its result comes.
-      let text = draft == answered ? "" : draft
-      if text != draft { draft = text }
-      picks = questions.first.map { Picks($0, draft: text) }
+      picks = questions.first.map { Picks($0, draft: draft) }
       refusal = nil
     }
   }
@@ -114,7 +109,6 @@ struct TaskField: View {
     guard store.linked, let task = now else { return }
     let text = draft
     let sent: Task<String?, Never>?
-    // The text of the field goes away with what was sent.
     var takesText = true
     switch FieldAction.of(
       task, typed: typed, finishing: store.finishing.contains(task.id), linked: store.linked)
@@ -126,7 +120,6 @@ struct TaskField: View {
       else { return }
       takesText = picks.takesText
       sent = store.answer(answer, of: task)
-      if takesText { answered = text }
     case .goOn:
       store.goOn(task.id)
       return
@@ -135,11 +128,19 @@ struct TaskField: View {
     }
     guard let sent else { return }
     refusal = nil
+    // At once: a question can come before the result, and the text is no draft
+    // for it.
+    if takesText { draft = "" }
+    let question = picks?.question.id
     Task {
       refusal = await sent.value
-      answered = nil
-      // The person can have written on since.
-      if refusal == nil, takesText, draft == text { draft = "" }
+      // The person can have written on since, and an answer, which can be a
+      // password, is for its question alone.
+      if refusal != nil, takesText, draft.isEmpty,
+        question == nil || picks?.question.id == question
+      {
+        draft = text
+      }
     }
   }
 }

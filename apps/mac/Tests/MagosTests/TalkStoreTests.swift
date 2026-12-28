@@ -94,13 +94,17 @@ extension TalkStore {
   let store = TalkStore(read: reads.read)
   let first = store.open(task)
   await reads.arrived(1)
+  // The link sends a read that waits again by itself, so these make one read.
+  #expect(store.reload() == nil)
+  #expect(store.reload() == nil)
   reads.answer(0, (1...3).map { entry($0, task) })
-  let second = store.reload()
-  await first?.value
+  while reads.sent.count < 2, store.numbers == nil { await Task.yield() }
+  for _ in 0..<20 { await Task.yield() }
+  #expect(reads.sent.map(\.after) == [0, 3])
   store.take(entry(7, task))
-  await reads.arrived(2)
-  reads.answer(1, (1...7).map { entry($0, task) })
-  await second?.value
+  guard reads.sent.count == 2 else { return }
+  reads.answer(1, (4...7).map { entry($0, task) })
+  await first?.value
   #expect(store.numbers == [1, 2, 3, 4, 5, 6, 7])
 }
 

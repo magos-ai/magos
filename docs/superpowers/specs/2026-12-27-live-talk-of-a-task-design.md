@@ -220,8 +220,8 @@ seen it.
   `UserDefaults`, the number of the last entry of the task. A `turnEnded`
   with a higher number is a new reply.
 - The overview does not tell a new reply from an old one, so after each
-  welcome the app reads each replied task that has such a mark from that
-  number (`readTask`). A reply that came while the app was closed is then unseen.
+  welcome the app reads each replied or paused task that has such a mark
+  from that number (`readTask`). A reply that came while the app was closed is then unseen.
 - An unseen reply has the accent colour, stands among the tasks that wait,
   and counts in the tray and in the state of the agent, as today. A seen one
   is grey, stands with the working ones, and counts nowhere.

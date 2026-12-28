@@ -43,7 +43,8 @@
   instant (2026-12-03).
 - The state of an agent comes from its own sessions, by the first row
   that holds: no link to the core, off; a session waits with a question
-  or with a reply that was not seen (PDR 0029), waiting; a session starts or works, working; no runner online, off;
+  or with a reply that was not seen, and its task does not finish
+  (PDR 0029), waiting; a session starts or works, working; no runner online, off;
   the session that ended last by its end time failed or was lost,
   failed; else idle. A session that ends done while the app runs plays
   one nudge, and a cancelled one leaves the agent idle. PR open, merged

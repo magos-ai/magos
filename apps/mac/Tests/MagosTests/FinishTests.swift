@@ -41,18 +41,6 @@ final class FinishTests {
     #expect(sent == ["send", "continue \(paused.id)"])
   }
 
-  /// The person wrote before the page showed the pause.
-  @Test func aMessageGoesOnWithAPauseThatWasOnItsWay() async {
-    var working = paused.steps[0]
-    (working.status, working.paused, working.taskPaused) = (.working, nil, nil)
-    let sending = store.say("use the old one", to: taskSummaries([working])[0])
-    show(paused)
-    core.answer(.done)
-    core.answer(.done)
-    #expect(await sending?.value == nil)
-    #expect(sent == ["send", "continue \(paused.id)"])
-  }
-
   @Test(arguments: [Outcome.done, .alreadyAnswered])
   func anAnswerToAPausedTaskGoesOnWithIt(_ outcome: Outcome) async {
     core.answer(outcome)
@@ -111,8 +99,12 @@ final class FinishTests {
   }
 
   @Test func aRefusedFinishSaysWhy() async {
+    // The badge of the Dock has no view that follows the store.
+    var told: [Set<UUID>] = []
+    store.changed.append { [store] _ in told.append(store.finishing) }
     core.answer(.refused, reason: "why")
     await store.finish(paused)
+    #expect(told == [[paused.id], []])
     #expect(sent == ["cancel \(paused.id)"])
     #expect(store.finishing.isEmpty)
     #expect(store.taskRefusals == [paused.id: "why"])

@@ -34,11 +34,7 @@ struct FieldsInWindows {
       rootView: StartField(
         agent: project.allAgents[0], workspace: workspace.id, project: project.id,
         workspaces: workspaces, store: store, places: places))
-    let window = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 700, height: 200), styleMask: .titled,
-      backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
-    window.contentView = view
+    let window = window(of: view, height: 200)
     defer { window.close() }
 
     /// Lets SwiftUI and the tasks run until the condition holds, at most 5 s.
@@ -101,11 +97,7 @@ struct FieldsInWindows {
       TaskField(task: task(shown), store: SessionStore(), draft: .constant(""), maxHeight: 200)
     }
     let view = NSHostingView(rootView: field(before))
-    let window = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 700, height: 300), styleMask: .titled,
-      backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
-    window.contentView = view
+    let window = window(of: view, height: 300)
     defer { window.close() }
 
     func settles(_ shown: Shown) async -> Bool {
@@ -140,11 +132,7 @@ struct FieldsInWindows {
       TaskField(task: task, store: store, draft: .constant(""), maxHeight: 200)
     }
     let view = NSHostingView(rootView: field(show(.working, paused: false)))
-    let window = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 700, height: 300), styleMask: .titled,
-      backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
-    window.contentView = view
+    let window = window(of: view, height: 300)
     defer { window.close() }
     func wait(_ condition: () -> Bool) async -> Bool {
       for _ in 0..<200 where !condition() {
@@ -183,7 +171,7 @@ struct FieldsInWindows {
   }
 
   /// The entry of an answer can come before its result: its text is no draft
-  /// for the next question.
+  /// for the next question. A refused one comes back into the field.
   @Test func theTextOfAnAnswerIsNotForTheNextQuestion() async throws {
     let core = FakeCore()
     let store = SessionStore(send: core.send)
@@ -202,11 +190,7 @@ struct FieldsInWindows {
         draft: Binding(get: { draft }, set: { draft = $0 }), maxHeight: 200)
     }
     let view = NSHostingView(rootView: field())
-    let window = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 700, height: 300), styleMask: .titled,
-      backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
-    window.contentView = view
+    let window = window(of: view, height: 300)
     defer { window.close() }
     func rest(_ ms: Int) async throws {
       for _ in 0..<ms / 10 {
@@ -219,7 +203,13 @@ struct FieldsInWindows {
     try await rest(1100)
     try press("\r", 36, in: window)
     try await rest(50)
-    #expect(core.sent.count == 1)
+    #expect(draft == "")
+    core.answer(.refused, reason: "why")
+    try await rest(50)
+    #expect(draft == "In Lisbon")
+    try press("\r", 36, in: window)
+    try await rest(50)
+    #expect(core.sent.count == 2)
     session.questions.removeFirst()
     view.rootView = field()
     try await rest(1100)
@@ -227,7 +217,7 @@ struct FieldsInWindows {
     core.answer(.done)
     try press("\r", 36, in: window)
     try await rest(50)
-    guard core.sent.count == 2, case .answer(let sent) = core.sent[1] else {
+    guard core.sent.count == 3, case .answer(let sent) = core.sent[2] else {
       Issue.record("sent \(core.sent)")
       return
     }
@@ -248,11 +238,7 @@ struct FieldsInWindows {
       task: sampleTask(.waiting, questions: [question]), store: SessionStore(),
       draft: .constant(""))
     let view = NSHostingView(rootView: page)
-    let window = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 700, height: 800), styleMask: .borderless,
-      backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
-    window.contentView = view
+    let window = window(of: view, height: 800, .borderless)
     defer { window.close() }
     func scroll(_ view: NSView) -> NSScrollView? {
       view as? NSScrollView ?? view.subviews.lazy.compactMap(scroll).first
@@ -273,11 +259,7 @@ struct FieldsInWindows {
     store.replace(Overview(sessions: task.steps), stored: 9, servos: [])
     let page = TaskPage(task: task, store: store, draft: .constant(""))
     let view = NSHostingView(rootView: page.environment(\.appearsActive, active))
-    let window = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 700, height: 400), styleMask: .borderless,
-      backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
-    window.contentView = view
+    let window = window(of: view, height: 400, .borderless)
     defer { window.close() }
     for _ in 0..<30 {
       view.layoutSubtreeIfNeeded()
@@ -285,6 +267,17 @@ struct FieldsInWindows {
     }
     #expect(store.talk.talk != nil)
     #expect(store.asks(task) == !active)
+  }
+
+  private func window(
+    of view: NSView, height: CGFloat, _ style: NSWindow.StyleMask = .titled
+  ) -> NSWindow {
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 700, height: height), styleMask: style,
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = view
+    return window
   }
 
   private func press(_ characters: String, _ code: UInt16, in window: NSWindow) throws {
