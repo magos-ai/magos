@@ -629,8 +629,6 @@ func TestServo_settle_movedClone(t *testing.T) {
 			}
 			assert.Equal(t, "work", gitOf(t, dir).git("branch", "--show-current"))
 			s.sweep(t.Context())
-			_, err := os.Lstat(temp)
-			require.ErrorIs(t, err, fs.ErrNotExist, "nothing stays at the hidden name")
 			gitOf(t, moved).git("worktree", "prune", "--expire=now")
 			assert.Equal(t, "work", gitOf(t, dir).git("branch", "--show-current"))
 		})
@@ -652,25 +650,19 @@ func moveClone(t *testing.T, s *servo, m protocol.Start) (clone, moved string) {
 func TestServo_sweepTask_afterAMovedClone(t *testing.T) {
 	for _, row := range []struct {
 		name string
-		do   func(t *testing.T, s *servo, dir, clone, moved string) // brings a clone back
+		do   func(t *testing.T, dir, clone, moved string) // brings a clone back
 	}{
-		{"the clone comes back", func(t *testing.T, _ *servo, _, clone, moved string) {
+		{"the clone comes back", func(t *testing.T, _, clone, moved string) {
 			require.NoError(t, os.Rename(moved, clone))
 		}},
-		{"a worktree of the person in the place of the task", func(t *testing.T, s *servo, dir, clone, moved string) {
-			gitOf(t, s.cfg.Dir).git("clone", "-q", moved, clone)
-			require.NoError(t, os.RemoveAll(dir))
-			own := filepath.Join(t.TempDir(), "own")
-			gitOf(t, clone).git("worktree", "add", "-q", "-b", "own", own)
-			gitOf(t, clone).git("worktree", "move", own, dir)
-		}},
+		{"a worktree of the person in the place of the task", putWorktree},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			s, m, temp := stoppedRemoval(t)
 			clone, moved := moveClone(t, s, m)
 			require.NoError(t, s.settleTask(t.Context(), *m.Task))
 			require.True(t, s.linked(*m.Task))
-			row.do(t, s, s.taskPath(*m.Task), clone, moved)
+			row.do(t, s.taskPath(*m.Task), clone, moved)
 			task, _, err := s.store.task(*m.Task)
 			require.NoError(t, err)
 			require.NoError(t, s.sweepTask(t.Context(), task))
@@ -694,16 +686,63 @@ func TestServo_sweepTask_folderAtTheTemporaryPlace(t *testing.T) {
 	assert.Equal(t, "work", gitOf(t, temp).git("branch", "--show-current"))
 }
 
-// A link to a folder that a person removed goes.
-func TestServo_sweep_linkToNothing(t *testing.T) {
-	s, m, temp := stoppedRemoval(t)
-	moveClone(t, s, m)
+// The link stays while the moved clone can need it, also when nothing shows that.
+func TestServo_sweep_keepsTheLink(t *testing.T) {
+	for _, row := range []struct {
+		name string
+		do   func(t *testing.T, s *servo, dir, clone, moved string)
+	}{
+		{"the folder is away for a time", func(t *testing.T, s *servo, dir, _, _ string) {
+			away := filepath.Join(t.TempDir(), "away")
+			require.NoError(t, os.Rename(dir, away))
+			s.sweep(t.Context())
+			require.NoError(t, os.Rename(away, dir))
+		}},
+		{"a backup of the clone comes to its place", func(t *testing.T, s *servo, _, clone, moved string) {
+			require.NoError(t, os.CopyFS(clone, os.DirFS(moved)))
+			s.sweep(t.Context())
+			s.sweep(t.Context())
+		}},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			s, m, _ := stoppedRemoval(t)
+			s.keepDays = new(int64(0))
+			clone, moved := moveClone(t, s, m)
+			s.sweep(t.Context())
+			dir := s.taskPath(*m.Task)
+			row.do(t, s, dir, clone, moved)
+			gitOf(t, moved).git("worktree", "prune", "--expire=now")
+			kept, err := filepath.Glob(filepath.Join(moved, ".git", "worktrees", "*"))
+			require.NoError(t, err)
+			require.Len(t, kept, 1, "the git data in the moved clone")
+			gitOf(t, moved).git("worktree", "repair", dir)
+			assert.Equal(t, "work", gitOf(t, dir).git("branch", "--show-current"))
+		})
+	}
+}
+
+// A repair in the moved clone leaves the worktree that a person put in the place
+// of the task as it is, once a sweep saw it.
+func TestServo_sweep_unlinksAnotherWorktree(t *testing.T) {
+	s, m, _ := stoppedRemoval(t)
+	s.keepDays = new(int64(0))
+	clone, moved := moveClone(t, s, m)
 	s.sweep(t.Context())
-	require.True(t, s.linked(*m.Task))
-	require.NoError(t, os.RemoveAll(s.taskPath(*m.Task)))
+	dir := s.taskPath(*m.Task)
+	putWorktree(t, dir, clone, moved)
 	s.sweep(t.Context())
-	_, err := os.Lstat(temp)
-	require.ErrorIs(t, err, fs.ErrNotExist)
+	gitOf(t, moved).git("worktree", "repair")
+	assert.Equal(t, "own", gitOf(t, dir).git("branch", "--show-current"))
+}
+
+// putWorktree puts a worktree of a new clone, on the branch own, at dir.
+func putWorktree(t *testing.T, dir, clone, moved string) {
+	t.Helper()
+	gitOf(t, filepath.Dir(clone)).git("clone", "-q", moved, clone)
+	require.NoError(t, os.RemoveAll(dir))
+	own := filepath.Join(t.TempDir(), "own")
+	gitOf(t, clone).git("worktree", "add", "-q", "-b", "own", own)
+	gitOf(t, clone).git("worktree", "move", own, dir)
 }
 
 // A link that nobody can remove stops no step, and no removal moves it.

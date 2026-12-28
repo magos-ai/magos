@@ -345,8 +345,9 @@ func (s *servo) moveBack(id uuid.UUID) error {
 // linkBack leaves a link to the folder of the task id at its temporary place,
 // when the git folder is gone. A person can have moved the clone, and the note
 // of git in it can still name that place: git drops the git data of a folder
-// that is not at its note, and follows a link. The folder is in its place also
-// with no link, so an error only goes to the log.
+// that is not at its note, and follows a link. The link stays when a git folder
+// is back: it can be that of a backup, and the moved clone still needs the link.
+// The folder is in its place also with no link, so an error only goes to the log.
 func (s *servo) linkBack(id uuid.UUID) {
 	if s.linked(id) {
 		return
@@ -526,15 +527,14 @@ func (s *servo) correctNote(id uuid.UUID) error {
 		return nil
 	}
 	dir := s.taskPath(id)
-	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
-		// Someone removed the folder: the link leads nowhere.
-		s.unlink(id)
-		return nil
-	}
 	// A broken file .git gives "", which names no git folder of the task.
 	gitDir, _ := gitDirOf(filepath.Join(dir, ".git"))
 	if !ownGitDir(gitDir, id) {
-		// A task with no repository has no note.
+		// A task with no repository has no note. A git worktree repair in a moved
+		// clone would follow the link into the worktree that a person put here.
+		if gitDir != "" {
+			s.unlink(id)
+		}
 		return nil
 	}
 	if _, err := os.Stat(gitDir); errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
@@ -553,7 +553,6 @@ func (s *servo) correctNote(id uuid.UUID) error {
 		// The note is right when a folder is there: git drops nothing then. A
 		// folder that nobody can read is none for git too.
 		if _, err = os.Stat(filepath.Join(sessions, name, ".git")); err == nil {
-			s.unlink(id)
 			return nil
 		}
 	default:
@@ -562,7 +561,6 @@ func (s *servo) correctNote(id uuid.UUID) error {
 	if err = s.notePlace(id, dir, dir); err != nil {
 		return fmt.Errorf("correct the note of git on %s: %w", dir, err)
 	}
-	s.unlink(id)
 	return nil
 }
 
