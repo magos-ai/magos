@@ -102,7 +102,7 @@ func (s *servo) sweep(ctx context.Context) {
 		if perr != nil || ctx.Err() != nil {
 			continue
 		}
-		if !ok {
+		if !ok || s.linked(id) {
 			if cerr := s.correctNote(id); cerr != nil {
 				log.Printf("[WARN] %v", cerr)
 			}
