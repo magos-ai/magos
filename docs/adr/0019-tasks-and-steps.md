@@ -160,10 +160,12 @@ Bad:
   The note of git in a moved clone can still name the temporary name, and a
   `git worktree prune` there would drop the git data of the task. So each
   task folder whose git folder is gone gets a link to it at that name. The
-  link stays when a git folder is back, as that can be a backup, and goes
-  before the next removal, or when another worktree is in the place of the
-  task. It does not help a relative note, as git writes with
-  `worktree.useRelativePaths`.
+  link stays when a git folder is back, as that can be a backup. It goes
+  when the folder is removed, or when a sweep or a step finds the worktree
+  of a person in the place of the task. While it is there, a
+  `git worktree repair` in the moved clone joins what is in that place to
+  the moved clone. The link does not help a relative note, as git writes
+  with `worktree.useRelativePaths`.
 - A folder takes the space of its build for as long as the setting keeps
   it. Files that git ignores go with the folder.
 - Two steps that write at once in one folder can overwrite each other.

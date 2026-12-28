@@ -187,15 +187,21 @@ func (s *servo) sweepTask(ctx context.Context, row taskRow) error {
 	if err != nil {
 		return err
 	}
-	// The clone can be back since the sweep corrected the notes. The git folder
-	// was there for the checks, so the link of linkBack goes; when the clone left
-	// again, settle makes it again. Git moves a folder into one that is there, and
-	// a prune then drops the git data of the inner one.
+	// Git moves a folder into one that is there, also through the link of linkBack,
+	// and a prune then drops the git data of the inner one. So the link goes, and
+	// it comes back when the folder stays.
 	err = s.correctNote(row.Task)
 	if err != nil {
 		return err
 	}
-	s.unlink(row.Task)
+	if s.linked(row.Task) {
+		s.unlink(row.Task)
+		defer func() {
+			if _, serr := os.Lstat(dir); serr == nil {
+				s.linkBack(row.Task)
+			}
+		}()
+	}
 	if _, err = os.Lstat(temp); !errors.Is(err, fs.ErrNotExist) {
 		return errors.Join(fmt.Errorf("something is in the way at %s", temp), err)
 	}
@@ -531,9 +537,13 @@ func (s *servo) correctNote(id uuid.UUID) error {
 	gitDir, _ := gitDirOf(filepath.Join(dir, ".git"))
 	if !ownGitDir(gitDir, id) {
 		// A task with no repository has no note. A git worktree repair in a moved
-		// clone would follow the link into the worktree that a person put here.
+		// clone would follow the link into a worktree that a person put here, whose
+		// note names this place. A cut file .git, or that of another task, leads to
+		// no such note.
 		if gitDir != "" {
-			s.unlink(id)
+			if name, _, _ := noteOf(gitDir); name == id.String() {
+				s.unlink(id)
+			}
 		}
 		return nil
 	}

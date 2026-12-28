@@ -703,6 +703,24 @@ func TestServo_sweep_keepsTheLink(t *testing.T) {
 			s.sweep(t.Context())
 			s.sweep(t.Context())
 		}},
+		{"a removal that git refuses", func(t *testing.T, s *servo, dir, clone, moved string) {
+			require.NoError(t, os.CopyFS(clone, os.DirFS(moved)))
+			gitOf(t, clone).git("worktree", "lock", dir)
+			s.keepDays = new(int64(7))
+			s.sweep(t.Context())
+			assert.DirExists(t, dir)
+		}},
+		{"a repository of its own in the folder", func(t *testing.T, s *servo, dir, _, _ string) {
+			require.NoError(t, os.Remove(filepath.Join(dir, ".git")))
+			gitOf(t, dir).git("init", "-q")
+			s.sweep(t.Context())
+		}},
+		{"a cut file .git", func(t *testing.T, s *servo, dir, _, _ string) {
+			b, err := os.ReadFile(filepath.Join(dir, ".git"))
+			require.NoError(t, err)
+			write(t, filepath.Join(dir, ".git"), string(b[:len(b)-60]))
+			s.sweep(t.Context())
+		}},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			s, m, _ := stoppedRemoval(t)
@@ -715,8 +733,6 @@ func TestServo_sweep_keepsTheLink(t *testing.T) {
 			kept, err := filepath.Glob(filepath.Join(moved, ".git", "worktrees", "*"))
 			require.NoError(t, err)
 			require.Len(t, kept, 1, "the git data in the moved clone")
-			gitOf(t, moved).git("worktree", "repair", dir)
-			assert.Equal(t, "work", gitOf(t, dir).git("branch", "--show-current"))
 		})
 	}
 }
