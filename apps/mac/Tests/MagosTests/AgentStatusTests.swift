@@ -47,6 +47,18 @@ private func agent(_ sessions: [Session], linked: Bool = true, online: Int = 1) 
   #expect(agent([session(.waiting)]).line == "Fix the login bug")
 }
 
+@Test func aSeenReplyLeavesTheAgentFree() {
+  let reply = session(.waiting)
+  func status(_ seen: Set<UUID>, _ sessions: [Session]) -> AgentStatus {
+    AgentStatus.of(sessions, linked: true, runnersOnline: 1, seen: seen)
+  }
+  #expect(status([], [reply]).caption == "Your turn")
+  #expect(status([reply.taskID], [reply]).state == .idle)
+  #expect(status([reply.taskID], [reply]).caption == "Free")
+  let asks = session(.waiting, questions: [question("Merge it?")])
+  #expect(status([asks.taskID], [asks]).state == .waiting)
+}
+
 @Test func workingShowsTheLastStep() {
   let result = agent([session(.working, step: "Reading files")])
   #expect(result.state == .working)

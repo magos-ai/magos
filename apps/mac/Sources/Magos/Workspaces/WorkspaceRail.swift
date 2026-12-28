@@ -99,7 +99,8 @@ struct WorkspaceRail: View {
   }
 
   private func status(of sessions: [Session]) -> AgentStatus {
-    AgentStatus.of(sessions, linked: store.linked, runnersOnline: store.online.count)
+    AgentStatus.of(
+      sessions, linked: store.linked, runnersOnline: store.online.count, seen: store.seen)
   }
 }
 

@@ -72,7 +72,7 @@ struct AgentInspector: View {
 
   private func rows(_ tasks: [TaskSummary]) -> some View {
     ForEach(tasks) { task in
-      TaskRow(task: task, title: store.title(task)).tag(Row.task(task.id))
+      TaskRow(task: task, title: store.title(task), asks: store.asks(task)).tag(Row.task(task.id))
     }
   }
 }

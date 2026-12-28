@@ -210,6 +210,29 @@ struct FieldsInWindows {
     #expect(scroll(view)?.frame.height == 400)
   }
 
+  /// A reply is seen on its page, and not in a window behind another one.
+  @Test(arguments: [true, false])
+  func thePageSeesAReply(_ active: Bool) async throws {
+    let task = sampleTask(.waiting)
+    let store = SessionStore(
+      read: { (CommandResult(id: $0.id, outcome: .done), []) }, defaults: MemoryDefaults())
+    store.replace(Overview(sessions: task.steps), stored: 9, servos: [])
+    let page = TaskPage(task: task, store: store, draft: .constant(""))
+    let view = NSHostingView(rootView: page.environment(\.appearsActive, active))
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 700, height: 400), styleMask: .borderless,
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = view
+    defer { window.close() }
+    for _ in 0..<30 {
+      view.layoutSubtreeIfNeeded()
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(store.talk.talk != nil)
+    #expect(store.asks(task) == !active)
+  }
+
   private func press(_ characters: String, _ code: UInt16, in window: NSWindow) throws {
     let event = try #require(
       NSEvent.keyEvent(

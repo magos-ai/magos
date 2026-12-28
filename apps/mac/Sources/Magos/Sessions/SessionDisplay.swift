@@ -28,7 +28,7 @@ func stateWords(_ state: TaskState) -> String {
 /// The state words of a task for a line of their own: after the name of its
 /// last step, as "Review · failed", else with a capital first letter.
 func stateTitle(_ task: TaskSummary) -> String {
-  let words = stateWords(task.state)
+  let words = task.replied ? "replied" : stateWords(task.state)
   if let step = task.steps.last?.step {
     return "\(step) · \(words)"
   }

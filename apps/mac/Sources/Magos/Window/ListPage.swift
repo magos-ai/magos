@@ -119,7 +119,7 @@ private struct ListRow: View {
 
   private var content: some View {
     HStack(alignment: .firstTextBaseline, spacing: 10) {
-      StateSymbol(state: task.state)
+      StateSymbol(task: task, asks: store.asks(task))
       VStack(alignment: .leading, spacing: 3) {
         ViewThatFits(in: .horizontal) {
           VStack(spacing: 3) {
@@ -181,11 +181,11 @@ private struct ListRow: View {
     }
   }
 
-  /// "Waiting for you" is in the accent colour, as in the inspector.
+  /// The words of a task that asks are in the accent colour, as in the
+  /// inspector.
   private var state: Text {
-    let waits = task.state == .status(.waiting)
-    return Text(store.title(task))
-      .foregroundStyle(waits ? OnRow(.tint) : OnRow(.contentSecondary))
+    Text(store.title(task))
+      .foregroundStyle(store.asks(task) ? OnRow(.tint) : OnRow(.contentSecondary))
   }
 
   /// The commands of the context menu and of the ⋯ menu. One that cannot run
@@ -213,13 +213,18 @@ private struct ListRow: View {
 /// The state of a task as a symbol. Only the two states that ask for the
 /// person have a colour: it waits, or it failed.
 private struct StateSymbol: View {
-  let state: TaskState
+  let task: TaskSummary
+  let asks: Bool
 
   var body: some View {
     let (name, style): (String, OnRow) =
-      switch state {
+      switch task.state {
       case .paused: ("pause.circle", OnRow(.contentSecondary))
-      case .status(.waiting): ("questionmark.bubble.fill", OnRow(.tint))
+      case .status(.waiting):
+        (
+          task.replied ? (asks ? "bubble.left.fill" : "bubble.left") : "questionmark.bubble.fill",
+          asks ? OnRow(.tint) : OnRow(.contentSecondary)
+        )
       case .status(.starting), .status(.working):
         ("ellipsis.circle", OnRow(.contentSecondary))
       case .status(.done): ("checkmark.circle", OnRow(.contentSecondary))

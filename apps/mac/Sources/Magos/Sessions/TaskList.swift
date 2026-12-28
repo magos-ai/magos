@@ -4,17 +4,18 @@ import MagosProtocol
 /// The tasks of an agent as its panel and its list page show them.
 struct TaskList: Equatable {
   /// First those that wait for the person, then the failed ones, those that
-  /// work and the paused ones, and in each group the newest first.
+  /// work or whose reply was seen, and the paused ones, and in each group the
+  /// newest first.
   let open: [TaskSummary]
   /// The tasks that ended in the days of the setting, the last one that ended
   /// first.
   let finished: [TaskSummary]
 
   /// `tasks` come newest first. With `keepDays` 0, each task that ended is in
-  /// `finished`.
-  init(_ tasks: [TaskSummary], keepDays: Int, now: Date) {
+  /// `finished`. `seen` has the tasks whose reply was seen.
+  init(_ tasks: [TaskSummary], keepDays: Int, now: Date, seen: Set<UUID> = []) {
     let open = tasks.filter(\.isOpen)
-    self.open = (0...3).flatMap { rank in open.filter { Self.rank($0.state) == rank } }
+    self.open = (0...3).flatMap { rank in open.filter { Self.rank($0, seen) == rank } }
     let ended = tasks.filter { !$0.isOpen }
       .sorted { ($0.endedAt ?? 0) > ($1.endedAt ?? 0) }
     let from = Int(now.timeIntervalSince1970 * 1000) - keepDays * 86_400_000
@@ -49,9 +50,9 @@ struct TaskList: Equatable {
     return sections
   }
 
-  private static func rank(_ state: TaskState) -> Int {
-    switch state {
-    case .status(.waiting): 0
+  private static func rank(_ task: TaskSummary, _ seen: Set<UUID>) -> Int {
+    switch task.state {
+    case .status(.waiting): seen.contains(task.id) ? 2 : 0
     case .status(.failed), .status(.lost): 1
     case .status: 2
     case .paused: 3

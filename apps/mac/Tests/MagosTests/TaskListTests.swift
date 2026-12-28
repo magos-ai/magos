@@ -39,6 +39,22 @@ private func list(_ tasks: [TaskSummary], keepDays: Int = 7) -> TaskList {
     list([paused, newer, older, failed, waiting]).open == [waiting, failed, newer, older, paused])
 }
 
+@Test func aSeenReplyStandsWithTheWorkingOnes() {
+  var asks = task(.waiting, started: 1).steps[0]
+  asks.questions = [sampleQuestion()]
+  let question = taskSummaries([asks])[0]
+  let first = task(.waiting).steps[0]
+  var last = task(.failed, started: 1, ended: 2).steps[0]
+  last.task = first.id
+  let failed = taskSummaries([first, last])[0]
+  let (newer, older) = (task(.working, started: 9), task(.working, started: 7))
+  let (reply, paused) = (task(.waiting, started: 8), task(.working, started: 10, paused: true))
+  let tasks = [paused, newer, reply, older, failed, question]
+  #expect(
+    TaskList(tasks, keepDays: 7, now: now, seen: [reply.id]).open
+      == [question, failed, newer, reply, older, paused])
+}
+
 @Test func anOldTaskThatIsOpenStays() {
   let open = task(.waiting, started: ago(days: 90))
   #expect(list([open]).open == [open])
@@ -63,6 +79,14 @@ private func list(_ tasks: [TaskSummary], keepDays: Int = 7) -> TaskList {
   #expect(stateTitle(task(.failed, ended: 1, step: "Review")) == "Review · failed")
   #expect(stateTitle(task(.working, paused: true)) == "Paused")
   #expect(stateWords(task(.working, paused: true).state) == "paused")
+}
+
+@Test func theWordsOfAReply() {
+  #expect(stateTitle(task(.waiting)) == "Replied")
+  #expect(stateTitle(task(.waiting, step: "Review")) == "Review · replied")
+  var asks = task(.waiting).steps[0]
+  asks.questions = [sampleQuestion()]
+  #expect(stateTitle(taskSummaries([asks])[0]) == "Waiting for you")
 }
 
 @Test func theFilterFindsAPartOfTheNameInAnyCaseAndWithNoAccents() {

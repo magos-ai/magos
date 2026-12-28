@@ -93,7 +93,8 @@ struct MainView: View {
         showsChat: agent != nil, showsSettings: agent?.main == true,
         // Each new entry makes the list again, so an idle app keeps a row
         // for longer than its days. That does no harm.
-        tasks: TaskList(taskSummaries(sessions), keepDays: store.keepTaskDays ?? 7, now: .now),
+        tasks: TaskList(
+          taskSummaries(sessions), keepDays: store.keepTaskDays ?? 7, now: .now, seen: store.seen),
         store: store,
         listed: listed.open.count + listed.finished.count,
         path: $places[path: key]
@@ -185,7 +186,7 @@ struct MainView: View {
       } else {
         self.sessions(of: agent, in: workspace)
       }
-    return TaskList(taskSummaries(sessions), keepDays: 0, now: .now)
+    return TaskList(taskSummaries(sessions), keepDays: 0, now: .now, seen: store.seen)
   }
 
   /// The owner of each task of the list page that is of another agent.
@@ -237,7 +238,8 @@ struct MainView: View {
       // make one; with no link to the core, no add.
       AgentPane(
         pair: workspace.pair(of: agent.id),
-        status: AgentStatus.of(sessions, linked: store.linked, runnersOnline: store.online.count),
+        status: AgentStatus.of(
+          sessions, linked: store.linked, runnersOnline: store.online.count, seen: store.seen),
         nudge: nudges[agent.id, default: 0],
         newProject: workspace.projects.isEmpty && store.linked
           ? { workspaces.open(.project(workspace.id)) } : nil

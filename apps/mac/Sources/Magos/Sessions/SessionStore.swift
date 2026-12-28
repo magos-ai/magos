@@ -36,6 +36,9 @@ final class SessionStore {
   /// The tasks that the person finished and that have not ended. The core has
   /// no such state, so a new start of the app forgets them.
   private(set) var finishing: Set<UUID> = []
+  /// The tasks whose agent replied and whose reply the person has seen. They
+  /// ask for nothing.
+  private(set) var seen: Set<UUID> = []
   /// True while a start of a task waits for its result.
   var starting = false
   /// The questions whose answer is on its way or taken. Their cards take no
@@ -67,6 +70,8 @@ final class SessionStore {
 
   /// The number of the last entry in the overview.
   private var last = 0
+  @ObservationIgnored private var replies: SeenReplies
+  private let read: ReadEntries
   let send: @MainActor (Message, UUID) async -> CommandResult
 
   init(
@@ -75,9 +80,12 @@ final class SessionStore {
     },
     read: @escaping ReadEntries = {
       (CommandResult(id: $0.id, outcome: .unavailable), [])
-    }
+    },
+    defaults: UserDefaults = .standard
   ) {
     self.send = send
+    self.read = read
+    replies = SeenReplies(defaults: defaults)
     talk = TalkStore(read: read)
   }
 
@@ -86,6 +94,10 @@ final class SessionStore {
     last = stored
     online = Set(servos)
     loaded = true
+    replies.keep(only: Set(openTasks.map(\.id)))
+    for task in openTasks where task.replied {
+      if let mark = replies.marks[task.id] { readReplies(of: task.id, after: mark) }
+    }
     tell()
   }
 
@@ -97,6 +109,7 @@ final class SessionStore {
     overview = fold(overview, entry)
     last = entry.seq
     talk.take(entry)
+    note(entry)
     if case .ended(let body) = entry.body, body.outcome == .done {
       finished.send(entry)
     }
@@ -109,6 +122,41 @@ final class SessionStore {
     }
     tell()
     return true
+  }
+
+  /// The overview does not tell a new reply from an old one, so the entries
+  /// after the mark do. Until they come, the reply counts as seen.
+  private func readReplies(of task: UUID, after mark: Int) {
+    Task {
+      let (_, entries) = await read(ReadTask(id: UUID(), task: task, after: mark))
+      entries.forEach(note)
+      updateSeen()
+    }
+  }
+
+  private func note(_ entry: LogEntry) {
+    guard case .turnEnded = entry.body,
+      let session = overview.sessions.first(where: { $0.id == entry.session })
+    else { return }
+    replies.reply(session.taskID, at: entry.seq)
+  }
+
+  private func updateSeen() {
+    let now = Set(openTasks.filter { $0.replied && replies.holds($0.id) }.map(\.id))
+    if seen != now { seen = now }
+  }
+
+  /// The person sees the reply of a task.
+  func see(_ task: TaskSummary) {
+    guard task.replied, !seen.contains(task.id) else { return }
+    replies.see(task.id, at: last)
+    updateSeen()
+  }
+
+  /// True for a task that waits for the person: it has a question, or a reply
+  /// that was not seen.
+  func asks(_ task: TaskSummary) -> Bool {
+    task.state == .status(.waiting) && !finishing.contains(task.id) && !seen.contains(task.id)
   }
 
   /// Sends the choice of the person for `keepTaskDays`, which changes when the
@@ -193,6 +241,7 @@ final class SessionStore {
   }
 
   private func tell() {
+    updateSeen()
     if !finishing.isEmpty { finishing.formIntersection(openTasks.map(\.id)) }
     for hook in changed {
       hook(overview)
@@ -212,9 +261,9 @@ final class SessionStore {
     taskSummaries(overview.sessions).filter(\.isOpen)
   }
 
-  /// The count of the sessions that wait for the person.
+  /// The count of the tasks that wait for the person.
   var waitingCount: Int {
-    overview.sessions.count(where: \.waits)
+    openTasks.count(where: asks)
   }
 
   /// The count of the open questions of the sessions that wait.

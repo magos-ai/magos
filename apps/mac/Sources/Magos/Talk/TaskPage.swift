@@ -8,6 +8,7 @@ struct TaskPage: View {
   let store: SessionStore
   @Binding var draft: String
   @State private var height: CGFloat = 0
+  @Environment(\.appearsActive) private var active
 
   var body: some View {
     // The store keeps one talk, and can still hold the one of another page.
@@ -51,6 +52,15 @@ struct TaskPage: View {
     .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
     .navigationTitle(displayTitle(task.steps[0]))
     .onAppear { store.talk.open(task.id) }
+    .onChange(of: showsNewReply, initial: true) { _, shows in
+      if shows { store.see(task) }
+    }
+  }
+
+  /// True while the person looks at a reply that is not marked as seen.
+  private var showsNewReply: Bool {
+    active && store.talk.task == task.id && store.talk.talk != nil && task.replied
+      && store.asks(task)
   }
 }
 
@@ -61,11 +71,10 @@ private struct StateLine: View {
 
   var body: some View {
     let session = task.steps[0]
-    let waits = task.state == .status(.waiting) && !session.questions.isEmpty
     HStack(spacing: 8) {
       Text(store.title(task))
         .fontWeight(.semibold)
-        .foregroundStyle(waits ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+        .foregroundStyle(store.asks(task) ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
       if task.isOpen && !session.connected {
         Text("Its computer is not connected").foregroundStyle(.contentSecondary)
       } else {
