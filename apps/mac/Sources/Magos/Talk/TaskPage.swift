@@ -13,25 +13,26 @@ struct TaskPage: View {
   var body: some View {
     // The store keeps one talk, and can still hold the one of another page.
     let isOpen = store.talk.task == task.id
-    ZStack {
-      if isOpen, let talk = store.talk.talk {
-        ScrollView {
-          TalkRows(talk: talk, works: task.steps[0].works)
-            .padding(.vertical, 20)
-            .talkColumn()
+    // The foot stands under the talk, not over it: a color over the talk would
+    // not match the one of the window in dark mode.
+    VStack(spacing: 0) {
+      ZStack {
+        if isOpen, let talk = store.talk.talk {
+          ScrollView {
+            TalkRows(talk: talk, works: task.steps[0].works)
+              .padding(.vertical, 20)
+              .talkColumn()
+          }
+          .defaultScrollAnchor(.bottom)
+          // A short talk starts at the top.
+          .defaultScrollAnchor(.top, for: .alignment)
+        } else if isOpen, let refusal = store.talk.refusal {
+          Text(refusal).contentFont().foregroundStyle(.contentSecondary)
+        } else {
+          ProgressView()
         }
-        .defaultScrollAnchor(.bottom)
-        // A short talk starts at the top.
-        .defaultScrollAnchor(.top, for: .alignment)
-      } else if isOpen, let refusal = store.talk.refusal {
-        Text(refusal).contentFont().foregroundStyle(.contentSecondary)
-      } else {
-        ProgressView()
       }
-    }
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-    // Not a bar: macOS draws a line over that.
-    .safeAreaInset(edge: .bottom, spacing: 0) {
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
       VStack(alignment: .leading, spacing: 2) {
         StateLine(task: task, store: store)
         if !hasEnded(task.steps[0].status), !store.finishing.contains(task.id) {
@@ -46,9 +47,7 @@ struct TaskPage: View {
       .talkColumn()
       .padding(.top, 4)
       .padding(.bottom, 18)
-      .background(.background)
     }
-    // Of the whole page: under the inset it is what the question leaves.
     .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
     .navigationTitle(displayTitle(task.steps[0]))
     .onAppear { store.talk.open(task.id) }

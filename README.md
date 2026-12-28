@@ -58,8 +58,8 @@ piece by piece; an earlier private prototype is its reference.
   menu bar shows the open tasks, and each question of an agent gives a
   notification.
 - A message to a main agent in the app starts a task on Claude Code: in
-  the repository of its project when it connects exactly one, else in an
-  empty folder. The page of the task shows the talk live, and takes
+  the repository of its project or workspace when that connects exactly
+  one, else in an empty folder. The page of the task shows the talk live, and takes
   messages, the answers to the agent's questions, a pause and the finish.
 - The settings page of a main agent connects repositories and
   organizations to its workspace or project, with suggestions from the

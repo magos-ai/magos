@@ -21,9 +21,7 @@ struct TaskField: View {
     VStack(alignment: .leading, spacing: 8) {
       VStack(spacing: 0) {
         if !questions.isEmpty, let shown {
-          QuestionCard(
-            picks: shown, position: questions.count > 1 ? (1, questions.count) : nil,
-            maxHeight: maxHeight)
+          QuestionCard(picks: shown, count: questions.count, maxHeight: maxHeight)
         }
         if questions.isEmpty || picks?.takesText != false {
           MessageField(

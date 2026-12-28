@@ -5,8 +5,8 @@ import SwiftUI
 /// picks it or takes the pick away; the field and its button answer.
 struct QuestionCard: View {
   @Binding var picks: Picks
-  /// "1 of 3" when several questions are open.
-  let position: (Int, Int)?
+  /// The count of the open questions. This one is the first.
+  let count: Int
   /// A question that is higher scrolls.
   let maxHeight: CGFloat
 
@@ -16,8 +16,8 @@ struct QuestionCard: View {
         HStack(alignment: .firstTextBaseline) {
           Text(picks.question.text).fontWeight(.semibold)
           Spacer()
-          if let position {
-            Text("\(position.0) of \(position.1)").foregroundStyle(.contentSecondary)
+          if count > 1 {
+            Text("1 of \(count)").foregroundStyle(.contentSecondary)
           }
         }
         .padding(.horizontal, 8)
