@@ -6,6 +6,7 @@
 ## Updates
 
 - 2026-12-26 #165: Consequences. Was: "until a `git worktree repair`", for a folder at its temporary name whose clone was replaced.
+- 2026-12-28 #166: Consequences. Added: the link that stays when the clone is gone.
 
 ## Context
 
@@ -154,6 +155,12 @@ Bad:
   the note of git is the absolute path of this folder. On each other note
   the person decides between a `git worktree repair` and a move back with
   no git data.
+- The Servo cannot tell a clone that a person moved from a deleted one. In
+  both cases a folder whose removal is called off goes back to its place,
+  and a link to it stays at its temporary name: the note of git in a moved
+  clone still names that one, and a `git worktree prune` there would drop
+  the git data of the task. The link goes once the note is right, and it
+  stays when the clone was deleted.
 - A folder takes the space of its build for as long as the setting keeps
   it. Files that git ignores go with the folder.
 - Two steps that write at once in one folder can overwrite each other.
