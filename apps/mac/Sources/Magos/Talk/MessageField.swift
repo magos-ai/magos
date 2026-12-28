@@ -64,14 +64,17 @@ extension View {
   }
 }
 
-/// ■ at the end of the field, as wide as ↑, so the text does not move.
+/// ■ at the end of the field, as wide as ↑, so the text does not move. Esc
+/// presses it wherever the focus is.
 struct PauseButton: View {
   let action: () -> Void
 
   var body: some View {
     RoundButton(
       title: "Pause", symbol: "stop.fill", fill: AnyShapeStyle(.primary),
-      ink: AnyShapeStyle(.background), action: action)
+      ink: AnyShapeStyle(.background), action: action
+    )
+    .keyboardShortcut(.cancelAction)
   }
 }
 

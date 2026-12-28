@@ -682,6 +682,32 @@ struct ResourceListLoadTests {
     #expect(store.resources["git"] == ResourceList(paths: ["acme/shop"]))
   }
 
+  /// A Servo connects while the refusal of a list from before is on its way.
+  @Test func loadResourcesAgainAfterALateRefusal() async {
+    var asked = 0
+    var release: CheckedContinuation<Void, Never>?
+    let store = WorkspaceStore(
+      send: { CommandResult(id: $1, outcome: .done, reason: nil, session: nil) },
+      fetch: { fetch in
+        asked += 1
+        guard asked == 1 else {
+          return (CommandResult(id: fetch.id, outcome: .done), Data("acme/shop\n".utf8))
+        }
+        await withCheckedContinuation { release = $0 }
+        return (CommandResult(id: fetch.id, outcome: .unavailable), Data())
+      })
+    store.replace([workspace("Work")], connectors: [git])
+    let first = Task { await store.loadResources() }
+    while release == nil {
+      await Task.yield()
+    }
+    await store.loadResources()
+    release?.resume()
+    await first.value
+    #expect(asked == 2)
+    #expect(store.resources["git"] == ResourceList(paths: ["acme/shop"]))
+  }
+
   /// An account with no repository gives an empty list and no failure.
   @Test func loadResourcesEmpty() async {
     let (store, _) = store([(.done, nil, "")])

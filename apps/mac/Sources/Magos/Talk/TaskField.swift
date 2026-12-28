@@ -11,7 +11,7 @@ struct TaskField: View {
   /// The height of a question over which it scrolls.
   let maxHeight: CGFloat
   /// For the question that shows. It is made when the question comes, with
-  /// the draft of that moment.
+  /// the draft of that moment, and outlives the page.
   @State private var picks: Picks?
   @State private var refusal: String?
 
@@ -49,9 +49,15 @@ struct TaskField: View {
     }
     .onExitCommand(perform: action(typed: false) == .pause ? { pause() } : nil)
     .onChange(of: questions.first?.id, initial: true) {
-      picks = questions.first.map { Picks($0, draft: draft) }
+      // It can be a password, and the next field is a plain one.
+      if picks?.question.secret == true { draft = "" }
+      let kept = store.talk.picks[task.id]
+      picks = questions.first.map { question in
+        kept.flatMap { $0.question.id == question.id ? $0 : nil } ?? Picks(question, draft: draft)
+      }
       refusal = nil
     }
+    .onChange(of: picks) { store.talk.picks[task.id] = picks }
   }
 
   private var prompt: LocalizedStringKey {

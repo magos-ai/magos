@@ -21,6 +21,9 @@ final class TalkStore {
   @ObservationIgnored private var reading: UUID?
   /// The link ended while the read ran.
   @ObservationIgnored private var broken = false
+  /// What the person picked for the open question of each task, while the app
+  /// runs.
+  @ObservationIgnored var picks: [UUID: Picks] = [:]
   private let read: ReadEntries
 
   init(read: @escaping ReadEntries) {

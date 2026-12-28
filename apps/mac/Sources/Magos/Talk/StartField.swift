@@ -59,11 +59,12 @@ struct StartField: View {
       let start = store.start(text, workspace: workspace, project: project, at: place)
     else { return }
     refusal = nil
+    places[draft: agent.id] = ""
     Task {
       refusal = await start.value
       // The person can have written on since.
-      if refusal == nil, places[draft: agent.id] == text {
-        places[draft: agent.id] = ""
+      if refusal != nil, places[draft: agent.id].isEmpty {
+        places[draft: agent.id] = text
       }
     }
   }

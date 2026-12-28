@@ -94,6 +94,7 @@ extension TalkStore {
   let store = TalkStore(read: reads.read)
   let first = store.open(task)
   await reads.arrived(1)
+  store.take(entry(5, task))
   // The link sends a read that waits again by itself, so these make one read.
   #expect(store.reload() == nil)
   #expect(store.reload() == nil)
@@ -124,6 +125,14 @@ extension TalkStore {
   await second?.value
   #expect(store.task == b)
   #expect(store.numbers == [2])
+
+  let third = store.open(a)
+  #expect(store.talk == nil)
+  await reads.arrived(3)
+  #expect(reads.sent[2].after == 0)
+  reads.answer(2, [entry(1, a)])
+  await third?.value
+  #expect(store.numbers == [1])
 }
 
 @MainActor
@@ -180,9 +189,10 @@ extension TalkStore {
   store.linked = false
   await reads.arrived(2)
   #expect(reads.sent.map(\.after) == [0, 2])
+  reads.answer(1, [])
+  for _ in 0..<20 { await Task.yield() }
   // The ends of a link that did not come back read nothing.
   store.linked = false
   for _ in 0..<20 { await Task.yield() }
   #expect(reads.sent.count == 2)
-  reads.answer(1, [])
 }

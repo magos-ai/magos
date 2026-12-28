@@ -26,11 +26,15 @@ struct Talk: Equatable {
     var calls: [Call]
     let from: Int
     var to: Int
+
+    /// What the agent does now: the last call that runs, or the last one.
+    var current: Call? { calls.last { !$0.ended } ?? calls.last }
   }
 
   struct Call: Equatable {
     let id: String
     let line: String
+    var ended = false
     var failed = false
   }
 
@@ -38,8 +42,9 @@ struct Talk: Equatable {
   private(set) var rows: [Row] = []
   /// The number of the last entry, also of one that made no row.
   private(set) var last = 0
-  /// Whether the next call joins the last row.
-  private var gathers = false
+  /// Whether the next call joins the last row. Then that row shows what the
+  /// agent does while it works.
+  private(set) var gathers = false
   private var open: [UUID: Question] = [:]
 
   init(session: UUID) {
@@ -65,7 +70,7 @@ struct Talk: Equatable {
         add(.actions(Actions(calls: [call], from: entry.at, to: entry.at)))
         gathers = true
       }
-    case .toolResult(let body) where body.isError: markFailed(body.callId)
+    case .toolResult(let body): end(body.callId, failed: body.isError)
     case .link(let body):
       let url = URL(string: body.url)
       add(.link(title: body.title, url: isWeb(url) ? url : nil))
@@ -98,12 +103,15 @@ struct Talk: Equatable {
   }
 
   /// The result of a call can come after the row of the call has closed.
-  private mutating func markFailed(_ id: String) {
+  private mutating func end(_ id: String, failed: Bool) {
     for index in rows.indices.reversed() {
       guard case .actions(let actions) = rows[index].body,
         let call = actions.calls.lastIndex(where: { $0.id == id })
       else { continue }
-      changeActions(at: index) { $0.calls[call].failed = true }
+      changeActions(at: index) {
+        $0.calls[call].ended = true
+        $0.calls[call].failed = failed
+      }
       return
     }
   }

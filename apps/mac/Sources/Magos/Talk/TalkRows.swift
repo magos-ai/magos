@@ -6,26 +6,22 @@ struct TalkRows: View {
   let works: Bool
 
   var body: some View {
-    let live = works ? talk.rows.last?.id : nil
+    let live = works && talk.gathers ? talk.rows.last?.id : nil
     LazyVStack(alignment: .leading, spacing: 14) {
       ForEach(talk.rows) { row in
         TalkRow(row: row.body, live: row.id == live)
       }
-      if works, !endsWithActions {
+      if works, live == nil {
         LiveLine(line: "Working", count: nil)
       }
     }
     .contentFont()
   }
-
-  private var endsWithActions: Bool {
-    if case .actions = talk.rows.last?.body { true } else { false }
-  }
 }
 
 private struct TalkRow: View {
   let row: Talk.Body
-  /// The last row while the agent works.
+  /// The calls that the agent makes now.
   let live: Bool
 
   var body: some View {
@@ -63,8 +59,8 @@ private struct TalkRow: View {
   }
 }
 
-/// The calls between two other rows: one line that opens their list. The last
-/// ones, while the agent works, show the call that runs.
+/// The calls between two other rows: one line that opens their list. While
+/// the agent makes them, it shows the call that runs.
 private struct ActionsRow: View {
   let actions: Talk.Actions
   let live: Bool
@@ -75,7 +71,7 @@ private struct ActionsRow: View {
       Button {
         opened.toggle()
       } label: {
-        if live, let call = actions.calls.last {
+        if live, let call = actions.current {
           LiveLine(line: call.line, count: count)
         } else {
           HStack(spacing: 6) {

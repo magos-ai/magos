@@ -210,7 +210,9 @@ final class SessionStore {
   /// would stay on it for good. The Servo gives the end, as "Done" for a task
   /// that replied.
   func finish(_ task: TaskSummary) async {
-    guard finishing.insert(task.id).inserted else { return }
+    // An agent can wake by itself while the menu is open.
+    let steps = (openTasks.first { $0.id == task.id } ?? task).steps
+    guard !steps.contains(where: \.works), finishing.insert(task.id).inserted else { return }
     taskRefusals[task.id] = nil
     for step in task.steps where !hasEnded(step.status) {
       let cancel = Cancel(id: UUID(), session: step.id)
@@ -225,6 +227,11 @@ final class SessionStore {
       await goOn(task.id).value
       if taskRefusals[task.id] != nil { finishing.remove(task.id) }
     }
+  }
+
+  /// A pause would stay on a task that finishes, also after its end.
+  func canPause(_ task: TaskSummary) -> Bool {
+    linked && task.canPause && !finishing.contains(task.id)
   }
 
   /// True for an open task with no turn that runs: a pause stops that one

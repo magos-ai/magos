@@ -73,6 +73,29 @@ final class FinishTests {
     #expect(sent == ["cancel \(second)"])
   }
 
+  /// A background job woke the agent while the menu was open.
+  @Test func aFinishStopsNoTurn() async {
+    let id = paused.id
+    var replied = paused.steps[0]
+    (replied.paused, replied.taskPaused) = (nil, nil)
+    var working = replied
+    working.status = .working
+    show(taskSummaries([working])[0])
+    await store.finish(taskSummaries([replied])[0])
+    #expect(sent.isEmpty)
+    #expect(!store.finishing.contains(id))
+  }
+
+  /// The pause would stay on the task after its end.
+  @Test func aTaskThatFinishesTakesNoPause() async {
+    let task = sampleTask(.waiting)
+    show(task)
+    #expect(store.canPause(task))
+    core.answer(.done)
+    await store.finish(task)
+    #expect(!store.canPause(task))
+  }
+
   @Test func aFinishOfAPausedTaskTakesThePauseOff() async {
     core.answer(.done)
     core.answer(.done)

@@ -17,6 +17,8 @@ final class WorkspaceStore {
   private(set) var connectors: [Connector] = []
   /// The list of the resources of each connector that gives one, by its id.
   private(set) var resources: [String: ResourceList] = [:]
+  /// The lists that a load asked for while they were on their way.
+  @ObservationIgnored private var reload: Set<String> = []
   /// The grants whose remove waits for its result.
   private(set) var removing: Set<UUID> = []
   /// The workspace or the project that an add made and opens, once: the
@@ -342,11 +344,15 @@ final class WorkspaceStore {
 
   /// Asks a Servo for the list of each connector that gives one, unless
   /// that list is on its way. While it comes, the list keeps its last paths;
-  /// a failure keeps them too, with its reason.
+  /// a failure keeps them too, with its reason. A load that found a list on
+  /// its way asks again when that one fails: a Servo can have connected since.
   func loadResources() async {
-    for connector in connectors
-    where connector.list == true && resources[connector.id]?.loading != true {
+    for connector in connectors where connector.list == true {
       let id = connector.id
+      if resources[id]?.loading == true {
+        reload.insert(id)
+        continue
+      }
       resources[id, default: ResourceList()].loading = true
       let (result, data) = await fetch(
         Fetch(id: UUID(), file: nil, session: nil, connector: id, command: nil))
@@ -359,6 +365,7 @@ final class WorkspaceStore {
         list.failure = result.reason ?? "the list did not come"
       }
       resources[id] = list
+      if reload.remove(id) != nil, list.failure != nil { await loadResources() }
     }
   }
 }

@@ -203,3 +203,21 @@ private struct CaseFile: Decodable { let entries: [LogEntry] }
   #expect(spanWords(3_700_000, width: .abbreviated).hasPrefix("1 h"))
   #expect(spanWords(0, width: .wide) == "1 second")
 }
+
+/// Two calls can run at a time, and the later one can end first.
+@Test func theLineShowsACallThatRuns() {
+  func result(_ id: String) -> EventBody {
+    .toolResult(ToolResult(callId: id, output: "", isError: false))
+  }
+  let (a, b) = (call("a", "Bash", "make test"), call("b"))
+  #expect(talk((0, a), (1, b)).actions.first?.current?.id == "b")
+  #expect(talk((0, a), (1, b), (2, result("b"))).actions.first?.current?.id == "a")
+  let all = talk((0, a), (1, b), (2, result("b")), (3, result("a")))
+  #expect(all.actions.first?.current?.id == "b", "until the next row")
+}
+
+/// The calls from before a pause are not what the agent does after it.
+@Test func aPauseClosesTheCalls() {
+  #expect(talk((0, call("a"))).gathers)
+  #expect(!talk((0, call("a")), (1, .paused(Paused(command: UUID())))).gathers)
+}

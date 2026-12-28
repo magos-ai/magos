@@ -197,7 +197,7 @@ private struct ListRow: View {
     if store.linked && task.canContinue {
       Button("Continue") { store.goOn(task.id) }
     }
-    if store.linked && task.canPause {
+    if store.canPause(task) {
       Button("Pause") { store.pause(task.id) }
     }
     if store.canFinish(task) {

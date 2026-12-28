@@ -37,40 +37,35 @@ struct FieldsInWindows {
     let window = window(of: view, height: 200)
     defer { window.close() }
 
-    /// Lets SwiftUI and the tasks run until the condition holds, at most 5 s.
-    func wait(_ condition: () -> Bool) async -> Bool {
-      for _ in 0..<500 where !condition() {
-        view.layoutSubtreeIfNeeded()
-        try? await Task.sleep(for: .milliseconds(10))
-      }
-      return condition()
-    }
     func answer(_ outcome: Outcome, _ list: String) {
       lists.removeFirst().resume(
         returning: (CommandResult(id: UUID(), outcome: outcome), Data(list.utf8)))
     }
 
-    #expect(await wait { window.firstResponder is NSTextView && lists.count == 1 })
+    #expect(await wait(view) { window.firstResponder is NSTextView && lists.count == 1 })
     answer(.unavailable, "")
-    #expect(await wait { workspaces.resources["git"]?.failure != nil })
+    #expect(await wait(view) { workspaces.resources["git"]?.failure != nil })
     (window.firstResponder as? NSTextView)?.insertText(
       "#23", replacementRange: NSRange(location: NSNotFound, length: 0))
-    #expect(await wait { places[draft: project.id] == "#23" })
+    #expect(await wait(view) { places[draft: project.id] == "#23" })
     // The Servo connects, and the list comes.
     store.replace(Overview(sessions: []), stored: 0, servos: [UUID()])
-    try #require(await wait { lists.count == 1 })
+    try #require(await wait(view) { lists.count == 1 })
     answer(.done, "acme/shop\n")
-    #expect(await wait { workspaces.resources["git"]?.paths == ["acme/shop"] })
+    #expect(await wait(view) { workspaces.resources["git"]?.paths == ["acme/shop"] })
     try await Task.sleep(for: .milliseconds(100))
 
     try press("\r", 36, in: window)
-    #expect(await wait { !core.sent.isEmpty })
+    #expect(await wait(view) { !core.sent.isEmpty })
     guard case .dispatch(let sent)? = core.sent.first else {
       Issue.record("no dispatch")
       return
     }
     #expect(sent.prompt == "#23")
     #expect(sent.repository == "acme/shop")
+    #expect(places[draft: project.id] == "")
+    core.answer(.refused, reason: "no Servo is online")
+    #expect(await wait(view) { places[draft: project.id] == "#23" }, "a refused start")
   }
 
   /// What stands over the field changes while the page is open, and the person
@@ -113,117 +108,6 @@ struct FieldsInWindows {
     view.rootView = field(after)
     try await Task.sleep(for: .milliseconds(50))
     #expect(await settles(after), "after the change")
-  }
-
-  /// Esc pauses a turn that runs, and nothing else. Return in the empty field
-  /// goes on with a paused task, and never stops the agent.
-  @Test func theKeysOfAnEmptyField() async throws {
-    let core = FakeCore()
-    let store = SessionStore(send: core.send)
-    store.linked = true
-    let working = sampleTask(.working)
-    func show(_ status: Status, paused: Bool) -> TaskSummary {
-      var session = working.steps[0]
-      (session.status, session.paused, session.taskPaused) = (status, paused, paused)
-      store.replace(Overview(sessions: [session]), stored: 0, servos: [])
-      return taskSummaries([session])[0]
-    }
-    func field(_ task: TaskSummary) -> TaskField {
-      TaskField(task: task, store: store, draft: .constant(""), maxHeight: 200)
-    }
-    let view = NSHostingView(rootView: field(show(.working, paused: false)))
-    let window = window(of: view, height: 300)
-    defer { window.close() }
-    func wait(_ condition: () -> Bool) async -> Bool {
-      for _ in 0..<200 where !condition() {
-        view.layoutSubtreeIfNeeded()
-        try? await Task.sleep(for: .milliseconds(10))
-      }
-      return condition()
-    }
-    func keys() async throws {
-      for (characters, code) in [("\r", UInt16(36)), ("\u{1b}", 53)] {
-        #expect(await wait { window.firstResponder is NSTextView })
-        try press(characters, code, in: window)
-        try await Task.sleep(for: .milliseconds(50))
-      }
-    }
-
-    try await keys()
-    #expect(core.sent.count == 1)
-    guard case .pauseTask(let pause)? = core.sent.first else {
-      Issue.record("sent \(core.sent)")
-      return
-    }
-    #expect(pause.task == working.id)
-
-    view.rootView = field(show(.waiting, paused: false))
-    try await keys()
-    #expect(core.sent.count == 1, "a task that replied")
-
-    view.rootView = field(show(.waiting, paused: true))
-    try await keys()
-    #expect(core.sent.count == 2)
-    guard case .continueTask? = core.sent.last else {
-      Issue.record("sent \(core.sent)")
-      return
-    }
-  }
-
-  /// The entry of an answer can come before its result: its text is no draft
-  /// for the next question. A refused one comes back into the field.
-  @Test func theTextOfAnAnswerIsNotForTheNextQuestion() async throws {
-    let core = FakeCore()
-    let store = SessionStore(send: core.send)
-    store.linked = true
-    var next = sampleQuestion()
-    next.form = .choice(
-      Choice(
-        options: [Option(label: "Yes", description: "", recommended: true)], multiple: false,
-        freeText: true))
-    var session = sampleTask(.waiting, questions: [sampleQuestion(), next]).steps[0]
-    var draft = "In Lisbon"
-    func field() -> TaskField {
-      store.replace(Overview(sessions: [session]), stored: 0, servos: [])
-      return TaskField(
-        task: taskSummaries([session])[0], store: store,
-        draft: Binding(get: { draft }, set: { draft = $0 }), maxHeight: 200)
-    }
-    let view = NSHostingView(rootView: field())
-    let window = window(of: view, height: 300)
-    defer { window.close() }
-    func rest(_ ms: Int) async throws {
-      for _ in 0..<ms / 10 {
-        view.layoutSubtreeIfNeeded()
-        try await Task.sleep(for: .milliseconds(10))
-      }
-    }
-
-    // A card takes no Return in its first second.
-    try await rest(1100)
-    try press("\r", 36, in: window)
-    try await rest(50)
-    #expect(draft == "")
-    core.answer(.refused, reason: "why")
-    try await rest(50)
-    #expect(draft == "In Lisbon")
-    try press("\r", 36, in: window)
-    try await rest(50)
-    #expect(core.sent.count == 2)
-    session.questions.removeFirst()
-    view.rootView = field()
-    try await rest(1100)
-    #expect(draft == "")
-    core.answer(.done)
-    try press("\r", 36, in: window)
-    try await rest(50)
-    guard core.sent.count == 3, case .answer(let sent) = core.sent[2] else {
-      Issue.record("sent \(core.sent)")
-      return
-    }
-    #expect(sent.question == next.id)
-    #expect(sent.options == [0])
-    #expect(sent.text == nil)
   }
 
   /// Half of the page, not of what the question leaves over it: that is a
@@ -269,7 +153,16 @@ struct FieldsInWindows {
     #expect(store.asks(task) == !active)
   }
 
-  private func window(
+  /// Lets SwiftUI and the tasks run until the condition holds, at most 5 s.
+  func wait(_ view: NSView, _ condition: () -> Bool) async -> Bool {
+    for _ in 0..<500 where !condition() {
+      view.layoutSubtreeIfNeeded()
+      try? await Task.sleep(for: .milliseconds(10))
+    }
+    return condition()
+  }
+
+  func window(
     of view: NSView, height: CGFloat, _ style: NSWindow.StyleMask = .titled
   ) -> NSWindow {
     let window = NSWindow(
@@ -280,7 +173,7 @@ struct FieldsInWindows {
     return window
   }
 
-  private func press(_ characters: String, _ code: UInt16, in window: NSWindow) throws {
+  func press(_ characters: String, _ code: UInt16, in window: NSWindow) throws {
     let event = try #require(
       NSEvent.keyEvent(
         with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,

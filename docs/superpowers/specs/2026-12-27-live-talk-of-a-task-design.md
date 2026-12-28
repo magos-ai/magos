@@ -117,8 +117,9 @@ The canvas, first row: https://claude.ai/artifact/Er3eiAS1PaWLugGKW4KKi4
   comes. With no Servo online the core refuses the read at once, so the chat
   loads the list again when a Servo connects.
 - A sent message becomes a `dispatch` on the harness `claude`. When its
-  result comes, the page of the new task opens. When the core refuses it,
-  the text stays in the field, with the reason under it.
+  result comes, the page of the new task opens. The field is empty
+  from the send on. When the core refuses it, the text comes back into the
+  field, unless the person wrote on, with the reason under it.
 - "Other" has no agent, so it has no field. Nor has an agent of a project
   beside its main one: `Dispatch` cannot name it, and nothing makes one yet.
 - At the main agent of a workspace, the line says "this workspace" in place
@@ -136,7 +137,7 @@ line, the field. The column is at most 680 pt wide, in the middle.
 | The person's message | `dispatched`, `sent` | A grey bubble at the right |
 | The agent's text | `text` | In full, as Markdown |
 | Actions | the `toolCall`s between two other rows | One grey line: "14 actions · 3 min". A click opens the list, one line for each call: its name and its main argument; one that failed says so |
-| The live action | the last `toolCall` while the agent works | A spinner, the call, and the count: "Grep card_token · 4 actions". Before the first call, "Working" |
+| The live action | the `toolCall` that runs while the agent works, the last one of several | A spinner, the call, and the count: "Grep card_token · 4 actions". Before the first call, and after a pause until the next one, "Working" |
 | A question with its answer | `question`, `answered` | The question in grey, the answer under it in semibold. An open question shows in the field, not here |
 | A note | `ended` with a failure, `sessionLost`, `link`, `file` | The reason, a link, or the name of the file |
 
@@ -155,7 +156,7 @@ something in it.
 
 | State | When | At the end of the field |
 | --- | --- | --- |
-| Working | A turn runs | ■ Pause while the field is empty, ↑ while it has text. Esc pauses too |
+| Working | A turn runs | ■ Pause while the field is empty, ↑ while it has text. Esc pauses too: wherever the focus is while the field is empty, and from the field while it has text |
 | Waiting for you | A question is open | Answer |
 | Replied | The turn ended with no question | ↑ |
 | Paused | The task is paused | Continue while the field is empty, ↑ while it has text. With an open question: Answer |
@@ -174,7 +175,8 @@ something in it.
   away. The same command joins the menus of a row on the list page. The
   Servo gives the end: Done for a task that replied, and Cancelled for one
   whose work was cut or whose question had no answer. Until that end comes,
-  the page and the rows say "Finishing…". `SessionStore` keeps this for the
+  the page and the rows say "Finishing…" and offer no pause, as a pause
+  would stay on the task after its end. `SessionStore` keeps this for the
   run of the app, as the core has no such state.
 - When the computer of the session is not connected, the state line says
   "Its computer is not connected". Everything can still be sent: the core
@@ -204,6 +206,9 @@ scrolls away, and the field answers it.
 - Several open questions come one at a time, with "1 of 3".
 - The core can refuse an answer or say that it was answered already: the
   first shows its reason, the second just takes the card away.
+- The pick stays while the person looks at another page. The text of a
+  secret answer leaves the field with its question, as the next field is a
+  plain one.
 - **Accepted:** Claude Code can take a question back, and the protocol has
   no event for that. The card then stays until it is answered, the agent
   does not get the answer, and the task can say "Working" until the next
