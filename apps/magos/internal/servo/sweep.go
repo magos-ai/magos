@@ -187,16 +187,17 @@ func (s *servo) sweepTask(ctx context.Context, row taskRow) error {
 	if err != nil {
 		return err
 	}
-	// The clone can be back since the sweep corrected the notes. Git would move
-	// the link of linkBack, or move the folder into itself. The git folder is
-	// there now, so the link protects nothing more.
+	// The clone can be back since the sweep corrected the notes. The git folder
+	// was there for the checks, so the link of linkBack goes; when the clone left
+	// again, settle makes it again. Git moves a folder into one that is there, and
+	// a prune then drops the git data of the inner one.
 	err = s.correctNote(row.Task)
 	if err != nil {
 		return err
 	}
 	s.unlink(row.Task)
-	if s.linked(row.Task) {
-		return fmt.Errorf("a link is in the way at %s", temp)
+	if _, err = os.Lstat(temp); !errors.Is(err, fs.ErrNotExist) {
+		return errors.Join(fmt.Errorf("something is in the way at %s", temp), err)
 	}
 	// The end of the connection does not stop the move: git can stop between
 	// the folder and its note of the new place.
@@ -274,15 +275,15 @@ func (s *servo) settleTask(ctx context.Context, id uuid.UUID) error {
 	return s.settle(ctx, id)
 }
 
-// settle ends the removal of the folder of the task id, and does nothing when
-// none is on its way: the files go when the row says removed, and else the
+// settle ends the removal of the folder of the task id, and only corrects its
+// note when none is on its way: the files go when the row says removed, and else the
 // folder goes back to its place, also with no row. It runs to its end when ctx
 // ends. The caller holds the locks of lockFolder.
 func (s *servo) settle(ctx context.Context, id uuid.UUID) error {
 	ctx = context.WithoutCancel(ctx)
 	temp := s.removing(id)
 	if !s.removalStopped(id) {
-		return nil
+		return s.correctNote(id)
 	}
 	s.mu.Lock()
 	row, _, err := s.store.task(id)
@@ -350,7 +351,8 @@ func (s *servo) linkBack(id uuid.UUID) {
 	if s.linked(id) {
 		return
 	}
-	if err := os.Symlink(id.String(), s.removing(id)); err != nil {
+	// A step and the sweep can both make it.
+	if err := os.Symlink(id.String(), s.removing(id)); err != nil && !errors.Is(err, fs.ErrExist) {
 		log.Printf("[WARN] a git worktree prune in a moved clone can drop the git data of the task %v: %v", id, err)
 	}
 }
@@ -524,6 +526,11 @@ func (s *servo) correctNote(id uuid.UUID) error {
 		return nil
 	}
 	dir := s.taskPath(id)
+	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+		// Someone removed the folder: the link leads nowhere.
+		s.unlink(id)
+		return nil
+	}
 	// A broken file .git gives "", which names no git folder of the task.
 	gitDir, _ := gitDirOf(filepath.Join(dir, ".git"))
 	if !ownGitDir(gitDir, id) {

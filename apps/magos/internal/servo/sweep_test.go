@@ -680,6 +680,31 @@ func TestServo_sweepTask_afterAMovedClone(t *testing.T) {
 	}
 }
 
+// Git would move the folder of a task into one that is at its temporary place.
+func TestServo_sweepTask_folderAtTheTemporaryPlace(t *testing.T) {
+	s, m, temp := stoppedRemoval(t)
+	task, _, err := s.store.task(*m.Task)
+	require.NoError(t, err)
+	dir := s.taskPath(*m.Task)
+	gitOf(t, s.clonePath(task)).git("worktree", "add", "-q", "-b", "own", dir)
+	require.ErrorContains(t, s.sweepTask(t.Context(), task), "something is in the way at "+temp)
+	pruneClone(t, s, m)
+	assert.Equal(t, "own", gitOf(t, dir).git("branch", "--show-current"))
+	assert.Equal(t, "work", gitOf(t, temp).git("branch", "--show-current"))
+}
+
+// A link to a folder that a person removed goes.
+func TestServo_sweep_linkToNothing(t *testing.T) {
+	s, m, temp := stoppedRemoval(t)
+	moveClone(t, s, m)
+	s.sweep(t.Context())
+	require.True(t, s.linked(*m.Task))
+	require.NoError(t, os.RemoveAll(s.taskPath(*m.Task)))
+	s.sweep(t.Context())
+	_, err := os.Lstat(temp)
+	require.ErrorIs(t, err, fs.ErrNotExist)
+}
+
 // A link that nobody can remove stops no step, and no removal moves it.
 func TestServo_unlink_fails(t *testing.T) {
 	s, m, temp := stoppedRemoval(t)
@@ -691,7 +716,7 @@ func TestServo_unlink_fails(t *testing.T) {
 	t.Cleanup(func() { assert.NoError(t, exec.Command("chmod", "700", sessions).Run()) })
 	task, _, err := s.store.task(*m.Task)
 	require.NoError(t, err)
-	require.ErrorContains(t, s.sweepTask(t.Context(), task), "a link is in the way at "+temp)
+	require.ErrorContains(t, s.sweepTask(t.Context(), task), "something is in the way at "+temp)
 	dir := folderOf(t, s, stepIn(*m.Task, *m.Clone))
 	assert.Empty(t, gitOf(t, dir).git("status", "--porcelain"))
 }

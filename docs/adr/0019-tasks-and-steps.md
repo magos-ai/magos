@@ -160,8 +160,8 @@ Bad:
   The note of git in a moved clone can still name the temporary name, and a
   `git worktree prune` there would drop the git data of the task. So each
   task folder whose git folder is gone gets a link to it at that name. The
-  link goes once the git folder is back and its note is right, or before
-  the next removal, and it stays when the clone was deleted. It does not
+  link goes once the git folder is back and its note is right, before the
+  next removal, or with the task folder, and else it stays. It does not
   help a relative note, as git writes with `worktree.useRelativePaths`.
 - A folder takes the space of its build for as long as the setting keeps
   it. Files that git ignores go with the folder.
