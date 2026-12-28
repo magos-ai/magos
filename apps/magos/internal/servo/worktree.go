@@ -75,7 +75,7 @@ func (s *servo) taskDir(ctx context.Context, m protocol.Start) (string, error) {
 // removal stopped on its way, and else corrects the note of git on it. The caller holds the lock of the task.
 func (s *servo) bringBack(ctx context.Context, row taskRow) error {
 	// Most steps find none, and wait for no git of another task.
-	if _, err := os.Lstat(s.removing(row.Task)); errors.Is(err, fs.ErrNotExist) {
+	if !s.removalStopped(row.Task) {
 		// A prune in the step would drop the git data of a wrong note.
 		return s.correctNote(row.Task)
 	}

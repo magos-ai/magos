@@ -73,6 +73,20 @@ func (s *servo) removing(id uuid.UUID) string {
 	return filepath.Join(s.cfg.Dir, "sessions", removePrefix+id.String())
 }
 
+// removalStopped reports whether the folder of the task id is at the temporary
+// place of a removal. The link that linkBack leaves there is no folder.
+func (s *servo) removalStopped(id uuid.UUID) bool {
+	_, err := os.Lstat(s.removing(id))
+	return !errors.Is(err, fs.ErrNotExist) && !s.linked(id)
+}
+
+// linked reports whether the link of linkBack is at the temporary place of the
+// folder of the task id.
+func (s *servo) linked(id uuid.UUID) bool {
+	to, err := os.Readlink(s.removing(id))
+	return err == nil && to == id.String()
+}
+
 // sweep ends each removal that stopped on its way, corrects the notes of git on
 // the folders of all tasks, and removes the folder of each finished task that
 // holds no work.
@@ -88,7 +102,7 @@ func (s *servo) sweep(ctx context.Context) {
 		if perr != nil || ctx.Err() != nil {
 			continue
 		}
-		if !ok {
+		if !ok || s.linked(id) {
 			if cerr := s.correctNote(id); cerr != nil {
 				log.Printf("[WARN] %v", cerr)
 			}
@@ -173,9 +187,24 @@ func (s *servo) sweepTask(ctx context.Context, row taskRow) error {
 	if err != nil {
 		return err
 	}
+	// Git moves a folder into one that is there, also through the link of linkBack,
+	// and a prune then drops the git data of the inner one. So the link goes, and
+	// it comes back when the folder stays.
+	err = s.correctNote(row.Task)
+	if err != nil {
+		return err
+	}
+	linked := s.linked(row.Task)
+	s.unlink(row.Task)
+	if _, err = os.Lstat(temp); !errors.Is(err, fs.ErrNotExist) {
+		return errors.Join(fmt.Errorf("something is in the way at %s", temp), err)
+	}
 	// The end of the connection does not stop the move: git can stop between
 	// the folder and its note of the new place.
 	_, err = s.repoGit(context.WithoutCancel(ctx), s.clonePath(row), "worktree", "move", dir, temp)
+	if err != nil && linked {
+		s.linkBack(row.Task)
+	}
 	if err == nil {
 		err = s.noWorktreeIn(ctx, temp, old)
 	}
@@ -249,15 +278,15 @@ func (s *servo) settleTask(ctx context.Context, id uuid.UUID) error {
 	return s.settle(ctx, id)
 }
 
-// settle ends the removal of the folder of the task id, and does nothing when
-// none is on its way: the files go when the row says removed, and else the
+// settle ends the removal of the folder of the task id, and only corrects its
+// note when none is on its way: the files go when the row says removed, and else the
 // folder goes back to its place, also with no row. It runs to its end when ctx
 // ends. The caller holds the locks of lockFolder.
 func (s *servo) settle(ctx context.Context, id uuid.UUID) error {
 	ctx = context.WithoutCancel(ctx)
 	temp := s.removing(id)
-	if _, err := os.Lstat(temp); errors.Is(err, fs.ErrNotExist) {
-		return nil
+	if !s.removalStopped(id) {
+		return s.correctNote(id)
 	}
 	s.mu.Lock()
 	row, _, err := s.store.task(id)
@@ -312,7 +341,37 @@ func (s *servo) moveBack(id uuid.UUID) error {
 	if err != nil {
 		return errors.Join(fmt.Errorf("move it back from %s: %w", temp, err), s.notePlace(id, temp, temp))
 	}
+	s.linkBack(id)
 	return nil
+}
+
+// linkBack leaves a link to the folder of the task id at its temporary place,
+// when the folder comes back from there, and when its git folder is gone. A
+// person can have moved the clone, and the note of git in it can still name that
+// place: git drops the git data of a folder that is not at its note, and follows
+// a link. A git folder that is there does not show that the clone is: it can be
+// that of a backup. The folder is in its place also with no link, so an error
+// only goes to the log.
+func (s *servo) linkBack(id uuid.UUID) {
+	if s.linked(id) {
+		return
+	}
+	// A step and the sweep can both make it.
+	if err := os.Symlink(id.String(), s.removing(id)); err != nil && !errors.Is(err, fs.ErrExist) {
+		log.Printf("[WARN] a git worktree prune in a moved clone can drop the git data of the task %v: %v", id, err)
+	}
+}
+
+// unlink removes the link of linkBack, when there is one. An error only goes to
+// the log: a step does not need the link gone, and sweepTask looks again.
+func (s *servo) unlink(id uuid.UUID) {
+	if !s.linked(id) {
+		return
+	}
+	// A step and the sweep can both remove it.
+	if err := os.Remove(s.removing(id)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		log.Printf("[WARN] the link to the folder of the task %v stays: %v", id, err)
+	}
 }
 
 // notePlace writes into the git folder of the task id, whose folder is at, that
@@ -467,7 +526,7 @@ func ownGitDir(gitDir string, id uuid.UUID) bool {
 // the same note, and git moves no folder whose note is wrong. The error says why
 // a wrong note stays.
 func (s *servo) correctNote(id uuid.UUID) error {
-	if _, err := os.Lstat(s.removing(id)); !errors.Is(err, fs.ErrNotExist) {
+	if s.removalStopped(id) {
 		// The note names that one, and another folder is in its place.
 		return nil
 	}
@@ -475,11 +534,21 @@ func (s *servo) correctNote(id uuid.UUID) error {
 	// A broken file .git gives "", which names no git folder of the task.
 	gitDir, _ := gitDirOf(filepath.Join(dir, ".git"))
 	if !ownGitDir(gitDir, id) {
-		// A task with no repository has no note.
+		// A task with no repository has no note. A git worktree repair in a moved
+		// clone would follow the link into a worktree that a person put here. The
+		// link goes only when the note of that one names this place: a cut file .git,
+		// or that of another task, can still be the folder of this task.
+		if gitDir != "" {
+			if name, _, _ := noteOf(gitDir); name == id.String() {
+				s.unlink(id)
+			}
+		}
 		return nil
 	}
 	if _, err := os.Stat(gitDir); errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
-		// The clone is away, or one whose .git is a file is in its place.
+		// The clone is away, or one whose .git is a file is in its place. The
+		// link also comes here after a kill in moveBack.
+		s.linkBack(id)
 		return nil
 	}
 	name, sessions, err := noteOf(gitDir)

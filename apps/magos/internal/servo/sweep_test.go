@@ -3,6 +3,7 @@ package servo
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -400,6 +401,7 @@ func TestServo_sweep_changeMeanwhile(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, row.file, string(b))
 			gitOf(t, dir).git("status")
+			s.unlink(*m.Task) // Only the link of a folder that came back.
 			left, err := os.ReadDir(filepath.Dir(dir))
 			require.NoError(t, err)
 			assert.Len(t, left, 1, "the folders of sessions")
@@ -587,6 +589,202 @@ func TestServo_sweep_movesBackWithNoClone(t *testing.T) {
 	assert.FileExists(t, filepath.Join(s.taskPath(*m.Task), "README.md"))
 	assert.Equal(t, 1, logs.count("[WARN] the git folder of "+temp+" is gone"))
 	assert.Equal(t, s.taskPath(*m.Task), folderOf(t, s, stepIn(*m.Task, *m.Clone)), "the next step")
+	s.sweep(t.Context())
+	assert.FileExists(t, filepath.Join(s.taskPath(*m.Task), "README.md"), "after one more sweep")
+	assert.Equal(t, 1, logs.count("[WARN] the git folder of "+temp+" is gone"), "no more lines on the way back")
+	assert.Equal(t, 0, logs.count("[WARN] the removal of the folder"), "the removal ended")
+}
+
+// A clone that a person moved looks the same as a deleted one. A prune in it
+// keeps the git data of the folder that came back, so a repair joins them again.
+func TestServo_settle_movedClone(t *testing.T) {
+	for _, row := range []struct {
+		name   string
+		again  bool // a plain clone is in the place of the moved one
+		path   bool // the repair names the folder
+		killed bool // a kill came right after the folder was back
+	}{
+		{"nothing in its place", false, true, false},
+		{"a plain clone in its place", true, true, false},
+		{"a repair of all folders", true, false, false},
+		{"a kill before the link", true, true, true},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			s, m, temp := stoppedRemoval(t)
+			s.keepDays = new(int64(0))
+			clone, moved := moveClone(t, s, m)
+			if row.again {
+				gitOf(t, s.cfg.Dir).git("clone", "-q", *m.Clone, clone)
+			}
+			if row.killed {
+				require.NoError(t, os.Rename(temp, s.taskPath(*m.Task)))
+			}
+			require.NoError(t, s.settleTask(t.Context(), *m.Task))
+			dir := folderOf(t, s, stepIn(*m.Task, *m.Clone))
+			s.sweep(t.Context())
+			gitOf(t, moved).git("worktree", "prune", "--expire=now")
+			if row.path {
+				gitOf(t, moved).git("worktree", "repair", dir)
+			} else {
+				gitOf(t, moved).git("worktree", "repair")
+			}
+			assert.Equal(t, "work", gitOf(t, dir).git("branch", "--show-current"))
+			s.sweep(t.Context())
+			gitOf(t, moved).git("worktree", "prune", "--expire=now")
+			assert.Equal(t, "work", gitOf(t, dir).git("branch", "--show-current"))
+		})
+	}
+}
+
+// moveClone moves the clone of the task of m away, and gives its old place and
+// the new one.
+func moveClone(t *testing.T, s *servo, m protocol.Start) (clone, moved string) {
+	t.Helper()
+	row, _, err := s.store.task(*m.Task)
+	require.NoError(t, err)
+	clone, moved = s.clonePath(row), filepath.Join(t.TempDir(), "moved")
+	require.NoError(t, os.Rename(clone, moved))
+	return clone, moved
+}
+
+// The link of a clone that was away is not in the way of the next removal.
+func TestServo_sweepTask_afterAMovedClone(t *testing.T) {
+	for _, row := range []struct {
+		name string
+		do   func(t *testing.T, dir, clone, moved string) // brings a clone back
+	}{
+		{"the clone comes back", func(t *testing.T, _, clone, moved string) {
+			require.NoError(t, os.Rename(moved, clone))
+		}},
+		{"a worktree of the person in the place of the task", putWorktree},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			s, m, temp := stoppedRemoval(t)
+			clone, moved := moveClone(t, s, m)
+			require.NoError(t, s.settleTask(t.Context(), *m.Task))
+			require.True(t, s.linked(*m.Task))
+			row.do(t, s.taskPath(*m.Task), clone, moved)
+			task, _, err := s.store.task(*m.Task)
+			require.NoError(t, err)
+			require.NoError(t, s.sweepTask(t.Context(), task))
+			assert.NoDirExists(t, s.taskPath(*m.Task))
+			_, err = os.Lstat(temp)
+			require.ErrorIs(t, err, fs.ErrNotExist)
+		})
+	}
+}
+
+// Git would move the folder of a task into one that is at its temporary place.
+func TestServo_sweepTask_folderAtTheTemporaryPlace(t *testing.T) {
+	s, m, temp := stoppedRemoval(t)
+	task, _, err := s.store.task(*m.Task)
+	require.NoError(t, err)
+	dir := s.taskPath(*m.Task)
+	gitOf(t, s.clonePath(task)).git("worktree", "add", "-q", "-b", "own", dir)
+	require.ErrorContains(t, s.sweepTask(t.Context(), task), "something is in the way at "+temp)
+	pruneClone(t, s, m)
+	assert.Equal(t, "own", gitOf(t, dir).git("branch", "--show-current"))
+	assert.Equal(t, "work", gitOf(t, temp).git("branch", "--show-current"))
+}
+
+// The link stays while the moved clone can need it, also when nothing shows that.
+func TestServo_sweep_keepsTheLink(t *testing.T) {
+	for _, row := range []struct {
+		name string
+		do   func(t *testing.T, s *servo, dir, clone, moved string)
+	}{
+		{"the folder is away for a time", func(t *testing.T, s *servo, dir, _, _ string) {
+			away := filepath.Join(t.TempDir(), "away")
+			require.NoError(t, os.Rename(dir, away))
+			s.sweep(t.Context())
+			require.NoError(t, os.Rename(away, dir))
+		}},
+		{"a backup of the clone comes to its place", func(t *testing.T, s *servo, _, clone, moved string) {
+			require.NoError(t, os.CopyFS(clone, os.DirFS(moved)))
+			s.sweep(t.Context())
+			s.sweep(t.Context())
+		}},
+		{"a removal that git refuses", func(t *testing.T, s *servo, dir, clone, moved string) {
+			require.NoError(t, os.CopyFS(clone, os.DirFS(moved)))
+			gitOf(t, clone).git("worktree", "lock", dir)
+			s.keepDays = new(int64(7))
+			s.sweep(t.Context())
+			assert.DirExists(t, dir)
+		}},
+		{"a kill in a removal", func(t *testing.T, s *servo, dir, clone, moved string) {
+			require.NoError(t, os.CopyFS(clone, os.DirFS(moved)))
+			s.sweep(t.Context())
+			temp := filepath.Join(filepath.Dir(dir), removePrefix+filepath.Base(dir))
+			require.NoError(t, os.Remove(temp))
+			gitOf(t, clone).git("worktree", "move", dir, temp)
+			s.sweep(t.Context())
+			assert.DirExists(t, dir)
+		}},
+		{"a repository of its own in the folder", func(t *testing.T, s *servo, dir, _, _ string) {
+			require.NoError(t, os.Remove(filepath.Join(dir, ".git")))
+			gitOf(t, dir).git("init", "-q")
+			s.sweep(t.Context())
+		}},
+		{"a cut file .git", func(t *testing.T, s *servo, dir, _, _ string) {
+			b, err := os.ReadFile(filepath.Join(dir, ".git"))
+			require.NoError(t, err)
+			write(t, filepath.Join(dir, ".git"), string(b[:len(b)-60]))
+			s.sweep(t.Context())
+		}},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			s, m, _ := stoppedRemoval(t)
+			s.keepDays = new(int64(0))
+			clone, moved := moveClone(t, s, m)
+			s.sweep(t.Context())
+			dir := s.taskPath(*m.Task)
+			row.do(t, s, dir, clone, moved)
+			gitOf(t, moved).git("worktree", "prune", "--expire=now")
+			kept, err := filepath.Glob(filepath.Join(moved, ".git", "worktrees", "*"))
+			require.NoError(t, err)
+			require.Len(t, kept, 1, "the git data in the moved clone")
+		})
+	}
+}
+
+// A repair in the moved clone leaves the worktree that a person put in the place
+// of the task as it is, once a sweep saw it.
+func TestServo_sweep_unlinksAnotherWorktree(t *testing.T) {
+	s, m, _ := stoppedRemoval(t)
+	s.keepDays = new(int64(0))
+	clone, moved := moveClone(t, s, m)
+	s.sweep(t.Context())
+	dir := s.taskPath(*m.Task)
+	putWorktree(t, dir, clone, moved)
+	s.sweep(t.Context())
+	gitOf(t, moved).git("worktree", "repair")
+	assert.Equal(t, "own", gitOf(t, dir).git("branch", "--show-current"))
+}
+
+// putWorktree puts a worktree of a new clone, on the branch own, at dir.
+func putWorktree(t *testing.T, dir, clone, moved string) {
+	t.Helper()
+	gitOf(t, filepath.Dir(clone)).git("clone", "-q", moved, clone)
+	require.NoError(t, os.RemoveAll(dir))
+	own := filepath.Join(t.TempDir(), "own")
+	gitOf(t, clone).git("worktree", "add", "-q", "-b", "own", own)
+	gitOf(t, clone).git("worktree", "move", own, dir)
+}
+
+// A link that nobody can remove stops no step, and no removal moves it.
+func TestServo_unlink_fails(t *testing.T) {
+	s, m, temp := stoppedRemoval(t)
+	clone, moved := moveClone(t, s, m)
+	require.NoError(t, s.settleTask(t.Context(), *m.Task))
+	require.NoError(t, os.Rename(moved, clone))
+	sessions := filepath.Dir(temp)
+	require.NoError(t, exec.Command("chmod", "500", sessions).Run())
+	t.Cleanup(func() { assert.NoError(t, exec.Command("chmod", "700", sessions).Run()) })
+	task, _, err := s.store.task(*m.Task)
+	require.NoError(t, err)
+	require.ErrorContains(t, s.sweepTask(t.Context(), task), "something is in the way at "+temp)
+	dir := folderOf(t, s, stepIn(*m.Task, *m.Clone))
+	assert.Empty(t, gitOf(t, dir).git("status", "--porcelain"))
 }
 
 // A sweep corrects the note of git on the folder of each task, also of one that
@@ -597,10 +795,7 @@ func TestServo_correctNote(t *testing.T) {
 		do   func(t *testing.T, s *servo, m protocol.Start, note string) // brings the folder back with a wrong note
 	}{
 		{"a clone that was away", func(t *testing.T, s *servo, m protocol.Start, _ string) {
-			task, _, err := s.store.task(*m.Task)
-			require.NoError(t, err)
-			clone, away := s.clonePath(task), filepath.Join(t.TempDir(), "away")
-			require.NoError(t, os.Rename(clone, away))
+			clone, away := moveClone(t, s, m)
 			require.NoError(t, s.settleTask(t.Context(), *m.Task))
 			s.sweep(t.Context())
 			require.NoError(t, os.Rename(away, clone))
