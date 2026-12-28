@@ -156,11 +156,13 @@ Bad:
   the person decides between a `git worktree repair` and a move back with
   no git data.
 - The Servo cannot tell a clone that a person moved from a deleted one. In
-  both cases a folder whose removal is called off goes back to its place,
-  and a link to it stays at its temporary name: the note of git in a moved
-  clone still names that one, and a `git worktree prune` there would drop
-  the git data of the task. The link goes once the note is right, and it
-  stays when the clone was deleted.
+  both cases a folder whose removal is called off goes back to its place.
+  The note of git in a moved clone can still name the temporary name, and a
+  `git worktree prune` there would drop the git data of the task. So each
+  task folder whose git folder is gone gets a link to it at that name. The
+  link goes once the git folder is back and its note is right, or before
+  the next removal, and it stays when the clone was deleted. It does not
+  help a relative note, as git writes with `worktree.useRelativePaths`.
 - A folder takes the space of its build for as long as the setting keeps
   it. Files that git ignores go with the folder.
 - Two steps that write at once in one folder can overwrite each other.

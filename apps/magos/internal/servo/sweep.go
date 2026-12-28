@@ -187,6 +187,17 @@ func (s *servo) sweepTask(ctx context.Context, row taskRow) error {
 	if err != nil {
 		return err
 	}
+	// The clone can be back since the sweep corrected the notes. Git would move
+	// the link of linkBack, or move the folder into itself. The git folder is
+	// there now, so the link protects nothing more.
+	err = s.correctNote(row.Task)
+	if err != nil {
+		return err
+	}
+	s.unlink(row.Task)
+	if s.linked(row.Task) {
+		return fmt.Errorf("a link is in the way at %s", temp)
+	}
 	// The end of the connection does not stop the move: git can stop between
 	// the folder and its note of the new place.
 	_, err = s.repoGit(context.WithoutCancel(ctx), s.clonePath(row), "worktree", "move", dir, temp)
@@ -326,40 +337,34 @@ func (s *servo) moveBack(id uuid.UUID) error {
 	if err != nil {
 		return errors.Join(fmt.Errorf("move it back from %s: %w", temp, err), s.notePlace(id, temp, temp))
 	}
-	s.linkBack(id)
-	return nil
+	// This leaves the link when the git folder is gone.
+	return s.correctNote(id)
 }
 
 // linkBack leaves a link to the folder of the task id at its temporary place,
 // when the git folder is gone. A person can have moved the clone, and the note
-// of git in it still names that place: git drops the git data of a folder that
-// is not at its note, and follows a link. correctNote removes the link. The
-// folder is back also with no link, so an error only goes to the log.
+// of git in it can still name that place: git drops the git data of a folder
+// that is not at its note, and follows a link. The folder is in its place also
+// with no link, so an error only goes to the log.
 func (s *servo) linkBack(id uuid.UUID) {
-	gitDir, err := gitDirOf(filepath.Join(s.taskPath(id), ".git"))
-	if err == nil {
-		_, err = os.Stat(gitDir)
-	}
-	if !errors.Is(err, fs.ErrNotExist) {
+	if s.linked(id) {
 		return
 	}
-	if err = os.Symlink(id.String(), s.removing(id)); err != nil {
+	if err := os.Symlink(id.String(), s.removing(id)); err != nil {
 		log.Printf("[WARN] a git worktree prune in a moved clone can drop the git data of the task %v: %v", id, err)
 	}
 }
 
-// unlink removes the link of linkBack, when there is one: the note of git names
-// the folder of the task id in its place.
-func (s *servo) unlink(id uuid.UUID) error {
+// unlink removes the link of linkBack, when there is one. An error only goes to
+// the log: a step does not need the link gone, and sweepTask looks again.
+func (s *servo) unlink(id uuid.UUID) {
 	if !s.linked(id) {
-		return nil
+		return
 	}
-	err := os.Remove(s.removing(id))
 	// A step and the sweep can both remove it.
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("remove the link to the folder of the task: %w", err)
+	if err := os.Remove(s.removing(id)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		log.Printf("[WARN] the link to the folder of the task %v stays: %v", id, err)
 	}
-	return nil
 }
 
 // notePlace writes into the git folder of the task id, whose folder is at, that
@@ -526,7 +531,9 @@ func (s *servo) correctNote(id uuid.UUID) error {
 		return nil
 	}
 	if _, err := os.Stat(gitDir); errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
-		// The clone is away, or one whose .git is a file is in its place.
+		// The clone is away, or one whose .git is a file is in its place. The
+		// link also comes here after a kill in moveBack.
+		s.linkBack(id)
 		return nil
 	}
 	name, sessions, err := noteOf(gitDir)
@@ -539,7 +546,8 @@ func (s *servo) correctNote(id uuid.UUID) error {
 		// The note is right when a folder is there: git drops nothing then. A
 		// folder that nobody can read is none for git too.
 		if _, err = os.Stat(filepath.Join(sessions, name, ".git")); err == nil {
-			return s.unlink(id)
+			s.unlink(id)
+			return nil
 		}
 	default:
 		return nil
@@ -547,7 +555,8 @@ func (s *servo) correctNote(id uuid.UUID) error {
 	if err = s.notePlace(id, dir, dir); err != nil {
 		return fmt.Errorf("correct the note of git on %s: %w", dir, err)
 	}
-	return s.unlink(id)
+	s.unlink(id)
+	return nil
 }
 
 // replaceFile gives the file path the content text. A full disk or a power
