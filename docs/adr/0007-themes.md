@@ -16,11 +16,13 @@
 - 2026-12-07 #103: Decision, the slots. Was: "The app stores a slot number for each agent, in the order the agents are made: the main agent is slot 0, Development slot 1. A theme maps slot n to the n-th pair of its `order`, then to a free pair, one whose detail and colour both differ from the slot before when there is such a pair; when no pair is free, the pairs are reused."
 - 2026-12-08 #112: Decision, the slots. Was: "The person can pick another pair, per theme. So no agent id enters the format."
 
+- 2026-12-28 #15: Context. Was: "and in the thread with #15".
+
 ## Context
 
 Each agent shows as a small live character (PDR 0023). The Mac app
 plays it on the rail, on the tabs of a project and in the centre of the
-window (ADR 0013), and in the thread with #15; the person will install other
+window (ADR 0013); the person will install other
 themes and remove them (#93). The characters are drawn in Rive and
 played by its runtime. Rive's paid plan, which
 exports a `.riv` with no splash screen, is paid until 2027-01-20 (#18).

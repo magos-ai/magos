@@ -3,6 +3,10 @@
 - Status: accepted
 - Date: 2026-12-18
 
+## Updates
+
+- 2026-12-28 #15: Context. Was: "Until #15, the centre of an empty workspace shows its main agent's character".
+
 ## Context
 
 The agents' characters are a theme on a Rive view model contract
@@ -18,8 +22,8 @@ switcher's stack fans out and a tile of the rail answers the pointer
 brings a new tile on the rail. The sheets, the runners' popover, the
 menus, the inspector and the notifications are system views. Rive
 draws only into a view of its own, which takes no click and no
-accessibility (`AgentCharacter.swift`). Until #15, the centre of an
-empty workspace shows its main agent's character (`AgentPane.swift`).
+accessibility (`AgentCharacter.swift`). The centre of an
+agent's chat shows its character (`AgentPane.swift`).
 
 A probe measured the cost of Rive (#80): an AppKit window with N
 characters of `themes/flame/` at 48 pt, rive-ios 6.31.0, a release

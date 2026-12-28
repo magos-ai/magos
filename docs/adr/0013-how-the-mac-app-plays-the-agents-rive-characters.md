@@ -14,6 +14,8 @@
 - 2026-12-18 #80: Consequences. Was: "walk the three places again".
 - 2026-12-18 #136: Context. Was: "Since #103 the window plays it on the rail (48 pt), on the tabs of a project (18 pt) and in the centre (112 pt, until #15), and since #112 the sheet of a new project plays a character for each shape (48 pt) and its preview."
 
+- 2026-12-28 #15: Context. Was: "in the centre (112 pt, until #15)" and "The character in a session's thread comes with #15, and themes from outside with #93."
+
 ## Context
 
 ADR 0007 keeps the agents' characters as a theme on a Rive view model
@@ -21,10 +23,10 @@ contract, and PDR 0023 says how they look and move: the pose of the
 state, motion only on a trigger, still at rest. Until #19 the Mac app
 drew a still SwiftUI flame in their place. #19 played the built-in theme
 `themes/flame/` first. Since #103 the window plays it on the rail
-(60 pt), on the tabs of a project (18 pt) and in the centre (112 pt,
-until #15), and since #112 the sheet of a new project plays a character
-for each shape (60 pt) and its preview. The character in a session's thread
-comes with #15, and themes from outside with #93.
+(60 pt), on the tabs of a project (18 pt) and in the centre of an
+agent's chat (112 pt), and since #112 the sheet of a new project plays a
+character for each shape (60 pt) and its preview. No message of a talk
+carries a character. Themes from outside come with #93.
 
 ## Options considered
 

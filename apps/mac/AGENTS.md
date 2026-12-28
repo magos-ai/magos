@@ -53,6 +53,12 @@ runtime in
 `CharacterThemeTests` run only where there is a Metal device, as on
 the macOS runner of CI.
 
+The page of a task draws the Markdown of an agent with MarkdownView, at
+the exact version in `Package.swift` (ADR 0021). To move the pin, read how
+the new version draws HTML, pictures and links, count the requests of the
+hostile texts of `MarkdownCleanerTests` on a local server again, look at a
+long talk, and commit `Package.resolved`.
+
 The tools are Go, at the version in `apps/magos/go.mod`, for the
 helper of `make app`; the Swift toolchain of the Xcode Command Line
 Tools, Swift 6.4 or later; and Xcode, for `swift test` of the app and

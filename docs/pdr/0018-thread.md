@@ -6,21 +6,29 @@
 
 ## Updates
 
+- 2026-12-28 #15: Decision, Options considered, Revisit when and Links. Was: "A question from a session shows as a card with its options, the Recommended mark and a free-text answer (#4, #15).", "The thread shows it read-only: each tool call on one line, its output folded (#9, #15).", "The harness's own log of the session can be opened from the thread too.", "A message can carry images, such as a pasted screenshot (#15)." and "The UI of the thread is designed: the look may change then."
 - 2026-12-18 #14: Decision. Was: "goes wrong (#14)."
 - 2026-12-25 #151: Decision. Was: "Terminal in its worktree".
 
 ## Decision
 
-- A question from a session shows as a card with its options, the
-  Recommended mark and a free-text answer (#4, #15).
+- The page of a task shows its talk, live: the messages of the person,
+  the texts of the agent, and each question with its answer. The actions
+  between two texts are one line, the one that runs or their count, which
+  opens to a line for each action (#15).
+- A text of the agent shows as Markdown. Nothing in it runs or loads from
+  the network, and only a web link opens (ADR 0021).
+- An open question stands over the one field of the page, in the same
+  frame, with its options and the Recommended mark. The recommended option
+  is picked, so Return alone agrees; the field takes a comment or an answer
+  in own words (#4, #15).
 - The core keeps the full text of each thread: the messages, each tool
-  call and its output. The thread shows it read-only: each tool call
-  on one line, its output folded (#9, #15).
-- The harness's own log of the session can be opened from the thread
-  too. The core copies it when it may; when it may not, the app loads
-  it from the Servo that ran the session and shows it from there (#9,
-  #15).
-- A message can carry images, such as a pasted screenshot (#15).
+  call and its output (#9). The output shows from #186 on.
+- The harness's own log of the session can be opened from the page too,
+  from #186 on. The core copies it when it may; when it may not, the app
+  loads it from the Servo that ran the session and shows it from there
+  (#9).
+- A message can carry images, such as a pasted screenshot (#90).
 - The id of a session can be copied, and the session opened in
   Terminal in the folder of its task (PDR 0029), as a way out when Magos hangs or a session
   goes wrong (#142).
@@ -34,11 +42,23 @@
 
 ## Revisit when
 
-The UI of the thread is designed: the look may change then.
+The person reads the output of an action or the log in most tasks, or
+misses a question on the page.
+
+## Options considered
+
+- One line for each tool call in the talk: dropped by the owner on
+  2026-12-27 (#15). A task has 169 of them in the median, and they hide
+  what the agent says.
+- A card for each step, a plan with "Run?" and a filter over the talk:
+  dropped by the owner on 2026-12-27 (#15), as it showed the inside of
+  Magos. The filter comes with #186.
+- A field inside the card of a question, beside the one of the page:
+  dropped on 2026-12-27 (#15), because one page has one field.
 
 ## Links
 
-#4, #9, #14, #15, #16, #36, #53, #142
+ADR 0021, #4, #9, #14, #15, #16, #36, #53, #90, #142, #186
 
 ## Checked
 

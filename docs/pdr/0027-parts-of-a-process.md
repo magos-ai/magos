@@ -6,6 +6,7 @@
 
 ## Updates
 
+- 2026-12-28 #15: Decision, Options considered and Links. Was: "A **plan** is the order of the steps of a task, each with its harness, its model and its fallback. An agent writes it, and Magos runs it after one yes, for any work (PDR 0006). It is data."
 - 2026-12-18 #94: Decision. Was: "as a skill from a link does (#38)."
 
 ## Decision
@@ -30,9 +31,17 @@
     workspace or a project (PDR 0007, PDR 0024).
   - A **harness** is where the model works, as Claude Code or Codex. A
     Servo starts it (PDR 0004).
-  - A **plan** is the order of the steps of a task, each with its
-    harness, its model and its fallback. An agent writes it, and Magos
-    runs it after one yes, for any work (PDR 0006). It is data.
+  - A **plan** is the order of the steps of a task. It is the agent's
+    own: Magos stores none, and runs each step that the agent asks for
+    (PDR 0006).
+- A process is a skill of the library that a project or a workspace
+  connects, so each of them can work in its own way. A skill that leads
+  the work, which says the steps and when the person is asked, is written
+  for one host: an agent adapts it to Magos and to the person (#185). An
+  applied skill, which does one job, goes to the harness as it is.
+- A scenario of a process says what a run of it must leave behind and what
+  the person is told or asked. It serves to check an adapted skill, and
+  Magos runs nothing from it.
 - An agent in Magos writes a skill with its scripts, for itself or for
   another agent, in the same format. Its scripts run in a harness
   session, as the scripts of any skill do (PDR 0004). A new skill, or a
@@ -83,8 +92,10 @@ a tool (Q-10).
   skills and tools, and it needs an engine and an editor.
 - Skills only, with no plan: dropped, because the choice of a harness and
   a model for each step is what sets Magos apart (PDR 0006).
+- A plan that Magos stores and runs after one yes: dropped by the owner on
+  2026-12-27 (#15), as it nails a flow into the code (PDR 0006).
 
 ## Links
 
 PDR 0004, PDR 0005, PDR 0006, PDR 0007, PDR 0009, PDR 0010, PDR 0024,
-Q-10, #37, #38, #41
+Q-10, #15, #37, #38, #41, #185

@@ -142,14 +142,25 @@ and in the centre (ADR 0013).
     made from its sessions (`AgentStatus.swift`). `Sessions/` holds
     `SessionStore.swift`, the state of the sessions and of the Servos
     online that the views, the badge and `Notifier.swift` read, and
-    which sends the pause of a task; the order, the filter and the
+    which sends the pause and the finish of a task; which replies the
+    person has seen (`SeenReplies.swift`); the order, the filter and the
     groups of the tasks (`TaskList.swift`); the words of a task
     (`SessionDisplay.swift`); and its row in the inspector
-    (`TaskRow.swift`). `CoreLink.swift` is its one connection to the
+    (`TaskRow.swift`). `Talk/` holds the talk of a task and what the person
+    sends: `Talk.swift` folds the entries of a task into rows and imports
+    nothing of the app, `TalkStore.swift` reads those of the open page and
+    follows them live, `TaskPage.swift` draws the page with its rows
+    (`TalkRows.swift`), its field (`TaskField.swift`) and the open question
+    (`QuestionCard.swift`), and `StartField.swift` is the field of the chat,
+    with the place of a new task (`StartPlace.swift`).
+    `SessionStore+Commands.swift` sends the start, a message and an answer.
+    Each text of an agent goes through `MarkdownCleaner.swift` before
+    `MarkdownBody.swift` draws it (ADR 0021). `CoreLink.swift` is its one connection to the
     core, and it gives the answer of an inspection to the library. `Notices.swift` decides which questions `Notifier.swift` posts
     and takes away, apart from the calls to macOS, so that `Tests/` can
     test it. It depends on
-    `MagosProtocol` and on RiveRuntime (ADR 0013). `skills.sh` installs the agent skills for Swift
+    `MagosProtocol`, on RiveRuntime (ADR 0013), and on MarkdownView and
+    swift-markdown (ADR 0021). `skills.sh` installs the agent skills for Swift
     work and links them into each Swift folder, `skills-hook.sh` runs
     it from the hooks in
     `.claude/settings.json`, and `skills-test.sh` is their test.
