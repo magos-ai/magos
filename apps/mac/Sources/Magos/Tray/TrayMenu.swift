@@ -13,7 +13,9 @@ struct TrayMenu: View {
       Text("No open tasks.")
     }
     ForEach(store.openTasks) { task in
-      Button("\(displayTitle(task.steps[0])) — \(stateWords(task.state))") {
+      let state = store.title(task)
+      Button("\(displayTitle(task.steps[0])) — \(state.prefix(1).lowercased() + state.dropFirst())")
+      {
         store.show(task.id)
       }
     }

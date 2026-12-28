@@ -184,7 +184,7 @@ private struct ListRow: View {
   /// "Waiting for you" is in the accent colour, as in the inspector.
   private var state: Text {
     let waits = task.state == .status(.waiting)
-    return Text(stateTitle(task))
+    return Text(store.title(task))
       .foregroundStyle(waits ? OnRow(.tint) : OnRow(.contentSecondary))
   }
 
@@ -199,6 +199,9 @@ private struct ListRow: View {
     }
     if store.linked && task.canPause {
       Button("Pause") { store.pause(task.id) }
+    }
+    if store.canFinish(task) {
+      Button("Finish Task") { Task { await store.finish(task) } }
     }
     Button("Copy Name") {
       NSPasteboard.general.clearContents()

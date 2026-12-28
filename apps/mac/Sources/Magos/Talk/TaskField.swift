@@ -2,7 +2,8 @@ import MagosProtocol
 import SwiftUI
 
 /// The field of a task's page. It says something to the agent, or answers its
-/// open question, which stands over it in the same frame.
+/// open question, which stands over it in the same frame. While it is empty,
+/// it pauses the agent that works, and goes on with a paused task.
 struct TaskField: View {
   let task: TaskSummary
   let store: SessionStore
@@ -48,6 +49,7 @@ struct TaskField: View {
         Text(refusal).contentFont().foregroundStyle(.red).padding(.horizontal, 16)
       }
     }
+    .onExitCommand(perform: action(typed: false) == .pause ? { pause() } : nil)
     .onChange(of: questions.first?.id, initial: true) {
       picks = questions.first.map { Picks($0, draft: draft) }
       refusal = nil
@@ -55,7 +57,9 @@ struct TaskField: View {
   }
 
   private var prompt: LocalizedStringKey {
-    guard let picks else { return "Message" }
+    guard let picks else {
+      return task.state == .paused ? "Say what to change" : "Message"
+    }
     return picks.options.isEmpty
       ? "Answer in your own words" : "Add a comment, or answer in your own words"
   }
@@ -69,32 +73,61 @@ struct TaskField: View {
           !store.linked || store.answering.contains(picks.question.id)
             || picks.answer(draft) == nil)
     } else {
-      SendButton(
-        disabled: !store.linked || store.saying.contains(task.id)
-          || draft.allSatisfy(\.isWhitespace)
-      ) { submit(byKey: false) }
+      switch action(typed: typed) {
+      case .pause: PauseButton { pause() }
+      case .goOn:
+        Button("Continue") { submit(byKey: false) }
+          .buttonStyle(.borderedProminent)
+          .buttonBorderShape(.capsule)
+      default:
+        SendButton(disabled: !store.linked || store.saying.contains(task.id) || !typed) {
+          submit(byKey: false)
+        }
+      }
     }
+  }
+
+  private var typed: Bool { !draft.allSatisfy(\.isWhitespace) }
+
+  private func action(typed: Bool) -> FieldAction? {
+    .of(
+      task, typed: typed, finishing: store.finishing.contains(task.id), linked: store.linked)
+  }
+
+  /// The task as the store holds it now.
+  private var now: TaskSummary? {
+    taskSummaries(store.overview.sessions.filter { $0.taskID == task.id }).first
+  }
+
+  /// Only a turn that runs: the action of Esc can be from before its end.
+  private func pause() {
+    guard let now, now.state == .status(.working) else { return }
+    store.pause(now.id)
   }
 
   /// Reads the store itself, as `StartField` does: the action of the field
   /// can be from before a question came.
   private func submit(byKey: Bool) {
-    guard store.linked,
-      let task = taskSummaries(store.overview.sessions.filter { $0.taskID == task.id }).first
-    else { return }
+    guard store.linked, let task = now else { return }
     let text = draft
     let sent: Task<String?, Never>?
     // The text of the field goes away with what was sent.
     var takesText = true
-    switch FieldAction.of(task) {
+    switch FieldAction.of(
+      task, typed: typed, finishing: store.finishing.contains(task.id), linked: store.linked)
+    {
     case .send: sent = store.say(text, to: task)
     case .answer:
       guard let picks, picks.question.id == task.steps[0].questions.first?.id,
         !byKey || picks.takesKeys(at: .now), let answer = picks.answer(text)
       else { return }
       takesText = picks.takesText
-      sent = store.answer(answer)
-    case nil: return
+      sent = store.answer(answer, of: task)
+    case .goOn:
+      store.goOn(task.id)
+      return
+    // Return in an empty field does not stop the agent.
+    case .pause, nil: return
     }
     guard let sent else { return }
     refusal = nil

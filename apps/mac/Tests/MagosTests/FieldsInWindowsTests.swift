@@ -67,12 +67,7 @@ struct FieldsInWindows {
     #expect(await wait { workspaces.resources["git"]?.paths == ["acme/shop"] })
     try await Task.sleep(for: .milliseconds(100))
 
-    let enter = try #require(
-      NSEvent.keyEvent(
-        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
-        windowNumber: window.windowNumber, context: nil, characters: "\r",
-        charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
-    window.sendEvent(enter)
+    try press("\r", 36, in: window)
     #expect(await wait { !core.sent.isEmpty })
     guard case .dispatch(let sent)? = core.sent.first else {
       Issue.record("no dispatch")
@@ -126,5 +121,101 @@ struct FieldsInWindows {
     view.rootView = field(after)
     try await Task.sleep(for: .milliseconds(50))
     #expect(await settles(after), "after the change")
+  }
+
+  /// Esc pauses a turn that runs, and nothing else. Return in the empty field
+  /// goes on with a paused task, and never stops the agent.
+  @Test func theKeysOfAnEmptyField() async throws {
+    let core = FakeCore()
+    let store = SessionStore(send: core.send)
+    store.linked = true
+    let working = sampleTask(.working)
+    func show(_ status: Status, paused: Bool) -> TaskSummary {
+      var session = working.steps[0]
+      (session.status, session.paused, session.taskPaused) = (status, paused, paused)
+      store.replace(Overview(sessions: [session]), stored: 0, servos: [])
+      return taskSummaries([session])[0]
+    }
+    func field(_ task: TaskSummary) -> TaskField {
+      TaskField(task: task, store: store, draft: .constant(""), maxHeight: 200)
+    }
+    let view = NSHostingView(rootView: field(show(.working, paused: false)))
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 700, height: 300), styleMask: .titled,
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = view
+    defer { window.close() }
+    func wait(_ condition: () -> Bool) async -> Bool {
+      for _ in 0..<200 where !condition() {
+        view.layoutSubtreeIfNeeded()
+        try? await Task.sleep(for: .milliseconds(10))
+      }
+      return condition()
+    }
+    func keys() async throws {
+      for (characters, code) in [("\r", UInt16(36)), ("\u{1b}", 53)] {
+        #expect(await wait { window.firstResponder is NSTextView })
+        try press(characters, code, in: window)
+        try await Task.sleep(for: .milliseconds(50))
+      }
+    }
+
+    try await keys()
+    #expect(core.sent.count == 1)
+    guard case .pauseTask(let pause)? = core.sent.first else {
+      Issue.record("sent \(core.sent)")
+      return
+    }
+    #expect(pause.task == working.id)
+
+    view.rootView = field(show(.waiting, paused: false))
+    try await keys()
+    #expect(core.sent.count == 1, "a task that replied")
+
+    view.rootView = field(show(.waiting, paused: true))
+    try await keys()
+    #expect(core.sent.count == 2)
+    guard case .continueTask? = core.sent.last else {
+      Issue.record("sent \(core.sent)")
+      return
+    }
+  }
+
+  /// Half of the page, not of what the question leaves over it: that is a
+  /// third, and options hide with room above them.
+  @Test func aLongQuestionTakesHalfOfThePage() async throws {
+    var question = sampleQuestion()
+    question.form = .choice(
+      Choice(
+        options: (1...30).map { Option(label: "\($0)", description: "", recommended: false) },
+        multiple: false, freeText: true))
+    let page = TaskPage(
+      task: sampleTask(.waiting, questions: [question]), store: SessionStore(),
+      draft: .constant(""))
+    let view = NSHostingView(rootView: page)
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 700, height: 800), styleMask: .borderless,
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = view
+    defer { window.close() }
+    func scroll(_ view: NSView) -> NSScrollView? {
+      view as? NSScrollView ?? view.subviews.lazy.compactMap(scroll).first
+    }
+    for _ in 0..<50 {
+      view.layoutSubtreeIfNeeded()
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(scroll(view)?.frame.height == 400)
+  }
+
+  private func press(_ characters: String, _ code: UInt16, in window: NSWindow) throws {
+    let event = try #require(
+      NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+        windowNumber: window.windowNumber, context: nil, characters: characters,
+        charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
+    window.sendEvent(event)
   }
 }

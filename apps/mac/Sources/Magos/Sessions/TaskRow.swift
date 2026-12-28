@@ -6,12 +6,14 @@ import SwiftUI
 /// colour, which marks the person's move.
 struct TaskRow: View {
   let task: TaskSummary
+  /// The words of its state.
+  let title: String
 
   var body: some View {
     VStack(alignment: .leading, spacing: 1) {
       Text(displayTitle(task.steps[0]))
         .lineLimit(1)
-      Text(stateTitle(task))
+      Text(title)
         .font(.system(size: 11))
         .lineLimit(1)
         .foregroundStyle(

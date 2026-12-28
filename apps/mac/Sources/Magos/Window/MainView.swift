@@ -94,6 +94,7 @@ struct MainView: View {
         // Each new entry makes the list again, so an idle app keeps a row
         // for longer than its days. That does no harm.
         tasks: TaskList(taskSummaries(sessions), keepDays: store.keepTaskDays ?? 7, now: .now),
+        store: store,
         listed: listed.open.count + listed.finished.count,
         path: $places[path: key]
       )

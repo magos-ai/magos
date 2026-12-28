@@ -30,9 +30,12 @@ final class SessionStore {
   private(set) var chosenTaskDays: Int?
   /// Why the core refused the last choice.
   private(set) var keepRefusal: String?
-  /// Why the core refused the last pause of a task, or the last way on, by the
-  /// task's id.
+  /// Why the core refused the last pause of a task, the last way on or the last
+  /// finish, by the task's id.
   private(set) var taskRefusals: [UUID: String] = [:]
+  /// The tasks that the person finished and that have not ended. The core has
+  /// no such state, so a new start of the app forgets them.
+  private(set) var finishing: Set<UUID> = []
   /// True while a start of a task waits for its result.
   var starting = false
   /// The questions whose answer is on its way or taken. Their cards take no
@@ -146,6 +149,38 @@ final class SessionStore {
     return change(task, .continueTask(ContinueTask(id: id, task: task)), id)
   }
 
+  /// Finishes a task: ends each step of it, and takes the pause off, which
+  /// would stay on it for good. The Servo gives the end, as "Done" for a task
+  /// that replied.
+  func finish(_ task: TaskSummary) async {
+    guard finishing.insert(task.id).inserted else { return }
+    taskRefusals[task.id] = nil
+    for step in task.steps where !hasEnded(step.status) {
+      let cancel = Cancel(id: UUID(), session: step.id)
+      let result = await send(.cancel(cancel), cancel.id)
+      guard result.taken else {
+        taskRefusals[task.id] = result.reason ?? "The core did not finish the task."
+        finishing.remove(task.id)
+        return
+      }
+    }
+    if task.canContinue {
+      await goOn(task.id).value
+      if taskRefusals[task.id] != nil { finishing.remove(task.id) }
+    }
+  }
+
+  /// True for an open task with no turn that runs: a pause stops that one
+  /// first.
+  func canFinish(_ task: TaskSummary) -> Bool {
+    linked && task.isOpen && !finishing.contains(task.id) && !task.steps.contains(where: \.works)
+  }
+
+  /// The words of the state of a task for a line of their own.
+  func title(_ task: TaskSummary) -> String {
+    finishing.contains(task.id) ? "Finishing…" : stateTitle(task)
+  }
+
   private func change(_ task: UUID, _ message: Message, _ id: UUID) -> Task<Void, Never> {
     taskRefusals[task] = nil
     return Task {
@@ -158,6 +193,7 @@ final class SessionStore {
   }
 
   private func tell() {
+    if !finishing.isEmpty { finishing.formIntersection(openTasks.map(\.id)) }
     for hook in changed {
       hook(overview)
     }

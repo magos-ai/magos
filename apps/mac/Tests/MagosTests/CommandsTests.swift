@@ -78,25 +78,27 @@ private let question = UUID()
 @Test func anAnswerGoesOnce() async {
   let core = FakeCore()
   let store = SessionStore(send: core.send)
+  let task = sampleTask(.waiting)
   let answer = Answer(id: UUID(), question: question, options: [0])
-  let first = store.answer(answer)
-  #expect(store.answer(Answer(id: UUID(), question: question, options: [1])) == nil)
+  let first = store.answer(answer, of: task)
+  #expect(store.answer(Answer(id: UUID(), question: question, options: [1]), of: task) == nil)
   core.answer(.done)
   #expect(await first?.value == nil)
   #expect(core.sent == [.answer(answer)])
   // Until the question leaves the overview, its card takes no second answer.
-  #expect(store.answer(answer) == nil)
+  #expect(store.answer(answer, of: task) == nil)
 }
 
 @MainActor
 @Test func alreadyAnsweredIsNoRefusal() async {
   let core = FakeCore()
   let store = SessionStore(send: core.send)
+  let task = sampleTask(.waiting)
   let answer = Answer(id: UUID(), question: question, options: [0])
   core.answer(.refused, reason: "why")
-  #expect(await store.answer(answer)?.value == "why")
+  #expect(await store.answer(answer, of: task)?.value == "why")
   core.answer(.alreadyAnswered)
-  #expect(await store.answer(answer)?.value == nil)
+  #expect(await store.answer(answer, of: task)?.value == nil)
   #expect(core.sent.count == 2)
 }
 

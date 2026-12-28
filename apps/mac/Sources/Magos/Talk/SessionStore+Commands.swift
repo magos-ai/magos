@@ -28,8 +28,9 @@ extension SessionStore {
     }
   }
 
-  /// Says something to the agent of a task. One message to a task runs at a
-  /// time, so a second Return says nothing twice.
+  /// Says something to the agent of a task, and lets a paused one go on: the
+  /// message alone would leave the pause on the task. One message to a task
+  /// runs at a time, so a second Return says nothing twice.
   func say(_ text: String, to task: TaskSummary) -> Task<String?, Never>? {
     let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty, saying.insert(task.id).inserted else { return nil }
@@ -37,23 +38,28 @@ extension SessionStore {
     return Task {
       defer { saying.remove(task.id) }
       let result = await send(.send(message), message.id)
-      return result.taken ? nil : result.reason ?? "The core did not take the message."
+      guard result.taken else { return result.reason ?? "The core did not take the message." }
+      if task.canContinue { await goOn(task.id).value }
+      return nil
     }
   }
 
-  /// Answers an open question, once. The core says `alreadyAnswered` when
-  /// another window was first.
-  func answer(_ answer: Answer) -> Task<String?, Never>? {
+  /// Answers an open question of a task, once, and lets a paused task go on.
+  /// The core says `alreadyAnswered` when another window was first.
+  func answer(_ answer: Answer, of task: TaskSummary) -> Task<String?, Never>? {
     guard answering.insert(answer.question).inserted else { return nil }
     return Task {
       let result = await send(.answer(answer), answer.id)
-      if result.taken || result.outcome == .alreadyAnswered { return nil }
-      answering.remove(answer.question)
-      return result.reason ?? "The core did not take the answer."
+      guard result.taken || result.outcome == .alreadyAnswered else {
+        answering.remove(answer.question)
+        return result.reason ?? "The core did not take the answer."
+      }
+      if task.canContinue { await goOn(task.id).value }
+      return nil
     }
   }
 }
 
 extension CommandResult {
-  fileprivate var taken: Bool { outcome == .done || outcome == .alreadyDone }
+  var taken: Bool { outcome == .done || outcome == .alreadyDone }
 }

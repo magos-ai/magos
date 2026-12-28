@@ -25,7 +25,8 @@ struct MessageField<End: View>: View {
         .padding(.vertical, 6)
         .padding(.leading, 16)
         .frame(minHeight: 28)
-      end
+      // In the middle of the last line, also a button that is lower than ↑.
+      end.frame(minHeight: 28)
     }
     .padding(.vertical, 6)
     .padding(.trailing, 7)
@@ -63,6 +64,17 @@ extension View {
   }
 }
 
+/// ■ at the end of the field, as wide as ↑, so the text does not move.
+struct PauseButton: View {
+  let action: () -> Void
+
+  var body: some View {
+    RoundButton(
+      title: "Pause", symbol: "stop.fill", fill: AnyShapeStyle(.primary),
+      ink: AnyShapeStyle(.background), action: action)
+  }
+}
+
 /// ↑ at the end of the field.
 struct SendButton: View {
   let disabled: Bool
@@ -81,6 +93,7 @@ struct RoundButton: View {
   let title: LocalizedStringKey
   let symbol: String
   let fill: AnyShapeStyle
+  var ink = AnyShapeStyle(.white)
   let action: () -> Void
 
   var body: some View {
@@ -88,7 +101,7 @@ struct RoundButton: View {
       Label(title, systemImage: symbol)
         .labelStyle(.iconOnly)
         .font(.system(size: 13, weight: .bold))
-        .foregroundStyle(.white)
+        .foregroundStyle(ink)
         .frame(width: 28, height: 28)
         .background(fill, in: .circle)
         .contentShape(.circle)
