@@ -6,6 +6,7 @@
 ## Updates
 
 - 2026-12-18 #14: Decision. Was: "This is the one exception to I-4."
+- 2026-12-28 #15: Consequences. Was: "The thread shows each tool output as the session gave it".
 
 ## Context
 
@@ -51,7 +52,7 @@ of its session.
 
 Good:
 
-- The thread shows each tool output as the session gave it (PDR 0018),
+- The core gives each tool output as the session gave it (PDR 0018),
   and no filter can break a line in M1.
 - On the Mac, the log of the core holds no text that the harness log
   does not hold already.

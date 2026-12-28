@@ -11,6 +11,7 @@ struct AgentInspector: View {
   /// True for a main agent only.
   let showsSettings: Bool
   let tasks: TaskList
+  let store: SessionStore
   /// The count of the tasks of the list page.
   let listed: Int
   @Binding var path: [Page]
@@ -71,7 +72,7 @@ struct AgentInspector: View {
 
   private func rows(_ tasks: [TaskSummary]) -> some View {
     ForEach(tasks) { task in
-      TaskRow(task: task).tag(Row.task(task.id))
+      TaskRow(task: task, title: store.title(task), asks: store.asks(task)).tag(Row.task(task.id))
     }
   }
 }

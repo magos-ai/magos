@@ -4,6 +4,10 @@
 - Level: feature
 - Date: 2026-12-25
 
+## Updates
+
+- 2026-12-28 #15: Decision, Rests on and Options considered. Was: no word on a reply and on Finish Task, and "A message to a paused session wakes that session only."
+
 ## Decision
 
 - A task holds steps, and each step is one session of a harness. All the
@@ -20,9 +24,16 @@
 - A stop of a task is a pause. Nothing runs, and everything stays: the
   talk, the logs of the harnesses, the decisions and the files. The
   person goes on later, in the same sessions. A paused task stays for any
-  time. A message to a paused session wakes that session only.
+  time. A message or an answer of the person to a paused task goes on with
+  the task.
 - A task ends when each of its steps is ended, by the person or by the
   plan. Magos never guesses that a task is finished.
+- A task whose agent ended its turn with no question says "Replied". It
+  waits for the person until the reply is seen on its page; then it stays
+  open and asks for nothing. A question waits until it has an answer.
+- Finish Task ends a task that does not work, on its page and on the list
+  page, with no second question. A task that replied ends as done, and one
+  that is cut or has an open question as cancelled.
 - The panel of an agent shows the open tasks always, and the finished
   ones for the days of one setting: 1, 7 or 30 days, or always; 7 by
   default. After those days the folder of the task is removed too. Its
@@ -43,6 +54,10 @@
   2026-12-25 with Claude Code and a set of skills that makes worktrees:
   it made its branch there, and no second worktree.
 
+- An agent also asks in plain text, with no card: 110 of 1,012 turns in 80
+  sessions of the owner in a terminal ended so (#15). So a reply waits
+  until it is seen.
+
 ## Revisit when
 
 The person looks for a finished task or its files after the days of the
@@ -57,6 +72,9 @@ setting, or two steps that run at once overwrite each other's work.
   on 2026-12-24, as Magos is a general platform.
 - One setting for the panel and another for the folder: dropped, as one
   time is easier to know.
+- A reply that waits until the next message or the end of the task: dropped
+  by the owner on 2026-12-27 (#15), as each finished work would wait for
+  ever.
 - A branch that Magos names: dropped, as each process has its own rule.
 
 ## Links

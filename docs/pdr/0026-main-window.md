@@ -6,6 +6,7 @@
 
 ## Updates
 
+- 2026-12-28 #15: Decision, Rests on, Revisit when and Options considered. Was: no word on the field of the chat, "those that wait for the person, those that failed, those that work, then the paused ones", "apart from the chat of #15", "The chat of #15 is built, and the owner walks the window with it." and "because the page of a task shows no talk until #15, so a quote leads nowhere".
 - 2026-12-26 #106: Decision, Options considered and Links. Was: "its last row, "Show All Finished Tasks", the older ones, until the list page (#106).", "The list page holds one field and filters by kind: All, Topics, Tasks, Screens, Closed. Typing filters the list at once, by name and by text." and "Whether the page of a project's main agent finds those of each agent of its project is open in #106."
 - 2026-12-26 #50: Decision. Was: "A topic, a task, a screen, the list page and the settings page open inside the agent's tab".
 - 2026-12-25 #151: Decision. Was: "In M1 the panel holds Chat and Tasks, the agent's sessions."
@@ -52,7 +53,11 @@ The window follows Safari. Left to right:
   an agent's tab holds there too.
 - The chat with the agent of the open tab, right after the rail. No
   list panel stands between the rail and the chat. The chat with the
-  agent is the navigation.
+  agent is the navigation. The character of the agent stands in its
+  centre, and the field "Message <name>" at its foot. A message starts a
+  task and opens its page. A line under the field says where the task
+  works, and that the agent sees everything that the person can see on this
+  Mac. The person picks no repository, no harness and no model.
 - The agent's panel on the right, which adds to the agent and its chat:
   Chat on top; then Settings, which opens the agent's settings page
   (PDR 0013); Topics; Tasks, with the agent's routines and their
@@ -61,8 +66,8 @@ The window follows Safari. Left to right:
   its last row, as "All topics · 27 ›", opens the list page. ◫ and the
   View menu show and hide the panel. In M1 the panel holds Chat,
   Settings and Tasks. Tasks shows the open tasks of the agent always:
-  those that wait for the person, those that failed, those that work,
-  then the paused ones. Under them, Finished shows the finished tasks for
+  those that wait for the person, those that failed, those that work or
+  whose reply was seen, then the paused ones (PDR 0029). Under them, Finished shows the finished tasks for
   the days of the setting (PDR 0029). The last row, "All tasks · 57 ›",
   opens the list page, which holds the older ones too.
 
@@ -98,6 +103,10 @@ the title opens its settings page:
   agent's chat. ⌃Tab switches the agents of the open project (#108).
   ⌘1 opens the main agent of the workspace, and ⌘2–9 its projects in
   rail order. ⌃⌘1–9 switch workspaces, as the switcher does.
+- The page of a task holds its talk (PDR 0018), and at its foot the state
+  of the task and one field. The end of the field sends, answers, pauses
+  the work or goes on with it, by what the task does; Esc pauses too. ⋯
+  at the end of the state holds Finish Task.
 - A screen has a field under it that changes it in words; the agent's
   answer stands above the field.
 - The list page holds one field and filters by kind: All, Topics,
@@ -173,7 +182,7 @@ page #115.
   on the open tile, faces of 60 pt, a rail of 90 pt between the window
   buttons and Back, and the appearance of the app in Settings. The
   text size, of the content's text only, as Messages and Mail, and
-  apart from the chat of #15. On macOS 27 `dynamicTypeSize` does not
+  not in the chat alone. On macOS 27 `dynamicTypeSize` does not
   change the size of text, and Dynamic Type is not a feature of macOS.
 - The owner's choice on 2026-12-18, in the walk of #94: the text to
   read in a sheet scales, as the contents of a skill and a diff of a
@@ -209,13 +218,13 @@ page #115.
 
 ## Revisit when
 
-The chat of #15 is built, and the owner walks the window with it.
+The owner worked in the window with the chat of #15 for a week.
 
 ## Options considered
 
 - The search by text on the list page in M1: put off on 2026-12-26 (#106)
-  to #180, because the page of a task shows no talk until #15, so a quote
-  leads nowhere.
+  to #180, because the page of a task showed no talk then, so a quote led
+  nowhere.
 - The older tasks in the panel, with no page in M1: dropped on 2026-12-26
   (#106). About 45 tasks unfold into the narrow panel after a month.
 - A ⋯ button that always shows on each row of the list page: dropped on

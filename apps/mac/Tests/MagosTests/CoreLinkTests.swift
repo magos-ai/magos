@@ -95,55 +95,21 @@ import Testing
 
 /// The parts of a fetch join in their order; a new connection sends the
 /// fetch again whole, so its parts start again.
-@Test func fetchPartsJoin() {
+@Test func whatACommandGathersJoins() {
   let (a, b) = (UUID(), UUID())
-  var parts = FetchParts()
+  var parts = Gathered<Data>()
   parts.start(a)
-  parts.add(Part(id: a, data: Data("ab".utf8), last: false, error: nil))
-  parts.add(Part(id: b, data: Data("x".utf8), last: true, error: nil))
-  parts.add(Part(id: a, data: Data("c".utf8), last: true, error: nil))
+  parts.add(Data("ab".utf8), to: a)
+  parts.add(Data("x".utf8), to: b)
+  parts.add(Data("c".utf8), to: a)
   #expect(parts.take(a) == Data("abc".utf8))
   #expect(parts.take(b) == Data())
 
   parts.start(a)
-  parts.add(Part(id: a, data: Data("old".utf8), last: false, error: nil))
+  parts.add(Data("old".utf8), to: a)
   parts.restart()
-  parts.add(Part(id: a, data: Data("new".utf8), last: true, error: nil))
+  parts.add(Data("new".utf8), to: a)
   #expect(parts.take(a) == Data("new".utf8))
-}
-
-/// The answer of an inspection waits for its result, and goes with it once.
-@Test func anInspectAnswerWaitsForItsResult() {
-  var answers = InspectAnswers()
-  let id = UUID()
-  answers.start(id)
-  answers.add(.answer(id: id))
-  #expect(answers.take(id) == .answer(id: id))
-  #expect(answers.take(id) == nil)
-}
-
-/// An answer that no inspection waits for is dropped.
-@Test func anAnswerOfAnotherIdIsDropped() {
-  var answers = InspectAnswers()
-  answers.start(UUID())
-  let other = UUID()
-  answers.add(.answer(id: other))
-  #expect(answers.take(other) == nil)
-}
-
-/// A new connection sends each inspection that waits again: its answer
-/// comes again, and the old one goes.
-@Test func aReconnectDropsAnAnswer() {
-  var answers = InspectAnswers()
-  let id = UUID()
-  answers.start(id)
-  answers.add(.answer(id: id, commit: "a"))
-  answers.restart()
-  #expect(answers.take(id) == nil)
-  answers.start(id)
-  answers.restart()
-  answers.add(.answer(id: id, commit: "b"))
-  #expect(answers.take(id)?.commit == "b")
 }
 
 /// The app connects again each second while the core is down: the log gets

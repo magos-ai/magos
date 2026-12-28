@@ -14,6 +14,7 @@
 - 2026-12-06 #104: Decision, which main agent. Was: "The main agent starts as crown and violet".
 - 2026-12-07 #103: Decision. Was: "The main agent of a workspace starts as crown and violet, Development as one tongue and blue, and each new agent gets the next free pair.", "The state of an agent comes from the sessions of its workspace", and "every agent is its flame, at every size from 18 px up."
 - 2026-12-08 #112: Decision. Was: "The agents of its projects take the theme's pairs in order, then a fixed sequence that uses each pair without the crown once before any repeats (ADR 0007). The person can pick another pair."
+- 2026-12-28 #15: Decision, the map of the states. Was: "a session waits, waiting".
 
 ## Decision
 
@@ -41,8 +42,9 @@
   it holds still. With the system's Reduce Motion, each change is
   instant (2026-12-03).
 - The state of an agent comes from its own sessions, by the first row
-  that holds: no link to the core, off; a session waits,
-  waiting; a session starts or works, working; no runner online, off;
+  that holds: no link to the core, off; a session waits with a question
+  or with a reply that was not seen, and its task does not finish
+  (PDR 0029), waiting; a session starts or works, working; no runner online, off;
   the session that ended last by its end time failed or was lost,
   failed; else idle. A session that ends done while the app runs plays
   one nudge, and a cancelled one leaves the agent idle. PR open, merged

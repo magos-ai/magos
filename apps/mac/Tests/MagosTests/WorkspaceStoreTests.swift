@@ -181,7 +181,9 @@ final class WorkspaceStoreTests {
       session(personal.id, status: .working, questions: 1),
       session(nil, status: .waiting, questions: 4),
     ])
-    #expect(store.openQuestions(at: .workspace(personal.id), in: overview) == 3)
+    let sessions = SessionStore()
+    sessions.replace(overview, stored: 0, servos: [])
+    #expect(store.openQuestions(at: .workspace(personal.id), in: sessions) == 3)
   }
 
   /// A core from before #119 sends no main agents: the app takes them from
@@ -677,6 +679,32 @@ struct ResourceListLoadTests {
     #expect(asked == 1)
     release?.resume()
     await first.value
+    #expect(store.resources["git"] == ResourceList(paths: ["acme/shop"]))
+  }
+
+  /// A Servo connects while the refusal of a list from before is on its way.
+  @Test func loadResourcesAgainAfterALateRefusal() async {
+    var asked = 0
+    var release: CheckedContinuation<Void, Never>?
+    let store = WorkspaceStore(
+      send: { CommandResult(id: $1, outcome: .done, reason: nil, session: nil) },
+      fetch: { fetch in
+        asked += 1
+        guard asked == 1 else {
+          return (CommandResult(id: fetch.id, outcome: .done), Data("acme/shop\n".utf8))
+        }
+        await withCheckedContinuation { release = $0 }
+        return (CommandResult(id: fetch.id, outcome: .unavailable), Data())
+      })
+    store.replace([workspace("Work")], connectors: [git])
+    let first = Task { await store.loadResources() }
+    while release == nil {
+      await Task.yield()
+    }
+    await store.loadResources()
+    release?.resume()
+    await first.value
+    #expect(asked == 2)
     #expect(store.resources["git"] == ResourceList(paths: ["acme/shop"]))
   }
 

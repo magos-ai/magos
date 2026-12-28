@@ -23,8 +23,8 @@ extension WorkspaceStore {
     overview.sessions.filter { self.place(of: $0) == place }.sorted { $0.startedAt > $1.startedAt }
   }
 
-  func openQuestions(at place: Place, in overview: Overview) -> Int {
-    countOpenQuestions(sessions(at: place, in: overview))
+  func openQuestions(at place: Place, in store: SessionStore) -> Int {
+    countOpenQuestions(sessions(at: place, in: store.overview), quiet: store.quiet)
   }
 
   /// The place, the rail item and the agent of a session. A session whose

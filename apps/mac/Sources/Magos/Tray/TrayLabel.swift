@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The icon of the tray, with the count of the sessions that wait for the
+/// The icon of the tray, with the count of the tasks that wait for the
 /// person. It exists from the start of the app, so it opens the window when
 /// the store asks for it.
 struct TrayLabel: View {

@@ -139,17 +139,29 @@ and in the centre (ADR 0013).
     flame or its initials by the setting (`AgentFace.swift`), the pair
     of each slot and of a look that the core keeps
     (`ThemeManifest.swift`), and the state of an agent,
-    made from its sessions (`AgentStatus.swift`). `Sessions/` holds
+    made from its sessions and from the tasks that ask for nothing
+    (`AgentStatus.swift`). `Sessions/` holds
     `SessionStore.swift`, the state of the sessions and of the Servos
     online that the views, the badge and `Notifier.swift` read, and
-    which sends the pause of a task; the order, the filter and the
+    which sends the pause and the finish of a task; which replies the
+    person has seen (`SeenReplies.swift`); the order, the filter and the
     groups of the tasks (`TaskList.swift`); the words of a task
     (`SessionDisplay.swift`); and its row in the inspector
-    (`TaskRow.swift`). `CoreLink.swift` is its one connection to the
+    (`TaskRow.swift`). `Talk/` holds the talk of a task and what the person
+    sends: `Talk.swift` folds the entries of a task into rows and imports
+    nothing of the app, `TalkStore.swift` reads those of the open page and
+    follows them live, `TaskPage.swift` draws the page with its rows
+    (`TalkRows.swift`), its field (`TaskField.swift`) and the open question
+    (`QuestionCard.swift`), and `StartField.swift` is the field of the chat,
+    with the place of a new task (`StartPlace.swift`).
+    `SessionStore+Commands.swift` sends the start, a message and an answer.
+    Each text of an agent goes through `MarkdownCleaner.swift` before
+    `MarkdownBody.swift` draws it (ADR 0021). `CoreLink.swift` is its one connection to the
     core, and it gives the answer of an inspection to the library. `Notices.swift` decides which questions `Notifier.swift` posts
     and takes away, apart from the calls to macOS, so that `Tests/` can
     test it. It depends on
-    `MagosProtocol` and on RiveRuntime (ADR 0013). `skills.sh` installs the agent skills for Swift
+    `MagosProtocol`, on RiveRuntime (ADR 0013), and on MarkdownView and
+    swift-markdown (ADR 0021). `skills.sh` installs the agent skills for Swift
     work and links them into each Swift folder, `skills-hook.sh` runs
     it from the hooks in
     `.claude/settings.json`, and `skills-test.sh` is their test.
@@ -321,3 +333,4 @@ None yet: the code is too small to set them from its own sizes.
 - [0018 The Servo keeps its runs and its events with no ack in SQLite, and resumes its runs at its start](adr/0018-how-the-servo-resumes-its-runs-after-a-restart.md)
 - [0019 A task is folded from the log, and its steps share a folder of the Servo](adr/0019-tasks-and-steps.md)
 - [0020 Agents describe screens and cards in A2UI, with a catalog of Magos](adr/0020-the-view-language-of-screens-and-cards.md)
+- [0021 The talk draws the Markdown of an agent with MarkdownView, from a cleaned document](adr/0021-markdown-of-the-talk.md)

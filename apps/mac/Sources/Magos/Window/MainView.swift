@@ -38,7 +38,7 @@ struct MainView: View {
     let listed = self.listed(by: agent, in: workspace)
     let title = project?.name ?? workspace?.name ?? (places.shown == .other ? "Other" : "Magos")
     NavigationStack(path: $places[path: key]) {
-      // A scroll view, as the chat of #15 will be: macOS draws the toolbar
+      // A scroll view, as the talk of a task: macOS draws the toolbar
       // over it as a scroll edge, not as a bar, so the rail shows under the
       // window buttons. The centre is at least as tall as the view, and
       // taller with a large text size: then it scrolls.
@@ -50,9 +50,21 @@ struct MainView: View {
         .frame(maxWidth: .infinity)
       }
       .scrollBounceBehavior(.basedOnSize)
+      // Not a bar: macOS draws a line over that.
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        // Only a main agent can start a task: a dispatch names a workspace
+        // or a project, not an agent.
+        if store.loaded, let workspace, let agent, agent.main {
+          StartField(
+            agent: agent, workspace: workspace.id, project: project?.id, workspaces: workspaces,
+            store: store, places: places
+          )
+          .id(agent.id)
+        }
+      }
       .navigationTitle(title)
       .navigationDestination(for: Page.self) {
-        page($0, of: key, listed: listed).navigationTitle(title)
+        page($0, of: key, listed: listed, title: title)
       }
     }
     // Over the chat column only: the inspector keeps its full height.
@@ -81,7 +93,9 @@ struct MainView: View {
         showsChat: agent != nil, showsSettings: agent?.main == true,
         // Each new entry makes the list again, so an idle app keeps a row
         // for longer than its days. That does no harm.
-        tasks: TaskList(taskSummaries(sessions), keepDays: store.keepTaskDays ?? 7, now: .now),
+        tasks: TaskList(
+          taskSummaries(sessions), keepDays: store.keepTaskDays ?? 7, now: .now, quiet: store.quiet),
+        store: store,
         listed: listed.open.count + listed.finished.count,
         path: $places[path: key]
       )
@@ -172,7 +186,7 @@ struct MainView: View {
       } else {
         self.sessions(of: agent, in: workspace)
       }
-    return TaskList(taskSummaries(sessions), keepDays: 0, now: .now)
+    return TaskList(taskSummaries(sessions), keepDays: 0, now: .now, quiet: store.quiet)
   }
 
   /// The owner of each task of the list page that is of another agent.
@@ -184,14 +198,17 @@ struct MainView: View {
     }
   }
 
-  @ViewBuilder private func page(_ page: Page, of key: UUID, listed: TaskList) -> some View {
+  @ViewBuilder private func page(
+    _ page: Page, of key: UUID, listed: TaskList, title: String
+  ) -> some View {
     switch page {
     case .task(let id):
       let steps = store.overview.sessions.filter { $0.taskID == id }
       if let task = taskSummaries(steps).first {
-        TaskPage(task: task)
+        TaskPage(task: task, store: store, draft: $places[draft: id]).id(id)
       } else {
         Text("This task is gone.").contentFont().foregroundStyle(.contentSecondary)
+          .navigationTitle(title)
       }
     case .list:
       // Each agent has a page of its own, with its own text in the field.
@@ -200,12 +217,14 @@ struct MainView: View {
         path: $places[path: key]
       )
       .id(key)
+      .navigationTitle(title)
     case .settings:
       if let workspace = places.shownWorkspace {
         AgentSettingsPage(
           workspace: workspace, project: places.shownProject, workspaces: workspaces,
           online: !store.online.isEmpty
         ) { places.openSettings(of: workspace) }
+        .navigationTitle(title)
       }
     }
   }
@@ -219,7 +238,8 @@ struct MainView: View {
       // make one; with no link to the core, no add.
       AgentPane(
         pair: workspace.pair(of: agent.id),
-        status: AgentStatus.of(sessions, linked: store.linked, runnersOnline: store.online.count),
+        status: AgentStatus.of(
+          sessions, linked: store.linked, runnersOnline: store.online.count, quiet: store.quiet),
         nudge: nudges[agent.id, default: 0],
         newProject: workspace.projects.isEmpty && store.linked
           ? { workspaces.open(.project(workspace.id)) } : nil
@@ -256,31 +276,6 @@ struct MainView: View {
       }
       .multilineTextAlignment(.center)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-  }
-}
-
-/// The bar over the content after the first welcome: while macOS waits for
-/// the approval of the helper, and while the app has no link to the core.
-private struct ContentBar: View {
-  let helper: Helper.State
-  let connection: String?
-
-  var body: some View {
-    if helper.needsApproval || connection != nil {
-      VStack(alignment: .leading, spacing: 4) {
-        if helper.needsApproval {
-          HelperNotice(state: helper)
-        }
-        if let connection {
-          Text(connection)
-        }
-      }
-      .font(.callout)
-      .padding(.horizontal, 12)
-      .padding(.vertical, 8)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .background(.bar)
     }
   }
 }

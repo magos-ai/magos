@@ -194,7 +194,7 @@ The closest products, checked again on 2026-11-28:
 - [0015 Native apps for Apple devices only](pdr/0015-clients.md) — accepted; revisit when: people from outside ask for another platform, or a commercial version comes
 - [0016 Shared workspaces lead the commercial version](pdr/0016-commercial-version.md) — accepted; revisit when: the add-ons are planned (#29)
 - [0017 The Constructor creates agents and workspaces through chat](pdr/0017-constructor.md) — accepted; revisit when: the spec of the Constructor (#108) starts
-- [0018 What the thread shows in M1](pdr/0018-thread.md) — accepted; revisit when: the UI of the thread is designed
+- [0018 What the thread shows in M1](pdr/0018-thread.md) — accepted; revisit when: the person reads the output of an action or the log in most tasks, or misses a question on the page
 - [0019 Memory at three levels, which the system fills by itself](pdr/0019-memory.md) — accepted; revisit when: #34 recommends
 - [0020 Personal data comes in only after its rules](pdr/0020-personal-data.md) — accepted; revisit when: #35 is settled, or M5 starts
 - [0021 Built in public, with no code from outside yet](pdr/0021-outside-contributions.md) — accepted; revisit when: the first person from outside offers code, or the first release for other people is planned (#44)
@@ -202,7 +202,7 @@ The closest products, checked again on 2026-11-28:
 - [0023 How agents look](pdr/0023-agent-look.md) — accepted; revisit when: the UI of the thread is designed (PDR 0018), or a person cannot tell two agents apart at 18 px
 - [0024 A project is a direction inside its workspace, with its own agents](pdr/0024-projects-and-agents.md) — accepted; revisit when: an agent needs to work in two projects, or the projects of one workspace no longer fit on the rail
 - [0025 An agent's talk splits into topics, by the agent's own rule](pdr/0025-topics.md) — accepted; revisit when: the model that routes topics is picked (#105, #101), or the person turns the automatic routing off in most agents
-- [0026 The window: the switcher and the projects on the rail, the agents of a project as tabs, the chat, and the agent's panel](pdr/0026-main-window.md) — accepted; revisit when: the chat of #15 is built, and the owner walks the window with it
+- [0026 The window: the switcher and the projects on the rail, the agents of a project as tabs, the chat, and the agent's panel](pdr/0026-main-window.md) — accepted; revisit when: the owner worked in the window with the chat of #15 for a week
 - [0027 Any process is built from skills, tools and connectors, and Magos's code names no service, skill or flow](pdr/0027-parts-of-a-process.md) — accepted; revisit when: a process needs a part that no skill, tool or plan holds, or Magos needs a service's events or state that no tool gives (Q-10)
 - [0028 What a session does after a restart](pdr/0028-session-after-a-restart.md) — accepted; revisit when: a resumed session does a step again that the person did not want, or fewer than 4 of 5 restarts of a harness come back with the right state
 - [0029 A task has steps in one folder, and a stop of it is a pause](pdr/0029-task-with-steps.md) — accepted; revisit when: the person looks for a finished task or its files after the days of the setting, or two steps that run at once overwrite each other's work

@@ -6,6 +6,7 @@
 
 ## Updates
 
+- 2026-12-28 #15: Decision and Options considered. Was: "it writes a plan, with the order and what runs where, and Magos asks once before it runs the plan.", "The agent picks the harness and the model of each step as it writes the plan, and names a fallback for it.", "Magos runs the steps in their order", "When the limit of a step's harness runs out, Magos takes the fallback from the plan; with no fallback, it asks the agent." and "the plan, its one "Run?" and the run of its steps on Claude Code and Codex".
 - 2026-12-18 #37: Decision and title. Was: the title "The development agent plans the steps, and Magos runs them", and no line for work other than development.
 - 2026-12-18 #37: Decision, the name of the agent, as PDR 0007 has it since #104. Was: "the development agent of a workspace, or the agent of one project".
 - 2026-12-25 #151: Decision. Was: "The plan comes in two milestones. In M2: the plan, its one "Run?" and the run of its steps on Claude Code and Codex".
@@ -19,21 +20,20 @@
   given: a cheap model for a simple step, as a component or a test;
   the next step on another harness when the limit of one runs out; a
   review on another harness than the one that wrote the code.
-- For a goal such as "close all bugs" or a new feature, it writes a
-  plan, with the order and what runs where, and Magos asks once before
-  it runs the plan.
-- The agent picks the harness and the model of each step as it writes
-  the plan, and names a fallback for it. A Magos MCP tool tells it
-  which harnesses and models there are, how much of each limit is
-  left, and what each costs.
-- Magos runs the steps in their order, and the steps of one task go on
-  in the same branch and worktree. When the limit of a step's harness
-  runs out, Magos takes the fallback from the plan; with no fallback,
-  it asks the agent. Magos counts the cost of each step, and gives the
-  counts to the agent for its next plan.
-- The plan comes in parts. In M1, for one task (PDR 0029): the plan,
-  its one "Run?" and the run of its steps on Claude Code and Codex, with
-  the review on the other harness, the fallback when a session reports
+- The plan is the agent's own: Magos stores none, and asks no "Run?" of
+  its own. Whether the person says yes to a plan first is a rule of the
+  process that the project uses (PDR 0027).
+- The agent asks for each step through a tool of Magos, and names its
+  harness and its model. Another tool tells it which harnesses and
+  models there are, how much of each limit is left, and what each
+  costs.
+- Magos runs each step that the agent asks for, and the steps of one task
+  go on in the same branch and worktree. Magos tells the agent why a step
+  ended. When the limit of its harness ran out, the agent asks for the
+  step again on another one. Magos counts the cost of each step, and
+  gives the counts to the agent.
+- The steps come in parts. In M1, for one task (PDR 0029): a step on
+  Claude Code or Codex, with the review on the other harness, the word
   that a limit ran out, and the cost of each step (#41). A plan for a
   goal of many tasks comes later. In M3: GLM and the
   other harnesses, and the limits left read in advance, so the cheap
@@ -41,7 +41,7 @@
   and cheap or local models, is checked there too (#22).
 - A plan is for any work, not only for development: each agent can
   plan the steps of its task in the same way, each step with its
-  harness, its model and its fallback (PDR 0027). The plan comes first
+  harness and its model (PDR 0027). The plan comes first
   for development (#41).
 
 ## Rests on
@@ -63,10 +63,14 @@ checks it before #41 starts (#58).
 
 - A plan for development only: dropped on 2026-12-18, because the
   owner wants any process built in Magos (PDR 0027).
+- A plan that Magos stores, asks one "Run?" for and runs, with a fallback
+  for each step: dropped by the owner on 2026-12-27 (#15). It nails one
+  flow into the code and the protocol, while each project can work in its
+  own way, and it asks the person for more than a terminal does.
 
 ## Links
 
-PDR 0002, PDR 0004, PDR 0007, PDR 0024, PDR 0027, PDR 0029, #22, #23,
+PDR 0002, PDR 0004, PDR 0007, PDR 0024, PDR 0027, PDR 0029, #15, #22, #23,
 #41, #45, #56, #58, #151
 
 ## Checked
