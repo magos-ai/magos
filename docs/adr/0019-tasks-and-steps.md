@@ -160,13 +160,15 @@ Bad:
   the temporary name of a task folder, and a `git worktree prune` there would
   drop the git data of the task. So a link to the task folder is at that name
   after a removal that is called off, and when the git folder is gone. It
-  stays until the folder is removed. The cost: a `git worktree repair` in the
+  stays until the Servo removes the folder. The cost: a `git worktree repair` in the
   moved clone can join the worktree in the place of the task to that clone,
   also one that a person put there. No commit goes, and a repair in the other
   repository joins it back. The Servo removes the link when it sees such a
   worktree, but it does not see each one. The link does not help a relative
   note, as git writes with `worktree.useRelativePaths`, nor against a kill in
-  the moment before it is made.
+  the moment before it is made, or after a removal takes it away. A build
+  from before #166 takes the link for a removal that stopped: each step of
+  the task then fails, and a prune can drop its git data.
 - A folder takes the space of its build for as long as the setting keeps
   it. Files that git ignores go with the folder.
 - Two steps that write at once in one folder can overwrite each other.
