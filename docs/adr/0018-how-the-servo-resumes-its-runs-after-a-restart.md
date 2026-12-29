@@ -24,6 +24,8 @@
   up to two `termWait`".
 - 2026-12-26 #129: Options considered. The record of the process alone
   is dropped.
+- 2026-12-29 #41: Decision, *A resume*. Was: "Before the restart the person sent these messages.", as a step sends them too (ADR 0022).
+- 2026-12-29 #41: Consequences, *Known limits*. Was: "A text that the person sent can reach the resumed session twice".
 
 ## Context
 
@@ -289,8 +291,8 @@ Servo.
     session, and your last turn was cut. Before you do a step again,
     check what you already did, such as a commit, a push, a pull request
     or a comment. Then go on with the task." The texts that the state
-    holds come after the line "Before the restart the person sent these
-    messages. Some of them can be in your history already:", in the
+    holds come after the line "Before the restart these messages came for
+    you. Some of them can be in your history already:", in the
     order of their facts: each text at its `text`, and the answer of
     each call whose questions all have their replies at its last
     `reply`. So a send that corrects an answer comes after it. The parts
@@ -388,7 +390,7 @@ Bad:
     unwritten in the state: the resume sends it again, and when it
     started the turn, the restart cuts no turn and the agent gets no
     message of a cut turn. The gap is one transaction long.
-  - A text that the person sent can reach the resumed session twice:
+  - A text of the person or of a step can reach the resumed session twice:
     the message of the resume says so to the agent.
   - At a restart of the Mac, when the system stops the Servo more than
     5 s after its harness, the session ends as failed.

@@ -1,7 +1,8 @@
 # apps/magos
 
-The Go program `magos`: `magos serve` is the core, and `magos servo` is
-a Servo. The commands run from the root of the repository.
+The Go program `magos`: `magos serve` is the core, `magos servo` is a
+Servo, and `magos mcp` serves the tools of the agent of a task: Claude Code
+starts it. The commands run from the root of the repository.
 
 - `make check-magos`: the format and the lint of golangci-lint at zero
   issues, `go test -race -count=1`, a check that `go generate` changes
@@ -33,6 +34,12 @@ a Servo. The commands run from the root of the repository.
   the hooks that stop a session; read each new recording before its
   commit all the same. A hook of the person that is not trusted fails
   each case.
+- `go -C apps/magos test -count=1 -run 'TestListHarnesses$' ./internal/servo -record-models`
+  records the lists of the models in `internal/servo/testdata/models`
+  again, with the person's own `claude` and `codex`: a few seconds and no
+  turn. The recorder keeps only the models, and drops the field that says
+  what the person signed up for. Read each new recording before its commit
+  all the same.
 - `go -C apps/magos test -count=1 -timeout 15m -v -run TestClaudeCallsCodex ./internal/servo -codex-review https://github.com/kalinichenko88/craft-skills.git`
   checks that a Claude Code session with craft from the library calls
   Codex as a craft review does, and gets its report (#13). It runs the

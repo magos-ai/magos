@@ -10,7 +10,8 @@ program has two roles. `magos serve` is the core: it keeps the
 workspaces, the projects, their agents and the grants in SQLite, and
 the threads and the runs as the sessions of its log. `magos servo` is a Servo: it runs
 the harness sessions, of Claude Code and of Codex, and works
-with files. The Mac app shows the work to the person, and gives the macOS
+with files. A third command, `magos mcp`, gives the agent of a task its
+tools (ADR 0022). The Mac app shows the work to the person, and gives the macOS
 capabilities to the core as MCP tools. The core, the Servo and the app
 talk through a small versioned control protocol (ADR 0003).
 
@@ -30,7 +31,9 @@ isolated from the person's own setup, and Codex sessions, with the
 person's own setup of Codex (ADR 0012), and scripted sessions for the
 tests. A session is a step of a task: the steps of one task share one
 folder, a git worktree when the task has a repository, and the person
-can pause a task and go on later (ADR 0019). The Servo keeps its runs, and the events that the core
+can pause a task and go on later (ADR 0019). The first session of a task
+is its agent: it starts the other steps, on Claude Code or on Codex, and
+gets the last text of each one as a message (ADR 0022). The Servo keeps its runs, and the events that the core
 has not acked, in SQLite, and at its start it resumes each run that a
 restart cut (ADR 0018). The Mac app
 holds `magos` as its helper, and at its start registers the core and
@@ -51,7 +54,8 @@ and in the centre (ADR 0013).
 - `apps/`: what is built and installed (ADR 0002).
   - `apps/magos`: the Go program, a Go module of its own. `main.go`
     reads the command and its flags, checks the data folder with
-    `datafolder.go`, sets up the log, and runs one role. `internal/core`
+    `datafolder.go`, sets up the log, and runs one role, or the tools of
+    an agent. `internal/core`
     is the core, and `internal/servo` is the Servo. In the Servo,
     `harness.go` is the loop of a harness process; `claude.go` and
     `codex.go` are the adapters of Claude Code and Codex, and
@@ -66,13 +70,17 @@ and in the centre (ADR 0013).
     makes the folder of a task, `clone.go` clones its repository,
     `sweep.go` removes the folder of a finished task, `store_tasks.go`
     keeps the row of each folder, and `pause.go` pauses a run and goes on
-    in it (ADR 0019); `list.go` runs the list command of a
+    in it (ADR 0019); `mcp.go` serves the tools of an agent, with
+    `instructions.md`, `mcp_link.go` sends their commands to the core, and
+    `models.go` asks the CLI of each harness for its models (ADR 0022);
+    `list.go` runs the list command of a
     connector; and
     `script.go` is the scripted harness of the tests. In the core,
     `extensions.go` runs the commands of the library,
     `store_extensions.go` keeps its table, and `inspect.go` forwards an
     inspection to a Servo; `tasks.go` checks a step of a task and pauses
-    a task, `read_task.go` sends the entries of one, `settings.go`
+    a task, `steps.go` runs the commands of an agent and gives it the last
+    text of a step (ADR 0022), `read_task.go` sends the entries of one, `settings.go`
     changes the settings, and `store_tasks.go` holds the SQL of both. In the Servo, `git.go` runs git in the
     mirrors of the library, and `worktree.go` in a clone and a task folder,
     `extensions.go` keeps the mirrors and writes a tree, `tree.go` reads
@@ -151,7 +159,8 @@ and in the centre (ADR 0013).
     sends: `Talk.swift` folds the entries of a task into rows and imports
     nothing of the app, `TalkStore.swift` reads those of the open page and
     follows them live, `TaskPage.swift` draws the page with its rows
-    (`TalkRows.swift`), its field (`TaskField.swift`) and the open question
+    (`TalkRows.swift`), the line of a step in them (`StepRow.swift`), the
+    page of a step (`StepPage.swift`), its field (`TaskField.swift`) and the open question
     (`QuestionCard.swift`), and `StartField.swift` is the field of the chat,
     with the place of a new task (`StartPlace.swift`).
     `SessionStore+Commands.swift` sends the start, a message and an answer.
@@ -226,7 +235,8 @@ file through `internal/sqlite`.
 - **Inside a harness session** (ADR 0012). Each harness process gets
   `MAGOS_SESSION`, the id of its session. With it set, `magos serve`
   and `magos servo` take no default folder: `--data` must be given, and
-  for the Servo `--core` too. So a session in the checkout of Magos does
+  for the Servo `--core` too. `magos mcp`, which the harness itself starts,
+  has no default at all: it takes `--core` and `--session`. So a session in the checkout of Magos does
   not reach the live core by mistake (#13).
 - **The data folders** (ADR 0015). Each role takes only a data folder
   of its user that no other user can open. Each folder above it must
@@ -323,7 +333,7 @@ None yet: the code is too small to set them from its own sizes.
 - [0008 A client gets the overview of the sessions at connect](adr/0008-a-client-gets-the-overview-at-connect.md)
 - [0009 The core keeps workspaces, projects, their agents and grants in tables beside its log](adr/0009-where-the-core-keeps-workspaces-projects-and-grants.md)
 - [0010 The Go code passes golangci-lint, the race detector and a check of go generate](adr/0010-how-the-go-code-is-checked.md)
-- [0011 The Go program reads its flags with go-flags, logs through lgr, runs SQL through sqlx, reads YAML with yaml/v3, and tests with testify and moq](adr/0011-the-libraries-of-the-go-program.md)
+- [0011 The Go program reads its flags with go-flags, logs through lgr, runs SQL through sqlx, reads YAML with yaml/v3, serves MCP through its Go SDK, and tests with testify and moq](adr/0011-the-libraries-of-the-go-program.md)
 - [0012 The Servo starts the person's own harness CLI in a folder that it chooses](adr/0012-how-the-servo-starts-a-harness-session.md)
 - [0013 How the Mac app plays the agents' Rive characters](adr/0013-how-the-mac-app-plays-the-agents-rive-characters.md)
 - [0014 The Mac part of a pull request is checked on a Mac and signed off](adr/0014-where-the-mac-part-is-checked.md)
@@ -334,3 +344,4 @@ None yet: the code is too small to set them from its own sizes.
 - [0019 A task is folded from the log, and its steps share a folder of the Servo](adr/0019-tasks-and-steps.md)
 - [0020 Agents describe screens and cards in A2UI, with a catalog of Magos](adr/0020-the-view-language-of-screens-and-cards.md)
 - [0021 The talk draws the Markdown of an agent with MarkdownView, from a cleaned document](adr/0021-markdown-of-the-talk.md)
+- [0022 The agent of a task reaches the core through an MCP server, and a step answers with a message](adr/0022-how-the-agent-of-a-task-reaches-the-core.md)

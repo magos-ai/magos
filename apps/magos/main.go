@@ -1,5 +1,5 @@
-// Command magos is the Go program of Magos. Each command runs one role: the
-// core or the Servo (docs/adr/0001).
+// Command magos is the Go program of Magos. Each command runs one role, the
+// core or the Servo (docs/adr/0001), or the tools of an agent (docs/adr/0022).
 package main
 
 import (

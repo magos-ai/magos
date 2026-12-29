@@ -19,6 +19,9 @@
 - 2026-12-18 #14: Decision, *The replay*. One sentence added: the forwards go in turns, and a new send, reply or stop of a client goes after them.
 - 2026-12-18 #94: Decision, *Items stay in v1*. Was: "`Hello.extensions`, the `extensions` of `Workspace`, `Project`, `Dispatched` and `Start`, and the messages `addExtension`, `removeExtension`, `inspect` and `inspected` are new optional fields and kinds, which an older peer skips."
 - 2026-12-25 #151: Decision, *The log and the cursors*, *The command ids and their outcomes* and *The forwards*. Was: no entry, command or forward of a pause, no `readTask` and no `changeSettings`; "The core forwards each command that it stored to the Servo of its session: `start`, `send`, `reply` or `stop`, with the id of the command." and "A send, a reply or a stop waits in the core until its taken".
+- 2026-12-29 #41: Decision, *`hello` and `welcome`*. One item added: the role `session`.
+- 2026-12-29 #41: Decision, *The log and the cursors*. Was: "and for a pause `taskPaused`, `taskContinued`, `paused` and `continued` (ADR 0019)."
+- 2026-12-29 #41: Decision, *The command ids and their outcomes*. Two sentences added: the commands of a session, and `unavailable` for its dispatch.
 
 ## Context
 
@@ -102,6 +105,9 @@ v1.
   connection of that Servo. The Servo keeps the id of the core of its
   welcome. A welcome of another core makes it drop its runs and its
   queue (ADR 0018).
+- **A session** connects with the role `session` and its id, for the tools
+  of the agent of a task (ADR 0022). Its welcome holds no overview, and it
+  gets no entry of the log, only the results of its commands.
 - **The numbers and the acks.** The first welcome of a Servo process
   gives its next number: one past the higher of `stored` and the `last`
   that its `servo.db` keeps (ADR 0018). The core stores each
@@ -122,8 +128,10 @@ v1.
 - **The log and the cursors.** The core numbers its log from 1. The log
   holds the events of the Servos and the entries that the core makes:
   `dispatched`, `sent`, `answered`, `cancelRequested`,
-  `servoConnected`, `servoLost` and `sessionLost`, and for a pause
-  `taskPaused`, `taskContinued`, `paused` and `continued` (ADR 0019).
+  `servoConnected`, `servoLost` and `sessionLost`, for a pause
+  `taskPaused`, `taskContinued`, `paused` and `continued` (ADR 0019),
+  and `taskNamed`. The core also makes a `sent` itself, with the last text
+  of a step for the agent of its task (ADR 0022).
   The core sends a
   client each entry after its cursor, and then each new entry. So a
   client that connects again gets each entry once, with no gap.
@@ -132,7 +140,7 @@ v1.
   of ADR 0009 and ADR 0017: `addWorkspace`, `addProject`, `addGrant`,
   `removeGrant`, `changeGrant`, `addExtension` and `removeExtension`,
   and those of ADR 0019: `pauseTask`, `continueTask`, `readTask` and
-  `changeSettings`. Each
+  `changeSettings`. A session sends `dispatch`, `send` and `nameTask`. Each
   command has an id that the client makes. Each command gets one
   `result`, with one of these outcomes:
   - `alreadyDone`: the log holds the id. A dispatch gets its session
@@ -153,7 +161,9 @@ v1.
     stores nothing, and the same id runs again.
   - `unavailable`: a fetch did not get all its bytes (below). An
     `inspect` has it too, when no Servo can answer: none connected, or
-    one whose hello has no `extensions`.
+    one whose hello has no `extensions`. A `dispatch` of a session has it
+    while its Servo is not connected: the core stores nothing, and the
+    session sends the command again.
 
   An `inspect` goes to a Servo as a fetch does, with an id of the core's.
   The Servo answers `inspected`, and the core passes it to the client

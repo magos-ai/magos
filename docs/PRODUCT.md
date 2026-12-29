@@ -49,8 +49,10 @@ reboot.
 - For development, the agent picks the harness, the model and the
   review of each step, with a fallback when a limit runs out and the
   cost of each step (PDR 0006). A market research of about 425
-  products on 2026-11-16 found no other product that does this, and a
-  real task run in Hermes on 2026-11-28 did not show it either (#45).
+  products on 2026-11-16 found no other product that does all of this.
+  Real tasks in Hermes (#45), bb and Paseo (#58) did not show it either:
+  bb and Paseo pick the harness and the model of each step, and count no
+  cost of a step.
 
 The closest products, checked again on 2026-11-28:
 

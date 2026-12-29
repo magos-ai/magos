@@ -7,6 +7,8 @@
 
 - 2026-12-26 #165: Consequences. Was: "until a `git worktree repair`", for a folder at its temporary name whose clone was replaced.
 - 2026-12-28 #166: Consequences. Added: the link at the temporary name of a task folder.
+- 2026-12-29 #41: Decision, *A step*. Added: its harness, model and effort, and who starts it.
+- 2026-12-29 #41: Decision, *The pause*. Was: "A `Continue`, or a send to that session, resumes the run as after a restart (ADR 0018), once the old harness is gone. An answer to an open question is kept and wakes nothing."
 
 ## Context
 
@@ -66,7 +68,9 @@ the Servo.
   with `taskSummaries` of `MagosProtocol`, which also gives the status.
   The name of a step is free text that no code reads. Magos sets no
   order of steps, and two steps can run at once.
-- **A step** takes the place, the repository and the Servo of its task.
+- **A step** takes the place, the repository and the Servo of its task,
+  and names its harness, and a model and an effort when it needs them. The
+  agent of the task starts it (ADR 0022).
   The core refuses a dispatch that names others, and a step of a paused
   task. It reads the grants and the skills of the place again for each
   step. It refuses each dispatch to a Servo with no `Hello.tasks`: an
@@ -99,9 +103,10 @@ the Servo.
   beside `status`, as a new value of `Status` does not decode in an
   older app. The Servo marks the run as paused in its row and ends the
   harness as its own stop does: with no event, and the run stays. A
-  `Continue`, or a send to that session, resumes the run as after a
-  restart (ADR 0018), once the old harness is gone. An answer to an open
-  question is kept and wakes nothing. `Welcome.pausedSessions` names the
+  `Continue`, or a send of the person to that session, resumes the run as
+  after a restart (ADR 0018), once the old harness is gone. An answer to an
+  open question and the message of a step are kept and wake nothing: both
+  folds leave the session paused. `Welcome.pausedSessions` names the
   paused sessions, so a pause made while the Servo was away starts no
   harness. `Cancel` still ends one step for good, also when a pause comes
   after it.

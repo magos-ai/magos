@@ -7,6 +7,9 @@
 ## Updates
 
 - 2026-12-28 #15: Decision, Rests on and Options considered. Was: no word on a reply and on Finish Task, and "A message to a paused session wakes that session only."
+- 2026-12-29 #41: Decision. Was: "a step works; the last step failed or was lost; a step waits; and else how the last step ended."
+- 2026-12-29 #41: Decision. Added: a step asks nobody, the name that the agent gives, and the last text of a step in a pause.
+- 2026-12-29 #41: Options considered. One option added: the state from the last step.
 
 ## Decision
 
@@ -16,16 +19,21 @@
 - A task on a repository starts from the newest default branch. Magos
   makes the folder, and the process that works in it makes the branch.
 - The person talks to one agent, the one that started the task. The
-  sessions of the steps are its hands.
+  sessions of the steps are its hands. A step asks nobody: when it needs an
+  answer, it ends its turn with the question, and the agent answers it or
+  asks the person. When a question of a step comes all the same, the person
+  answers it on the page of the task.
+- The agent can name its task, so a task that starts from the number of an
+  issue says what it is about.
 - The status of a task comes from its steps, by the first of these that
-  holds: paused; a question waits for the person; a step works; the last
-  step failed or was lost; a step waits; and else how the last step
-  ended.
+  holds: paused; a question waits for the person; a step works; and else
+  the state of its agent. So a step that failed does not make the task
+  "Failed" while its agent can go on.
 - A stop of a task is a pause. Nothing runs, and everything stays: the
   talk, the logs of the harnesses, the decisions and the files. The
   person goes on later, in the same sessions. A paused task stays for any
   time. A message or an answer of the person to a paused task goes on with
-  the task.
+  the task. The last text of a step waits until then.
 - A task ends when each of its steps is ended, by the person or by the
   plan. Magos never guesses that a task is finished.
 - A task whose agent ended its turn with no question says "Replied". It
@@ -75,9 +83,11 @@ setting, or two steps that run at once overwrite each other's work.
 - A reply that waits until the next message or the end of the task: dropped
   by the owner on 2026-12-27 (#15), as each finished work would wait for
   ever.
+- The state of a task from its last step: dropped on 2026-12-29 (#41), as a
+  task then says "Failed" when the agent took the work on.
 - A branch that Magos names: dropped, as each process has its own rule.
 
 ## Links
 
-ADR 0012, ADR 0018, ADR 0019, PDR 0006, PDR 0026, PDR 0027, PDR 0028,
+ADR 0012, ADR 0018, ADR 0019, ADR 0022, PDR 0006, PDR 0026, PDR 0027, PDR 0028,
 #15, #41, #106, #142, #151

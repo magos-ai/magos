@@ -61,6 +61,10 @@ piece by piece; an earlier private prototype is its reference.
   the repository of its project or workspace when that connects exactly
   one, else in an empty folder. The page of the task shows the talk live, and takes
   messages, the answers to the agent's questions, a pause and the finish.
+- The agent of a task starts steps on Claude Code or on Codex, with the
+  model that it picks, as a review on the other harness. Each step is one
+  line in the talk, and a click opens what it did. The agent can also give
+  the task a name.
 - The settings page of a main agent connects repositories and
   organizations to its workspace or project, with suggestions from the
   person's own `gh`. It also adds a skill or a plugin from its git link,
@@ -78,8 +82,7 @@ Mac, from `#N` in a chat to a merged pull request, with three
 sessions at once and nothing lost after a reboot.
 
 - The skills and plugins of a Codex session.
-- Steps of one task on other harnesses, as a review on Codex, which the
-  agent of the task asks for.
+- The cost of each step, and the way on when a limit runs out.
 
 The issues are in the
 [M1 milestone](https://github.com/magos-ai/magos/milestone/1).

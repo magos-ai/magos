@@ -8,6 +8,7 @@
 - 2026-12-18 #94: Decision. Was: "The core gives `core.db`, `core.db-wal` and `core.db-shm` the mode 0600 at each start" as the only rule of file modes.
 - 2026-12-18 #14: Decision. Was: "The core gives `core.db`, `core.db-wal` and `core.db-shm` the mode 0600 at each start: SQLite gives the -wal and -shm files the mode of `core.db`."
 - 2026-12-18 #14: Confirmation. Was: no test of the mode of `servo.db`.
+- 2026-12-29 #41: Decision and Confirmation. Added: the same check by `magos mcp`.
 
 ## Context
 
@@ -65,6 +66,8 @@ We will refuse each folder and each core that another user can reach:
   `golang.org/x/sys/unix`, added with `go get golang.org/x/sys@latest`,
   and `SO_PEERCRED` of `syscall` on Linux. A process of another user
   stops the Servo before its hello, with the name of that user.
+  `magos mcp`, which sends the commands of an agent (ADR 0022), makes the
+  same check after each of its dials, and the call fails.
 
 ## Consequences
 
@@ -87,5 +90,6 @@ None.
 
 Tests: `TestPrivateFolder`, `TestPrivateFolderFollowsALink` and
 `TestOpenDataFolderIsRefused` in `apps/magos`, `TestCoreDBIsPrivate`
-in `internal/core`, and `TestCoreOfAnotherUserStops` and
-`TestStoreFilesArePrivate` in `internal/servo`.
+in `internal/core`, and `TestCoreOfAnotherUserStops`,
+`TestMCP_coreOfAnotherUser` and `TestStoreFilesArePrivate` in
+`internal/servo`.
