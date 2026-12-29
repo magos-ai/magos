@@ -246,19 +246,34 @@ extension FieldsInWindows {
     #expect(sent.options == [0])
   }
 
-  /// Also when an earlier visit of the page showed the one of the step.
   @Test func theQuestionOfTheAgentComesFirst() async throws {
     let question = choice("Keep", "Drop")
     let task = sampleTask(.waiting, questions: [question])
     let stand = Stand(task)
-    let ofStep = choice("Yes")
-    stand.step = sampleStep(of: task, .waiting, questions: [ofStep])
-    stand.store.talk.picks[task.id] = Picks(ofStep, draft: "")
+    stand.step = sampleStep(of: task, .waiting, questions: [choice("Yes")])
     stand.show()
     let window = window(of: stand.view, height: 300)
     defer { window.close() }
     #expect(
       await wait(stand.view) { stand.store.talk.picks[task.id]?.question.id == question.id })
+  }
+
+  /// What the person picked on an earlier visit is for its own question, also
+  /// when the agent asked since.
+  @Test func theQuestionOfAnEarlierVisitStays() async throws {
+    let task = sampleTask(.waiting, questions: [choice("Yes")])
+    let stand = Stand(task)
+    let ofStep = choice("Keep", "Drop")
+    stand.step = sampleStep(of: task, .waiting, questions: [ofStep])
+    var picks = Picks(ofStep, draft: "", shown: .distantPast)
+    picks.toggle(1)
+    stand.store.talk.picks[task.id] = picks
+    stand.show()
+    let window = window(of: stand.view, height: 300)
+    defer { window.close() }
+    #expect(await wait(stand.view) { stand.store.talk.picks[task.id]?.shown != .distantPast })
+    #expect(stand.store.talk.picks[task.id]?.question.id == ofStep.id)
+    #expect(stand.store.talk.picks[task.id]?.picked == [1])
   }
 
   /// The agent asks while the person answers its step: the question that shows

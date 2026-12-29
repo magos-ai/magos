@@ -22,7 +22,8 @@
   the talk of the step, one level down, with its brief first and no field
   (#41).
 - A text of the agent shows as Markdown. Nothing in it runs or loads from
-  the network, and only a web link opens (ADR 0021).
+  the network, and only a web link opens (ADR 0021). What the agent told a
+  step shows as it was sent (#41).
 - An open question stands over the one field of the page, in the same
   frame, with its options and the Recommended mark. The recommended option
   is picked, so Return alone agrees; the field takes a comment or an answer

@@ -165,7 +165,8 @@ and in the centre (ADR 0013).
     with the place of a new task (`StartPlace.swift`).
     `SessionStore+Commands.swift` sends the start, a message and an answer.
     Each text of an agent goes through `MarkdownCleaner.swift` before
-    `MarkdownBody.swift` draws it (ADR 0021). `CoreLink.swift` is its one connection to the
+    `MarkdownBody.swift` draws it, and the messages to a step show as they
+    were sent (ADR 0021). `CoreLink.swift` is its one connection to the
     core, and it gives the answer of an inspection to the library. `Notices.swift` decides which questions `Notifier.swift` posts
     and takes away, apart from the calls to macOS, so that `Tests/` can
     test it. It depends on

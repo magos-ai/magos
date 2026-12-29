@@ -280,7 +280,7 @@ func (s *servo) runHarness(ctx context.Context, ses *session, m protocol.Start, 
 	sid := m.Session
 	switch {
 	case m.Harness == "claude":
-		s.runProcess(ctx, ses, &claudeHarness{calls: map[string]*askCall{}, start: m, self: s.self, core: s.coreSock}, re)
+		s.runProcess(ctx, ses, &claudeHarness{calls: map[string]*askCall{}, start: m, self: s.self, core: s.cfg.Core}, re)
 		return
 	case m.Harness == "codex":
 		s.runProcess(ctx, ses, newCodexHarness(), re)

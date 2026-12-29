@@ -1,11 +1,14 @@
 package servo
 
 import (
+	"context"
 	json "encoding/json/v2"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/stretchr/testify/assert"
@@ -144,13 +147,15 @@ func TestServo_forward_messageOfAStepWakesNoPausedRun(t *testing.T) {
 	})
 }
 
-// Claude Code starts the tools in the folder of the task, not in that of the
-// Servo.
-func TestNewServo_theToolsGetAFullPathOfTheCore(t *testing.T) {
-	t.Chdir(t.TempDir())
-	s, err := newServo(Config{Dir: t.TempDir(), Core: "core/magos.sock"})
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, s.store.Close()) })
-	assert.True(t, filepath.IsAbs(s.coreSock), s.coreSock)
-	assert.Equal(t, "magos.sock", filepath.Base(s.coreSock))
+// Claude Code starts the tools in the folder of the task, so the Servo takes
+// the full path of the socket, also for its own link.
+func TestRun_takesTheFullPathOfTheCore(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), strings.Repeat("a", maxSocketPath))
+	require.NoError(t, os.Mkdir(dir, 0o700))
+	t.Chdir(dir)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	err := Run(ctx, Config{Dir: t.TempDir(), Core: "magos.sock"})
+	require.ErrorContains(t, err, filepath.Join(filepath.Base(dir), "magos.sock"))
+	assert.ErrorContains(t, err, "give a shorter --core")
 }

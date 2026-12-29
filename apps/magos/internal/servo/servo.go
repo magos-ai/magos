@@ -61,10 +61,8 @@ type servo struct {
 	// that the Servo did not send can have stopped a harness process:
 	// quitWait.
 	signalWait time.Duration
-	// self is the path of this program, which serves the tools of an agent,
-	// and coreSock the full path of the socket of the core: a harness starts
-	// the tools in the folder of its task.
-	self, coreSock string
+	// self is the path of this program, which serves the tools of an agent.
+	self string
 	// goneWait is the pause between two checks that the old group of a run
 	// is gone: 10 ms.
 	goneWait time.Duration
@@ -142,6 +140,12 @@ type servo struct {
 // open servo.db, when the core speaks another version, or when a write to
 // servo.db fails.
 func Run(ctx context.Context, cfg Config) error {
+	// A harness starts the tools of its agent in another folder.
+	sock, err := filepath.Abs(cfg.Core)
+	if err != nil {
+		return fmt.Errorf("find the socket %s: %w", cfg.Core, err)
+	}
+	cfg.Core = sock
 	if n := len(cfg.Core); n > maxSocketPath {
 		return fmt.Errorf("the socket path %s of the core is %d bytes, and macOS allows %d: give a shorter --core",
 			cfg.Core, n, maxSocketPath)
@@ -186,10 +190,6 @@ func newServo(cfg Config) (*servo, error) {
 	if s.self, err = os.Executable(); err != nil {
 		store.Close()
 		return nil, fmt.Errorf("read the path of this program: %w", err)
-	}
-	if s.coreSock, err = filepath.Abs(cfg.Core); err != nil {
-		store.Close()
-		return nil, fmt.Errorf("find the socket %s: %w", cfg.Core, err)
 	}
 	s.start = &execStarter{usePath: s.usePath}
 	s.git = &gitRunner{usePath: s.usePath, allow: "https:ssh", limit: 2 * time.Minute}
