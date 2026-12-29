@@ -143,7 +143,8 @@ paragraph is what made the difference in the test above.
   card stands on the page of the task, and the person answers it. The field
   reads only the questions of the first session today, so this is new work in
   the app. While the question is open, the end of the turn sends the agent
-  nothing: else the step could get two answers.
+  nothing, and the core refuses `message_step` with the reason: else the step
+  could get two answers, or its text would not reach the agent.
 - **The end of its turn.** The core gives the agent this message, with the last
   text of the step from after the end of its last turn but this one:
 
@@ -178,8 +179,10 @@ paragraph is what made the difference in the test above.
 - **A finish.** Once the core has the cancel of the agent, which goes first, it
   takes no more commands of its session and makes no more messages to it.
 - **An agent that failed or was lost.** Its steps go on to the end of their
-  turns, and their texts stay on the page. No new code stops them: Finish Task
-  does, once none works.
+  turns, and their texts stay on the page. The core does not stop them. The page
+  keeps Pause and the card of a question while a step is open, with no field for
+  a message; today both go with the first session. Finish Task ends the rest,
+  once none works.
 
 ## The page of the task
 
@@ -231,13 +234,17 @@ Claude Code ── stdio ── magos mcp ── magos.sock ── the core ─�
   `internal/servo`: it runs on the computer of the harness, and it needs three
   things of that package. `checkCore` trusts the process at the other end of
   the socket and not its path (ADR 0015); it becomes a function, and each dial
-  calls it. `harnessEnv` and `runCommand` start the CLIs for `harnesses`, as
-  Claude Code sets variables for its children that a CLI must not see. The Servo
+  calls it. `harnessEnv` gives the environment of the CLIs for `harnesses`, as
+  Claude Code sets variables for its children that a CLI must not see.
+  `runCommand` checks the sign-in. For the lists it does not do: it gives no
+  stdin, and the CLI must keep its stdin open until its answer. The Servo
   names the command in `--mcp-config`, by the path of its own program.
 - For each call it opens the socket, says hello, sends one command and reads its
-  result. So a restart of the core between two calls changes nothing. When the
-  link breaks before the result, it sends the same command with the same id
-  again, for up to 30 s, so a break of the link starts no step twice (ADR 0003).
+  result. When the link breaks before the result, it sends the same command with
+  the same id again, for up to 30 s, so a break of the link starts no step twice
+  (ADR 0003). After a restart of the core the Servo can come back later than
+  this command: for the role `session` the core then answers `unavailable`,
+  which stores nothing, and the command goes again within the same 30 s.
   One case is left: a restart of the Servo cuts the agent in the middle of the
   call, and the agent calls again. The ADR says so, and nothing guards it.
 - **The protocol**, all within v1:
@@ -268,7 +275,10 @@ Claude Code ── stdio ── magos mcp ── magos.sock ── the core ─�
 - **The app:** the field takes the open questions of each step. `Talk` takes the
   entries of one session, as now, and gets a row for each step from the
   `dispatched` entries of its task. `TalkStore` keeps the entries of the open
-  task by session, so the page of a step opens with no read. `TaskSummary.state` changes as above.
+  task by session, so the page of a step opens with no read. `AgentStatus` reads
+  the sessions one by one, so it counts a step only while it works or has an
+  open question: else the tile of the agent says "Your turn" at each reply of a
+  step. `TaskSummary.state` changes as above.
 
 **The gate.** I-1, I-2 and I-8 hold: `magos mcp` knows the core only through the
 protocol. I-3 holds: the socket is still the one shared file. I-4 is touched by
@@ -342,7 +352,7 @@ of the agent is then lost.
 - The message of a step: the end of a turn with a text, with none, and with one
   that is too long; two ends in a row, where the second takes only the newer
   text; a message to the step in the middle of its turn, which hides no text; an
-  open question, which holds the message back; a failure; a loss; a finish gives
+  open question, which holds the message back and refuses `message_step`; a failure; a loss; a finish gives
   none; a stop of the core between the store and the forward, by the test stop
   that is there.
 - A pause with a message of a step in it: the agent stays paused in both folds
@@ -356,7 +366,9 @@ of the agent is then lost.
   the agent goes on.
 - `magos mcp` refuses a socket of another user.
 - The app: the line of a step in each state; two steps at once; a step that
-  gets a second message; the question of a step, with its answer; the new reply.
+  gets a second message; the question of a step, with its answer; the new
+  reply; the tile of the agent while a step rests; a step that works after its
+  agent failed.
 
 ## The trial, and done when
 
