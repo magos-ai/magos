@@ -21,7 +21,7 @@ struct TaskPage: View {
         works: task.agent.works, steps: task.steps, stepTalks: store.talk.steps)
       VStack(alignment: .leading, spacing: 2) {
         StateLine(task: task, store: store)
-        if !hasEnded(task.steps[0].status), !store.finishing.contains(task.id) {
+        if action != nil {
           TaskField(task: task, store: store, draft: $draft, maxHeight: height / 2)
         }
         if task.isOpen, let refusal = store.taskRefusals[task.id] {
@@ -42,6 +42,11 @@ struct TaskPage: View {
     }
   }
 
+  private var action: FieldAction? {
+    .of(
+      task, typed: false, finishing: store.finishing.contains(task.id), linked: store.linked)
+  }
+
   /// True while the person looks at a reply that is not marked as seen.
   private var showsNewReply: Bool {
     active && store.talk.task == task.id && store.talk.talk != nil && task.replied
@@ -55,7 +60,7 @@ private struct StateLine: View {
   let store: SessionStore
 
   var body: some View {
-    let session = task.steps[0]
+    let session = task.agent
     HStack(spacing: 8) {
       Text(store.title(task))
         .fontWeight(.semibold)

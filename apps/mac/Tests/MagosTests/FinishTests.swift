@@ -73,6 +73,20 @@ final class FinishTests {
     #expect(sent == ["cancel \(second)"])
   }
 
+  /// An agent that still ran would read the end of its step.
+  @Test func theFinishCancelsTheAgentFirst() async {
+    let agent = sampleTask(.waiting)
+    var step = sampleStep(of: agent, .waiting)
+    // The clock of the core went back.
+    step.startedAt = -1
+    let task = agent.with(step)
+    show(task)
+    core.answer(.done)
+    core.answer(.done)
+    await store.finish(task)
+    #expect(sent == ["cancel \(agent.id)", "cancel \(step.id)"])
+  }
+
   /// A background job woke the agent while the menu was open.
   @Test func aFinishStopsNoTurn() async {
     let id = paused.id

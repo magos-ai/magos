@@ -61,6 +61,7 @@ extension FieldsInWindows {
     let core = FakeCore()
     let store: SessionStore
     var session: Session
+    var step: Session?
     var draft = ""
     let view: NSHostingView<AnyView>
     init(_ task: TaskSummary) {
@@ -71,10 +72,11 @@ extension FieldsInWindows {
     }
 
     func show() {
-      store.replace(Overview(sessions: [session]), stored: 0, servos: [])
+      let sessions = [session] + [step].compactMap(\.self)
+      store.replace(Overview(sessions: sessions), stored: 0, servos: [])
       view.rootView = AnyView(
         TaskField(
-          task: taskSummaries([session])[0], store: store,
+          task: taskSummaries(sessions)[0], store: store,
           draft: Binding(get: { self.draft }, set: { self.draft = $0 }), maxHeight: 200))
     }
   }
@@ -223,6 +225,56 @@ extension FieldsInWindows {
       return
     }
     #expect(sent.options == [1])
+  }
+
+  @Test func theQuestionOfAStepIsAnswered() async throws {
+    let question = choice("Keep", "Drop")
+    let task = sampleTask(.working)
+    let stand = Stand(task)
+    stand.step = sampleStep(of: task, .waiting, questions: [question])
+    stand.show()
+    let window = window(of: stand.view, height: 300)
+    defer { window.close() }
+    await pastTheFirstSecond(stand.view)
+    try press("\r", 36, in: window)
+    #expect(await wait(stand.view) { stand.core.sent.count == 1 })
+    guard case .answer(let sent)? = stand.core.sent.first else {
+      Issue.record("sent \(stand.core.sent)")
+      return
+    }
+    #expect(sent.question == question.id)
+    #expect(sent.options == [0])
+  }
+
+  @Test func theQuestionOfTheAgentComesFirst() async throws {
+    let question = choice("Keep", "Drop")
+    let task = sampleTask(.waiting, questions: [question])
+    let stand = Stand(task)
+    stand.step = sampleStep(of: task, .waiting, questions: [choice("Yes")])
+    stand.show()
+    let window = window(of: stand.view, height: 300)
+    defer { window.close() }
+    #expect(await wait(stand.view) { stand.store.talk.picks[task.id] != nil })
+    #expect(stand.store.talk.picks[task.id]?.question.id == question.id)
+  }
+
+  /// Nobody reads a message to an agent that ended, but its step can be
+  /// paused.
+  @Test func theFieldOfAnEndedAgentIsOnlyAButton() async throws {
+    let task = sampleTask(.failed)
+    let stand = Stand(task)
+    stand.step = sampleStep(of: task, .working)
+    stand.show()
+    let window = window(of: stand.view, height: 300)
+    defer { window.close() }
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(!(window.firstResponder is NSTextView))
+    try press("\u{1b}", 53, in: window)
+    #expect(await wait(stand.view) { stand.core.sent.count == 1 })
+    guard case .pauseTask? = stand.core.sent.first else {
+      Issue.record("sent \(stand.core.sent)")
+      return
+    }
   }
 
   /// The renderer runs HTML and loads pictures: it must get the cleaned text.
