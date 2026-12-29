@@ -100,16 +100,6 @@ var errTooLong = errors.New("the body is longer than protocol.MaxBodyBytes as JS
 // core does not know.
 var errUnreadable = errors.New("the core cannot read the body back")
 
-// add is addEvent with no report. It returns false when a unique index drops
-// the entry.
-func (s *store) add(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry, bool, error) {
-	es, err := s.addEvent(e, servoSeq, nil)
-	if err != nil || len(es) == 0 {
-		return e, false, err
-	}
-	return es[0], true, nil
-}
-
 // addEvent stores e with a new seq, and with it the report of the core on e, if
 // there is one, in one transaction, and returns the stored entries. servoSeq is
 // the Servo's number of an event, and 0 for an entry of the core. It returns no
