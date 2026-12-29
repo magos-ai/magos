@@ -205,7 +205,11 @@ struct MainView: View {
     case .task(let id):
       let steps = store.overview.sessions.filter { $0.taskID == id }
       if let task = taskSummaries(steps).first {
-        TaskPage(task: task, store: store, draft: $places[draft: id]).id(id)
+        TaskPage(
+          task: task, store: store, onTop: places[path: key].last == page,
+          draft: $places[draft: id]
+        )
+        .id(id)
       } else {
         gone(title)
       }

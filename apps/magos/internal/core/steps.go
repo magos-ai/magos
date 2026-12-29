@@ -35,51 +35,58 @@ func (c *core) serveSession(k *conn, r *protocol.Reader, h protocol.Hello) {
 // sessionCommand runs a command of the session caller: a step, a message to a
 // step, or the name of its task. It reports false for each other message.
 func (c *core) sessionCommand(k *conn, caller uuid.UUID, m protocol.Message) bool {
-	var id uuid.UUID
+	cmd := toolCommand{caller: caller, m: m}
 	switch m := m.(type) {
 	case protocol.Dispatch:
-		id = m.ID
+		cmd.id = m.ID
 	case protocol.Send:
-		id = m.ID
+		cmd.id = m.ID
 	case protocol.NameTask:
-		id = m.ID
+		cmd.id = m.ID
 	default:
 		return false
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if err := c.runFor(k, caller, id, m); err != nil {
+	if err := c.runFor(k, cmd); err != nil {
 		// The tools send the command again on a new connection.
-		k.logClose(fmt.Errorf("run the command %v: %w", id, err))
+		k.logClose(fmt.Errorf("run the command %v: %w", cmd.id, err))
 		k.close()
 	}
 	return true
 }
 
-// runFor is run for a command of the session caller. A command that the log
-// holds gets its first result before each check: a resend must not be refused
-// for what happened since. The caller holds c.mu.
-func (c *core) runFor(k *conn, caller, id uuid.UUID, m protocol.Message) error {
-	if done, err := c.repeated(k, id); err != nil || done {
+// toolCommand is a command m, whose id is id, of the session caller.
+type toolCommand struct {
+	caller, id uuid.UUID
+	m          protocol.Message
+}
+
+// runFor is run for a command of the tools. A command that the log holds gets
+// its first result before each check: a resend must not be refused for what
+// happened since. The caller of runFor holds c.mu.
+func (c *core) runFor(k *conn, cmd toolCommand) error {
+	if done, err := c.repeated(k, cmd.id); err != nil || done {
 		return err
 	}
-	agent, why, err := c.agentOf(caller)
+	agent, why, err := c.agentOf(cmd.caller)
 	if err != nil {
 		return err
 	}
+	m := cmd.m
 	if why == "" {
 		m, why = c.ofAgent(agent, m)
 	}
 	if why != "" {
-		k.send(refused(id, why))
+		k.send(refused(cmd.id, why))
 		return nil
 	}
 	if _, start := m.(protocol.Dispatch); start && c.servos[agent.Servo] == nil {
 		// The Servo of the caller comes back in a moment, so the tools try again.
-		k.send(protocol.CommandResult{ID: id, Outcome: protocol.OutcomeUnavailable, Reason: new("the Servo is not connected")})
+		k.send(protocol.CommandResult{ID: cmd.id, Outcome: protocol.OutcomeUnavailable, Reason: new("the Servo is not connected")})
 		return nil
 	}
-	return c.run(k, id, m)
+	return c.run(k, cmd.id, m)
 }
 
 // agentOf gives the session caller when it is the agent of a task, which is the

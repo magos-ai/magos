@@ -56,11 +56,9 @@ func theWordsOfAStepThatEnded(_ status: Status, _ words: String) {
   #expect(stepWords(step(status, questions: [sampleQuestion()]), talk(), now: 9 * minute) == words)
 }
 
-@Test func theNameOfAStepIsOneLine() {
+@Test func aStepWithNoNameHasItsTitle() {
   #expect(stepName(step(.working)) == "Review")
-  #expect(stepName(step(.working, step: "\n Review the diff \nand the tests")) == "Review the diff")
   #expect(stepName(step(.working, step: nil)) == "Read the change")
-  #expect(stepName(step(.working, step: " \n")) == "Read the change")
 }
 
 @Test func theToolOfAStepIsItsHarnessAndItsModel() {

@@ -16,6 +16,7 @@
 
 - 2026-12-28 #15: Context. Was: "in the centre (112 pt, until #15)" and "The character in a session's thread comes with #15, and themes from outside with #93."
 - 2026-12-28 #15: Decision. Was: "The state of an agent comes from its own sessions, and that of a project's tile from all the sessions of the project, by the map of PDR 0023."
+- 2026-12-29 #41: Decision, *The values*. Was: "A live `done` of a session in the shown workspace".
 
 ## Context
 
@@ -80,7 +81,7 @@ We will play the characters with RiveRuntime of rive-ios, as follows.
   follows the pointer: each move of the pointer wakes each character
   that follows it, so those of the rail and the tabs keep 0, 0. The
   rail, the tabs and the centre set `hovered` and fire `poke` on a
-  click. A live `done` of a session in the shown workspace fires
+  click. A live `done` of a task in the shown workspace fires
   `nudge` on its agent's tab, its tile on the rail and the centre, where
   they show; the finishes of one moment play one nudge.
 - **The files of the theme.** `Sources/Magos/Characters/flame/` holds

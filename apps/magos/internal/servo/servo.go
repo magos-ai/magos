@@ -159,6 +159,12 @@ func Run(ctx context.Context, cfg Config) error {
 // says: an old harness can write into its tree until it stops. The Servo
 // closes servo.db at the end of run.
 func newServo(cfg Config) (*servo, error) {
+	// A harness starts the tools of its agent in another folder.
+	sock, err := filepath.Abs(cfg.Core)
+	if err != nil {
+		return nil, fmt.Errorf("find the socket %s: %w", cfg.Core, err)
+	}
+	cfg.Core = sock
 	id, err := readID(filepath.Join(cfg.Dir, "id"))
 	if err != nil {
 		return nil, err

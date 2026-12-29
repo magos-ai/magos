@@ -115,7 +115,10 @@ final class SessionStore {
     last = entry.seq
     talk.take(entry)
     note(entry)
-    if case .ended(let body) = entry.body, body.outcome == .done {
+    // A finish ends each step of the task too.
+    if case .ended(let body) = entry.body, body.outcome == .done,
+      !overview.sessions.contains(where: { $0.id == entry.session && $0.isStep })
+    {
       finished.send(entry)
     }
     if let servo = entry.servo {

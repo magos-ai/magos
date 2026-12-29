@@ -8,8 +8,8 @@ struct TalkPane: View {
   /// Why the core gave no talk.
   let refusal: String?
   let works: Bool
-  /// Who writes the messages to the session.
-  var author = "You"
+  /// True for a step: its messages are texts of its agent.
+  var fromAgent = false
   /// The steps of the task, for the talk of its agent.
   var steps: [Session] = []
   var stepTalks: [UUID: Talk] = [:]
@@ -18,9 +18,11 @@ struct TalkPane: View {
     ZStack {
       if let talk {
         ScrollView {
-          TalkRows(talk: talk, works: works, author: author, steps: steps, stepTalks: stepTalks)
-            .padding(.vertical, 20)
-            .talkColumn()
+          TalkRows(
+            talk: talk, works: works, fromAgent: fromAgent, steps: steps, stepTalks: stepTalks
+          )
+          .padding(.vertical, 20)
+          .talkColumn()
         }
         .defaultScrollAnchor(.bottom)
         // A short talk starts at the top.
@@ -39,7 +41,7 @@ struct TalkPane: View {
 private struct TalkRows: View {
   let talk: Talk
   let works: Bool
-  let author: String
+  let fromAgent: Bool
   let steps: [Session]
   let stepTalks: [UUID: Talk]
 
@@ -52,7 +54,7 @@ private struct TalkRows: View {
             StepRow(session: step, talk: stepTalks[id])
           }
         } else {
-          TalkRow(row: row.body, live: row.id == live, author: author)
+          TalkRow(row: row.body, live: row.id == live, fromAgent: fromAgent)
         }
       }
       if works, live == nil {
@@ -67,19 +69,20 @@ private struct TalkRow: View {
   let row: Talk.Body
   /// The calls that the agent makes now.
   let live: Bool
-  let author: String
+  let fromAgent: Bool
 
   var body: some View {
     switch row {
     case .mine(let text):
-      Text(text)
-        .textSelection(.enabled)
-        .padding(.vertical, 8)
-        .padding(.horizontal, 14)
-        .background(.fill.secondary, in: .rect(cornerRadius: 14))
-        .frame(maxWidth: 460, alignment: .trailing)
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .accessibilityLabel("\(author): \(text)")
+      Group {
+        if fromAgent { MarkdownBody(text) } else { Text(text).textSelection(.enabled) }
+      }
+      .padding(.vertical, 8)
+      .padding(.horizontal, 14)
+      .background(.fill.secondary, in: .rect(cornerRadius: 14))
+      .frame(maxWidth: 460, alignment: .trailing)
+      .frame(maxWidth: .infinity, alignment: .trailing)
+      .accessibilityLabel("\(fromAgent ? "The agent" : "You"): \(text)")
     case .text(let text):
       MarkdownBody(text)
     case .actions(let actions):

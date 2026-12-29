@@ -6,6 +6,8 @@ import SwiftUI
 struct TaskPage: View {
   let task: TaskSummary
   let store: SessionStore
+  /// False under the page of a step.
+  let onTop: Bool
   @Binding var draft: String
   @State private var height: CGFloat = 0
   @Environment(\.appearsActive) private var active
@@ -49,7 +51,7 @@ struct TaskPage: View {
 
   /// True while the person looks at a reply that is not marked as seen.
   private var showsNewReply: Bool {
-    active && store.talk.task == task.id && store.talk.talk != nil && task.replied
+    active && onTop && store.talk.task == task.id && store.talk.talk != nil && task.replied
       && store.asks(task)
   }
 }

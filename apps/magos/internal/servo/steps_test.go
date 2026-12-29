@@ -2,6 +2,7 @@ package servo
 
 import (
 	json "encoding/json/v2"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -141,4 +142,15 @@ func TestServo_forward_messageOfAStepWakesNoPausedRun(t *testing.T) {
 		x.p.bodies(3, x.sid, startedOf[harness], protocol.AgentText{Text: "echo: " + sentWhilePausedWords + "\n\nThe step ended."},
 			protocol.TurnEnded{})
 	})
+}
+
+// Claude Code starts the tools in the folder of the task, not in that of the
+// Servo.
+func TestNewServo_theToolsGetAFullPathOfTheCore(t *testing.T) {
+	t.Chdir(t.TempDir())
+	s, err := newServo(Config{Dir: t.TempDir(), Core: "core/magos.sock"})
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, s.store.Close()) })
+	assert.True(t, filepath.IsAbs(s.cfg.Core), s.cfg.Core)
+	assert.Equal(t, "magos.sock", filepath.Base(s.cfg.Core))
 }

@@ -43,6 +43,7 @@
 - 2026-12-18 #94: Decision, *The scope of a dispatch*. Was: "the live items of the project, then those of its workspace that the project does not repeat,".
 - 2026-12-18 #94: Decision, *Connectors are data*. Was: "or with an address that is not `https://` or has no `{path}`."
 - 2026-12-25 #151: Decision, *The scope of a dispatch*. Was: "The Go fold and the Swift fold read the workspace and the agent into the session (ADR 0008)."
+- 2026-12-29 #41: Decision, *The runs and the tasks*. Was: "*The runs and the threads.* A run is a session of the log, and in M1 a thread is one session.", and "a thread of several sessions comes with #41."
 
 ## Context
 
@@ -167,10 +168,10 @@ threads in the log.
   workspace, which wears the crown in the workspace's colour.
   `addProject` checks the two as `addWorkspace` checks its colour and
   glyph, and the core keeps no list of them either.
-- **The runs and the threads.** A run is a session of the log, and in
-  M1 a thread is one session. So they get no tables of their own. The
-  harness session id of a run is in `servo.db` of its Servo, not in the
-  core (ADR 0018), and a thread of several sessions comes with #41.
+- **The runs and the tasks.** A run is a session of the log, and a task is
+  the sessions that share its id (ADR 0019). So they get no tables of their
+  own. The harness session id of a run is in `servo.db` of its Servo, not in
+  the core (ADR 0018).
 - **The commands.** A client sends `addWorkspace`, `addProject`,
   `addGrant`, `removeGrant` and `changeGrant`, which sets the hint of a
   grant (#37), each with an id that the client makes,

@@ -184,9 +184,13 @@ type mcpOpts struct {
 func runMCP(args []string, stderr io.Writer) int {
 	var opts mcpOpts
 	rest, err := goflags.NewParser(&opts, goflags.None).ParseArgs(args)
-	session, idErr := uuid.Parse(opts.Session)
-	if err != nil || idErr != nil || len(rest) > 0 || opts.Core == "" {
+	if err != nil || len(rest) > 0 || opts.Core == "" {
 		fmt.Fprint(stderr, "\"magos mcp\" needs --core <socket> and --session <id>, and takes no more.\nRun \"magos help\" for the flags.\n")
+		return 2
+	}
+	session, err := uuid.Parse(opts.Session)
+	if err != nil {
+		fmt.Fprintf(stderr, "--session is %q, which is no id of a session.\nGive the id that Magos gave the session.\n", opts.Session)
 		return 2
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

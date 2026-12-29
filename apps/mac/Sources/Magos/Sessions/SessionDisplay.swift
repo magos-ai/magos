@@ -32,17 +32,23 @@ func stateTitle(_ task: TaskSummary) -> String {
   if task.state == .status(.working), let step = task.steps.last(where: \.works)?.step {
     return "\(step) · \(words)"
   }
-  return words.prefix(1).uppercased() + words.dropFirst()
+  return capitalized(words)
+}
+
+/// The words with a capital first letter.
+func capitalized(_ words: String) -> String {
+  words.prefix(1).uppercased() + words.dropFirst()
 }
 
 /// What a task does now or how it went, in the words after its state: the
 /// question that waits for the person, else the last action of the step that
-/// works; for a closed one, its steps when it had several, and the time from
+/// works; for a closed one, the steps that its agent started, and the time from
 /// its start to its end.
 func detailWords(_ task: TaskSummary) -> String? {
   if let end = task.endedAt {
-    let time = spanWords(end - task.steps[0].startedAt, width: .wide)
-    return (task.steps.count > 1 ? "\(task.steps.count) steps · " : "") + "took \(time)"
+    let time = spanWords(end - task.agent.startedAt, width: .wide)
+    let started = task.steps.count - 1
+    return (started > 0 ? "\(started) step\(started == 1 ? "" : "s") · " : "") + "took \(time)"
   }
   switch task.state {
   case .status(.waiting):

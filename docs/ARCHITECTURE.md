@@ -159,7 +159,7 @@ and in the centre (ADR 0013).
     sends: `Talk.swift` folds the entries of a task into rows and imports
     nothing of the app, `TalkStore.swift` reads those of the open page and
     follows them live, `TaskPage.swift` draws the page with its rows
-    (`TalkRows.swift`), the line of a step in them (`StepRow.swift`), the
+    (`TalkPane.swift`), the line of a step in them (`StepRow.swift`), the
     page of a step (`StepPage.swift`), its field (`TaskField.swift`) and the open question
     (`QuestionCard.swift`), and `StartField.swift` is the field of the chat,
     with the place of a new task (`StartPlace.swift`).

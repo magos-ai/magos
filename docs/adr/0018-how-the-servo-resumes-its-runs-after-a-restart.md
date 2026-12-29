@@ -26,6 +26,7 @@
   is dropped.
 - 2026-12-29 #41: Decision, *A resume*. Was: "Before the restart the person sent these messages.", as a step sends them too (ADR 0022).
 - 2026-12-29 #41: Consequences, *Known limits*. Was: "A text that the person sent can reach the resumed session twice".
+- 2026-12-29 #41: Decision, *A resume*. Was: "the same `approvalPolicy`, `sandbox` and `developerInstructions` as `thread/start`", and "A `continue` or a send resumes it in the same way".
 
 ## Context
 
@@ -282,8 +283,8 @@ Servo.
     trees of its skills and plugins (ADR 0017). A folder that is gone
     ends the session as failed. Claude Code gets `--resume <harness id>`
     in place of `--session-id`. Codex gets `thread/resume` with the
-    thread id, the same `approvalPolicy`, `sandbox` and
-    `developerInstructions` as `thread/start`, and
+    thread id, the same `approvalPolicy`, `sandbox`,
+    `developerInstructions` and model as `thread/start`, and
     `excludeTurns: true`. The script goes on from its next step, and
     after a turn step at any text that the run keeps.
   - The first message of a resume is a user message. It starts with the
@@ -303,7 +304,7 @@ Servo.
     that Codex gets.
   - A resume that the harness refuses ends the session as failed.
   - A paused run does not resume at a start of the Servo. A `continue`
-    or a send resumes it in the same way, once its last harness is gone,
+    or a send of the person resumes it in the same way, once its last harness is gone,
     and with two differences: the text of a cut turn says that the
     person paused the session, and the resume does not count for the
     limit of 3 (ADR 0019, `pause.go`).

@@ -258,6 +258,34 @@ extension FieldsInWindows {
     #expect(stand.store.talk.picks[task.id]?.question.id == question.id)
   }
 
+  /// The agent asks while the person answers its step: the question that shows
+  /// stays, with what they picked and wrote.
+  @Test func theQuestionThatShowsStays() async throws {
+    let question = choice("Keep", "Drop")
+    let task = sampleTask(.working)
+    let stand = Stand(task)
+    stand.step = sampleStep(of: task, .waiting, questions: [question])
+    stand.show()
+    let window = window(of: stand.view, height: 300)
+    defer { window.close() }
+    await pastTheFirstSecond(stand.view)
+    stand.draft = "Only the tests"
+    stand.session.status = .waiting
+    stand.session.questions = [choice("Yes")]
+    stand.show()
+    #expect(await wait(stand.view) { stand.store.openQuestionCount == 2 })
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(stand.store.talk.picks[task.id]?.question.id == question.id)
+    try press("\r", 36, in: window)
+    #expect(await wait(stand.view) { stand.core.sent.count == 1 })
+    guard case .answer(let sent)? = stand.core.sent.first else {
+      Issue.record("sent \(stand.core.sent)")
+      return
+    }
+    #expect(sent.question == question.id)
+    #expect(sent.text == "Only the tests")
+  }
+
   /// Nobody reads a message to an agent that ended, but its step can be
   /// paused.
   @Test func theFieldOfAnEndedAgentIsOnlyAButton() async throws {

@@ -58,11 +58,9 @@ struct StepTime<Content: View>: View {
   }
 }
 
-/// The name of a step on one line. The agent gives it, so it can have more.
+/// The name that the agent gave a step.
 func stepName(_ session: Session) -> String {
-  let line = session.step?.split(whereSeparator: \.isNewline).lazy
-    .map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
-  return line ?? displayTitle(session)
+  session.step ?? displayTitle(session)
 }
 
 /// The harness of a step and, once the harness gave it, its model.
@@ -70,17 +68,12 @@ func stepTool(_ session: Session) -> String {
   [session.harness.capitalized, session.model].compactMap(\.self).joined(separator: " · ")
 }
 
-/// The state of a step, as "Working".
+/// The state of a step, as "Working". At rest it replied to its agent, and a
+/// question is for the person.
 func stepState(_ session: Session) -> String {
-  if session.paused == true, !hasEnded(session.status) { return "Paused" }
-  switch session.status {
-  case .starting, .working: return "Working"
-  case .waiting: return session.questions.isEmpty ? "Replied" : "Waiting for you"
-  case .done: return "Done"
-  case .failed: return "Failed"
-  case .cancelled: return "Cancelled"
-  case .lost: return "Lost"
-  }
+  if session.paused == true, !hasEnded(session.status) { return capitalized(stateWords(.paused)) }
+  if session.waits, session.questions.isEmpty { return "Replied" }
+  return capitalized(stateWords(session.status))
 }
 
 /// How long the turn of a step runs, in minutes from the first one on, or how

@@ -163,8 +163,8 @@ func askCodex(ctx context.Context, dir string, env []string) (jsontext.Value, er
 	)
 	err = converse(ctx, command{dir, append([]string{"codex"}, codexArgs...), env}, string(bytes.TrimSpace(first)),
 		func(w io.Writer, line []byte) bool {
-			var l rpcLine
-			if json.Unmarshal(line, &l, lenient) != nil || l.Method != "" {
+			l, notRPC := parseRPC(line)
+			if notRPC != nil || l.Method != "" {
 				return false // another line, as a notification
 			}
 			method, _ := rpc.response(l)

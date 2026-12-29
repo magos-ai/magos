@@ -437,6 +437,7 @@ func TestCallsWithoutARole(t *testing.T) {
 	const serveText = "\"magos serve\" takes only --data <folder> and --log.\nRun \"magos help\" for the flags.\n"
 	const servoText = "\"magos servo\" takes only --data <folder>, --core <socket> and --log.\nRun \"magos help\" for the flags.\n"
 	const mcpText = "\"magos mcp\" needs --core <socket> and --session <id>, and takes no more.\nRun \"magos help\" for the flags.\n"
+	const noID = "--session is \"nope\", which is no id of a session.\nGive the id that Magos gave the session.\n"
 	const id = "01890a5d-ac96-774b-bcce-b302099a8057"
 	for _, tc := range []struct {
 		args           []string
@@ -456,7 +457,7 @@ func TestCallsWithoutARole(t *testing.T) {
 		{[]string{"mcp"}, 2, "", mcpText},
 		{[]string{"mcp", "--core", "x"}, 2, "", mcpText},
 		{[]string{"mcp", "--session", id}, 2, "", mcpText},
-		{[]string{"mcp", "--core", "x", "--session", "nope"}, 2, "", mcpText},
+		{[]string{"mcp", "--core", "x", "--session", "nope"}, 2, "", noID},
 		{[]string{"mcp", "--core", "x", "--session", id, "extra"}, 2, "", mcpText},
 		{[]string{"help"}, 0, wantUsage, ""},
 		{[]string{"-h"}, 0, wantUsage, ""},

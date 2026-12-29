@@ -11,6 +11,7 @@
 - 2026-12-06 #104: Decision. Was: "and its workspace, which both folds take from `Dispatched.workspace`", and "for the workspaces of ADR 0009 in `Welcome.workspaces`."
 - 2026-12-18 #94: Decision. Was: "the address of the web page of a path, and `list` when the core can fetch the paths of one".
 - 2026-12-25 #151: Decision. Was: no field of a task, and no `Welcome.settings`.
+- 2026-12-29 #41: Decision, the title of a session. Was: "its title, the first line of the prompt, cut at 100 scalars;".
 
 ## Context
 
@@ -81,7 +82,8 @@ ADR 0003: a client that does not ask gets what ADR 0003 says.
 - The core folds in place, with a map from a session to its place
   (`protocol.Folder`), and copies the overview only for a welcome.
 - A `Session` carries what the list shows: its title, the first line
-  of the prompt, cut at 100 scalars; the model; the time of its start
+  of the prompt, cut at 100 scalars, until `TaskNamed` gives the task a
+  name (ADR 0022); the model; the time of its start
   and of its end, and its workspace and its agent, which both folds
   take from `Dispatched.workspace` and `Dispatched.agent` (a session of
   a dispatch with none has none). Its task, the name of its step, its

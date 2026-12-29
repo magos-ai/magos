@@ -22,6 +22,7 @@
 - 2026-12-29 #41: Decision, *`hello` and `welcome`*. One item added: the role `session`.
 - 2026-12-29 #41: Decision, *The log and the cursors*. Was: "and for a pause `taskPaused`, `taskContinued`, `paused` and `continued` (ADR 0019)."
 - 2026-12-29 #41: Decision, *The command ids and their outcomes*. Two sentences added: the commands of a session, and `unavailable` for its dispatch.
+- 2026-12-29 #41: Decision, *The forwards*. Was: no word on a command that goes to no Servo.
 
 ## Context
 
@@ -178,7 +179,7 @@ v1.
   a fetch with the same id runs again.
 - **The forwards.** The core forwards each command that it stored to
   the Servo of its session: `start`, `send`, `reply` or `stop`, with
-  the id of the command. A pause of a task gives one `pause` for each of
+  the id of the command. The name of a task goes to no Servo. A pause of a task gives one `pause` for each of
   its steps that has not ended, and its end one `continue`, each with an
   id that the core makes. The Servo sends `taken` with that id, and
   skips an id that its process has seen. A `start` goes once, right

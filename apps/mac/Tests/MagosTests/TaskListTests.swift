@@ -199,7 +199,10 @@ private func list(_ tasks: [TaskSummary], keepDays: Int = 7) -> TaskList {
   #expect(detailWords(taskSummaries([short])[0]) == "took 1 second", "not 0 seconds")
   var review = task(.failed, started: 2 * hour, ended: 50 * hour).steps[0]
   review.task = spec.id
-  #expect(detailWords(taskSummaries([spec, review])[0]) == "2 steps · took 2 days")
+  #expect(detailWords(taskSummaries([spec, review])[0]) == "1 step · took 2 days")
+  var tests = task(.done, started: hour, ended: 2 * hour).steps[0]
+  tests.task = spec.id
+  #expect(detailWords(taskSummaries([spec, tests, review])[0]) == "2 steps · took 2 days")
 }
 
 @Test func theWordsOfATimeAreEnglishOnEachMac() {

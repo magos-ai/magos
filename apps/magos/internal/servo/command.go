@@ -87,47 +87,36 @@ func converse(ctx context.Context, c command, first string, answer func(w io.Wri
 	if err != nil {
 		return fmt.Errorf("run %s: %w", c.argv[0], err)
 	}
-	done := false
-	cmd.Stdout = &stdoutLines{each: func(line []byte) {
-		if done {
-			return
-		}
-		if done = answer(stdin, line); done {
-			cancel()
-		}
-	}}
+	// The writer of the pipe is no file, so cmd.WaitDelay ends the wait for a
+	// child that holds stdout open.
+	lines, stdout := io.Pipe()
+	cmd.Stdout = stdout
 	if err = cmd.Start(); err != nil {
 		return fmt.Errorf("run %s: %w", c.argv[0], err)
 	}
+	answered := make(chan bool, 1)
+	go func() {
+		done := false
+		// A pipe in memory gives no error of its own.
+		_ = readLines(lines, c.argv[0], func(line []byte) {
+			if done = done || answer(stdin, line); done {
+				cancel()
+			}
+		})
+		answered <- done
+	}()
 	// A command that ended reads nothing, and its Wait says so.
 	_, _ = io.WriteString(stdin, first+"\n")
 	err = cmd.Wait()
 	endChildren(cmd, c.argv[0])
+	_ = stdout.Close() // the end of the lines; it gives no error
 	switch {
-	case done:
+	case <-answered:
 		return nil
 	case err != nil:
 		return fmt.Errorf("run %s: %w", c.argv[0], err)
 	}
 	return fmt.Errorf("%s ended with no answer", c.argv[0])
-}
-
-// stdoutLines gives each whole line that is written to it, with no \n, to each.
-type stdoutLines struct {
-	rest []byte
-	each func(line []byte)
-}
-
-func (w *stdoutLines) Write(p []byte) (int, error) {
-	w.rest = append(w.rest, p...)
-	for {
-		line, rest, ok := bytes.Cut(w.rest, []byte("\n"))
-		if !ok {
-			return len(p), nil
-		}
-		w.each(line)
-		w.rest = rest
-	}
 }
 
 // firstLine gives the first line of b that is not empty, trimmed.

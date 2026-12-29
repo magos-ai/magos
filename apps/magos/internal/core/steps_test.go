@@ -161,6 +161,21 @@ func TestSession_namesItsTask(t *testing.T) {
 }
 
 // A session gets its results and no entry, also while the log grows.
+// A name stands in one line of a menu, a notification and a row.
+func TestSession_namesAreOneLine(t *testing.T) {
+	sock, _ := runCore(t, Config{Dir: shortDir(t)})
+	_, _, task := dispatchOne(t, sock)
+	a := agent(t, sock, task)
+	require.Equal(t, "done", show(a.do(protocol.NameTask{ID: uuid.NewV7(), Task: task, Name: " #41 Steps\r\non another\tharness\n"})))
+	d := brief("[]")
+	d.Step = new("Review\nthe diff")
+	require.Equal(t, protocol.OutcomeDone, a.do(d).Outcome)
+	_, w := overviewClient(t, sock, nil)
+	require.Len(t, w.Overview.Sessions, 2)
+	assert.Equal(t, "#41 Steps on another harness", w.Overview.Sessions[0].Title)
+	assert.Equal(t, new("Review the diff"), w.Overview.Sessions[1].Step)
+}
+
 func TestSession_getsNoEntries(t *testing.T) {
 	sock, _ := runCore(t, Config{Dir: shortDir(t)})
 	c, _, task := dispatchOne(t, sock)

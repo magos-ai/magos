@@ -13,7 +13,7 @@ struct StepPage: View {
     VStack(spacing: 0) {
       TalkPane(
         talk: talk, refusal: isOpen ? store.talk.refusal : nil, works: session.works,
-        author: "The agent")
+        fromAgent: true)
       HStack(spacing: 8) {
         Text(stepState(session)).fontWeight(.semibold)
           .foregroundStyle(stepInk(session) ?? AnyShapeStyle(.primary))

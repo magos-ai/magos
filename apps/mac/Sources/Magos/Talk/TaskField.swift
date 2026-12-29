@@ -17,7 +17,7 @@ struct TaskField: View {
   @State private var refusal: String?
 
   var body: some View {
-    let questions = task.openQuestions
+    let questions = questions
     VStack(alignment: .leading, spacing: 8) {
       if questions.isEmpty, hasEnded(task.agent.status) {
         end.frame(maxWidth: .infinity, alignment: .trailing).padding(7)
@@ -42,6 +42,14 @@ struct TaskField: View {
       refusal = nil
     }
     .onChange(of: picks) { store.talk.picks[task.id] = picks }
+  }
+
+  /// The open questions, first the one that shows: a new one of the agent takes
+  /// no place of one that the person answers.
+  private var questions: [Question] {
+    let shown = (picks ?? store.talk.picks[task.id])?.question.id
+    let open = task.openQuestions
+    return open.filter { $0.id == shown } + open.filter { $0.id != shown }
   }
 
   /// The field, and the first of the open questions over it.
@@ -133,7 +141,7 @@ struct TaskField: View {
     {
     case .send: sent = store.say(text, to: task)
     case .answer:
-      guard let picks, picks.question.id == task.openQuestions.first?.id,
+      guard let picks, task.openQuestions.contains(where: { $0.id == picks.question.id }),
         !byKey || picks.takesKeys(at: .now), let answer = picks.answer(text)
       else { return }
       takesText = picks.takesText
