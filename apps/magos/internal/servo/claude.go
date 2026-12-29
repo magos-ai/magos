@@ -213,9 +213,13 @@ func (c *claudeHarness) inbox(r *harnessRun, msgs []protocol.Message) {
 				continue
 			}
 			if call.answer(m) {
-				r.write(call.response())
-				r.wrote(call.ids...)
 				delete(c.calls, key)
+				if call.requestID == "" {
+					r.write(userLine(c.withOpenQuestion(answerText(call.questionCall))))
+				} else {
+					r.write(call.response())
+				}
+				r.wrote(call.ids...)
 			}
 		}
 	}

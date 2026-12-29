@@ -46,16 +46,17 @@ func (l coreLink) do(ctx context.Context, id uuid.UUID, m protocol.Message) (pro
 	}
 	ctx, cancel := context.WithTimeout(ctx, l.limit)
 	defer cancel()
-	var last error
+	last := errors.New("the core does not answer")
 	for {
 		r, err := l.try(ctx, id, m)
 		var stop stopError
 		switch {
 		case errors.As(err, &stop):
 			return r, stop.error
+		case errors.Is(err, errNoAnswer):
+			last = err
 		case err != nil:
-			// The core is away, or it went before its result.
-			last = errNoAnswer
+			// The core is away.
 		case r.Outcome == protocol.OutcomeDone || r.Outcome == protocol.OutcomeAlreadyDone:
 			return r, nil
 		case r.Outcome == protocol.OutcomeUnavailable:
@@ -100,8 +101,12 @@ func (l coreLink) try(ctx context.Context, id uuid.UUID, m protocol.Message) (pr
 	if err != nil {
 		return none, fmt.Errorf("greet the core: %w", err)
 	}
+	sent := false
 	for {
 		got, err := r.Read()
+		if err != nil && sent {
+			return none, errNoAnswer
+		}
 		if err != nil {
 			return none, fmt.Errorf("read the core: %w", err)
 		}
@@ -112,6 +117,7 @@ func (l coreLink) try(ctx context.Context, id uuid.UUID, m protocol.Message) (pr
 			if err := w.Write(m); err != nil {
 				return none, fmt.Errorf("send the command: %w", err)
 			}
+			sent = true
 		case protocol.CommandResult:
 			if got.ID == id {
 				return got, nil
