@@ -16,9 +16,9 @@ const (
 	// turn.
 	cutTurnText = "Magos restarted this session, and your last turn was cut. Before you do a step again, check what you " +
 		"already did, such as a commit, a push, a pull request or a comment. Then go on with the task."
-	// sentText comes before the texts of the person in the first message of a
-	// resume.
-	sentText = "Before the restart the person sent these messages. Some of them can be in your history already:"
+	// sentText comes before the texts of the person and of the steps in the first
+	// message of a resume.
+	sentText = "Before the restart these messages came for you. Some of them can be in your history already:"
 	// crashLoopText ends a run at its maxQuickResumes-th quick resume of a cut
 	// turn.
 	crashLoopText = "Magos restarted this session 3 times within a minute each, and stopped it"

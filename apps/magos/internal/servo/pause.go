@@ -10,9 +10,9 @@ const (
 	// pausedTurnText starts the first message after a pause that cut a turn.
 	pausedTurnText = "The person paused this session, and your last turn was cut. Files can have changed since then. Before you " +
 		"do a step again, check what you already did, such as a commit, a push, a pull request or a comment. Then go on with the task."
-	// sentWhilePausedText comes before the texts of the person in the first
-	// message after a pause.
-	sentWhilePausedText = "The person sent these messages. Some of them can be in your history already:"
+	// sentWhilePausedText comes before the texts of the person and of the steps
+	// in the first message after a pause.
+	sentWhilePausedText = "These messages came for you. Some of them can be in your history already:"
 )
 
 // errPaused is the cause that ends the context of a session at a pause. Its

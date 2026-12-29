@@ -35,12 +35,21 @@ type claudeHarness struct {
 	plugins []string
 	// hid is the session of Claude Code that command gave.
 	hid string
+	// start is the start of the session.
+	start protocol.Start
+	// self is the path of this program, and core the socket of the core: the
+	// agent of a task gets its tools from them.
+	self, core string
+	// begun is true once an init line came.
+	begun bool
 }
 
 // command gives claude with claudeArgs, the settings that turn off the
 // plugins that the checkout in dir turns on, a --plugin-dir for each plugin
 // of items, and one --add-dir for a folder with a link to each skill of
-// items, as .claude/skills/<name>. The session of Claude Code is hid: a start
+// items, as .claude/skills/<name>. The agent of a task gets the MCP server with
+// the tools of Magos too, and a step cannot ask the person: its question goes to
+// the agent. The session of Claude Code is hid: a start
 // makes it with --session-id, and a resume reads it again with --resume.
 func (c *claudeHarness) command(dir string, items sessionItems, hid string, re *resumption) ([]string, error) {
 	argv := append(append([]string{"claude"}, claudeArgs...), "--settings", claudeSettings(checkoutPlugins(dir)))
@@ -63,6 +72,13 @@ func (c *claudeHarness) command(dir string, items sessionItems, hid string, re *
 	}
 	if linked {
 		argv = append(argv, "--add-dir", skills)
+	}
+	argv = append(argv, modelArgs(c.start)...)
+	switch {
+	case leads(c.start):
+		argv = append(argv, "--mcp-config", toolsConfig(c.self, c.core, c.start.Session))
+	case isStep(c.start):
+		argv = append(argv, "--disallowedTools=AskUserQuestion")
 	}
 	c.hid = hid
 	if re != nil {
@@ -102,6 +118,7 @@ func (c *claudeHarness) line(r *harnessRun, b []byte) bool {
 			r.emit(failed(why))
 			return false
 		}
+		c.checkTools(l)
 		// Claude Code has its session from its first init.
 		r.own(c.hid)
 	}
@@ -218,6 +235,57 @@ func claudeSettings(off map[string]bool) string {
 	// valid strings always marshals.
 	b, _ := json.Marshal(settings, json.Deterministic(true))
 	return string(b)
+}
+
+// modelArgs gives the model and the effort that the start m names. The = keeps
+// each one a value: a name that starts with a dash is no flag.
+func modelArgs(m protocol.Start) []string {
+	var args []string
+	if m.Model != nil && *m.Model != "" {
+		args = append(args, "--model="+*m.Model)
+	}
+	if m.Effort != nil && *m.Effort != "" {
+		args = append(args, "--effort="+*m.Effort)
+	}
+	return args
+}
+
+// toolsConfig gives the --mcp-config of the agent sid: the server with the
+// tools of Magos, which this program, self, runs. alwaysLoad gives the agent
+// its tools at the start, and not only after a search for them.
+func toolsConfig(self, core string, sid uuid.UUID) string {
+	type server struct {
+		Type       string   `json:"type"`
+		Command    string   `json:"command"`
+		Args       []string `json:"args"`
+		AlwaysLoad bool     `json:"alwaysLoad"`
+	}
+	config := struct {
+		Servers map[string]server `json:"mcpServers"`
+	}{map[string]server{toolsServer: {
+		Type: "stdio", Command: self, Args: []string{"mcp", "--core", core, "--session", sid.String()}, AlwaysLoad: true,
+	}}}
+	b, _ := json.Marshal(config) // Paths and ids always marshal.
+	return string(b)
+}
+
+// toolsServer is the name of the MCP server with the tools of Magos.
+const toolsServer = "magos"
+
+// checkTools logs when the first init line l of the agent of a task shows no
+// tools of Magos. The agent works on without them.
+func (c *claudeHarness) checkTools(l claudeLine) {
+	first := !c.begun
+	c.begun = true
+	if !first || !leads(c.start) {
+		return
+	}
+	for _, srv := range l.MCPServers {
+		if srv.Name == toolsServer && srv.Status == "connected" {
+			return
+		}
+	}
+	log.Printf("[WARN] session %v: Claude Code did not start the tools of Magos: the agent works with none", c.start.Session)
 }
 
 // checkoutPlugins gives each plugin that .claude/settings.json of the

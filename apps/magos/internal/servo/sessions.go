@@ -74,7 +74,8 @@ func (s *servo) launch(ctx context.Context, ses *session, f func(context.Context
 // Once the taken is stored, it hands the forward on: a start runs the harness
 // of its session in a goroutine, a stop stops the session, a pause ends its
 // harness, and a send or a reply goes to the session. A paused run goes on at
-// a continue, a send or a stop, and keeps a reply until then. The goroutine
+// a continue, a send of the person or a stop, and keeps a reply and the message of
+// a step until then. The goroutine
 // that reads calls forward, so forward never waits for a session.
 func (s *servo) forward(ctx context.Context, m protocol.Message) {
 	kind, id, sid := idsOf(m)
@@ -157,7 +158,8 @@ func (s *servo) hand(ctx context.Context, ses *session, m protocol.Message) {
 	woken := false
 	switch m := m.(type) {
 	case protocol.Send:
-		woken = ses.wake()
+		// A message of a step wakes nobody: the pause of the person holds.
+		woken = m.Step == nil && ses.wake()
 		f = fact{Kind: kindText, ID: m.ID, Text: m.Text}
 	case protocol.Reply:
 		f = fact{Kind: kindReply, Reply: &m}
@@ -278,7 +280,7 @@ func (s *servo) runHarness(ctx context.Context, ses *session, m protocol.Start, 
 	sid := m.Session
 	switch {
 	case m.Harness == "claude":
-		s.runProcess(ctx, ses, &claudeHarness{calls: map[string]*askCall{}}, re)
+		s.runProcess(ctx, ses, &claudeHarness{calls: map[string]*askCall{}, start: m, self: s.self, core: s.cfg.Core}, re)
 		return
 	case m.Harness == "codex":
 		s.runProcess(ctx, ses, newCodexHarness(), re)
@@ -314,6 +316,14 @@ func (s *servo) stopped(ctx context.Context, sid uuid.UUID) bool {
 func newRun(m protocol.Start) run {
 	return run{start: m, hid: startHid(m, m.Session)}
 }
+
+// leads reports whether m starts the agent of a task: its first session, which
+// gives the task its id.
+func leads(m protocol.Start) bool { return m.Task != nil && *m.Task == m.Session }
+
+// isStep reports whether m starts a step that the agent of its task gives. A
+// start of an older core names no task, and is neither.
+func isStep(m protocol.Start) bool { return m.Task != nil && *m.Task != m.Session }
 
 // failed is the end of a session that failed, with why.
 func failed(why string) protocol.Ended {

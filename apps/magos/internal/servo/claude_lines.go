@@ -29,6 +29,7 @@ type claudeLine struct {
 	} `json:"plugins"`
 	MCPServers []struct {
 		Name   string `json:"name"`
+		Status string `json:"status"` // connected for a server that runs
 		Source string `json:"source"` // claudeai for a connector of the claude.ai account
 	} `json:"mcp_servers"`
 	RequestID string `json:"request_id"`
