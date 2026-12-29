@@ -19,8 +19,9 @@ const MaxMessageBytes = 16777216
 type Role string
 
 const (
-	RoleServo Role = "servo"
-	RoleApp   Role = "app"
+	RoleServo   Role = "servo"
+	RoleApp     Role = "app"
+	RoleSession Role = "session"
 )
 
 type Outcome string
@@ -63,6 +64,7 @@ type Hello struct {
 	Overview   *bool       `json:"overview,omitzero"`
 	Extensions *[]string   `json:"extensions,omitzero"`
 	Tasks      *bool       `json:"tasks,omitzero"`
+	Session    *uuid.UUID  `json:"session,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Hello that misses a field that is not
@@ -246,6 +248,8 @@ type Dispatch struct {
 	Connector  *string    `json:"connector,omitzero"`
 	Task       *uuid.UUID `json:"task,omitzero"`
 	Step       *string    `json:"step,omitzero"`
+	Model      *string    `json:"model,omitzero"`
+	Effort     *string    `json:"effort,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Dispatch that misses a field that is not
@@ -271,9 +275,10 @@ func (v Dispatch) MarshalJSONTo(enc *jsontext.Encoder) error {
 }
 
 type Send struct {
-	ID      uuid.UUID `json:"id"`
-	Session uuid.UUID `json:"session"`
-	Text    string    `json:"text"`
+	ID      uuid.UUID  `json:"id"`
+	Session uuid.UUID  `json:"session"`
+	Text    string     `json:"text"`
+	Step    *uuid.UUID `json:"step,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Send that misses a field that is not
@@ -568,6 +573,8 @@ type Start struct {
 	Clone      *string      `json:"clone,omitzero"`
 	Extensions *[]Extension `json:"extensions,omitzero"`
 	Task       *uuid.UUID   `json:"task,omitzero"`
+	Model      *string      `json:"model,omitzero"`
+	Effort     *string      `json:"effort,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Start that misses a field that is not
@@ -963,6 +970,8 @@ type Dispatched struct {
 	Extensions *[]Extension `json:"extensions,omitzero"`
 	Task       *uuid.UUID   `json:"task,omitzero"`
 	Step       *string      `json:"step,omitzero"`
+	Model      *string      `json:"model,omitzero"`
+	Effort     *string      `json:"effort,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Dispatched that misses a field that is not
@@ -988,8 +997,9 @@ func (v Dispatched) MarshalJSONTo(enc *jsontext.Encoder) error {
 }
 
 type Sent struct {
-	Command uuid.UUID `json:"command"`
-	Text    string    `json:"text"`
+	Command uuid.UUID  `json:"command"`
+	Text    string     `json:"text"`
+	Step    *uuid.UUID `json:"step,omitzero"`
 }
 
 // UnmarshalJSONFrom refuses a Sent that misses a field that is not
@@ -1934,6 +1944,61 @@ func (v Continued) MarshalJSONTo(enc *jsontext.Encoder) error {
 	}{"continued", plain(v)})
 }
 
+type NameTask struct {
+	ID   uuid.UUID `json:"id"`
+	Task uuid.UUID `json:"task"`
+	Name string    `json:"name"`
+}
+
+// UnmarshalJSONFrom refuses a NameTask that misses a field that is not
+// optional, or gives it as null.
+func (v *NameTask) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "NameTask", "id", "task", "name")
+	if err != nil {
+		return err
+	}
+	type plain NameTask
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+func (NameTask) isMessage() {}
+
+// MarshalJSONTo writes the tag of NameTask first, and then its fields.
+func (v NameTask) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain NameTask
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"t"`
+		V   plain  `json:",embed"`
+	}{"nameTask", plain(v)})
+}
+
+type TaskNamed struct {
+	Command uuid.UUID `json:"command"`
+	Name    string    `json:"name"`
+}
+
+// UnmarshalJSONFrom refuses a TaskNamed that misses a field that is not
+// optional, or gives it as null.
+func (v *TaskNamed) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	val, err := readObject(dec, "TaskNamed", "command", "name")
+	if err != nil {
+		return err
+	}
+	type plain TaskNamed
+	return json.Unmarshal(val, (*plain)(v), options)
+}
+
+func (TaskNamed) isEventBody() {}
+
+// MarshalJSONTo writes the tag of TaskNamed first, and then its fields.
+func (v TaskNamed) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain TaskNamed
+	return json.MarshalEncode(enc, struct {
+		Tag string `json:"kind"`
+		V   plain  `json:",embed"`
+	}{"taskNamed", plain(v)})
+}
+
 // Message is a union by its tag.
 type Message interface{ isMessage() }
 
@@ -2100,6 +2165,10 @@ func unmarshalMessage(dec *jsontext.Decoder, v *Message) error {
 		var c Continue
 		err = json.Unmarshal(val, &c, options)
 		*v = c
+	case "nameTask":
+		var c NameTask
+		err = json.Unmarshal(val, &c, options)
+		*v = c
 	default:
 		*v = UnknownMessage{Tag: *head.Tag}
 	}
@@ -2218,6 +2287,10 @@ func unmarshalEventBody(dec *jsontext.Decoder, v *EventBody) error {
 		*v = c
 	case "continued":
 		var c Continued
+		err = json.Unmarshal(val, &c, options)
+		*v = c
+	case "taskNamed":
+		var c TaskNamed
 		err = json.Unmarshal(val, &c, options)
 		*v = c
 	default:

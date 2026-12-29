@@ -2,20 +2,20 @@
   "version": 1,
   "constants": {"maxMessageBytes": 16777216},
   "enums": {
-    "Role": ["servo", "app"],
+    "Role": ["servo", "app", "session"],
     "Outcome": ["done", "alreadyDone", "alreadyAnswered", "refused", "unavailable"],
     "Status": ["starting", "working", "waiting", "done", "failed", "cancelled", "lost"],
     "Ending": ["done", "failed", "cancelled"]
   },
   "types": {
-    "Hello": {"role": "Role", "version": "int", "servo": "uuid?", "live": "[uuid]", "last": "int?", "cursor": "Cursor?", "overview": "bool?", "extensions": "[string]?", "tasks": "bool?"},
+    "Hello": {"role": "Role", "version": "int", "servo": "uuid?", "live": "[uuid]", "last": "int?", "cursor": "Cursor?", "overview": "bool?", "extensions": "[string]?", "tasks": "bool?", "session": "uuid?"},
     "Welcome": {"version": "int", "core": "uuid", "stored": "int", "reset": "bool", "overview": "Overview?", "workspaces": "[Workspace]?", "servos": "[uuid]?", "connectors": "[Connector]?", "settings": "Settings?", "pausedSessions": "[uuid]?", "pausedTasks": "[uuid]?"},
     "VersionMismatch": {"version": "int", "theirs": "int"},
     "Event": {"seq": "int", "session": "uuid", "at": "int", "body": "EventBody"},
     "Ack": {"seq": "int"},
     "LogEntry": {"seq": "int", "at": "int", "servo": "uuid?", "session": "uuid?", "body": "EventBody"},
-    "Dispatch": {"id": "uuid", "harness": "string", "prompt": "string", "servo": "uuid?", "workspace": "uuid?", "project": "uuid?", "repository": "string?", "connector": "string?", "task": "uuid?", "step": "string?"},
-    "Send": {"id": "uuid", "session": "uuid", "text": "string"},
+    "Dispatch": {"id": "uuid", "harness": "string", "prompt": "string", "servo": "uuid?", "workspace": "uuid?", "project": "uuid?", "repository": "string?", "connector": "string?", "task": "uuid?", "step": "string?", "model": "string?", "effort": "string?"},
+    "Send": {"id": "uuid", "session": "uuid", "text": "string", "step": "uuid?"},
     "Answer": {"id": "uuid", "question": "uuid", "options": "[int]", "text": "string?"},
     "Cancel": {"id": "uuid", "session": "uuid"},
     "Fetch": {"id": "uuid", "file": "uuid?", "session": "uuid?", "connector": "string?", "command": "[string]?"},
@@ -25,7 +25,7 @@
     "RemoveGrant": {"id": "uuid", "grant": "uuid"},
     "ChangeGrant": {"id": "uuid", "grant": "uuid", "hint": "string"},
     "CommandResult": {"id": "uuid", "outcome": "Outcome", "reason": "string?", "session": "uuid?"},
-    "Start": {"id": "uuid", "session": "uuid", "harness": "string", "prompt": "string", "repository": "string?", "connector": "string?", "clone": "string?", "extensions": "[Extension]?", "task": "uuid?"},
+    "Start": {"id": "uuid", "session": "uuid", "harness": "string", "prompt": "string", "repository": "string?", "connector": "string?", "clone": "string?", "extensions": "[Extension]?", "task": "uuid?", "model": "string?", "effort": "string?"},
     "Reply": {"id": "uuid", "session": "uuid", "question": "uuid", "options": "[int]", "text": "string?"},
     "Stop": {"id": "uuid", "session": "uuid"},
     "Part": {"id": "uuid", "data": "bytes", "last": "bool", "error": "string?"},
@@ -39,8 +39,8 @@
     "Taken": {"command": "uuid"},
     "TurnEnded": {},
     "Ended": {"outcome": "Ending", "text": "string"},
-    "Dispatched": {"command": "uuid", "servo": "uuid", "harness": "string", "prompt": "string", "workspace": "uuid?", "project": "uuid?", "repository": "string?", "agent": "uuid?", "connector": "string?", "extensions": "[Extension]?", "task": "uuid?", "step": "string?"},
-    "Sent": {"command": "uuid", "text": "string"},
+    "Dispatched": {"command": "uuid", "servo": "uuid", "harness": "string", "prompt": "string", "workspace": "uuid?", "project": "uuid?", "repository": "string?", "agent": "uuid?", "connector": "string?", "extensions": "[Extension]?", "task": "uuid?", "step": "string?", "model": "string?", "effort": "string?"},
+    "Sent": {"command": "uuid", "text": "string", "step": "uuid?"},
     "Answered": {"command": "uuid", "question": "uuid", "options": "[int]", "text": "string?"},
     "CancelRequested": {"command": "uuid"},
     "ServoConnected": {"live": "[uuid]"},
@@ -79,7 +79,9 @@
     "TaskPaused": {"command": "uuid"},
     "TaskContinued": {"command": "uuid"},
     "Paused": {"command": "uuid"},
-    "Continued": {"command": "uuid"}
+    "Continued": {"command": "uuid"},
+    "NameTask": {"id": "uuid", "task": "uuid", "name": "string"},
+    "TaskNamed": {"command": "uuid", "name": "string"}
   },
   "unions": {
     "Message": {"tag": "t", "cases": {
@@ -116,7 +118,8 @@
       "taskEntry": "TaskEntry",
       "pausedTasks": "PausedTasks",
       "pause": "Pause",
-      "continue": "Continue"
+      "continue": "Continue",
+      "nameTask": "NameTask"
     }},
     "EventBody": {"tag": "kind", "cases": {
       "started": "Started",
@@ -139,7 +142,8 @@
       "taskPaused": "TaskPaused",
       "taskContinued": "TaskContinued",
       "paused": "Paused",
-      "continued": "Continued"
+      "continued": "Continued",
+      "taskNamed": "TaskNamed"
     }},
     "QuestionForm": {"tag": "kind", "cases": {"choice": "Choice", "text": "FreeText"}},
     "Attachment": {"tag": "kind", "cases": {"file": "FileRef", "link": "LinkRef"}}

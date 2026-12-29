@@ -55,12 +55,17 @@ private func foldSession(_ session: inout Session, _ body: EventBody, at: Int) {
     }
   case .turnEnded:
     session.status = .waiting
-  case .sent:
+  case .sent(let body):
     if session.questions.isEmpty {
       session.status = .working
     }
-    // A message wakes a paused session.
-    session.paused = nil
+    // A message of the person wakes a paused session, and one of a step wakes
+    // nobody: the pause of the task holds.
+    if body.step == nil {
+      session.paused = nil
+    }
+  case .taskNamed(let body):
+    session.title = body.name
   case .taskPaused:
     session.taskPaused = true
   case .taskContinued:

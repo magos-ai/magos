@@ -76,3 +76,11 @@
 {"t":"entry","seq":28,"at":1795873034100,"session":"019ac6a0-0000-7000-8000-000000000012","body":{"kind":"paused","command":"019ac6a0-0000-7000-8000-000000000088"}}
 {"t":"entry","seq":29,"at":1795873034100,"session":"019ac6a0-0000-7000-8000-000000000012","body":{"kind":"continued","command":"019ac6a0-0000-7000-8000-000000000089"}}
 {"t":"entry","seq":30,"at":1795873034200,"session":"019ac6a0-0000-7000-8000-000000000011","body":{"kind":"taskPaused","command":"019ac6a0-0000-7000-8000-000000000081"}}
+{"t":"hello","role":"session","version":1,"live":[],"session":"019ac6a0-0000-7000-8000-000000000011"}
+{"t":"nameTask","id":"019ac6a0-0000-7000-8000-000000000091","task":"019ac6a0-0000-7000-8000-000000000011","name":"#41 Steps on another harness"}
+{"t":"dispatch","id":"019ac6a0-0000-7000-8000-000000000092","harness":"codex","prompt":"Review the change.","step":"Review","model":"gpt-5","effort":"high"}
+{"t":"start","id":"019ac6a0-0000-7000-8000-000000000092","session":"019ac6a0-0000-7000-8000-000000000012","harness":"codex","prompt":"Review the change.","task":"019ac6a0-0000-7000-8000-000000000011","model":"gpt-5","effort":"high"}
+{"t":"send","id":"019ac6a0-0000-7000-8000-000000000093","session":"019ac6a0-0000-7000-8000-000000000011","text":"The step ended its turn.","step":"019ac6a0-0000-7000-8000-000000000012"}
+{"t":"entry","seq":31,"at":1795873034300,"session":"019ac6a0-0000-7000-8000-000000000011","body":{"kind":"taskNamed","command":"019ac6a0-0000-7000-8000-000000000091","name":"#41 Steps on another harness"}}
+{"t":"entry","seq":32,"at":1795873034400,"servo":"019ac6a0-0000-7000-8000-000000000001","session":"019ac6a0-0000-7000-8000-000000000012","body":{"kind":"dispatched","command":"019ac6a0-0000-7000-8000-000000000092","servo":"019ac6a0-0000-7000-8000-000000000001","harness":"codex","prompt":"Review the change.","task":"019ac6a0-0000-7000-8000-000000000011","step":"Review","model":"gpt-5","effort":"high"}}
+{"t":"entry","seq":33,"at":1795873034500,"servo":"019ac6a0-0000-7000-8000-000000000001","session":"019ac6a0-0000-7000-8000-000000000011","body":{"kind":"sent","command":"019ac6a0-0000-7000-8000-000000000093","text":"The step ended its turn.","step":"019ac6a0-0000-7000-8000-000000000012"}}
