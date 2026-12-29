@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"log"
+	"unicode/utf8"
 	"uuid"
 
 	"github.com/magos-ai/magos/apps/magos/internal/protocol"
@@ -126,4 +127,73 @@ func (c *core) ofAgent(agent protocol.Session, m protocol.Message) (protocol.Mes
 		}
 	}
 	return m, ""
+}
+
+// maxReportText is the most bytes of a step's text that the agent gets. A
+// message that does not fit in one entry of the log would make the core refuse
+// the end of the turn, and the step would work for ever.
+const maxReportText = 256 << 10
+
+// report gives the message to the agent of a task that a step ended its turn,
+// failed or was lost, or no entry for none. body is the event of the session that
+// says so, and the log does not hold it yet: the log then takes both at once,
+// so no stop of the core loses the message.
+//
+// There is none for the agent itself, for an agent that ended or finishes, for
+// a step that is done or that the person stopped, and for a turn that ends with
+// an open question: the person answers it, and the turn goes on. The caller
+// holds c.mu.
+func (c *core) report(session uuid.UUID, body protocol.EventBody) ([]protocol.LogEntry, error) {
+	s, ok := c.fold.Session(session)
+	if !ok || s.Task == nil || *s.Task == s.ID {
+		return nil, nil
+	}
+	var what string
+	switch b := body.(type) {
+	case protocol.TurnEnded:
+		if len(s.Questions) > 0 {
+			return nil, nil
+		}
+		text, err := c.store.lastText(s.ID)
+		if err != nil {
+			return nil, err
+		}
+		what = "ended its turn with no text."
+		if text != "" {
+			what = "ended its turn. Its last text:\n\n" + cut(text)
+		}
+	case protocol.Ended:
+		if b.Outcome != protocol.EndingFailed {
+			return nil, nil
+		}
+		what = "failed: " + cut(b.Text)
+	case protocol.SessionLost:
+		what = "failed: its session was lost"
+	default:
+		return nil, nil
+	}
+	agent, why, err := c.agentOf(*s.Task)
+	if err != nil || why != "" {
+		return nil, err
+	}
+	name := s.Title
+	if s.Step != nil {
+		name = *s.Step
+	}
+	return []protocol.LogEntry{{At: now(), Servo: &agent.Servo, Session: &agent.ID, Body: protocol.Sent{
+		Command: uuid.NewV7(), Step: &s.ID,
+		Text: fmt.Sprintf("The step %q (id %v, %s) %s", name, s.ID, s.Harness, what),
+	}}}, nil
+}
+
+// cut gives a text of at most maxReportText bytes, and says how many it cut.
+func cut(text string) string {
+	if len(text) <= maxReportText {
+		return text
+	}
+	end := maxReportText
+	for !utf8.RuneStart(text[end]) {
+		end--
+	}
+	return fmt.Sprintf("%s\n\n[Magos cut %d bytes]", text[:end], len(text)-end)
 }

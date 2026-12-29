@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 	"uuid"
 
 	"github.com/stretchr/testify/assert"
@@ -194,4 +195,203 @@ func TestSession_helloNamesNoSession(t *testing.T) {
 	p := dial(t, sock)
 	p.send(protocol.Hello{Role: protocol.RoleSession, Version: protocol.Version})
 	assert.True(t, p.closed())
+}
+
+// reporting is a core with a task: its agent, and its step "Review".
+type reporting struct {
+	t             *testing.T
+	c, sv         *peer
+	servo         uuid.UUID
+	task, step    uuid.UUID
+	seq           int64
+	dir           string
+	stop          func()
+	sock, heading string
+}
+
+func newReporting(t *testing.T) *reporting {
+	t.Helper()
+	r := &reporting{t: t, dir: shortDir(t), servo: uuid.NewV7(), seq: 1}
+	r.sock, r.stop = runCore(t, Config{Dir: r.dir})
+	r.c, r.sv, r.task = dispatchOn(t, r.sock, r.servo)
+	res := r.c.do(protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "Read it", Task: &r.task, Step: new("Review")})
+	require.Equal(t, protocol.OutcomeDone, res.Outcome, show(res))
+	r.step = *res.Session
+	require.IsType(t, protocol.Start{}, r.sv.next())
+	r.heading = `The step "Review" (id ` + r.step.String() + `, script)`
+	return r
+}
+
+// silent sends events of session s that give the agent no message.
+func (r *reporting) silent(s uuid.UUID, bodies ...protocol.EventBody) {
+	r.t.Helper()
+	for _, b := range bodies {
+		r.seq++
+		r.sv.event(r.seq, s, b)
+	}
+}
+
+// told sends an event of the step, and gives the text that the agent gets.
+func (r *reporting) told(body protocol.EventBody) string {
+	r.t.Helper()
+	r.seq++
+	r.sv.send(protocol.Event{Seq: r.seq, Session: r.step, At: 7, Body: body})
+	m, ok := r.sv.next().(protocol.Send)
+	require.True(r.t, ok, "no message to the agent")
+	assert.Equal(r.t, r.task, m.Session, "the session of the message")
+	assert.Equal(r.t, &r.step, m.Step, "the step of the message")
+	r.sv.ack(r.seq)
+	return m.Text
+}
+
+func said(text string) protocol.AgentText { return protocol.AgentText{Text: text} }
+
+func TestReport_theLastTextOfTheTurn(t *testing.T) {
+	r := newReporting(t)
+	r.silent(r.step, said("I look."), said("Two findings.\nOne is real."))
+	assert.Equal(t, r.heading+" ended its turn. Its last text:\n\nTwo findings.\nOne is real.", r.told(protocol.TurnEnded{}))
+	assert.Equal(t, r.heading+" ended its turn with no text.", r.told(protocol.TurnEnded{}), "a turn with no text of its own")
+	// A message in the turn hides no text of it.
+	r.silent(r.step, said("Done."))
+	require.Equal(t, "done", show(r.c.do(protocol.Send{ID: uuid.NewV7(), Session: r.step, Text: "One more."})))
+	require.IsType(t, protocol.Send{}, r.sv.next())
+	assert.Equal(t, r.heading+" ended its turn. Its last text:\n\nDone.", r.told(protocol.TurnEnded{}))
+}
+
+func TestReport_noNameGivesTheTitle(t *testing.T) {
+	r := newReporting(t)
+	res := r.c.do(protocol.Dispatch{ID: uuid.NewV7(), Harness: "script", Prompt: "Read it\nand say", Task: &r.task})
+	require.Equal(t, protocol.OutcomeDone, res.Outcome, show(res))
+	r.step = *res.Session
+	require.IsType(t, protocol.Start{}, r.sv.next())
+	assert.Equal(t, `The step "Read it" (id `+r.step.String()+`, script) ended its turn with no text.`, r.told(protocol.TurnEnded{}))
+}
+
+func TestReport_longTextIsCut(t *testing.T) {
+	r := newReporting(t)
+	// The cut falls inside a character: each é takes 2 bytes.
+	r.silent(r.step, said("a"+strings.Repeat("é", 150<<10)))
+	got := r.told(protocol.TurnEnded{})
+	assert.True(t, utf8.ValidString(got))
+	want := r.heading + " ended its turn. Its last text:\n\na" + strings.Repeat("é", 128<<10-1) + "\n\n[Magos cut 45058 bytes]"
+	require.Len(t, got, len(want))
+	assert.Equal(t, want[len(want)-40:], got[len(got)-40:])
+}
+
+func TestReport_openQuestionHoldsIt(t *testing.T) {
+	r := newReporting(t)
+	q := ask(uuid.NewV7(), protocol.FreeText{})
+	r.silent(r.step, said("Which way?"), q, protocol.TurnEnded{})
+	require.Equal(t, "done", show(r.c.do(protocol.Answer{ID: uuid.NewV7(), Question: q.ID, Text: new("Left")})))
+	require.IsType(t, protocol.Reply{}, r.sv.next())
+	r.silent(r.step, said("Left it is."))
+	assert.Equal(t, r.heading+" ended its turn. Its last text:\n\nLeft it is.", r.told(protocol.TurnEnded{}))
+}
+
+func TestReport_failed(t *testing.T) {
+	r := newReporting(t)
+	assert.Equal(t, r.heading+" failed: no such model", r.told(protocol.Ended{Outcome: protocol.EndingFailed, Text: "no such model"}))
+}
+
+func TestReport_lost(t *testing.T) {
+	r := newReporting(t)
+	r.sv.conn.Close()
+	r.sv, _ = servo(t, r.sock, r.servo, resume{live: []uuid.UUID{r.task}, last: r.seq})
+	m, ok := r.sv.next().(protocol.Send)
+	require.True(t, ok, "no message to the agent")
+	assert.Equal(t, r.heading+" failed: its session was lost", m.Text)
+}
+
+func TestReport_none(t *testing.T) {
+	failed := protocol.Ended{Outcome: protocol.EndingFailed, Text: "no"}
+	for _, row := range []struct {
+		name string
+		run  func(r *reporting)
+	}{
+		{"a step that is done", func(r *reporting) { r.silent(r.step, protocol.Ended{Outcome: protocol.EndingDone}) }},
+		{"a step that the person stopped", func(r *reporting) { r.silent(r.step, protocol.Ended{Outcome: protocol.EndingCancelled}) }},
+		{"the turn of the agent", func(r *reporting) { r.silent(r.task, said("Hello."), protocol.TurnEnded{}) }},
+		{"an agent that ended", func(r *reporting) { r.silent(r.task, failed); r.silent(r.step, protocol.TurnEnded{}, failed) }},
+		{"an agent that finishes", func(r *reporting) {
+			require.Equal(r.t, "done", show(r.c.do(protocol.Cancel{ID: uuid.NewV7(), Session: r.task})))
+			require.IsType(r.t, protocol.Stop{}, r.sv.next())
+			r.silent(r.step, protocol.TurnEnded{})
+		}},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			r := newReporting(t)
+			row.run(r)
+			assert.NotContains(t, kinds(finalLog(t, r.dir, r.stop)), "Sent")
+		})
+	}
+}
+
+func TestReport_aCopyOfTheEventReportsOnce(t *testing.T) {
+	r := newReporting(t)
+	r.told(protocol.TurnEnded{})
+	r.sv.event(r.seq, r.step, protocol.TurnEnded{})
+	assert.Equal(t, 1, strings.Count(kinds(finalLog(t, r.dir, r.stop)), "Sent"))
+}
+
+// A core that stops after the store and before the forward leaves both entries
+// in the log, and the next core gives the message to the agent.
+func TestReport_survivesAStopAfterTheStore(t *testing.T) {
+	dir := shortDir(t)
+	v, task, s := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	first, second := dispatched(v, task), dispatched(v, s)
+	for _, e := range []*protocol.LogEntry{&first, &second} {
+		b, ok := e.Body.(protocol.Dispatched)
+		require.True(t, ok)
+		b.Task = &task
+		e.Body = b
+	}
+	seed(t, dir, first, second)
+	st, err := openStore(dir)
+	require.NoError(t, err)
+	sent := protocol.Sent{Command: uuid.NewV7(), Text: "It ended.", Step: &s}
+	_, err = st.addEvent(entryOf(v, s, protocol.TurnEnded{}), 1, []protocol.LogEntry{entryOf(v, task, sent)})
+	require.NoError(t, err)
+	require.NoError(t, st.Close())
+
+	sock, _ := runCore(t, Config{Dir: dir})
+	sv, _ := servo(t, sock, v, resume{live: []uuid.UUID{task, s}, last: 1})
+	assert.Equal(t, protocol.Send{ID: sent.Command, Session: task, Text: "It ended.", Step: &s}, sv.next())
+}
+
+func TestReport_inAPauseWaitsForTheWayOn(t *testing.T) {
+	r := newReporting(t)
+	require.Equal(t, "done", show(r.c.do(pause(r.task))))
+	for range 3 {
+		r.sv.next() // the paused tasks, and a pause for each session
+	}
+	r.told(protocol.TurnEnded{})
+	_, w := overviewClient(t, r.sock, nil)
+	assert.Equal(t, new(true), w.Overview.Sessions[0].Paused, "the agent stays paused")
+	require.Equal(t, "done", show(r.c.do(protocol.ContinueTask{ID: uuid.NewV7(), Task: r.task})))
+	require.IsType(t, protocol.PausedTasks{}, r.sv.next())
+	m, ok := r.sv.next().(protocol.Continue)
+	require.True(t, ok)
+	assert.Equal(t, r.task, m.Session)
+}
+
+func TestStore_addEvent(t *testing.T) {
+	st, err := openStore(t.TempDir())
+	require.NoError(t, err)
+	defer st.Close()
+	v, s, a := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	report := []protocol.LogEntry{entryOf(v, a, protocol.Sent{Command: uuid.NewV7(), Text: "It ended.", Step: &s})}
+	es, err := st.addEvent(entryOf(v, s, protocol.TurnEnded{}), 1, report)
+	require.NoError(t, err)
+	assert.Equal(t, "TurnEnded Sent", kinds(es))
+
+	// The report of another event with the same command is dropped, and then
+	// the log takes neither entry, and the event is not acked.
+	_, err = st.addEvent(entryOf(v, s, protocol.TurnEnded{}), 2, report)
+	require.Error(t, err)
+	acked, err := st.servoAcked(v)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), acked)
+	last, err := st.last()
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), last)
 }

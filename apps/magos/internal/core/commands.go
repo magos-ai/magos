@@ -81,7 +81,7 @@ func (c *core) run(k *conn, id uuid.UUID, m protocol.Message) error {
 		// another writer stored a conflicting entry in the log first. Then the
 		// client gets no result, and its resend gets the outcome of that entry.
 		var added bool
-		e, added, err = c.addEntry(e, 0)
+		e, added, err = c.addEntry(e)
 		switch {
 		case errors.Is(err, errTooLong):
 			why = "the message is too long"
@@ -315,7 +315,7 @@ func forwardOf(e protocol.LogEntry) protocol.Message {
 		}
 		return m
 	case protocol.Sent:
-		return protocol.Send{ID: b.Command, Session: s, Text: b.Text}
+		return protocol.Send{ID: b.Command, Session: s, Text: b.Text, Step: b.Step}
 	case protocol.Answered:
 		return protocol.Reply{ID: b.Command, Session: s, Question: b.Question, Options: b.Options, Text: b.Text}
 	case protocol.CancelRequested:

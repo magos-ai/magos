@@ -59,3 +59,17 @@ func (s *store) cancelled(session uuid.UUID) (bool, error) {
 	}
 	return ok, nil
 }
+
+// lastText gives the last text of a session since the last turn that the log
+// shows ended, or "" for none.
+func (s *store) lastText(session uuid.UUID) (string, error) {
+	es, err := s.readEntries(`SELECT seq, at, servo, session, body FROM log
+		WHERE session = ?1 AND kind = 'text' AND seq > COALESCE(
+			(SELECT MAX(seq) FROM log WHERE session = ?1 AND kind = 'turnEnded'), 0)
+		ORDER BY seq DESC LIMIT 1`, session)
+	if err != nil || len(es) == 0 {
+		return "", err
+	}
+	text, _ := es[0].Body.(protocol.AgentText)
+	return text.Text, nil
+}
