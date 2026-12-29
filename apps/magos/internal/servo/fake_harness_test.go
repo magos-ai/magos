@@ -23,6 +23,9 @@ func TestMain(m *testing.M) {
 	if mode := os.Getenv("MAGOS_FAKE_STRAY"); mode != "" {
 		os.Exit(strayMain(mode))
 	}
+	if mode := os.Getenv("MAGOS_FAKE_MODELS"); mode != "" {
+		os.Exit(fakeModelsMain(mode))
+	}
 	if mode := os.Getenv("MAGOS_FAKE_CLAUDE"); mode != "" {
 		os.Exit(fakeClaudeMain(mode))
 	}
