@@ -196,3 +196,79 @@ extension TalkStore {
   for _ in 0..<20 { await Task.yield() }
   #expect(reads.sent.count == 2)
 }
+
+private func started(_ seq: Int, _ step: UUID, of task: UUID) -> LogEntry {
+  let body = Dispatched(
+    command: UUID(), servo: UUID(), harness: "codex", prompt: "Review it", task: task)
+  return LogEntry(seq: seq, at: seq, servo: nil, session: step, body: .dispatched(body))
+}
+
+@MainActor
+@Test func theTalkOfAStepFollowsLive() async {
+  let (reads, task, step) = (FakeReads(), UUID(), UUID())
+  let store = TalkStore(read: reads.read)
+  let read = store.open(task)
+  await reads.arrived(1)
+  // The store does not know yet that this one is a step of the task.
+  store.take(entry(4, step))
+  store.take(entry(5, UUID()))
+  reads.answer(0, [entry(1, task), started(2, step, of: task), entry(3, step)])
+  await read?.value
+  store.take(entry(6, step))
+  store.take(entry(7, UUID()))
+  #expect(store.steps.keys.map(\.self) == [step])
+  #expect(store.steps[step]?.rows.map(\.id) == [2, 3, 4, 6])
+  #expect(store.talk?.rows.map(\.body) == [.text("Text 1"), .step(step)])
+  #expect(store.talk?.last == 6)
+}
+
+@MainActor
+@Test func aStepThatStartsLiveGetsATalk() async {
+  let (reads, task, step) = (FakeReads(), UUID(), UUID())
+  let store = TalkStore(read: reads.read)
+  let read = store.open(task)
+  await reads.arrived(1)
+  reads.answer(0, [entry(1, task)])
+  await read?.value
+  store.take(started(2, step, of: task))
+  store.take(started(3, UUID(), of: UUID()))
+  store.take(entry(4, step))
+  #expect(store.steps.keys.map(\.self) == [step])
+  #expect(store.steps[step]?.rows.map(\.id) == [2, 4])
+  #expect(store.numbers == [1, 2])
+}
+
+@MainActor
+@Test func aReloadKeepsTheTalkOfAStep() async {
+  let (reads, task, step) = (FakeReads(), UUID(), UUID())
+  let store = TalkStore(read: reads.read)
+  let first = store.open(task)
+  await reads.arrived(1)
+  reads.answer(0, [entry(1, task), started(2, step, of: task)])
+  await first?.value
+  let second = store.reload()
+  await reads.arrived(2)
+  #expect(reads.sent.map(\.after) == [0, 2])
+  #expect(store.steps[step]?.rows.map(\.id) == [2])
+  reads.answer(1, [entry(3, step)])
+  await second?.value
+  #expect(store.steps[step]?.rows.map(\.id) == [2, 3])
+}
+
+@MainActor
+@Test func anotherTaskHasNoStepsOfTheFirst() async {
+  let (reads, task, step) = (FakeReads(), UUID(), UUID())
+  let store = TalkStore(read: reads.read)
+  let first = store.open(task)
+  await reads.arrived(1)
+  reads.answer(0, [started(1, step, of: task)])
+  await first?.value
+  #expect(store.steps.count == 1)
+  let second = store.open(UUID())
+  #expect(store.steps.isEmpty)
+  await reads.arrived(2)
+  store.take(entry(3, step))
+  reads.answer(1, [])
+  await second?.value
+  #expect(store.steps.isEmpty)
+}

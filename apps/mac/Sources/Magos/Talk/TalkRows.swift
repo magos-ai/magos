@@ -53,6 +53,7 @@ private struct TalkRow: View {
       } else {
         Text(title).textSelection(.enabled)
       }
+    case .step: EmptyView()
     case .file(let name):
       Label(name, systemImage: "doc").foregroundStyle(.contentSecondary)
     }
