@@ -393,10 +393,12 @@ quote.
   Expected: PASS.
 - [ ] **Step 6: Write the test of the processes**, `TestStepsThroughMCP` in
   `apps/magos/steps_test.go`: the real core and Servo with the harness of the
-  scripts, `magos mcp` through `mcp.CommandTransport`. The first session waits;
+  scripts, `magos mcp` through `mcp.CommandTransport`, and the fake CLIs on the
+  `PATH`. `harnesses` lists both. The first session waits;
   `start_step` starts a script that says "Two findings." and ends its turn; the
   log holds the `sent` of the first session with that text and `step`;
-  `name_task` changes the title. Then the core is killed and started again
+  `message_step` reaches the step, whose next text comes too; `name_task` changes
+  the title. Then the core is killed and started again
   while a `start_step` waits, and the log holds one more step, not two.
 - [ ] **Step 7: Run it 10 times** with `-count=10 -race`. Expected: PASS.
 - [ ] **Step 8: Commit** `feat: serve the tools of an agent with magos mcp`.
@@ -485,8 +487,10 @@ task empties `steps`; a reload keeps both.
   | waits | `Replied · 12 min`, from `asked` to `rested` |
   | ended | `Done`, `Failed`, `Cancelled`, `Lost` |
 
-- `StepPage(session: Session, store: SessionStore)`: its `TalkRows` and the state
-  line, with no field. It opens the talk of its task.
+- `StepPage(session: Session, store: SessionStore)`: its `TalkRows`, and a line of
+  its own at the foot with `stepWords`, the harness and the model. No field. It
+  opens the talk of its task. `StateLine` of `TaskPage.swift` takes a task, so it
+  does not fit.
 
 The row is a `NavigationLink(value: Page.step(id))` in the plain style: the name,
 then the harness and the model in the secondary grey, and `stepWords` at the
@@ -566,4 +570,6 @@ A core, a Servo and an app of this worktree, on data folders of their own.
   `craft:review-loop`.
 
 The trial on a real issue comes after the merge: it needs the running Magos of
-this Mac to be replaced, and the owner says when.
+this Mac to be replaced, and the owner says when. Its rules, for a pass and for a
+fail, are in *The trial, and done when* of the spec; write down the version of
+craft that ran.

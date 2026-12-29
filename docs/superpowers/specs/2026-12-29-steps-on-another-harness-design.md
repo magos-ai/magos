@@ -180,8 +180,8 @@ paragraph is what made the difference in the test above.
   takes no more commands of its session and makes no more messages to it.
 - **An agent that failed or was lost.** Its steps go on to the end of their
   turns, and their texts stay on the page. The core does not stop them. The page
-  keeps Pause and the card of a question while a step is open, with no field for
-  a message; today both go with the first session. Finish Task ends the rest,
+  keeps Pause while a step works, and the card of a question, with no field for a
+  message; today both go with the first session. Finish Task ends the rest,
   once none works.
 
 ## The page of the task
