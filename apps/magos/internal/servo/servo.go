@@ -140,12 +140,15 @@ type servo struct {
 // open servo.db, when the core speaks another version, or when a write to
 // servo.db fails.
 func Run(ctx context.Context, cfg Config) error {
-	// A harness starts the tools of its agent in another folder.
-	sock, err := filepath.Abs(cfg.Core)
-	if err != nil {
-		return fmt.Errorf("find the socket %s: %w", cfg.Core, err)
+	// A harness starts the tools of its agent in another folder. The path stays
+	// as given: filepath.Abs drops a link before "..", which names another file.
+	if !filepath.IsAbs(cfg.Core) {
+		dir, err := os.Getwd()
+		if err != nil {
+			return fmt.Errorf("find the socket %s: %w", cfg.Core, err)
+		}
+		cfg.Core = dir + "/" + cfg.Core
 	}
-	cfg.Core = sock
 	if n := len(cfg.Core); n > maxSocketPath {
 		return fmt.Errorf("the socket path %s of the core is %d bytes, and macOS allows %d: give a shorter --core",
 			cfg.Core, n, maxSocketPath)

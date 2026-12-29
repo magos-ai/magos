@@ -110,6 +110,7 @@ func TestClaudeWithNoMagosServerGoesOn(t *testing.T) {
 	}{
 		{"the server is connected", "", 0},
 		{"no server", "1", 1},
+		{"a server that failed", "failed", 1},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			t.Setenv("MAGOS_FAKE_DROP_MCP", row.drop)
@@ -152,10 +153,12 @@ func TestServo_forward_messageOfAStepWakesNoPausedRun(t *testing.T) {
 func TestRun_takesTheFullPathOfTheCore(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), strings.Repeat("a", maxSocketPath))
 	require.NoError(t, os.Mkdir(dir, 0o700))
+	require.NoError(t, os.Symlink(t.TempDir(), filepath.Join(dir, "link")))
 	t.Chdir(dir)
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
-	err := Run(ctx, Config{Dir: t.TempDir(), Core: "magos.sock"})
-	require.ErrorContains(t, err, filepath.Join(filepath.Base(dir), "magos.sock"))
+	err := Run(ctx, Config{Dir: t.TempDir(), Core: "link/../magos.sock"})
+	// The folder over the target of a link is not the one over the link.
+	require.ErrorContains(t, err, filepath.Base(dir)+"/link/../magos.sock")
 	assert.ErrorContains(t, err, "give a shorter --core")
 }

@@ -266,6 +266,10 @@ func TestReport_theLastTextOfTheTurn(t *testing.T) {
 	r.silent(r.step, said("I look."), said("Two findings.\nOne is real."))
 	assert.Equal(t, r.heading+" ended its turn. Its last text:\n\nTwo findings.\nOne is real.", r.told(protocol.TurnEnded{}))
 	assert.Equal(t, r.heading+" ended its turn with no text.", r.told(protocol.TurnEnded{}), "a turn with no text of its own")
+	// The end of a turn of the agent hides no text of its step.
+	r.silent(r.step, said("Three."))
+	r.silent(r.task, protocol.TurnEnded{})
+	assert.Equal(t, r.heading+" ended its turn. Its last text:\n\nThree.", r.told(protocol.TurnEnded{}))
 	// A message in the turn hides no text of it.
 	r.silent(r.step, said("Done."))
 	require.Equal(t, "done", show(r.c.do(protocol.Send{ID: uuid.NewV7(), Session: r.step, Text: "One more."})))

@@ -215,12 +215,12 @@ private func started(_ prompt: String = "Review it", task: UUID? = session) -> E
   #expect(second.rested == nil)
 }
 
-/// The answer to a question starts the next turn too.
-@Test func anAnswerEndsTheRest() {
+/// The answer to a question starts the next turn too, and its time.
+@Test func anAnswerStartsTheTimeAgain() {
   let id = UUID()
   let talk = talk(
     (10, started()), (20, question(id)), (30, .turnEnded(TurnEnded())), (40, answered(id, [0])))
-  #expect(talk.asked == 10)
+  #expect(talk.asked == 40, "not the wait for the person")
   #expect(talk.rested == nil)
 }
 

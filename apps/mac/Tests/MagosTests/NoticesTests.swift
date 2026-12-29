@@ -135,3 +135,12 @@ private func posted(_ actions: Notices.Actions) -> [UUID] {
   #expect(!notices.update(overview(.waiting)).read)
   #expect(posted(notices.read(allowed: true)).isEmpty)
 }
+
+/// The person knows the task, not the brief of its step.
+@Test func theTitleOfAStepsQuestionIsItsTask() {
+  var agent = sampleTask(.working).agent
+  agent.title = "Checkout"
+  let step = sampleStep(of: taskSummaries([agent])[0], .waiting, questions: [question])
+  #expect(noticeTitle(step, in: [agent, step]) == "Checkout")
+  #expect(noticeTitle(agent, in: [agent, step]) == "Checkout")
+}

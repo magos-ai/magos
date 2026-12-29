@@ -99,7 +99,11 @@ func TestFacts(t *testing.T) {
 			re := s.resumption(afterRestart)
 			assert.Equal(t, tc.cut, s.cut(), "cut")
 			assert.Equal(t, tc.waits, s.waitsForPerson(), "waitsForPerson")
-			assert.Equal(t, tc.text, re.text, "text")
+			want := tc.text
+			if tc.open > 0 && want != "" {
+				want += "\n\n" + stillOpenText
+			}
+			assert.Equal(t, want, re.text, "text")
 			assert.Len(t, re.calls, tc.open, "open calls")
 			assert.Equal(t, tc.end, s.stopEnd(), "stopEnd")
 		})

@@ -217,7 +217,13 @@ final class SessionStore {
     let task = openTasks.first { $0.id == shown.id } ?? shown
     guard !task.steps.contains(where: \.works), finishing.insert(task.id).inserted else { return }
     taskRefusals[task.id] = nil
-    for step in task.steps where !hasEnded(step.status) {
+    // The agent can start a step until the core has its cancel, so each turn of
+    // the loop reads the task again.
+    var cancelled: Set<UUID> = []
+    while let step = (openTasks.first { $0.id == task.id } ?? task).steps.first(where: {
+      !hasEnded($0.status) && !cancelled.contains($0.id)
+    }) {
+      cancelled.insert(step.id)
       let cancel = Cancel(id: UUID(), session: step.id)
       let result = await send(.cancel(cancel), cancel.id)
       guard result.taken else {

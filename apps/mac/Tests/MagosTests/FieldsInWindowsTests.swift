@@ -134,6 +134,20 @@ struct FieldsInWindows {
     #expect(scroll(view)?.frame.height == 400)
   }
 
+  /// The agent ended, and its step still asks the person.
+  @Test func thePageOfAnEndedAgentAnswersItsStep() async {
+    let agent = sampleTask(.failed)
+    let question = sampleQuestion()
+    let task = agent.with(sampleStep(of: agent, .waiting, questions: [question]))
+    let store = SessionStore()
+    store.linked = true
+    let view = NSHostingView(
+      rootView: TaskPage(task: task, store: store, onTop: true, draft: .constant("")))
+    let window = window(of: view, height: 400, .borderless)
+    defer { window.close() }
+    #expect(await wait(view) { store.talk.picks[task.id]?.question.id == question.id })
+  }
+
   /// A reply is seen on its page, and not in a window behind another one or
   /// under the page of a step.
   @Test(arguments: [(true, true), (false, true), (true, false)])

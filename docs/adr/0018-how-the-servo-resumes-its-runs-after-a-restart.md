@@ -27,6 +27,7 @@
 - 2026-12-29 #41: Decision, *A resume*. Was: "Before the restart the person sent these messages.", as a step sends them too (ADR 0022).
 - 2026-12-29 #41: Consequences, *Known limits*. Was: "A text that the person sent can reach the resumed session twice".
 - 2026-12-29 #41: Decision, *A resume*. Was: "the same `approvalPolicy`, `sandbox` and `developerInstructions` as `thread/start`", and "A `continue` or a send resumes it in the same way".
+- 2026-12-29 #41: Decision, *A resume*. Was: no line on an open question in the first message.
 
 ## Context
 
@@ -299,7 +300,10 @@ Servo.
     `reply`. So a send that corrects an answer comes after it. The parts
     are joined with a blank line. A run with neither part gets no
     message.
-  - An open question stays open. When each question of its call has its
+  - An open question stays open. When the resume has a first message, as the
+    text of a step, the message ends with a line that says so: the harness
+    lost the call that waited, and would ask again or choose the answer
+    itself. When each question of its call has its
     reply, the answer goes to the harness as a user message, in the form
     that Codex gets.
   - A resume that the harness refuses ends the session as failed.

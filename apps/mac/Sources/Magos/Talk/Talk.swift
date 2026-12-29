@@ -48,7 +48,7 @@ struct Talk: Equatable {
   /// Whether the next call joins the last row. Then that row shows what the
   /// agent does while it works.
   private(set) var gathers = false
-  /// The time of the last message to the session.
+  /// The time of the last message or answer to the session.
   private(set) var asked: Int?
   /// When the last turn ended; nil while one runs.
   private(set) var rested: Int?
@@ -94,7 +94,7 @@ struct Talk: Equatable {
       open[body.id] = body
       gathers = false
     case .answered(let body):
-      rested = nil
+      (asked, rested) = (entry.at, nil)
       guard let question = open.removeValue(forKey: body.question) else { return }
       add(.choice(question: question.text, answer: words(of: body, to: question)))
     case .ended(let body):

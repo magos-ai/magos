@@ -105,3 +105,9 @@ struct Notices {
     return actions
   }
 }
+
+/// The title of the notification for a question of `session`: the name of its
+/// task, as the person does not know the brief of a step.
+func noticeTitle(_ session: Session, in sessions: [Session]) -> String {
+  displayTitle(sessions.first { $0.id == session.taskID } ?? session)
+}

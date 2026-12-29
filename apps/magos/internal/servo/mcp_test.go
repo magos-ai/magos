@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -183,6 +184,9 @@ func TestMCP_refusedIsTheErrorOfTheCall(t *testing.T) {
 	got := a.call("start_step", map[string]any{"name": "Review", "brief": "Read.", "harness": "codex"})
 	a.answer(protocol.CommandResult{Outcome: protocol.OutcomeRefused, Reason: new("the task is paused")})
 	assert.Equal(t, called{"the task is paused", true}, got())
+	got = a.call("message_step", map[string]any{"step": uuid.NewV7().String(), "text": "More."})
+	a.answer(protocol.CommandResult{Outcome: protocol.OutcomeRefused, Reason: new("the step waits for an answer of the person")})
+	assert.Equal(t, called{"the step waits for an answer of the person", true}, got())
 }
 
 // A core that goes away before its result can have run the command: the same id
@@ -218,7 +222,8 @@ func TestMCP_unavailableIsTriedAgain(t *testing.T) {
 func TestMCP_noCore(t *testing.T) {
 	a := newAgentTools(t, func(l *coreLink) { l.limit = 20 * time.Millisecond })
 	a.f.ln.Close()
-	assert.Equal(t, called{"the core does not answer", true}, a.call("name_task", map[string]any{"name": "Name"})())
+	got := a.call("name_task", map[string]any{"name": "Name"})()
+	assert.Equal(t, called{"the core does not answer, and it can have taken the command: a step can have started", true}, got)
 }
 
 // A process of another user at the socket gets no command.
@@ -273,4 +278,21 @@ func TestMCP_harnesses(t *testing.T) {
 	var out harnessList
 	require.NoError(t, json.Unmarshal([]byte(got.text), &out))
 	assert.Equal(t, listHarnesses(t.Context(), os.Environ(), waitLimit), out.Harnesses)
+}
+
+// The tools run inside Claude Code, and a CLI that they start must not take
+// itself for a part of that session.
+func TestMCP_harnessesGetTheirOwnEnvironment(t *testing.T) {
+	fakeModels(t, "answer", "claude")
+	file := filepath.Join(t.TempDir(), "env")
+	t.Setenv("MAGOS_FAKE_ENV", file)
+	t.Setenv("CLAUDECODE", "1")
+	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
+	a := newAgentTools(t)
+	got := a.call("harnesses", map[string]any{})()
+	require.False(t, got.failed, got.text)
+	b, err := os.ReadFile(file)
+	require.NoError(t, err)
+	assert.NotContains(t, string(b), "\nCLAUDE")
+	assert.Contains(t, string(b), "\nMAGOS_SESSION=")
 }

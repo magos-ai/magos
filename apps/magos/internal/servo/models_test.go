@@ -33,15 +33,23 @@ func recordedModels(t *testing.T, harness string) string {
 
 // fakeModelsMain is a claude or a codex, by the name of the program, that knows
 // its sign-in and its models. Its exit code of the sign-in is
-// MAGOS_FAKE_LOGIN. In the mode mute it reads its stdin and answers nothing, and
+// MAGOS_FAKE_LOGIN. In the mode broken it
+// fails after the sign-in. In the mode mute it reads its stdin and answers nothing, and
 // writes its pid to MAGOS_FAKE_PID; else it gives the models of
 // MAGOS_FAKE_<BIN>_MODELS, and claude the account of a person too.
 func fakeModelsMain(mode string) int {
 	bin := filepath.Base(os.Args[0])
+	if file := os.Getenv("MAGOS_FAKE_ENV"); file != "" && os.WriteFile(file, []byte("\n"+strings.Join(os.Environ(), "\n")), 0o600) != nil {
+		return 9
+	}
 	if os.Args[1] == "auth" || os.Args[1] == "login" {
 		fmt.Println("Signed in as private@example.com")
 		code, _ := strconv.Atoi(os.Getenv("MAGOS_FAKE_LOGIN")) // none is 0
 		return code
+	}
+	if mode == "broken" {
+		fmt.Fprintln(os.Stderr, "no plan for private@example.com")
+		return 1
 	}
 	if mode == "mute" {
 		if os.WriteFile(os.Getenv("MAGOS_FAKE_PID"), []byte(strconv.Itoa(os.Getpid())), 0o600) != nil {
@@ -159,6 +167,15 @@ func TestListHarnesses_notSignedIn(t *testing.T) {
 	for _, h := range listHarnesses(t.Context(), os.Environ(), waitLimit) {
 		assert.True(t, h.Installed, h.Harness)
 		assert.False(t, h.SignedIn, h.Harness)
+	}
+}
+
+func TestListHarnesses_failed(t *testing.T) {
+	fakeModels(t, "broken", "claude", "codex")
+	for _, h := range listHarnesses(t.Context(), os.Environ(), waitLimit) {
+		assert.True(t, h.Installed && h.SignedIn, "%+v", h)
+		assert.Empty(t, h.Models)
+		assert.Equal(t, "run "+h.Harness+": exit status 1", h.Problem, "the account of the person stays out")
 	}
 }
 

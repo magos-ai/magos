@@ -213,7 +213,7 @@ func TestQuestionDropsWhatWentBeforeIt(t *testing.T) {
 	s.forward(t.Context(), send)
 	c.inbox(r, s.take(ses))
 	re = stateOf(s, ses).resumption(afterRestart)
-	assert.Equal(t, sentWords+"\n\nAlso the docs.", re.text, "the first message of a resume")
+	assert.Equal(t, sentWords+"\n\nAlso the docs.\n\n"+stillOpenText, re.text, "the first message of a resume")
 	assert.Equal(t, []uuid.UUID{send.ID}, re.ids, "the ids of the texts of a resume")
 	assert.Len(t, re.calls, 1, "the open calls of a resume")
 
@@ -261,7 +261,7 @@ func TestTurnAfterAQuestionIsCut(t *testing.T) {
 
 			re := prepared(t, s, ses)
 			require.NotNil(t, re, "the resumption")
-			text, quick := sentWords+"\n\nAlso the docs.", 0
+			text, quick := sentWords+"\n\nAlso the docs.\n\n"+stillOpenText, 0
 			if tc.cut {
 				text, quick = cutTurnWords+"\n\n"+text, 1
 			}
@@ -308,7 +308,7 @@ func TestResumeEndsTheWaitOfAQuestion(t *testing.T) {
 		s.forward(t.Context(), m)
 		return m.ID
 	}
-	sent := sentWords + "\n\nAlso the docs."
+	sent := sentWords + "\n\nAlso the docs.\n\n" + stillOpenText
 
 	t.Run("a send after a resume of Claude Code starts a turn that a restart cuts", func(t *testing.T) {
 		s, ses, r := asked(t, "claude")
@@ -342,7 +342,7 @@ func TestResumeEndsTheWaitOfAQuestion(t *testing.T) {
 	t.Run("a Codex question with no turnEnded leaves a turn that a restart cuts", func(t *testing.T) {
 		s, ses, _ := asked(t, "codex")
 		text, quick := resumed(t, s, ses)
-		assert.Equal(t, cutTurnWords, text, "the first message of the resume")
+		assert.Equal(t, cutTurnWords+"\n\n"+stillOpenText, text, "the first message of the resume")
 		assert.Equal(t, 1, quick, "the quick resumes")
 	})
 }
@@ -376,7 +376,7 @@ func TestOldQuestionHidesNoCutTurn(t *testing.T) {
 	s.forward(t.Context(), protocol.Reply{ID: uuid.NewV7(), Session: m.Session, Question: later.ID, Options: []int64{0}})
 	r.wrote(later.ID)
 	require.True(t, s.emit(m.Session, protocol.ToolCall{CallID: "t1", Name: "Bash", Arg: "git push", Input: "{}"}))
-	assert.Equal(t, cutTurnWords+"\n\n"+sentWords+"\n\nSize?: s", prepared(t, s, ses).text,
+	assert.Equal(t, cutTurnWords+"\n\n"+sentWords+"\n\nSize?: s\n\n"+stillOpenText, prepared(t, s, ses).text,
 		"the first message of the second resume")
 	assert.Equal(t, 1, rowOf(t, s, m.Session).quick, "the quick resumes")
 }

@@ -19,6 +19,10 @@ const (
 	// sentText comes before the texts of the person and of the steps in the first
 	// message of a resume.
 	sentText = "Before the restart these messages came for you. Some of them can be in your history already:"
+	// stillOpenText ends the first message of a resume while a question of the
+	// session is open: the harness lost the call that waited for its answer.
+	stillOpenText = "A question that you asked the person is still open, and its answer comes later as a message. " +
+		"Do not ask it again, and do not choose the answer yourself: do only work that does not need it, or end your turn."
 	// crashLoopText ends a run at its maxQuickResumes-th quick resume of a cut
 	// turn.
 	crashLoopText = "Magos restarted this session 3 times within a minute each, and stopped it"

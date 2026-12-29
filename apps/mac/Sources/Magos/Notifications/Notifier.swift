@@ -99,9 +99,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
   /// The text of a secret question is no secret: `secret` marks its answer.
   private func post(_ question: Question, of session: Session) {
     let content = UNMutableNotificationContent()
-    // The person knows the task, not the brief of its step.
-    let agent = store.overview.sessions.first { $0.id == session.taskID }
-    content.title = displayTitle(agent ?? session)
+    content.title = noticeTitle(session, in: store.overview.sessions)
     content.body = question.text
     content.userInfo = ["session": session.id.uuidString]
     let id = question.id.uuidString

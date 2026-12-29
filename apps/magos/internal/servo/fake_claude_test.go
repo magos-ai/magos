@@ -2,6 +2,7 @@ package servo
 
 import (
 	"bufio"
+	"cmp"
 	json "encoding/json/v2"
 	"fmt"
 	"os"
@@ -160,8 +161,8 @@ func initLine() string {
 	if os.Getenv("MAGOS_FAKE_CONNECTOR") == "1" {
 		line["mcp_servers"] = []map[string]string{{"name": "claude.ai Mail", "status": "pending", "source": "claudeai"}}
 	}
-	if slices.Contains(os.Args, "--mcp-config") && os.Getenv("MAGOS_FAKE_DROP_MCP") != "1" {
-		line["mcp_servers"] = []map[string]string{{"name": "magos", "status": "connected", "source": "dynamic"}}
+	if drop := os.Getenv("MAGOS_FAKE_DROP_MCP"); slices.Contains(os.Args, "--mcp-config") && drop != "1" {
+		line["mcp_servers"] = []map[string]string{{"name": "magos", "status": cmp.Or(drop, "connected"), "source": "dynamic"}}
 	}
 	b, _ := json.Marshal(line) // A map of strings always marshals.
 	return string(b)

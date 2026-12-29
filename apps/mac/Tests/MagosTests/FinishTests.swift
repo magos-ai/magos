@@ -87,6 +87,20 @@ final class FinishTests {
     #expect(sent == ["cancel \(agent.id)", "cancel \(step.id)"])
   }
 
+  /// The agent can start a step until the core has its cancel.
+  @Test func aFinishCancelsAStepThatStartsMeanwhile() async {
+    let agent = sampleTask(.waiting)
+    let step = sampleStep(of: agent, .working)
+    show(agent)
+    async let finished: Void = store.finish(agent)
+    while sent.isEmpty { await Task.yield() }
+    show(agent.with(step))
+    core.answer(.done)
+    core.answer(.done)
+    await finished
+    #expect(sent == ["cancel \(agent.id)", "cancel \(step.id)"])
+  }
+
   /// A background job woke the agent while the menu was open.
   @Test func aFinishStopsNoTurn() async {
     let id = paused.id

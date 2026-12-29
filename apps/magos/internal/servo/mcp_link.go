@@ -43,7 +43,7 @@ func (l coreLink) do(ctx context.Context, id uuid.UUID, m protocol.Message) (pro
 	}
 	ctx, cancel := context.WithTimeout(ctx, l.limit)
 	defer cancel()
-	last := errors.New("the core does not answer")
+	last := errors.New("the core does not answer, and it can have taken the command: a step can have started")
 	for {
 		r, err := l.try(ctx, id, m)
 		var stop stopError
