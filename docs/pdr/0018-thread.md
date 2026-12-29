@@ -9,6 +9,7 @@
 - 2026-12-28 #15: Decision, Options considered, Revisit when and Links. Was: "A question from a session shows as a card with its options, the Recommended mark and a free-text answer (#4, #15).", "The thread shows it read-only: each tool call on one line, its output folded (#9, #15).", "The harness's own log of the session can be opened from the thread too.", "A message can carry images, such as a pasted screenshot (#15)." and "The UI of the thread is designed: the look may change then."
 - 2026-12-18 #14: Decision. Was: "goes wrong (#14)."
 - 2026-12-25 #151: Decision. Was: "Terminal in its worktree".
+- 2026-12-29 #41: Decision. Added: the line of a step and its page.
 
 ## Decision
 
@@ -16,8 +17,13 @@
   the texts of the agent, and each question with its answer. The actions
   between two texts are one line, the one that runs or their count, which
   opens to a line for each action (#15).
+- A step that the agent starts is one line of the talk, at its place: its
+  name, its harness and model, and its state with the time. A click opens
+  the talk of the step, one level down, with its brief first and no field
+  (#41).
 - A text of the agent shows as Markdown. Nothing in it runs or loads from
-  the network, and only a web link opens (ADR 0021).
+  the network, and only a web link opens (ADR 0021). What the agent told a
+  step shows as it was sent (#41).
 - An open question stands over the one field of the page, in the same
   frame, with its options and the Recommended mark. The recommended option
   is picked, so Return alone agrees; the field takes a comment or an answer
@@ -58,7 +64,7 @@ misses a question on the page.
 
 ## Links
 
-ADR 0021, #4, #9, #14, #15, #16, #36, #53, #90, #142, #186
+ADR 0021, #4, #9, #14, #15, #16, #36, #41, #53, #90, #142, #186
 
 ## Checked
 

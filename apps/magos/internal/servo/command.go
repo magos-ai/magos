@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os/exec"
 	"strings"
@@ -12,17 +13,23 @@ import (
 	"time"
 )
 
-// runCommand runs argv in dir, in a session and a process group of its own,
-// and gives its stdout and stderr. The end of ctx sends SIGTERM to the group,
-// and the end of the wait for the command SIGKILL. With env nil the command
-// gets the environment of the Servo.
-func runCommand(ctx context.Context, dir string, argv, env []string) ([]byte, []byte, error) {
-	exe, err := exec.LookPath(argv[0])
+// command is a command that the Servo runs to its end: its folder, its argv and
+// its environment, nil for the one of the Servo.
+type command struct {
+	dir  string
+	argv []string
+	env  []string
+}
+
+// make gives the process of the command, in a session and a process group of
+// its own. The end of ctx sends SIGTERM to the group.
+func (c command) make(ctx context.Context) (*exec.Cmd, error) {
+	exe, err := exec.LookPath(c.argv[0])
 	if err != nil {
-		return nil, nil, fmt.Errorf("find %s: %w", argv[0], err)
+		return nil, fmt.Errorf("find %s: %w", c.argv[0], err)
 	}
-	cmd := exec.CommandContext(ctx, exe, argv[1:]...)
-	cmd.Dir, cmd.Env = dir, env
+	cmd := exec.CommandContext(ctx, exe, c.argv[1:]...)
+	cmd.Dir, cmd.Env = c.dir, c.env
 	// The command leads a session of its own, with no terminal, and its
 	// children are in its group: the end of ctx sends SIGTERM to them all.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -30,21 +37,86 @@ func runCommand(ctx context.Context, dir string, argv, env []string) ([]byte, []
 	// A child can hold stdout open after the command ends: the wait for it
 	// ends after WaitDelay.
 	cmd.WaitDelay = time.Second
+	return cmd, nil
+}
+
+// endChildren sends SIGKILL to the group of a command that ended. No grace
+// before it: the caller has waited for the command, so a later signal could
+// reach a new group with the same id.
+func endChildren(cmd *exec.Cmd, name string) {
+	if cmd.Process == nil {
+		return
+	}
+	if err := signalGroup(cmd.Process.Pid, syscall.SIGKILL); err != nil {
+		log.Printf("[WARN] end the children of %s: %v", name, err)
+	}
+}
+
+// runCommand runs argv in dir, in a session and a process group of its own,
+// and gives its stdout and stderr. The end of ctx sends SIGTERM to the group,
+// and the end of the wait for the command SIGKILL. With env nil the command
+// gets the environment of the Servo.
+func runCommand(ctx context.Context, dir string, argv, env []string) ([]byte, []byte, error) {
+	cmd, err := command{dir, argv, env}.make(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err = cmd.Run()
-	// No grace before this SIGKILL: Run has waited for the command, so a
-	// later signal could reach a new group with the same id.
-	if cmd.Process != nil {
-		if kerr := signalGroup(cmd.Process.Pid, syscall.SIGKILL); kerr != nil {
-			log.Printf("[WARN] end the children of %s: %v", argv[0], kerr)
-		}
-	}
+	endChildren(cmd, argv[0])
 	// ErrWaitDelay comes only after an exit with 0: the output is whole.
 	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		return stdout.Bytes(), stderr.Bytes(), fmt.Errorf("run %s: %w", argv[0], err)
 	}
 	return stdout.Bytes(), stderr.Bytes(), nil
+}
+
+// converse runs the command c, writes the line first to its stdin, and gives
+// each line of its stdout to answer, which can write more lines. The command
+// ends once answer reports that it is done. A command that ends before gives an
+// error.
+func converse(ctx context.Context, c command, first string, answer func(w io.Writer, line []byte) bool) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cmd, err := c.make(ctx)
+	if err != nil {
+		return err
+	}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return fmt.Errorf("run %s: %w", c.argv[0], err)
+	}
+	// The writer of the pipe is no file, so cmd.WaitDelay ends the wait for a
+	// child that holds stdout open.
+	lines, stdout := io.Pipe()
+	cmd.Stdout = stdout
+	if err = cmd.Start(); err != nil {
+		return fmt.Errorf("run %s: %w", c.argv[0], err)
+	}
+	answered := make(chan bool, 1)
+	go func() {
+		done := false
+		// A pipe in memory gives no error of its own.
+		_ = readLines(lines, c.argv[0], func(line []byte) {
+			if done = done || answer(stdin, line); done {
+				cancel()
+			}
+		})
+		answered <- done
+	}()
+	// A command that ended reads nothing, and its Wait says so.
+	_, _ = io.WriteString(stdin, first+"\n")
+	err = cmd.Wait()
+	endChildren(cmd, c.argv[0])
+	_ = stdout.Close() // the end of the lines; it gives no error
+	switch {
+	case <-answered:
+		return nil
+	case err != nil:
+		return fmt.Errorf("run %s: %w", c.argv[0], err)
+	}
+	return fmt.Errorf("%s ended with no answer", c.argv[0])
 }
 
 // firstLine gives the first line of b that is not empty, trimmed.

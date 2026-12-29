@@ -1,15 +1,61 @@
+import MagosProtocol
 import SwiftUI
 
-/// The rows of a talk, and while the agent works, what it does now.
-struct TalkRows: View {
+/// The talk of a page, or why it is not here.
+struct TalkPane: View {
+  /// Nil until its entries are here.
+  let talk: Talk?
+  /// Why the core gave no talk.
+  let refusal: String?
+  let works: Bool
+  /// True for a step: its messages come from its agent.
+  var fromAgent = false
+  /// The steps of the task, for the talk of its agent.
+  var steps: [Session] = []
+  var stepTalks: [UUID: Talk] = [:]
+
+  var body: some View {
+    ZStack {
+      if let talk {
+        ScrollView {
+          TalkRows(
+            talk: talk, works: works, fromAgent: fromAgent, steps: steps, stepTalks: stepTalks
+          )
+          .padding(.vertical, 20)
+          .talkColumn()
+        }
+        .defaultScrollAnchor(.bottom)
+        // A short talk starts at the top.
+        .defaultScrollAnchor(.top, for: .alignment)
+      } else if let refusal {
+        Text(refusal).contentFont().foregroundStyle(.contentSecondary)
+      } else {
+        ProgressView()
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+}
+
+/// The rows of a talk, and while its session works, what it does now.
+private struct TalkRows: View {
   let talk: Talk
   let works: Bool
+  let fromAgent: Bool
+  let steps: [Session]
+  let stepTalks: [UUID: Talk]
 
   var body: some View {
     let live = works && talk.gathers ? talk.rows.last?.id : nil
     LazyVStack(alignment: .leading, spacing: 14) {
       ForEach(talk.rows) { row in
-        TalkRow(row: row.body, live: row.id == live)
+        if case .step(let id) = row.body {
+          if let step = steps.first(where: { $0.id == id }) {
+            StepRow(session: step, talk: stepTalks[id])
+          }
+        } else {
+          TalkRow(row: row.body, live: row.id == live, fromAgent: fromAgent)
+        }
       }
       if works, live == nil {
         LiveLine(line: "Working", count: nil)
@@ -23,6 +69,7 @@ private struct TalkRow: View {
   let row: Talk.Body
   /// The calls that the agent makes now.
   let live: Bool
+  let fromAgent: Bool
 
   var body: some View {
     switch row {
@@ -34,7 +81,7 @@ private struct TalkRow: View {
         .background(.fill.secondary, in: .rect(cornerRadius: 14))
         .frame(maxWidth: 460, alignment: .trailing)
         .frame(maxWidth: .infinity, alignment: .trailing)
-        .accessibilityLabel("You: \(text)")
+        .accessibilityLabel("\(fromAgent ? "The agent" : "You"): \(text)")
     case .text(let text):
       MarkdownBody(text)
     case .actions(let actions):
@@ -53,6 +100,8 @@ private struct TalkRow: View {
       } else {
         Text(title).textSelection(.enabled)
       }
+    // `TalkRows` draws it, with the session of the step.
+    case .step: EmptyView()
     case .file(let name):
       Label(name, systemImage: "doc").foregroundStyle(.contentSecondary)
     }

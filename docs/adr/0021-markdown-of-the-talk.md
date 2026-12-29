@@ -3,6 +3,10 @@
 - Status: accepted
 - Date: 2026-12-28
 
+## Updates
+
+- 2026-12-29 #41: Decision. Was: no word on the messages to a step.
+
 ## Context
 
 The page of a task shows the texts of an agent (#15). They are Markdown,
@@ -30,6 +34,10 @@ can hold what a stranger wrote, and it must do nothing by itself.
 
 We will draw a text of an agent with `MarkdownText`, from a document that
 `cleaned(_:)` made.
+
+The messages that an agent sends to a step (ADR 0022) stay plain text, as
+those of the person: the page of the step shows what the step was told, and
+Markdown would join its lines and drop the target of a link to a file.
 
 - **No text of an agent reaches the renderer before `cleaned`.** It parses
   the text with swift-markdown and rewrites the document: HTML becomes

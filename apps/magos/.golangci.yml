@@ -161,11 +161,11 @@ linters:
         path: ^internal/servo/link\.go$
         text: context\.Cause
       # The data folder comes from the flag --data, a setting of the program
-      # (G703), and the paths of the Servo are its data folder and a UUID, or
+      # (G304, G703), and the paths of the Servo are its data folder and a UUID, or
       # the folder of a session in its file checkouts (G304).
       - linters: [gosec]
         path: ^main\.go$
-        text: "^G703:"
+        text: "^G(304|703):"
       - linters: [gosec]
         path: ^internal/servo/(claude|files|folder|servo)\.go$
         text: "^G304:"
@@ -190,10 +190,10 @@ linters:
       - linters: [noctx]
         path: ^internal/servo/process\.go$
         text: os/exec\.Command must not be called
-      # A fake login shell of a test, and the file of a tree that runs in a
-      # test of listFiles, must be files that run (G306).
+      # A fake login shell or CLI of a test, and the file of a tree that runs in
+      # a test of listFiles, must be files that run (G306).
       - linters: [gosec]
-        path: ^internal/servo/(process|tree)_test\.go$
+        path: ^(steps_test|internal/servo/(process|tree)_test)\.go$
         text: "^G306:"
       # The folder of a task needs its x bit, and 0700 keeps other users out
       # (G302).

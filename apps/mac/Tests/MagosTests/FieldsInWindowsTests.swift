@@ -120,7 +120,7 @@ struct FieldsInWindows {
         multiple: false, freeText: true))
     let page = TaskPage(
       task: sampleTask(.waiting, questions: [question]), store: SessionStore(),
-      draft: .constant(""))
+      onTop: true, draft: .constant(""))
     let view = NSHostingView(rootView: page)
     let window = window(of: view, height: 800, .borderless)
     defer { window.close() }
@@ -134,14 +134,29 @@ struct FieldsInWindows {
     #expect(scroll(view)?.frame.height == 400)
   }
 
-  /// A reply is seen on its page, and not in a window behind another one.
-  @Test(arguments: [true, false])
-  func thePageSeesAReply(_ active: Bool) async throws {
+  /// The agent ended, and its step still asks the person.
+  @Test func thePageOfAnEndedAgentAnswersItsStep() async {
+    let agent = sampleTask(.failed)
+    let question = sampleQuestion()
+    let task = agent.with(sampleStep(of: agent, .waiting, questions: [question]))
+    let store = SessionStore()
+    store.linked = true
+    let view = NSHostingView(
+      rootView: TaskPage(task: task, store: store, onTop: true, draft: .constant("")))
+    let window = window(of: view, height: 400, .borderless)
+    defer { window.close() }
+    #expect(await wait(view) { store.talk.picks[task.id]?.question.id == question.id })
+  }
+
+  /// A reply is seen on its page, and not in a window behind another one or
+  /// under the page of a step.
+  @Test(arguments: [(true, true), (false, true), (true, false)])
+  func thePageSeesAReply(_ active: Bool, _ onTop: Bool) async throws {
     let task = sampleTask(.waiting)
     let store = SessionStore(
       read: { (CommandResult(id: $0.id, outcome: .done), []) }, defaults: MemoryDefaults())
     store.replace(Overview(sessions: task.steps), stored: 9, servos: [])
-    let page = TaskPage(task: task, store: store, draft: .constant(""))
+    let page = TaskPage(task: task, store: store, onTop: onTop, draft: .constant(""))
     let view = NSHostingView(rootView: page.environment(\.appearsActive, active))
     let window = window(of: view, height: 400, .borderless)
     defer { window.close() }
@@ -150,7 +165,7 @@ struct FieldsInWindows {
       try await Task.sleep(for: .milliseconds(10))
     }
     #expect(store.talk.talk != nil)
-    #expect(store.asks(task) == !active)
+    #expect(store.asks(task) == !(active && onTop))
   }
 
   /// Lets SwiftUI and the tasks run until the condition holds, at most 5 s.

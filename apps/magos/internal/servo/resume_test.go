@@ -22,7 +22,7 @@ import (
 const (
 	cutTurnWords = "Magos restarted this session, and your last turn was cut. Before you do a step again, check what you " +
 		"already did, such as a commit, a push, a pull request or a comment. Then go on with the task."
-	sentWords     = "Before the restart the person sent these messages. Some of them can be in your history already:"
+	sentWords     = "Before the restart these messages came for you. Some of them can be in your history already:"
 	crashEndWords = "Magos restarted this session 3 times within a minute each, and stopped it"
 )
 

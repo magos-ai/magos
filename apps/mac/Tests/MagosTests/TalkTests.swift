@@ -173,6 +173,57 @@ func theseCloseTheRow(_ closing: EventBody) {
   #expect(talk.last == 4)
 }
 
+private func started(_ prompt: String = "Review it", task: UUID? = session) -> EventBody {
+  .dispatched(
+    Dispatched(command: UUID(), servo: UUID(), harness: "codex", prompt: prompt, task: task))
+}
+
+@Test func aStepIsARowWhereItStarted() {
+  let step = UUID()
+  var talk = Talk(session: session)
+  talk.add(entry(1, 0, text("I start a review.")))
+  talk.add(entry(2, 1, started(), of: step))
+  talk.add(entry(3, 2, text("Found it."), of: step))
+  talk.add(entry(4, 3, text("Until then I wait.")))
+  #expect(talk.bodies == [.text("I start a review."), .step(step), .text("Until then I wait.")])
+}
+
+@Test func twoStepsAreTwoRows() {
+  let (a, b) = (UUID(), UUID())
+  var talk = Talk(session: session)
+  talk.add(entry(1, 0, started(), of: a))
+  talk.add(entry(2, 0, started(), of: b))
+  talk.add(entry(3, 0, started(task: UUID()), of: UUID()))
+  #expect(talk.bodies == [.step(a), .step(b)])
+}
+
+@Test func theMessageOfAStepIsNoRow() {
+  let told = Sent(command: UUID(), text: "The step ended its turn.", step: UUID())
+  let talk = talk((0, call("a")), (1, .sent(told)), (2, call("b")))
+  #expect(talk.rows.count == 1)
+  #expect(talk.actions.map(\.calls.count) == [2])
+}
+
+@Test func aSecondMessageStartsTheTimeAgain() {
+  let end = (90, EventBody.turnEnded(TurnEnded()))
+  let first = talk((10, started()), (20, text("Two findings.")), end)
+  #expect(first.asked == 10)
+  #expect(first.rested == 90)
+  let sent = EventBody.sent(Sent(command: UUID(), text: "Fix them"))
+  let second = talk((10, started()), end, (200, sent))
+  #expect(second.asked == 200)
+  #expect(second.rested == nil)
+}
+
+/// The answer to a question starts the next turn too, and its time.
+@Test func anAnswerStartsTheTimeAgain() {
+  let id = UUID()
+  let talk = talk(
+    (10, started()), (20, question(id)), (30, .turnEnded(TurnEnded())), (40, answered(id, [0])))
+  #expect(talk.asked == 40, "not the wait for the person")
+  #expect(talk.rested == nil)
+}
+
 private struct CaseFile: Decodable { let entries: [LogEntry] }
 
 @Test func theCaseFilesFold() throws {

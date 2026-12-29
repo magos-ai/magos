@@ -5,7 +5,7 @@ import Testing
 @testable import Magos
 
 /// Each entry that ends a session `done` is a finish, also two in one read of
-/// the link; a welcome and another outcome are none.
+/// the link; a welcome, another outcome and the end of a step are none.
 @MainActor
 @Test func finishedSendsEachLiveDone() {
   func session(_ status: Status) -> Session {
@@ -20,16 +20,19 @@ import Testing
       body: .ended(Ended(outcome: outcome, text: "")))
   }
   let (a, b, c) = (session(.working), session(.working), session(.working))
+  var step = session(.waiting)
+  step.task = c.id
   let store = SessionStore()
   var got: [LogEntry] = []
   let watch = store.finished.sink { got.append($0) }
   defer { watch.cancel() }
-  store.replace(Overview(sessions: [session(.done), a, b, c]), stored: 1, servos: [])
+  store.replace(Overview(sessions: [session(.done), a, b, c, step]), stored: 1, servos: [])
   let (one, two) = (ended(3, b, .done), ended(4, c, .done))
   #expect(store.take(ended(2, a, .failed)))
   #expect(store.take(one))
   #expect(store.take(two))
   #expect(!store.take(two))
+  #expect(store.take(ended(5, step, .done)))
   #expect(got == [one, two])
 }
 

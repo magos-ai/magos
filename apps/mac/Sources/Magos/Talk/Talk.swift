@@ -1,8 +1,9 @@
 import Foundation
 import MagosProtocol
 
-/// The talk of one session, folded from the entries of its task: what the
-/// person and the agent said, and what the agent did between.
+/// The talk of one session, folded from the entries of its task: what was said
+/// in it, and what its harness did between. The talk of an agent has a row for
+/// each step that it started.
 struct Talk: Equatable {
   /// `id` is the number of the first entry of the row.
   struct Row: Identifiable, Equatable {
@@ -18,6 +19,8 @@ struct Talk: Equatable {
     case failure(String)
     case link(title: String, url: URL?)
     case file(String)
+    /// A step that the agent started.
+    case step(UUID)
   }
 
   /// The calls of tools between two other rows, from the time of the first
@@ -45,6 +48,10 @@ struct Talk: Equatable {
   /// Whether the next call joins the last row. Then that row shows what the
   /// agent does while it works.
   private(set) var gathers = false
+  /// The time of the last message or answer to the session.
+  private(set) var asked: Int?
+  /// When the last turn ended; nil while one runs.
+  private(set) var rested: Int?
   private var open: [UUID: Question] = [:]
 
   init(session: UUID) {
@@ -55,12 +62,20 @@ struct Talk: Equatable {
   mutating func add(_ entry: LogEntry) {
     guard entry.seq > last else { return }
     last = entry.seq
-    guard entry.session == session else { return }
+    guard entry.session == session else {
+      if let step = entry.session, startsStep(entry, of: session) { add(.step(step)) }
+      return
+    }
     if gathers { changeActions(at: rows.count - 1) { $0.to = entry.at } }
 
     switch entry.body {
-    case .dispatched(let body): add(.mine(body.prompt))
-    case .sent(let body): add(.mine(body.text))
+    case .dispatched(let body):
+      add(.mine(body.prompt))
+      (asked, rested) = (entry.at, nil)
+    case .sent(let body):
+      (asked, rested) = (entry.at, nil)
+      // The row of the step says that it replied.
+      if body.step == nil { add(.mine(body.text)) }
     case .text(let body): add(.text(body.text))
     case .toolCall(let body):
       let call = Call(id: body.callId, line: line(of: body))
@@ -79,6 +94,7 @@ struct Talk: Equatable {
       open[body.id] = body
       gathers = false
     case .answered(let body):
+      (asked, rested) = (entry.at, nil)
       guard let question = open.removeValue(forKey: body.question) else { return }
       add(.choice(question: question.text, answer: words(of: body, to: question)))
     case .ended(let body):
@@ -86,7 +102,10 @@ struct Talk: Equatable {
       guard body.outcome == .failed else { return }
       add(.failure(body.text.allSatisfy(\.isWhitespace) ? "The session failed." : body.text))
     case .sessionLost: add(.failure("The session was lost."))
-    case .turnEnded, .paused, .taskPaused: gathers = false
+    case .turnEnded:
+      gathers = false
+      rested = entry.at
+    case .paused, .taskPaused: gathers = false
     default: break
     }
   }
@@ -114,6 +133,15 @@ struct Talk: Equatable {
       }
       return
     }
+  }
+}
+
+/// True for the entry that starts a step of the task `task`.
+func startsStep(_ entry: LogEntry, of task: UUID) -> Bool {
+  if case .dispatched(let body) = entry.body {
+    body.task == task && entry.session != task
+  } else {
+    false
   }
 }
 

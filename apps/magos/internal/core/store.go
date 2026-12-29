@@ -100,32 +100,46 @@ var errTooLong = errors.New("the body is longer than protocol.MaxBodyBytes as JS
 // core does not know.
 var errUnreadable = errors.New("the core cannot read the body back")
 
-// add stores e with a new seq, and returns it. servoSeq is the Servo's number
-// of an event, and 0 for an entry of the core. It returns false, with no
-// error, when a unique index drops the entry. For an event of a Servo, it
-// raises acked of that Servo, also when the entry is a copy. It stores only a
-// body that after can give back in a line: else it returns errTooLong or
-// errUnreadable, and stores nothing.
-func (s *store) add(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry, bool, error) {
+// addEvent stores e with a new seq, and with it the report of the core on e, if
+// there is one, in one transaction, and returns the stored entries. servoSeq is
+// the Servo's number of an event, and 0 for an entry of the core. It returns no
+// entry, with no error, when a unique index drops e, and then it stores no
+// report. For an event of a Servo, it raises acked of that Servo, also when the
+// entry is a copy. It stores only a body that after can give back in a line:
+// else it returns errTooLong or errUnreadable, and stores nothing.
+func (s *store) addEvent(e protocol.LogEntry, servoSeq int64, report []protocol.LogEntry) ([]protocol.LogEntry, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
-		return e, false, fmt.Errorf("add an entry: %w", err)
+		return nil, fmt.Errorf("add an entry: %w", err)
 	}
 	defer tx.Rollback()
+	var out []protocol.LogEntry
 	stored, added, err := insertEntry(tx, e, servoSeq)
 	if err != nil {
-		return e, false, err
+		return nil, err
+	}
+	if added {
+		out = append(out, stored)
+		for _, r := range report {
+			if stored, added, err = insertEntry(tx, r, 0); err != nil {
+				return nil, err
+			}
+			if !added {
+				return nil, errors.New("add the report of an event: a unique index of the log dropped it")
+			}
+			out = append(out, stored)
+		}
 	}
 	if servoSeq > 0 && e.Servo != nil {
 		err = raiseAcked(tx, *e.Servo, servoSeq)
 		if err != nil {
-			return e, false, err
+			return nil, err
 		}
 	}
 	if err = tx.Commit(); err != nil {
-		return e, false, fmt.Errorf("add an entry: %w", err)
+		return nil, fmt.Errorf("add an entry: %w", err)
 	}
-	return stored, added, nil
+	return out, nil
 }
 
 // addAll stores the entries of one command of the core, each with a new seq,
@@ -154,7 +168,7 @@ func (s *store) addAll(es []protocol.LogEntry) ([]protocol.LogEntry, error) {
 }
 
 // insertEntry inserts e in tx, and returns it with its seq, or false when a
-// unique index drops it. servoSeq is as in add.
+// unique index drops it. servoSeq is as in addEvent.
 func insertEntry(tx *sql.Tx, e protocol.LogEntry, servoSeq int64) (protocol.LogEntry, bool, error) {
 	body, err := protocol.MarshalBody(e.Body)
 	if err != nil {
@@ -210,6 +224,8 @@ func commandOf(body protocol.EventBody) (command, question *uuid.UUID) {
 	case protocol.Paused:
 		return &b.Command, nil
 	case protocol.Continued:
+		return &b.Command, nil
+	case protocol.TaskNamed:
 		return &b.Command, nil
 	case protocol.Answered:
 		return &b.Command, &b.Question

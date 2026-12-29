@@ -24,6 +24,10 @@
   up to two `termWait`".
 - 2026-12-26 #129: Options considered. The record of the process alone
   is dropped.
+- 2026-12-29 #41: Decision, *A resume*. Was: "Before the restart the person sent these messages.", as a step sends them too (ADR 0022).
+- 2026-12-29 #41: Consequences, *Known limits*. Was: "A text that the person sent can reach the resumed session twice".
+- 2026-12-29 #41: Decision, *A resume*. Was: "the same `approvalPolicy`, `sandbox` and `developerInstructions` as `thread/start`", and "A `continue` or a send resumes it in the same way".
+- 2026-12-29 #41: Decision, *A resume*. Was: no line on an open question in a message to Claude Code.
 
 ## Context
 
@@ -280,8 +284,8 @@ Servo.
     trees of its skills and plugins (ADR 0017). A folder that is gone
     ends the session as failed. Claude Code gets `--resume <harness id>`
     in place of `--session-id`. Codex gets `thread/resume` with the
-    thread id, the same `approvalPolicy`, `sandbox` and
-    `developerInstructions` as `thread/start`, and
+    thread id, the same `approvalPolicy`, `sandbox`,
+    `developerInstructions` and model as `thread/start`, and
     `excludeTurns: true`. The script goes on from its next step, and
     after a turn step at any text that the run keeps.
   - The first message of a resume is a user message. It starts with the
@@ -289,19 +293,22 @@ Servo.
     session, and your last turn was cut. Before you do a step again,
     check what you already did, such as a commit, a push, a pull request
     or a comment. Then go on with the task." The texts that the state
-    holds come after the line "Before the restart the person sent these
-    messages. Some of them can be in your history already:", in the
+    holds come after the line "Before the restart these messages came for
+    you. Some of them can be in your history already:", in the
     order of their facts: each text at its `text`, and the answer of
     each call whose questions all have their replies at its last
     `reply`. So a send that corrects an answer comes after it. The parts
     are joined with a blank line. A run with neither part gets no
     message.
-  - An open question stays open. When each question of its call has its
+  - An open question stays open. Claude Code lost the call that waited, so
+    until the answer each message to it, as the text of a step, ends with a
+    line that says so: else it would ask again or choose the answer itself.
+    When each question of its call has its
     reply, the answer goes to the harness as a user message, in the form
     that Codex gets.
   - A resume that the harness refuses ends the session as failed.
   - A paused run does not resume at a start of the Servo. A `continue`
-    or a send resumes it in the same way, once its last harness is gone,
+    or a send of the person resumes it in the same way, once its last harness is gone,
     and with two differences: the text of a cut turn says that the
     person paused the session, and the resume does not count for the
     limit of 3 (ADR 0019, `pause.go`).
@@ -388,7 +395,7 @@ Bad:
     unwritten in the state: the resume sends it again, and when it
     started the turn, the restart cuts no turn and the agent gets no
     message of a cut turn. The gap is one transaction long.
-  - A text that the person sent can reach the resumed session twice:
+  - A text of the person or of a step can reach the resumed session twice:
     the message of the resume says so to the agent.
   - At a restart of the Mac, when the system stops the Servo more than
     5 s after its harness, the session ends as failed.

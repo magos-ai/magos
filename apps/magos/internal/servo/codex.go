@@ -20,6 +20,11 @@ var codexArgs = []string{"app-server", "--disable", "memories"}
 const codexInstructions = "When you ask the person a question with request_user_input_async, end your turn right after it: " +
 	"do not sleep or wait, and do not answer for the person. Their answer comes as the next user message."
 
+// stepInstructions come first in the developer instructions of a step. Codex
+// has no switch that takes its question tool away.
+const stepInstructions = "You work on a step for another agent, which reads your last message. The person does not read along: " +
+	"do not ask them with request_user_input_async. When you need an answer, end your turn with the question. "
+
 // codexNotifications are the notifications of Codex that the adapter reads.
 var codexNotifications = []string{
 	"thread/status/changed", "thread/closed", "turn/started", "turn/completed", "item/started", "item/completed",
@@ -27,6 +32,7 @@ var codexNotifications = []string{
 
 // codexHarness is the state of a Codex session.
 type codexHarness struct {
+	start         protocol.Start
 	rpc           rpcClient
 	thread, model string          // the main thread, and its model
 	resume        bool            // thread/resume of thread in place of thread/start
@@ -63,6 +69,7 @@ func (c *codexHarness) command(_ string, _ sessionItems, hid string, _ *resumpti
 // then hooks/list, then the turn/start of the prompt, or of the first message
 // of a resume when it has one. A resume keeps the calls of re open.
 func (c *codexHarness) begin(r *harnessRun, m protocol.Start, re *resumption) {
+	c.start = m
 	if re == nil {
 		c.queued = []turnText{{text: m.Prompt, ids: []uuid.UUID{m.ID}}}
 	} else {
@@ -115,7 +122,14 @@ func (c *codexHarness) response(r *harnessRun, l rpcLine) bool {
 	case "initialize":
 		r.write([]byte(`{"method":"initialized"}`), nil)
 		method := "thread/start"
-		params := map[string]any{"approvalPolicy": "never", "sandbox": "danger-full-access", "developerInstructions": codexInstructions}
+		instructions := codexInstructions
+		if isStep(c.start) {
+			instructions = stepInstructions + codexInstructions
+		}
+		params := map[string]any{"approvalPolicy": "never", "sandbox": "danger-full-access", "developerInstructions": instructions}
+		if m := c.start.Model; m != nil && *m != "" {
+			params["model"] = *m
+		}
 		if c.resume {
 			// The turns of the thread give no event: the core has them.
 			method, params["threadId"], params["excludeTurns"] = "thread/resume", c.thread, true
@@ -333,9 +347,11 @@ func (c *codexHarness) send(r *harnessRun, t turnText) {
 // startTurn writes the turn/start of t, and marks the texts of t as written:
 // no line of Codex says when a turn reads a message.
 func (c *codexHarness) startTurn(r *harnessRun, t turnText) {
-	r.write(c.rpc.request("turn/start", map[string]any{
-		"threadId": c.thread, "input": []any{map[string]any{"type": "text", "text": t.text}},
-	}))
+	params := map[string]any{"threadId": c.thread, "input": []any{map[string]any{"type": "text", "text": t.text}}}
+	if e := c.start.Effort; e != nil && *e != "" {
+		params["effort"] = *e
+	}
+	r.write(c.rpc.request("turn/start", params))
 	r.wrote(t.ids...)
 }
 

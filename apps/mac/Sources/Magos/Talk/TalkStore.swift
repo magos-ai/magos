@@ -4,13 +4,15 @@ import Observation
 
 typealias ReadEntries = @MainActor (ReadTask) async -> (CommandResult, [LogEntry])
 
-/// The talk of the task whose page is open: the core gives its entries once,
-/// and the live ones follow.
+/// The talk of the task whose page is open, and those of its steps: the core
+/// gives the entries once, and the live ones follow.
 @MainActor @Observable
 final class TalkStore {
   private(set) var task: UUID?
   /// Nil until the first read of the task ends.
   private(set) var talk: Talk?
+  /// The talks of the steps of the task.
+  private(set) var steps: [UUID: Talk] = [:]
   /// Why the core refused the last read.
   private(set) var refusal: String?
 
@@ -37,17 +39,35 @@ final class TalkStore {
     guard task != self.task || refusal != nil else { return nil }
     self.task = task
     talk = nil
+    steps = [:]
     return start(task)
   }
 
-  /// Takes a live entry of the open task.
+  /// Takes a live entry. Until the read ends, the store does not know the steps
+  /// of the task, so it holds the entries of each session.
   func take(_ entry: LogEntry) {
-    guard let task, entry.session == task else { return }
+    guard task != nil, refusal == nil else { return }
     if held != nil {
       held?.append(entry)
-    } else {
-      talk?.add(entry)
+    } else if let talk {
+      add([entry], to: talk)
     }
+  }
+
+  /// Adds the entries of the task and of its steps, and leaves out the others.
+  private func add(_ entries: [LogEntry], to talk: Talk) {
+    var (talk, steps) = (talk, steps)
+    for entry in entries {
+      guard let session = entry.session else { continue }
+      if startsStep(entry, of: talk.session), steps[session] == nil {
+        steps[session] = Talk(session: session)
+      }
+      guard session == talk.session || steps[session] != nil else { continue }
+      steps[session]?.add(entry)
+      talk.add(entry)
+    }
+    if talk != self.talk { self.talk = talk }
+    if steps != self.steps { self.steps = steps }
   }
 
   /// The link ended: reads what comes until the next welcome. While a read
@@ -78,9 +98,7 @@ final class TalkStore {
         return
       }
       // The first session of a task has the id of the task.
-      var talk = talk ?? Talk(session: task)
-      for entry in entries + (broken ? [] : held ?? []) { talk.add(entry) }
-      self.talk = talk
+      add(entries + (broken ? [] : held ?? []), to: talk ?? Talk(session: task))
       if broken {
         await start(task).value
       } else {

@@ -12,7 +12,7 @@ import (
 // or the reason to refuse it. The caller holds c.mu.
 func (c *core) stepOf(d protocol.Dispatch) (protocol.Dispatch, string) {
 	if d.Step != nil {
-		name, why := cleanText(*d.Step, 100, "name of the step")
+		name, why := cleanText(oneLine(*d.Step), 100, "name of the step")
 		if why != "" {
 			return d, why
 		}
@@ -133,9 +133,7 @@ func (c *core) changeTask(k *conn, id uuid.UUID, es []protocol.LogEntry) error {
 		sc.send(protocol.PausedTasks{Tasks: tasks})
 	}
 	for _, e := range es {
-		if e.Servo != nil {
-			c.forward(e)
-		}
+		c.forward(e)
 	}
 	return nil
 }

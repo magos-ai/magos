@@ -10,6 +10,9 @@
 - 2026-12-18 #37: Decision and title. Was: the title "The development agent plans the steps, and Magos runs them", and no line for work other than development.
 - 2026-12-18 #37: Decision, the name of the agent, as PDR 0007 has it since #104. Was: "the development agent of a workspace, or the agent of one project".
 - 2026-12-25 #151: Decision. Was: "The plan comes in two milestones. In M2: the plan, its one "Run?" and the run of its steps on Claude Code and Codex".
+- 2026-12-29 #41: Decision. Was: "Another tool tells it which harnesses and models there are, how much of each limit is left, and what each costs." and "the word that a limit ran out, and the cost of each step (#41)."
+- 2026-12-29 #41: Rests on. Was: "No other product runs development with an agent that chooses the harness, the model and the review of each step".
+- 2026-12-29 #41: Revisit when. Was: "A real task in bb and in Paseo Hub checks it before #41 starts (#58)."
 
 ## Decision
 
@@ -25,16 +28,17 @@
   process that the project uses (PDR 0027).
 - The agent asks for each step through a tool of Magos, and names its
   harness and its model. Another tool tells it which harnesses and
-  models there are, how much of each limit is left, and what each
-  costs.
+  models there are, and later how much of each limit is left and what
+  each costs. The last text of a step comes back to the agent as a
+  message.
 - Magos runs each step that the agent asks for, and the steps of one task
   go on in the same branch and worktree. Magos tells the agent why a step
   ended. When the limit of its harness ran out, the agent asks for the
   step again on another one. Magos counts the cost of each step, and
   gives the counts to the agent.
 - The steps come in parts. In M1, for one task (PDR 0029): a step on
-  Claude Code or Codex, with the review on the other harness, the word
-  that a limit ran out, and the cost of each step (#41). A plan for a
+  Claude Code or Codex, with the review on the other harness (#41), then
+  the word that a limit ran out and the cost of each step (#196). A plan for a
   goal of many tasks comes later. In M3: GLM and the
   other harnesses, and the limits left read in advance, so the cheap
   steps go to GLM (#22, #23). Empryo, a harness with many providers
@@ -46,18 +50,18 @@
 
 ## Rests on
 
-- No other product runs development with an agent that chooses the
-  harness, the model and the review of each step: a market research of
-  about 425 products on 2026-11-16 (#2), and a real task run in Hermes
-  (#45). See *Checked*.
+- No other product does all of it: a market research of about 425 products
+  on 2026-11-16 (#2), and real tasks run in Hermes (#45), bb and Paseo
+  (#58). Paseo and bb start steps on other harnesses as well as Magos does.
+  Magos adds the one page of the task, and later the cost of each step and
+  the way on at a limit (#196). See *Checked*.
 
 ## Revisit when
 
 A product does all of it: a plan, the harness and the model of each
 step chosen by an agent, a fallback when a limit runs out, and the
 review on another harness. The list of the closest products is in
-`PRODUCT.md`, *How Magos differs*. A real task in bb and in Paseo Hub
-checks it before #41 starts (#58).
+`PRODUCT.md`, *How Magos differs*.
 
 ## Options considered
 
@@ -71,7 +75,7 @@ checks it before #41 starts (#58).
 ## Links
 
 PDR 0002, PDR 0004, PDR 0007, PDR 0024, PDR 0027, PDR 0029, #15, #22, #23,
-#41, #45, #56, #58, #151
+#41, #45, #56, #58, #151, #196, ADR 0022
 
 ## Checked
 
@@ -100,3 +104,12 @@ PDR 0002, PDR 0004, PDR 0007, PDR 0024, PDR 0027, PDR 0029, #15, #22, #23,
   to a harness and a model and reviews across vendors, as rules that
   one session follows, with no fallback. No product found does all
   that the decision names.
+- 2026-12-25 #58: a real task ran in bb and another one in Paseo, each with
+  2 turns of the person before the merge question. In both, the orchestrating
+  agent picked the harness and the model of each step, and another agent
+  reviewed the code. In Paseo the last text of each step came back to the
+  orchestrator as a message, and no plan was stored. In bb one step was
+  refused by its provider, and the orchestrator gave it to another harness.
+  Limits of the check: the request itself asked for steps and for a second
+  reviewer, no limit ran out, and craft was on in the bb run. So #41 was
+  built small, and one real task comes before #196.

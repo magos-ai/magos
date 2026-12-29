@@ -29,6 +29,7 @@ type claudeLine struct {
 	} `json:"plugins"`
 	MCPServers []struct {
 		Name   string `json:"name"`
+		Status string `json:"status"` // connected for a server that runs
 		Source string `json:"source"` // claudeai for a connector of the claude.ai account
 	} `json:"mcp_servers"`
 	RequestID string `json:"request_id"`
@@ -177,14 +178,9 @@ func newAskCall(l claudeLine) (*askCall, []protocol.Question, error) {
 	return c, evs, nil
 }
 
-// response gives the line that answers c. A call of a process before a
-// restart, with no request id, gets a user message with answerText. Else it
-// is the control_response with the input of c, the answers by question, and
-// the note of each reply with options.
+// response gives the line that answers c: the control_response with the input
+// of c, the answers by question, and the note of each reply with options.
 func (c *askCall) response() ([]byte, error) {
-	if c.requestID == "" {
-		return userLine(answerText(c.questionCall))
-	}
 	answers := map[string]string{}
 	notes := map[string]map[string]string{}
 	for i, q := range c.questions {

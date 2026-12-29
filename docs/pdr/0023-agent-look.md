@@ -15,6 +15,7 @@
 - 2026-12-07 #103: Decision. Was: "The main agent of a workspace starts as crown and violet, Development as one tongue and blue, and each new agent gets the next free pair.", "The state of an agent comes from the sessions of its workspace", and "every agent is its flame, at every size from 18 px up."
 - 2026-12-08 #112: Decision. Was: "The agents of its projects take the theme's pairs in order, then a fixed sequence that uses each pair without the crown once before any repeats (ADR 0007). The person can pick another pair."
 - 2026-12-28 #15: Decision, the map of the states. Was: "a session waits, waiting".
+- 2026-12-29 #41: Decision, the map of the states. Was: no word on the steps of a task, and "A session that ends done while the app runs plays one nudge".
 
 ## Decision
 
@@ -46,7 +47,9 @@
   or with a reply that was not seen, and its task does not finish
   (PDR 0029), waiting; a session starts or works, working; no runner online, off;
   the session that ended last by its end time failed or was lost,
-  failed; else idle. A session that ends done while the app runs plays
+  failed; else idle. A step that the agent of a task started (PDR 0029)
+  counts only while it works or asks the person, and an agent that waits
+  for a step that works is working. A task that ends done while the app runs plays
   one nudge, and a cancelled one leaves the agent idle. PR open, merged
   and stuck show in no place yet: a session has no state of its pull
   request, and stuck comes with #70 (2026-12-04, #19).

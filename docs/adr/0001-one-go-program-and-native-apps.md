@@ -9,6 +9,7 @@
 - 2026-12-01 #12: Decision and Consequences. Was: "(#12)", for the core that opens the app for a macOS tool.
 - 2026-12-04 #10: Decision. Was: "The tests of the harness adapters run on sessions recorded on this repository with short neutral tasks. A script replaces the home path and the account ids before the commit, and the harness version is in the file name."
 - 2026-12-17 #11: Decision. Was: "a test fails on a path of the person, an e-mail address or a field of an account".
+- 2026-12-29 #41: Decision, *One program, two roles*. Added: `magos mcp`.
 
 ## Context
 
@@ -43,7 +44,9 @@ We will build Magos as one Go program and native apps.
   workspaces, the projects, the grants, the threads and the runs in
   SQLite. `magos servo` is a Servo. It runs the harness sessions and
   works with files. The core and the Servo run as two processes with
-  separate data folders, also in M1, when both run on one Mac.
+  separate data folders, also in M1, when both run on one Mac. A harness
+  starts the same program as `magos mcp`, the tools of the agent of a task:
+  it keeps no data and no role of its own (ADR 0022).
 - **Native apps** (PDR 0015). The Mac app is SwiftUI. It gives the
   macOS capabilities to the core as MCP tools, so the harness adapters
   are written once, in Go. Its bundle id is `dev.kalinichenko.magos`:

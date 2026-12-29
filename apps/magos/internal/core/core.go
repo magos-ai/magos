@@ -164,26 +164,39 @@ func (c *core) load() error {
 		}
 	}
 	for _, v := range lost {
-		if _, _, err := c.addEntry(protocol.LogEntry{At: now(), Servo: &v, Body: protocol.ServoLost{}}, 0); err != nil {
+		if _, _, err := c.addEntry(protocol.LogEntry{At: now(), Servo: &v, Body: protocol.ServoLost{}}); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// addEntry stores e and notes it (noteEntries). servoSeq is the Servo's number of an
-// event, and 0 for an entry of the core. It returns false, with no error,
-// when a unique index of the log drops the entry: a copy of an event, or a
-// second entry of a command or of an answer. It returns errTooLong or
-// errUnreadable, and stores nothing, for a body that the log could not give
-// back (store.add). The caller holds c.mu.
-func (c *core) addEntry(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry, bool, error) {
-	e, added, err := c.store.add(e, servoSeq)
-	if err != nil || !added {
-		return e, added, err
+// addEntry stores e, an entry of the core, and notes it (noteEntries). It returns
+// false, with no error, when a unique index of the log drops the entry: a second
+// entry of a command or of an answer. It returns errTooLong or errUnreadable, and
+// stores nothing, for a body that the log could not give back (store.addEvent).
+// The caller holds c.mu.
+func (c *core) addEntry(e protocol.LogEntry) (protocol.LogEntry, bool, error) {
+	es, err := c.addEvent(e, 0, nil)
+	if err != nil || len(es) == 0 {
+		return e, false, err
 	}
-	c.noteEntries(e)
-	return e, true, nil
+	return es[0], true, nil
+}
+
+// addEvent is addEntry for an event, with the report of the core on it, if there
+// is one: the log takes both or neither. servoSeq is the Servo's number of the
+// event, and 0 for an event that the core makes. It returns the entries, none when a
+// unique index drops the event. The caller holds c.mu.
+func (c *core) addEvent(e protocol.LogEntry, servoSeq int64, report []protocol.LogEntry) ([]protocol.LogEntry, error) {
+	es, err := c.store.addEvent(e, servoSeq, report)
+	if err != nil {
+		return nil, err
+	}
+	if len(es) > 0 {
+		c.noteEntries(es...)
+	}
+	return es, nil
 }
 
 // addEntries is addEntry for the entries of one command of the core: the log

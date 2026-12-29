@@ -99,7 +99,7 @@ func (c *core) helloServo(sc *servoConn, h protocol.Hello) error {
 	}
 	sc.send(welcome)
 	v := sc.id
-	if _, _, err := c.addEntry(protocol.LogEntry{At: now(), Servo: &v, Body: protocol.ServoConnected{Live: h.Live}}, 0); err != nil {
+	if _, _, err := c.addEntry(protocol.LogEntry{At: now(), Servo: &v, Body: protocol.ServoConnected{Live: h.Live}}); err != nil {
 		return err
 	}
 	for _, s := range c.fold.Sessions() {
@@ -152,10 +152,17 @@ func (c *core) take(sc *servoConn, ev protocol.Event) error {
 	why := c.refusal(sc.id, ev)
 	if why == "" {
 		v, s := sc.id, ev.Session
-		_, added, err := c.addEntry(protocol.LogEntry{At: ev.At, Servo: &v, Session: &s, Body: ev.Body}, ev.Seq)
+		report, err := c.report(s, ev.Body)
+		if err != nil {
+			return err
+		}
+		es, err := c.addEvent(protocol.LogEntry{At: ev.At, Servo: &v, Session: &s, Body: ev.Body}, ev.Seq, report)
 		switch {
-		case err == nil && added:
+		case err == nil && len(es) > 0:
 			c.stopAt("afterStore")
+			for _, e := range es[1:] {
+				c.forward(e)
+			}
 			return nil
 		case err == nil:
 			log.Printf("[INFO] copy: %s is stored already", what)
@@ -176,7 +183,7 @@ func (c *core) refusal(servo uuid.UUID, ev protocol.Event) string {
 	switch b := ev.Body.(type) {
 	case protocol.Dispatched, protocol.Sent, protocol.Answered, protocol.CancelRequested,
 		protocol.TaskPaused, protocol.TaskContinued, protocol.Paused, protocol.Continued,
-		protocol.ServoConnected, protocol.ServoLost, protocol.SessionLost:
+		protocol.TaskNamed, protocol.ServoConnected, protocol.ServoLost, protocol.SessionLost:
 		return "only the core makes a " + protocol.Name(b)
 	case protocol.Ended:
 		// The fold makes the outcome the status of the session, and an app
@@ -210,7 +217,8 @@ func web(raw string) bool {
 // finishReplay ends the replay of a Servo after its hello: the core has
 // stored, refused or skipped each event of it up to the last of the hello.
 // Each session that the core noted at the hello, that the Servo does not
-// list as live, and that has not ended, is lost. A session dispatched after
+// list as live, and that has not ended, is lost, and the agent of its task gets
+// a report. A session dispatched after
 // the hello is not noted, so it is not lost. Then drain gives the Servo each
 // forward in pending for a session that it holds. The caller holds c.mu.
 func (c *core) finishReplay(servo uuid.UUID) {
@@ -221,7 +229,12 @@ func (c *core) finishReplay(servo uuid.UUID) {
 			continue
 		}
 		v, s := servo, id
-		if _, _, err := c.addEntry(protocol.LogEntry{At: now(), Servo: &v, Session: &s, Body: protocol.SessionLost{}}, 0); err != nil {
+		lost := protocol.LogEntry{At: now(), Servo: &v, Session: &s, Body: protocol.SessionLost{}}
+		report, err := c.report(s, lost.Body)
+		if err == nil {
+			_, err = c.addEvent(lost, 0, report)
+		}
+		if err != nil {
 			sc.logClose(err)
 			sc.close()
 			return
@@ -297,7 +310,7 @@ func (c *core) servoGone(ctx context.Context, sc *servoConn) {
 		return
 	}
 	v := sc.id
-	if _, _, err := c.addEntry(protocol.LogEntry{At: now(), Servo: &v, Body: protocol.ServoLost{}}, 0); err != nil {
+	if _, _, err := c.addEntry(protocol.LogEntry{At: now(), Servo: &v, Body: protocol.ServoLost{}}); err != nil {
 		log.Printf("[ERROR] %s: its servoLost is not stored: %v", sc.who, err)
 	}
 }

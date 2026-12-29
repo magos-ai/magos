@@ -2,12 +2,14 @@ package servo
 
 import (
 	"bufio"
+	"cmp"
 	json "encoding/json/v2"
 	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -136,7 +138,8 @@ func fakeClaudeMain(mode string) int {
 // plugin of each --plugin-dir, by the name of its plugin.json, unless
 // MAGOS_FAKE_DROP_PLUGINS is 1, a plugin of the claude.ai account when
 // MAGOS_FAKE_SYNCED is 1, and a connector of the account when
-// MAGOS_FAKE_CONNECTOR is 1.
+// MAGOS_FAKE_CONNECTOR is 1. A server of --mcp-config is there as magos, unless
+// MAGOS_FAKE_DROP_MCP is 1.
 func initLine() string {
 	plugins := []map[string]string{{"name": "b", "path": "builtin", "source": "b@builtin"}}
 	if os.Getenv("MAGOS_FAKE_SYNCED") == "1" {
@@ -157,6 +160,9 @@ func initLine() string {
 	line := map[string]any{"type": "system", "subtype": "init", "model": "fake", "plugins": plugins, "mcp_servers": []any{}}
 	if os.Getenv("MAGOS_FAKE_CONNECTOR") == "1" {
 		line["mcp_servers"] = []map[string]string{{"name": "claude.ai Mail", "status": "pending", "source": "claudeai"}}
+	}
+	if drop := os.Getenv("MAGOS_FAKE_DROP_MCP"); slices.Contains(os.Args, "--mcp-config") && drop != "1" {
+		line["mcp_servers"] = []map[string]string{{"name": "magos", "status": cmp.Or(drop, "connected"), "source": "dynamic"}}
 	}
 	b, _ := json.Marshal(line) // A map of strings always marshals.
 	return string(b)

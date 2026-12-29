@@ -1,4 +1,4 @@
-# 0011 The Go program reads its flags with go-flags, logs through lgr, runs SQL through sqlx, reads YAML with yaml/v3, and tests with testify and moq
+# 0011 The Go program reads its flags with go-flags, logs through lgr, runs SQL through sqlx, reads YAML with yaml/v3, serves MCP through its Go SDK, and tests with testify and moq
 
 - Status: accepted
 - Date: 2026-12-04
@@ -15,6 +15,9 @@
 - 2026-12-26 #126: Options considered and Decision. Was: no library for SQL.
 - 2026-12-26 #126: Consequences. Was: "Bad: five more dependencies in `go.mod`,".
 - 2026-12-26 #167: Decision. Was: "The store of the Servo stays on `database/sql` until #167 moves it: #126 was about the core only, and new store code uses sqlx."
+- 2026-12-29 #41: Title. Was: "reads YAML with yaml/v3, and tests with testify and moq".
+- 2026-12-29 #41: Options considered and Decision. Was: no library for MCP.
+- 2026-12-29 #41: Consequences. Was: "Bad: six more dependencies in `go.mod`,".
 
 ## Context
 
@@ -38,6 +41,8 @@ mock from moq.
 - `database/sql` alone for the store of the core, as before: dropped in
   #126, as each read scanned its columns by hand, and the owner of a
   grant and of an agent was read by the same block twice.
+- The MCP server by hand, on the JSON-RPC of the Servo: dropped in #41, as
+  it would be about 150 lines for four tools, and more tools come.
 - A fake written by hand for each interface that a test needs: dropped on 2026-12-04, as the owner chose moq on #10, and a fake by hand must follow each change of its interface by hand.
 
 ## Decision
@@ -62,6 +67,9 @@ We will use these libraries in the module `apps/magos`, each added with
   module graph already, so a direct require adds no new module.
 - `github.com/jmoiron/sqlx` runs the plain SQL of the stores of the
   core and of the Servo, and reads their rows into structs (ADR 0005).
+- `github.com/modelcontextprotocol/go-sdk`, the official one, serves the
+  tools of an agent (ADR 0022, #41). It takes the schema of a tool from a
+  Go struct, and agrees on the version of MCP with the client.
 - `github.com/stretchr/testify` in the tests: `require` where a failure
   ends the test, `assert` for values.
 - `github.com/matryer/moq`, a tool of the module, added with
@@ -76,8 +84,9 @@ one line, and testify prints what it got and what it wanted;
 testifylint, in the lint config of ADR 0010, checks the form of each
 assertion; a mock follows its interface at each `go generate`.
 
-Bad: six more dependencies in `go.mod`, testify only for the tests,
-yaml/v3 only for the frontmatter and moq as a tool;
+Bad: seven more dependencies in `go.mod`, testify only for the tests,
+yaml/v3 only for the frontmatter, the Go SDK of MCP with six modules of its
+own, and moq as a tool;
 the log is one for the process, so a test that captures it can run in
 parallel with no other test of its package that starts a role; go-flags
 takes a long flag only with two dashes, `--data`, and a bool flag with

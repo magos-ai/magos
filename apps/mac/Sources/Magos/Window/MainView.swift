@@ -205,10 +205,19 @@ struct MainView: View {
     case .task(let id):
       let steps = store.overview.sessions.filter { $0.taskID == id }
       if let task = taskSummaries(steps).first {
-        TaskPage(task: task, store: store, draft: $places[draft: id]).id(id)
+        TaskPage(
+          task: task, store: store, onTop: places[path: key].last == page,
+          draft: $places[draft: id]
+        )
+        .id(id)
       } else {
-        Text("This task is gone.").contentFont().foregroundStyle(.contentSecondary)
-          .navigationTitle(title)
+        gone(title)
+      }
+    case .step(let id):
+      if let session = store.overview.sessions.first(where: { $0.id == id }) {
+        StepPage(session: session, store: store).id(id)
+      } else {
+        gone(title)
       }
     case .list:
       // Each agent has a page of its own, with its own text in the field.
@@ -227,6 +236,11 @@ struct MainView: View {
         .navigationTitle(title)
       }
     }
+  }
+
+  private func gone(_ title: String) -> some View {
+    Text("This task is gone.").contentFont().foregroundStyle(.contentSecondary)
+      .navigationTitle(title)
   }
 
   @ViewBuilder

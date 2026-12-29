@@ -82,6 +82,9 @@
   the harness alone, and the OS session or the tree of the harness.
 - 2026-12-26 #129: Invariants. I-4 amended again: the environment of the
   processes of the user.
+- 2026-12-29 #41: Decision, *Claude Code*. Was: "`--add-dir <folder>` once when there is a lone skill, and `--session-id <harness id>`.", and no word on the server `magos` in the `init` line.
+- 2026-12-29 #41: Decision, *Codex*. Added: the sentences for a step, the `model` and the `effort`.
+- 2026-12-29 #41: Confirmation. Was: no test of a model, an effort or a step.
 
 ## Context
 
@@ -288,8 +291,13 @@ We will start each harness session this way.
   `--permission-mode bypassPermissions`,
   `--permission-prompt-tool stdio --permission-prompts host`, then
   `--plugin-dir <tree>` for each plugin of the items of the session,
-  `--add-dir <folder>` once when there is a lone skill, and
-  `--session-id <harness id>`. The harness id is the id of the session
+  `--add-dir <folder>` once when there is a lone skill,
+  `--model=<model>` and `--effort=<effort>` when the start names them, and
+  `--session-id <harness id>`. The first session of a task also gets
+  `--mcp-config` with the server `magos`, whose tools start the steps
+  (ADR 0022). Each other session of it, a step, gets
+  `--disallowedTools=AskUserQuestion`, as the person talks to the agent
+  only. The harness id is the id of the session
   of Magos, or a new id when a run starts again before Claude Code made
   its session. A resume gives `--resume <harness id>` in its place
   (ADR 0018). There is no `--strict-mcp-config`: Claude
@@ -311,7 +319,9 @@ We will start each harness session this way.
   Code gave the session the plugin <name> of this computer: update Claude
   Code`. A server with the source `claudeai`: a Claude Code that does not
   know `disableClaudeAiConnectors`. A plugin of source `<name>@builtin`
-  is a part of Claude Code itself. A probe of Claude Code 2.1.352 with
+  is a part of Claude Code itself. When the first `init` line of the agent
+  of a task does not show the server `magos` as connected, the log says so,
+  and the session goes on. A probe of Claude Code 2.1.352 with
   these flags in an empty folder listed only such plugins, no claude.ai
   server, and nothing of the person's install.
 - `turnEnded` means that a turn ended, not always that the session
@@ -326,11 +336,14 @@ We will start each harness session this way.
   the folder of the process, with `approvalPolicy: "never"`,
   `sandbox: "danger-full-access"` and one sentence of Magos in
   `developerInstructions`: end the turn right after a question, as the
-  answer comes as the next user message. Then `hooks/list`, then
+  answer comes as the next user message. A step gets two more sentences
+  before it: ask the person nothing, and end the turn with the question
+  (ADR 0022). A `model` of the start goes into `thread/start`, and its
+  `effort` into each `turn/start`. Then `hooks/list`, then
   `turn/start` with the prompt. A send or a reply goes as `turn/start`:
   during a turn, Codex adds it to that turn. A resume sends
   `thread/resume` in place of `thread/start`, with the thread id, the
-  same `approvalPolicy`, `sandbox` and `developerInstructions`, and
+  same `approvalPolicy`, `sandbox`, `developerInstructions` and `model`, and
   `excludeTurns: true` (ADR 0018).
 - Codex has no flag that drops the person's setup for one session
   (#5): a session loads the person's plugins, skills, hooks, MCP servers
@@ -467,4 +480,7 @@ old harness; `TestSignalMarked`, `TestSignalMarkedSparesTheServo`,
 `TestKillOldStopsTheStraysOfAnEndedHarness` check the stop of the
 processes by their mark; `TestRunCommand` and `TestRunCommandEnd` check
 the run of a command in its own group; `claude_extensions_test.go` checks the flags
-of the items and the three cases of the `init` line.
+of the items and the three cases of the `init` line;
+`TestClaudeHarness_command`, `TestCodexHarness_stepParams` and
+`TestClaudeWithNoMagosServerGoesOn` check the model, the effort, the tools of
+Magos and the rules of a step.

@@ -19,7 +19,7 @@ import (
 const (
 	pausedTurnWords = "The person paused this session, and your last turn was cut. Files can have changed since then. Before you " +
 		"do a step again, check what you already did, such as a commit, a push, a pull request or a comment. Then go on with the task."
-	sentWhilePausedWords = "The person sent these messages. Some of them can be in your history already:"
+	sentWhilePausedWords = "These messages came for you. Some of them can be in your history already:"
 )
 
 // startedOf gives the started of the fake of each harness.

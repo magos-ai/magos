@@ -25,13 +25,15 @@ struct AgentInspector: View {
 
   /// The lit row follows the page that shows, and a click sets the stack. The
   /// list sets the selection only on a change, so "All tasks" is not lit under
-  /// a task of its page: then a click on it goes back to the page.
+  /// a task of its page, and a task not under a step of it: then a click on it
+  /// goes back to the page.
   private var selection: Binding<Row?> {
     Binding {
       switch path.last {
       case .task(let id): return .task(id)
       case .settings: return .settings
       case .list: return .list
+      case .step: return nil
       case nil: return showsChat ? .chat : nil
       }
     } set: { row in

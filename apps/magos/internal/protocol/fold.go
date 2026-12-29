@@ -112,8 +112,13 @@ func foldSession(s *Session, body EventBody, at int64) {
 		if len(s.Questions) == 0 {
 			s.Status = StatusWorking
 		}
-		// A message wakes a paused session.
-		s.Paused = nil
+		// A message of the person wakes a paused session, and one of a step
+		// wakes nobody: the pause of the task holds.
+		if b.Step == nil {
+			s.Paused = nil
+		}
+	case TaskNamed:
+		s.Title = b.Name
 	case TaskPaused:
 		s.TaskPaused = new(true)
 	case TaskContinued:

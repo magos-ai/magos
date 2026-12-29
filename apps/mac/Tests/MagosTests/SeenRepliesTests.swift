@@ -32,9 +32,9 @@ private let task = UUID()
 struct RepliesOfTheStore {
   private let defaults = MemoryDefaults()
 
-  private func turnEnded(_ seq: Int, _ task: TaskSummary) -> LogEntry {
+  private func turnEnded(_ seq: Int, _ task: TaskSummary, session: UUID? = nil) -> LogEntry {
     LogEntry(
-      seq: seq, at: seq, servo: task.steps[0].servo, session: task.id,
+      seq: seq, at: seq, servo: task.agent.servo, session: session ?? task.id,
       body: .turnEnded(TurnEnded()))
   }
 
@@ -55,6 +55,21 @@ struct RepliesOfTheStore {
     #expect(store.take(turnEnded(10, task)))
     #expect(store.asks(now))
     #expect(store.seen.isEmpty)
+  }
+
+  @Test func theEndOfAStepIsNoReply() {
+    let store = SessionStore(defaults: defaults)
+    let agent = sampleTask(.waiting).agent
+    var step = sampleTask(.working).agent
+    step.task = agent.id
+    let task = taskSummaries([agent, step])[0]
+    show([task], in: store, stored: 8)
+    store.see(taskSummaries([agent])[0])
+    #expect(store.take(turnEnded(9, task, session: step.id)))
+    #expect(store.openTasks[0].replied)
+    #expect(!store.asks(store.openTasks[0]))
+    #expect(store.take(turnEnded(10, task)))
+    #expect(store.asks(store.openTasks[0]))
   }
 
   @Test(arguments: [true, false])

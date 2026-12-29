@@ -11,6 +11,7 @@ public enum Constants {
 public enum Role: String, Codable, Sendable {
   case servo
   case app
+  case session
 }
 
 public enum Outcome: String, Codable, Sendable {
@@ -47,8 +48,9 @@ public struct Hello: Codable, Sendable, Equatable {
   public var overview: Bool? = nil
   public var extensions: [String]? = nil
   public var tasks: Bool? = nil
+  public var session: UUID? = nil
 
-  public init(role: Role, version: Int, servo: UUID? = nil, live: [UUID], last: Int? = nil, cursor: Cursor? = nil, overview: Bool? = nil, extensions: [String]? = nil, tasks: Bool? = nil) {
+  public init(role: Role, version: Int, servo: UUID? = nil, live: [UUID], last: Int? = nil, cursor: Cursor? = nil, overview: Bool? = nil, extensions: [String]? = nil, tasks: Bool? = nil, session: UUID? = nil) {
     self.role = role
     self.version = version
     self.servo = servo
@@ -58,6 +60,7 @@ public struct Hello: Codable, Sendable, Equatable {
     self.overview = overview
     self.extensions = extensions
     self.tasks = tasks
+    self.session = session
   }
 }
 
@@ -148,8 +151,10 @@ public struct Dispatch: Codable, Sendable, Equatable {
   public var connector: String? = nil
   public var task: UUID? = nil
   public var step: String? = nil
+  public var model: String? = nil
+  public var effort: String? = nil
 
-  public init(id: UUID, harness: String, prompt: String, servo: UUID? = nil, workspace: UUID? = nil, project: UUID? = nil, repository: String? = nil, connector: String? = nil, task: UUID? = nil, step: String? = nil) {
+  public init(id: UUID, harness: String, prompt: String, servo: UUID? = nil, workspace: UUID? = nil, project: UUID? = nil, repository: String? = nil, connector: String? = nil, task: UUID? = nil, step: String? = nil, model: String? = nil, effort: String? = nil) {
     self.id = id
     self.harness = harness
     self.prompt = prompt
@@ -160,6 +165,8 @@ public struct Dispatch: Codable, Sendable, Equatable {
     self.connector = connector
     self.task = task
     self.step = step
+    self.model = model
+    self.effort = effort
   }
 }
 
@@ -167,11 +174,13 @@ public struct Send: Codable, Sendable, Equatable {
   public var id: UUID
   public var session: UUID
   public var text: String
+  public var step: UUID? = nil
 
-  public init(id: UUID, session: UUID, text: String) {
+  public init(id: UUID, session: UUID, text: String, step: UUID? = nil) {
     self.id = id
     self.session = session
     self.text = text
+    self.step = step
   }
 }
 
@@ -309,8 +318,10 @@ public struct Start: Codable, Sendable, Equatable {
   public var clone: String? = nil
   public var extensions: [Extension]? = nil
   public var task: UUID? = nil
+  public var model: String? = nil
+  public var effort: String? = nil
 
-  public init(id: UUID, session: UUID, harness: String, prompt: String, repository: String? = nil, connector: String? = nil, clone: String? = nil, extensions: [Extension]? = nil, task: UUID? = nil) {
+  public init(id: UUID, session: UUID, harness: String, prompt: String, repository: String? = nil, connector: String? = nil, clone: String? = nil, extensions: [Extension]? = nil, task: UUID? = nil, model: String? = nil, effort: String? = nil) {
     self.id = id
     self.session = session
     self.harness = harness
@@ -320,6 +331,8 @@ public struct Start: Codable, Sendable, Equatable {
     self.clone = clone
     self.extensions = extensions
     self.task = task
+    self.model = model
+    self.effort = effort
   }
 }
 
@@ -494,8 +507,10 @@ public struct Dispatched: Codable, Sendable, Equatable {
   public var extensions: [Extension]? = nil
   public var task: UUID? = nil
   public var step: String? = nil
+  public var model: String? = nil
+  public var effort: String? = nil
 
-  public init(command: UUID, servo: UUID, harness: String, prompt: String, workspace: UUID? = nil, project: UUID? = nil, repository: String? = nil, agent: UUID? = nil, connector: String? = nil, extensions: [Extension]? = nil, task: UUID? = nil, step: String? = nil) {
+  public init(command: UUID, servo: UUID, harness: String, prompt: String, workspace: UUID? = nil, project: UUID? = nil, repository: String? = nil, agent: UUID? = nil, connector: String? = nil, extensions: [Extension]? = nil, task: UUID? = nil, step: String? = nil, model: String? = nil, effort: String? = nil) {
     self.command = command
     self.servo = servo
     self.harness = harness
@@ -508,16 +523,20 @@ public struct Dispatched: Codable, Sendable, Equatable {
     self.extensions = extensions
     self.task = task
     self.step = step
+    self.model = model
+    self.effort = effort
   }
 }
 
 public struct Sent: Codable, Sendable, Equatable {
   public var command: UUID
   public var text: String
+  public var step: UUID? = nil
 
-  public init(command: UUID, text: String) {
+  public init(command: UUID, text: String, step: UUID? = nil) {
     self.command = command
     self.text = text
+    self.step = step
   }
 }
 
@@ -1041,6 +1060,28 @@ public struct Continued: Codable, Sendable, Equatable {
   }
 }
 
+public struct NameTask: Codable, Sendable, Equatable {
+  public var id: UUID
+  public var task: UUID
+  public var name: String
+
+  public init(id: UUID, task: UUID, name: String) {
+    self.id = id
+    self.task = task
+    self.name = name
+  }
+}
+
+public struct TaskNamed: Codable, Sendable, Equatable {
+  public var command: UUID
+  public var name: String
+
+  public init(command: UUID, name: String) {
+    self.command = command
+    self.name = name
+  }
+}
+
 public enum Message: Codable, Sendable, Equatable {
   case hello(Hello)
   case welcome(Welcome)
@@ -1076,6 +1117,7 @@ public enum Message: Codable, Sendable, Equatable {
   case pausedTasks(PausedTasks)
   case pause(Pause)
   case `continue`(Continue)
+  case nameTask(NameTask)
   /// A tag that this side does not know.
   case unknown(String)
 
@@ -1122,6 +1164,7 @@ public enum Message: Codable, Sendable, Equatable {
     case "pausedTasks": self = try .pausedTasks(PausedTasks(from: decoder))
     case "pause": self = try .pause(Pause(from: decoder))
     case "continue": self = try .continue(Continue(from: decoder))
+    case "nameTask": self = try .nameTask(NameTask(from: decoder))
     default: self = .unknown(tag)
     }
   }
@@ -1232,6 +1275,9 @@ public enum Message: Codable, Sendable, Equatable {
     case .continue(let value):
       try container.encode("continue", forKey: .tag)
       try value.encode(to: encoder)
+    case .nameTask(let value):
+      try container.encode("nameTask", forKey: .tag)
+      try value.encode(to: encoder)
     case .unknown(let tag):
       throw EncodingError.invalidValue(
         tag,
@@ -1264,6 +1310,7 @@ public enum EventBody: Codable, Sendable, Equatable {
   case taskContinued(TaskContinued)
   case paused(Paused)
   case continued(Continued)
+  case taskNamed(TaskNamed)
   /// A tag that this side does not know.
   case unknown(String)
 
@@ -1297,6 +1344,7 @@ public enum EventBody: Codable, Sendable, Equatable {
     case "taskContinued": self = try .taskContinued(TaskContinued(from: decoder))
     case "paused": self = try .paused(Paused(from: decoder))
     case "continued": self = try .continued(Continued(from: decoder))
+    case "taskNamed": self = try .taskNamed(TaskNamed(from: decoder))
     default: self = .unknown(tag)
     }
   }
@@ -1367,6 +1415,9 @@ public enum EventBody: Codable, Sendable, Equatable {
       try value.encode(to: encoder)
     case .continued(let value):
       try container.encode("continued", forKey: .tag)
+      try value.encode(to: encoder)
+    case .taskNamed(let value):
+      try container.encode("taskNamed", forKey: .tag)
       try value.encode(to: encoder)
     case .unknown(let tag):
       throw EncodingError.invalidValue(

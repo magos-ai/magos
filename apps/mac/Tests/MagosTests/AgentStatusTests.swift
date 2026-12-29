@@ -151,6 +151,30 @@ private func agent(_ sessions: [Session], linked: Bool = true, online: Int = 1) 
   #expect(agent([newerDone, olderDone]).line == "Older")
 }
 
+@Test func aStepAtRestLeavesTheAgentFree() {
+  func step(_ status: Status, of agent: Session, questions: [Question] = [], endedAt: Int? = nil)
+    -> Session
+  {
+    var step = session(status, title: "Review", questions: questions, endedAt: endedAt)
+    step.task = agent.id
+    return step
+  }
+  func own(_ status: Status, endedAt: Int? = nil) -> Session {
+    var own = session(status, endedAt: endedAt)
+    own.task = own.id
+    return own
+  }
+  let works = own(.working)
+  #expect(agent([step(.waiting, of: works), works]).state == .working)
+  let done = own(.done, endedAt: 1000)
+  #expect(agent([step(.failed, of: done, endedAt: 2000), done]).state == .idle)
+
+  let waits = own(.waiting)
+  #expect(agent([step(.working, of: waits), waits]).state == .working, "it waits for its step")
+  let asks = step(.waiting, of: waits, questions: [question("Merge it?")])
+  #expect(agent([asks, waits]).caption == "1 question")
+}
+
 @Test func aPausedSessionLeavesItsAgentFree() {
   let asks = session(.waiting, questions: [question("Merge it?")], paused: true)
   let result = agent([asks, session(.working, paused: true)])

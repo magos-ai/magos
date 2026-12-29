@@ -99,7 +99,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
   /// The text of a secret question is no secret: `secret` marks its answer.
   private func post(_ question: Question, of session: Session) {
     let content = UNMutableNotificationContent()
-    content.title = displayTitle(session)
+    content.title = noticeTitle(session, in: store.overview.sessions)
     content.body = question.text
     content.userInfo = ["session": session.id.uuidString]
     let id = question.id.uuidString

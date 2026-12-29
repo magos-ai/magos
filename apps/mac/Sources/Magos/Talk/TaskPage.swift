@@ -6,6 +6,8 @@ import SwiftUI
 struct TaskPage: View {
   let task: TaskSummary
   let store: SessionStore
+  /// False under the page of a step.
+  let onTop: Bool
   @Binding var draft: String
   @State private var height: CGFloat = 0
   @Environment(\.appearsActive) private var active
@@ -16,26 +18,12 @@ struct TaskPage: View {
     // The foot stands under the talk, not over it: a color over the talk would
     // not match the one of the window in dark mode.
     VStack(spacing: 0) {
-      ZStack {
-        if isOpen, let talk = store.talk.talk {
-          ScrollView {
-            TalkRows(talk: talk, works: task.steps[0].works)
-              .padding(.vertical, 20)
-              .talkColumn()
-          }
-          .defaultScrollAnchor(.bottom)
-          // A short talk starts at the top.
-          .defaultScrollAnchor(.top, for: .alignment)
-        } else if isOpen, let refusal = store.talk.refusal {
-          Text(refusal).contentFont().foregroundStyle(.contentSecondary)
-        } else {
-          ProgressView()
-        }
-      }
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      TalkPane(
+        talk: isOpen ? store.talk.talk : nil, refusal: isOpen ? store.talk.refusal : nil,
+        works: task.agent.works, steps: task.steps, stepTalks: store.talk.steps)
       VStack(alignment: .leading, spacing: 2) {
         StateLine(task: task, store: store)
-        if !hasEnded(task.steps[0].status), !store.finishing.contains(task.id) {
+        if action != nil {
           TaskField(task: task, store: store, draft: $draft, maxHeight: height / 2)
         }
         if task.isOpen, let refusal = store.taskRefusals[task.id] {
@@ -49,16 +37,21 @@ struct TaskPage: View {
       .padding(.bottom, 18)
     }
     .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
-    .navigationTitle(displayTitle(task.steps[0]))
+    .navigationTitle(displayTitle(task.agent))
     .onAppear { store.talk.open(task.id) }
     .onChange(of: showsNewReply, initial: true) { _, shows in
       if shows { store.see(task) }
     }
   }
 
+  private var action: FieldAction? {
+    .of(
+      task, typed: false, finishing: store.finishing.contains(task.id), linked: store.linked)
+  }
+
   /// True while the person looks at a reply that is not marked as seen.
   private var showsNewReply: Bool {
-    active && store.talk.task == task.id && store.talk.talk != nil && task.replied
+    active && onTop && store.talk.task == task.id && store.talk.talk != nil && task.replied
       && store.asks(task)
   }
 }
@@ -69,7 +62,7 @@ private struct StateLine: View {
   let store: SessionStore
 
   var body: some View {
-    let session = task.steps[0]
+    let session = task.agent
     HStack(spacing: 8) {
       Text(store.title(task))
         .fontWeight(.semibold)

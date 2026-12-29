@@ -25,6 +25,16 @@ func newStore(t *testing.T) *store {
 	return s
 }
 
+// add is addEvent with no report. It returns false when a unique index drops
+// the entry.
+func (s *store) add(e protocol.LogEntry, servoSeq int64) (protocol.LogEntry, bool, error) {
+	es, err := s.addEvent(e, servoSeq, nil)
+	if err != nil || len(es) == 0 {
+		return e, false, err
+	}
+	return es[0], true, nil
+}
+
 func entry(servo *uuid.UUID, body protocol.EventBody) protocol.LogEntry {
 	return protocol.LogEntry{At: 1, Servo: servo, Body: body}
 }

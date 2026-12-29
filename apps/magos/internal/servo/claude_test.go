@@ -266,6 +266,32 @@ func TestClaudeResumedAnswerIsAUserMessage(t *testing.T) {
 	assert.Empty(t, rowOf(t, s, m.Session).state.asked, "the answer left at the end of its turn")
 }
 
+// Claude Code lost the call that waited for the person, so each message before
+// the answer says that the question is open: the first one of the resume, and
+// one that comes later.
+func TestClaudeResumedMessageNamesTheOpenQuestion(t *testing.T) {
+	s, _, p := connected(t, Config{}, fakeHarness(t, "claude", "chat"))
+	m := protocol.Start{ID: uuid.NewV7(), Session: uuid.NewV7(), Harness: "claude", Prompt: "Ask me."}
+	color, size := waiting(entryOf("toolu_1", "Color?", "red", "blue")), waiting(entryOf("toolu_2", "Size?", "s", "m"))
+	kept := fact{Kind: kindText, ID: uuid.NewV7(), Text: "The step ended."}
+	runResumed(t, s, &claudeHarness{calls: map[string]*askCall{}}, addRun(t, s, run{start: m, hid: "h", own: true}, color, size, kept))
+	echo := func(text string) protocol.AgentText { return protocol.AgentText{Text: "echo: " + text} }
+	p.bodies(1, m.Session, claudeStarted, echo(sentWords+"\n\nThe step ended.\n\n"+stillOpenText), protocol.TurnEnded{})
+	later := protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: "Another step ended."}
+	p.send(later)
+	p.bodies(4, m.Session, protocol.Taken{Command: later.ID}, claudeStarted, echo("Another step ended.\n\n"+stillOpenText),
+		protocol.TurnEnded{})
+	for i, q := range []fact{color, size} {
+		reply := protocol.Reply{ID: uuid.NewV7(), Session: m.Session, Question: q.Question.ID, Options: []int64{0}}
+		p.send(reply)
+		want := []string{"Color?: red\n\n" + stillOpenText, "Size?: s"}[i]
+		p.bodies(int64(8+4*i), m.Session, protocol.Taken{Command: reply.ID}, claudeStarted, echo(want), protocol.TurnEnded{})
+	}
+	last := protocol.Send{ID: uuid.NewV7(), Session: m.Session, Text: "Thanks."}
+	p.send(last)
+	p.bodies(16, m.Session, protocol.Taken{Command: last.ID}, claudeStarted, echo("Thanks."), protocol.TurnEnded{})
+}
+
 // The first init line shows that Claude Code has its session: the run owns
 // it from then on.
 func TestClaudeOwnAtFirstInit(t *testing.T) {
