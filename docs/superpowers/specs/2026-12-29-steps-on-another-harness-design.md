@@ -162,9 +162,9 @@ paragraph is what made the difference in the test above.
   step that the person ends, with Finish Task, sends nothing. Nor does one
   whose agent has ended.
 
-  A text that does not fit in one entry of the log is cut, and the message says
-  so. Else the core would refuse the end of the turn, and the step would work
-  for ever.
+  A text over 256 KiB is cut there, and the message says so. A message that does
+  not fit in one entry of the log would make the core refuse the end of the
+  turn, and the step would work for ever.
 - **Once in the log.** The core stores the event of the step and the message to
   the agent in one transaction, so a crash between them loses or doubles
   nothing. After that it goes the way of each message: it waits for the Servo,
@@ -259,8 +259,8 @@ Claude Code ── stdio ── magos mcp ── magos.sock ── the core ─�
     app draws no row for it;
   - `NameTask` and the event `TaskNamed`. Both folds put the name into the
     `title` of the first session, so an app needs no new field.
-  - No flag says that a Servo knows these fields: the app brings the core and the
-    Servo as one program. It comes with a Servo on another computer (#21).
+  - No flag says that a Servo knows these fields: the app brings the core and
+    the Servo as one program. It comes with a Servo on another computer (#21).
 - **The core** makes the message to the agent where it stores an entry, for
   `turnEnded`, `ended` with a failure, and `sessionLost`. The store gets one
   new method, for an event of a Servo with an entry of the core beside it, and
@@ -300,8 +300,8 @@ lines for four tools. The library goes into ADR 0011.
 
 **What comes next costs:** a core on another computer (#21) leaves `magos mcp`
 with no socket. Then the Servo gives its own socket as `--core` and passes the
-commands on; the session sees no difference. A tool that hands over a file (#170)
-needs the Servo too, and can bring that socket first. The cost of a step is
+commands on; the session sees no difference. A tool that hands over a file
+(#170) needs the Servo too, and can bring that socket first. The cost of a step is
 optional fields on `turnEnded`, and a limit is the reason of an end: neither
 needs a new structure.
 
@@ -352,9 +352,9 @@ of the agent is then lost.
 - The message of a step: the end of a turn with a text, with none, and with one
   that is too long; two ends in a row, where the second takes only the newer
   text; a message to the step in the middle of its turn, which hides no text; an
-  open question, which holds the message back and refuses `message_step`; a failure; a loss; a finish gives
-  none; a stop of the core between the store and the forward, by the test stop
-  that is there.
+  open question, which holds the message back and refuses `message_step`; a
+  failure; a loss; a finish gives none; a stop of the core between the store and
+  the forward, by the test stop that is there.
 - A pause with a message of a step in it: the agent stays paused in both folds
   (a case file), and gets the message at the way on.
 - The Servo: the command line of a first session on Claude Code, and of a step on
