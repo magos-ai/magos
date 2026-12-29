@@ -25,11 +25,11 @@ func stateWords(_ state: TaskState) -> String {
   }
 }
 
-/// The state words of a task for a line of their own: after the name of its
-/// last step, as "Review · failed", else with a capital first letter.
+/// The state words of a task for a line of their own: after the name of the last
+/// step that works, as "Review · working", else with a capital first letter.
 func stateTitle(_ task: TaskSummary) -> String {
   let words = task.replied ? "replied" : stateWords(task.state)
-  if let step = task.steps.last?.step {
+  if task.state == .status(.working), let step = task.steps.last(where: \.works)?.step {
     return "\(step) · \(words)"
   }
   return words.prefix(1).uppercased() + words.dropFirst()

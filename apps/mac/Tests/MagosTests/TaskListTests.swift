@@ -30,8 +30,8 @@ private func list(_ tasks: [TaskSummary], keepDays: Int = 7) -> TaskList {
 @Test func openTasksGoByWhoseMoveItIs() {
   let paused = task(.working, started: 9, paused: true)
   let (newer, older) = (task(.working, started: 8), task(.starting, started: 7))
-  let first = task(.waiting).steps[0]
-  var last = task(.failed, started: 1, ended: 2).steps[0]
+  let first = task(.failed, ended: 2).agent
+  var last = task(.waiting, started: 1).agent
   last.task = first.id
   let failed = taskSummaries([first, last])[0]
   let waiting = task(.waiting, started: 1)
@@ -43,8 +43,8 @@ private func list(_ tasks: [TaskSummary], keepDays: Int = 7) -> TaskList {
   var asks = task(.waiting, started: 1).steps[0]
   asks.questions = [sampleQuestion()]
   let question = taskSummaries([asks])[0]
-  let first = task(.waiting).steps[0]
-  var last = task(.failed, started: 1, ended: 2).steps[0]
+  let first = task(.failed, ended: 2).agent
+  var last = task(.waiting, started: 1).agent
   last.task = first.id
   let failed = taskSummaries([first, last])[0]
   let (newer, older) = (task(.working, started: 9), task(.working, started: 7))
@@ -74,16 +74,29 @@ private func list(_ tasks: [TaskSummary], keepDays: Int = 7) -> TaskList {
   #expect(list([short, long]).finished == [long, short])
 }
 
-@Test func theRowNamesTheLastStep() {
+@Test func theStepNamesTheStateWhileItWorks() {
+  var agent = task(.waiting).agent
+  func title(_ status: Status) -> String {
+    var step = task(status, started: 1, step: "Review").agent
+    step.task = agent.id
+    return stateTitle(taskSummaries([agent, step])[0])
+  }
+  #expect(title(.working) == "Review · working")
+  #expect(title(.waiting) == "Replied")
+  #expect(title(.failed) == "Replied")
+  agent.questions = [sampleQuestion()]
+  #expect(title(.waiting) == "Waiting for you")
+  #expect(title(.working) == "Waiting for you")
+}
+
+@Test func theWordsOfAState() {
   #expect(stateTitle(task(.failed, ended: 1)) == "Failed")
-  #expect(stateTitle(task(.failed, ended: 1, step: "Review")) == "Review · failed")
   #expect(stateTitle(task(.working, paused: true)) == "Paused")
   #expect(stateWords(task(.working, paused: true).state) == "paused")
 }
 
 @Test func theWordsOfAReply() {
   #expect(stateTitle(task(.waiting)) == "Replied")
-  #expect(stateTitle(task(.waiting, step: "Review")) == "Review · replied")
   var asks = task(.waiting).steps[0]
   asks.questions = [sampleQuestion()]
   #expect(stateTitle(taskSummaries([asks])[0]) == "Waiting for you")

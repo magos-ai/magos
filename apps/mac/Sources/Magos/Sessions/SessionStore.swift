@@ -141,7 +141,7 @@ final class SessionStore {
 
   private func note(_ entry: LogEntry) {
     guard case .turnEnded = entry.body,
-      let session = overview.sessions.first(where: { $0.id == entry.session })
+      let session = overview.sessions.first(where: { $0.id == entry.session }), !session.isStep
     else { return }
     replies.reply(session.taskID, at: entry.seq)
   }

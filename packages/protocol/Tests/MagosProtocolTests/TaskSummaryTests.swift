@@ -65,23 +65,23 @@ private func only(_ steps: Session...) throws -> TaskSummary {
   #expect(try only(step(.waiting, first: true), step(.starting)).state == .status(.working))
 }
 
-@Test func theFailureOfTheLastStepBeatsAStepThatWaits() throws {
-  #expect(
-    try only(step(.waiting, first: true), step(.failed, endedAt: 2)).state == .status(.failed))
-  #expect(try only(step(.waiting, first: true), step(.lost, endedAt: 2)).state == .status(.lost))
+@Test(arguments: [Status.failed, .lost])
+func aFailedStepLeavesTheStateOfTheAgent(_ status: Status) throws {
+  let summary = try only(step(.waiting, first: true), step(status, endedAt: 2))
+  #expect(summary.state == .status(.waiting))
 }
 
-@Test func aStepThatWaitsBeatsAnOlderFailure() throws {
-  let summary = try only(
-    step(.failed, first: true, endedAt: 1), step(.waiting, at: 1), step(.done, at: 2, endedAt: 3))
-  #expect(summary.state == .status(.waiting))
+/// The task stays open: the person still has the step to finish.
+@Test func aFailedAgentBeatsAStepAtRest() throws {
+  let summary = try only(step(.failed, first: true, endedAt: 1), step(.waiting))
+  #expect(summary.state == .status(.failed))
   #expect(summary.isOpen)
 }
 
-@Test func anEndedTaskHasTheStatusOfItsLastStep() throws {
+@Test func anEndedTaskHasTheStatusOfItsAgent() throws {
   let summary = try only(
     step(.failed, first: true, endedAt: 9), step(.done, endedAt: 5))
-  #expect(summary.state == .status(.done))
+  #expect(summary.state == .status(.failed))
   #expect(!summary.isOpen)
   #expect(summary.endedAt == 9)
 }
@@ -103,6 +103,24 @@ private func only(_ steps: Session...) throws -> TaskSummary {
   #expect(!step(.waiting, paused: true).waits)
   #expect(step(.starting).works)
   #expect(!step(.working, paused: true).works)
+}
+
+@Test func theFirstSessionIsTheAgent() throws {
+  let agent = step(.waiting, first: true)
+  let review = step(.working)
+  #expect(!agent.isStep)
+  #expect(review.isStep)
+  #expect(try only(review, agent).agent == agent)
+  var old = agent
+  old.task = nil
+  #expect(!old.isStep, "a session of an older build")
+}
+
+@Test func theQuestionsOfTheAgentComeFirst() throws {
+  let agent = step(.waiting, first: true, questions: 1)
+  let review = step(.waiting, at: 1, questions: 2)
+  let lost = step(.lost, at: 2, questions: 1, endedAt: 3)
+  #expect(try only(lost, review, agent).openQuestions == agent.questions + review.questions)
 }
 
 /// The clock of the core can go back between two steps.
