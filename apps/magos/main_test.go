@@ -430,11 +430,14 @@ func TestScriptHarnessTakesOnlyOne(t *testing.T) {
 // usage. Any other wrong call says what is wrong, and then the next step.
 func TestCallsWithoutARole(t *testing.T) {
 	const wantUsage = "Usage: magos <command> [flags]\n\nCommands:\n" +
-		"  serve  Run the core.\n  servo  Run the Servo.\n  help   Show this help.\n\n" +
-		"Flags:\n  serve --data <folder> [--log]\n  servo --data <folder> --core <socket> [--log]\n\n" +
+		"  serve  Run the core.\n  servo  Run the Servo.\n  mcp    Serve the tools of an agent on stdio.\n  help   Show this help.\n\n" +
+		"Flags:\n  serve --data <folder> [--log]\n  servo --data <folder> --core <socket> [--log]\n" +
+		"  mcp --core <socket> --session <id>\n\n" +
 		"--log writes the log to the file log in the data folder, not to stderr.\n"
 	const serveText = "\"magos serve\" takes only --data <folder> and --log.\nRun \"magos help\" for the flags.\n"
 	const servoText = "\"magos servo\" takes only --data <folder>, --core <socket> and --log.\nRun \"magos help\" for the flags.\n"
+	const mcpText = "\"magos mcp\" needs --core <socket> and --session <id>, and takes no more.\nRun \"magos help\" for the flags.\n"
+	const id = "01890a5d-ac96-774b-bcce-b302099a8057"
 	for _, tc := range []struct {
 		args           []string
 		want           int
@@ -450,6 +453,11 @@ func TestCallsWithoutARole(t *testing.T) {
 		{[]string{"servo", "extra"}, 2, "", servoText},
 		{[]string{"servo", "--nope"}, 2, "", servoText},
 		{[]string{"servo", "--help"}, 2, "", servoText},
+		{[]string{"mcp"}, 2, "", mcpText},
+		{[]string{"mcp", "--core", "x"}, 2, "", mcpText},
+		{[]string{"mcp", "--session", id}, 2, "", mcpText},
+		{[]string{"mcp", "--core", "x", "--session", "nope"}, 2, "", mcpText},
+		{[]string{"mcp", "--core", "x", "--session", id, "extra"}, 2, "", mcpText},
 		{[]string{"help"}, 0, wantUsage, ""},
 		{[]string{"-h"}, 0, wantUsage, ""},
 		{[]string{"--help"}, 0, wantUsage, ""},

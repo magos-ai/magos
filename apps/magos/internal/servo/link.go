@@ -62,7 +62,7 @@ func (s *servo) run(ctx context.Context) error {
 		welcomed := false
 		nc, err := d.DialContext(ctx, "unix", s.cfg.Core)
 		if err == nil {
-			err = s.checkCore(nc)
+			err = checkCore(nc, s.cfg.Core, s.uid)
 			if err != nil {
 				nc.Close()
 				return err
@@ -101,25 +101,26 @@ func (s *servo) fail(err error) {
 	s.end(err)
 }
 
-// checkCore checks that the process at the other end of nc runs as the user of
-// the Servo: a process of another user, at a socket that a folder open to it
-// holds, would start sessions as this user.
-func (s *servo) checkCore(nc net.Conn) error {
+// checkCore checks that the process at the other end of nc, a connection to
+// sock, runs as the user uid, the one of this process: a process of another
+// user, at a socket that a folder open to it holds, would start sessions as
+// this user, and read the commands of its agents.
+func checkCore(nc net.Conn, sock string, uid int) error {
 	// A dial of "unix" gives a *net.UnixConn.
 	raw, err := nc.(*net.UnixConn).SyscallConn()
 	if err != nil {
-		return fmt.Errorf("read the socket %s: %w", s.cfg.Core, err)
+		return fmt.Errorf("read the socket %s: %w", sock, err)
 	}
 	var (
-		uid    int
-		uidErr error
+		peer    int
+		peerErr error
 	)
-	err = raw.Control(func(fd uintptr) { uid, uidErr = peerUID(int(fd)) })
-	if err = errors.Join(err, uidErr); err != nil {
-		return fmt.Errorf("read the user of the core at %s: %w", s.cfg.Core, err)
+	err = raw.Control(func(fd uintptr) { peer, peerErr = peerUID(int(fd)) })
+	if err = errors.Join(err, peerErr); err != nil {
+		return fmt.Errorf("read the user of the core at %s: %w", sock, err)
 	}
-	if uid != s.uid {
-		return fmt.Errorf("the socket %s is held by a process of the user %s: give the socket of a core that you run", s.cfg.Core, userName(uid))
+	if peer != uid {
+		return fmt.Errorf("the socket %s is held by a process of the user %s: give the socket of a core that you run", sock, userName(peer))
 	}
 	return nil
 }

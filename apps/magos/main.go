@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"syscall"
+	"uuid"
 
 	"github.com/go-pkgz/lgr"
 	goflags "github.com/jessevdk/go-flags"
@@ -25,11 +26,13 @@ const usage = `Usage: magos <command> [flags]
 Commands:
   serve  Run the core.
   servo  Run the Servo.
+  mcp    Serve the tools of an agent on stdio.
   help   Show this help.
 
 Flags:
   serve --data <folder> [--log]
   servo --data <folder> --core <socket> [--log]
+  mcp --core <socket> --session <id>
 
 --log writes the log to the file log in the data folder, not to stderr.
 `
@@ -71,6 +74,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		name, folder, flags = "core", "core", serveFlags
 	case "servo":
 		name, folder, flags, isServo = "Servo", "servo", servoFlags, true
+	case "mcp":
+		return runMCP(args[1:], stderr)
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
@@ -108,17 +113,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	opts.Data = dir
 	if opts.Log {
-		// ponytail: the log only grows; rotate it when it gets large.
-		f, err := os.OpenFile(filepath.Join(opts.Data, "log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND|syscall.O_NOFOLLOW, 0o600)
+		f, err := openLog(opts.Data)
 		if err != nil {
 			return fail(stderr, "Magos cannot open the log in "+opts.Data+": "+err.Error(), "Check the file log there, or give another --data.")
 		}
 		defer f.Close()
-		// launchd gives the agents no stderr: a crash of the runtime goes
-		// to the log too.
-		if err := debug.SetCrashOutput(f, debug.CrashOptions{}); err != nil {
-			fmt.Fprintf(f, "Magos cannot write a crash to the log: %v\n", err)
-		}
 		stderr = f
 	}
 	// The core and the Servo log through the standard log, with the level in
@@ -156,6 +155,45 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	fmt.Fprintf(stderr, "%s stopped.\n", title)
+	return 0
+}
+
+// openLog opens the file log in the data folder dir. launchd gives the agents
+// no stderr, so a crash of the runtime goes to the log too.
+func openLog(dir string) (*os.File, error) {
+	// ponytail: the log only grows; rotate it when it gets large.
+	f, err := os.OpenFile(filepath.Join(dir, "log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND|syscall.O_NOFOLLOW, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("the file log: %w", err)
+	}
+	if err := debug.SetCrashOutput(f, debug.CrashOptions{}); err != nil {
+		fmt.Fprintf(f, "Magos cannot write a crash to the log: %v\n", err)
+	}
+	return f, nil
+}
+
+// mcpOpts are the flags of `magos mcp`, both needed.
+type mcpOpts struct {
+	Core    string `long:"core" required:"true"`    // the socket of the core
+	Session string `long:"session" required:"true"` // the session of the agent
+}
+
+// runMCP serves the tools of the agent of a task on stdin and stdout, and
+// returns the exit code. The harness starts it, so it holds no data folder, and
+// its log goes to stderr.
+func runMCP(args []string, stderr io.Writer) int {
+	var opts mcpOpts
+	rest, err := goflags.NewParser(&opts, goflags.None).ParseArgs(args)
+	session, idErr := uuid.Parse(opts.Session)
+	if err != nil || idErr != nil || len(rest) > 0 || opts.Core == "" {
+		fmt.Fprint(stderr, "\"magos mcp\" needs --core <socket> and --session <id>, and takes no more.\nRun \"magos help\" for the flags.\n")
+		return 2
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := servo.RunMCP(ctx, servo.MCPConfig{Core: opts.Core, Session: session}, os.Stdin, os.Stdout); err != nil {
+		return fail(stderr, "The tools stopped: "+err.Error(), "The agent works on without them.")
+	}
 	return 0
 }
 
