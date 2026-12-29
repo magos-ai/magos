@@ -38,7 +38,7 @@ search).
   Opus said to test the risk with a stub first. The stub was the cheaper order,
   and it changed the text.
 - **Undone by it:** the cost of a step stays a condition of M1, so its issue
-  stays there.
+  (#196) stays there.
 
 ## What the owner decided
 
@@ -66,7 +66,7 @@ search).
 
 | What | Where |
 | --- | --- |
-| The cost of a step, the word that a limit ran out, a pause that the agent asks for | A new issue, after the trial |
+| The cost of a step, the word that a limit ran out, a pause that the agent asks for | #196, after the trial |
 | A skill that leads the work and names steps of Magos in place of its own subagents | #185 |
 | The library of Magos in a Codex step; until then it loads the person's own setup of Codex | #133 |
 | The rows of the harnesses in the runners menu | #82 |
