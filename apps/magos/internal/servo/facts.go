@@ -254,8 +254,7 @@ func (s *factState) stopEnd() protocol.Ended {
 // sentWhilePausedText, come the texts of the person that the harness can lack, in the
 // order of their seq: each text, and the answer of each call whose questions
 // all have their replies, at its last reply. The parts are joined with a blank
-// line. A call with an open question stays open, and stillOpenText
-// ends a message that is not empty then.
+// line. A call with an open question stays open.
 func (s *factState) resumption(why resumeCause) *resumption {
 	type text struct {
 		seq  int64
@@ -289,9 +288,6 @@ func (s *factState) resumption(why resumeCause) *resumption {
 	for _, t := range texts {
 		parts = append(parts, t.text)
 		re.ids = append(re.ids, t.ids...)
-	}
-	if len(parts) > 0 && len(re.calls) > 0 {
-		parts = append(parts, stillOpenText)
 	}
 	re.text = strings.Join(parts, "\n\n")
 	return re

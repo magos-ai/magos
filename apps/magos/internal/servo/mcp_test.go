@@ -217,13 +217,22 @@ func TestMCP_unavailableIsTriedAgain(t *testing.T) {
 		a.answer(away)
 		assert.Equal(t, called{"the Servo is not connected", true}, got())
 	})
+	t.Run("a link that breaks after it", func(t *testing.T) {
+		a := newAgentTools(t, func(l *coreLink) { l.limit, l.pause = 300*time.Millisecond, time.Millisecond })
+		got := a.call("start_step", map[string]any{"name": "Review", "brief": "Read.", "harness": "codex"})
+		a.answer(away)
+		p, _ := a.command()
+		a.f.ln.Close()
+		p.conn.Close()
+		assert.Equal(t, called{errNoAnswer.Error(), true}, got())
+	})
 }
 
 func TestMCP_noCore(t *testing.T) {
 	a := newAgentTools(t, func(l *coreLink) { l.limit = 20 * time.Millisecond })
 	a.f.ln.Close()
 	got := a.call("name_task", map[string]any{"name": "Name"})()
-	assert.Equal(t, called{"the core does not answer, and it can have taken the command: a step can have started", true}, got)
+	assert.Equal(t, called{errNoAnswer.Error(), true}, got)
 }
 
 // A process of another user at the socket gets no command.

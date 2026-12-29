@@ -195,7 +195,7 @@ The canvas, first row: https://claude.ai/artifact/Er3eiAS1PaWLugGKW4KKi4
   | State of the step | Its words |
   | --- | --- |
   | A turn runs | Working · 4 min |
-  | Its turn ended | Replied · 12 min, the time from the last message to it to the end of its turn |
+  | Its turn ended | Replied · 12 min, the time from the last message or answer to it to the end of its turn |
   | A question is open | Waiting for you |
   | The task is paused | Paused |
   | It ended | Done, Failed, Cancelled, Lost |

@@ -100,7 +100,7 @@ func (c *claudeHarness) begin(r *harnessRun, m protocol.Start, re *resumption) {
 		c.calls[call.ids[0].String()] = &askCall{questionCall: call}
 	}
 	if re.text != "" {
-		r.write(userLine(re.text))
+		r.write(userLine(c.withOpenQuestion(re.text)))
 		r.wrote(re.ids...)
 	}
 }
@@ -185,13 +185,26 @@ func (c *claudeHarness) unloaded(l claudeLine) string {
 	return ""
 }
 
+// withOpenQuestion gives the text of a user message, with stillOpenText at its
+// end while a call of the process before a restart waits for the person. Claude
+// Code lost that call: the message starts a turn, which would ask again or
+// choose the answer itself.
+func (c *claudeHarness) withOpenQuestion(text string) string {
+	for _, call := range c.calls {
+		if call.requestID == "" {
+			return text + "\n\n" + stillOpenText
+		}
+	}
+	return text
+}
+
 // inbox writes each send of msgs as a user message, and keeps each reply in
 // the call of its question; a call with each reply gets its answer.
 func (c *claudeHarness) inbox(r *harnessRun, msgs []protocol.Message) {
 	for _, m := range msgs {
 		switch m := m.(type) {
 		case protocol.Send:
-			r.write(userLine(m.Text))
+			r.write(userLine(c.withOpenQuestion(m.Text)))
 			r.wrote(m.ID)
 		case protocol.Reply:
 			key, call := c.callOf(m.Question)

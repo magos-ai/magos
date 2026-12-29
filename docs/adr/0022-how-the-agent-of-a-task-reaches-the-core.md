@@ -101,7 +101,7 @@ Bad:
   message holds a text that is not the last one, and a second message follows.
 - A restart of the Servo in the middle of a call cuts the agent, which calls
   again: that starts a second step, and nothing guards it. The same holds for
-  a core that is away for the 30 s, and the error of the call says so.
+  a core that is away for the 30 s, and the error of the call says that this can be.
 - The role guards against a mistake, not against an attack: a session runs as
   the person with no sandbox, and can open the socket as an app too (#24).
 - An agent on Codex gets no tools: the app starts each task on Claude Code

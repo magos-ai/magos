@@ -29,6 +29,9 @@ func newCoreLink(cfg MCPConfig) coreLink {
 // stopError is an error that no other try can change.
 type stopError struct{ error }
 
+// errNoAnswer is the error of a command whose result did not come.
+var errNoAnswer = errors.New("the core does not answer. It can still have taken the command, and a second call can do the same thing twice")
+
 // do sends the command m, whose id is id, and gives its result. It sends the
 // same message again after a link that broke and while the Servo is not there:
 // the core runs a command once, and gives a second one with its id the first
@@ -43,7 +46,7 @@ func (l coreLink) do(ctx context.Context, id uuid.UUID, m protocol.Message) (pro
 	}
 	ctx, cancel := context.WithTimeout(ctx, l.limit)
 	defer cancel()
-	last := errors.New("the core does not answer, and it can have taken the command: a step can have started")
+	var last error
 	for {
 		r, err := l.try(ctx, id, m)
 		var stop stopError
@@ -52,6 +55,7 @@ func (l coreLink) do(ctx context.Context, id uuid.UUID, m protocol.Message) (pro
 			return r, stop.error
 		case err != nil:
 			// The core is away, or it went before its result.
+			last = errNoAnswer
 		case r.Outcome == protocol.OutcomeDone || r.Outcome == protocol.OutcomeAlreadyDone:
 			return r, nil
 		case r.Outcome == protocol.OutcomeUnavailable:
