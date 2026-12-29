@@ -16,23 +16,9 @@ struct TaskPage: View {
     // The foot stands under the talk, not over it: a color over the talk would
     // not match the one of the window in dark mode.
     VStack(spacing: 0) {
-      ZStack {
-        if isOpen, let talk = store.talk.talk {
-          ScrollView {
-            TalkRows(talk: talk, works: task.steps[0].works)
-              .padding(.vertical, 20)
-              .talkColumn()
-          }
-          .defaultScrollAnchor(.bottom)
-          // A short talk starts at the top.
-          .defaultScrollAnchor(.top, for: .alignment)
-        } else if isOpen, let refusal = store.talk.refusal {
-          Text(refusal).contentFont().foregroundStyle(.contentSecondary)
-        } else {
-          ProgressView()
-        }
-      }
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      TalkPane(
+        talk: isOpen ? store.talk.talk : nil, refusal: isOpen ? store.talk.refusal : nil,
+        works: task.agent.works, steps: task.steps, stepTalks: store.talk.steps)
       VStack(alignment: .leading, spacing: 2) {
         StateLine(task: task, store: store)
         if !hasEnded(task.steps[0].status), !store.finishing.contains(task.id) {
@@ -49,7 +35,7 @@ struct TaskPage: View {
       .padding(.bottom, 18)
     }
     .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
-    .navigationTitle(displayTitle(task.steps[0]))
+    .navigationTitle(displayTitle(task.agent))
     .onAppear { store.talk.open(task.id) }
     .onChange(of: showsNewReply, initial: true) { _, shows in
       if shows { store.see(task) }
