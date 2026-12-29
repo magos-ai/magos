@@ -133,9 +133,7 @@ func (c *core) changeTask(k *conn, id uuid.UUID, es []protocol.LogEntry) error {
 		sc.send(protocol.PausedTasks{Tasks: tasks})
 	}
 	for _, e := range es {
-		if e.Servo != nil {
-			c.forward(e)
-		}
+		c.forward(e)
 	}
 	return nil
 }

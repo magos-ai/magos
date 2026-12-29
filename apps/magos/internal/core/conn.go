@@ -80,6 +80,8 @@ func (c *core) serve(ctx context.Context, nc net.Conn) {
 		c.serveServo(ctx, k, r, h)
 	case protocol.RoleApp:
 		c.serveClient(k, r, h)
+	case protocol.RoleSession:
+		c.serveSession(k, r, h)
 	default:
 		log.Printf("[WARN] closed: a connection: its hello has the role %q", h.Role)
 	}

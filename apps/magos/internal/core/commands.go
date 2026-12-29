@@ -171,7 +171,7 @@ func (c *core) check(m protocol.Message) (protocol.LogEntry, string, error) {
 		return protocol.LogEntry{At: now(), Servo: &v, Session: &s, Body: protocol.Dispatched{
 			Command: m.ID, Servo: v, Harness: m.Harness, Prompt: m.Prompt,
 			Workspace: d.Workspace, Project: d.Project, Repository: d.Repository, Agent: agent,
-			Connector: d.Connector, Extensions: items, Task: d.Task, Step: d.Step,
+			Connector: d.Connector, Extensions: items, Task: d.Task, Step: d.Step, Model: d.Model, Effort: d.Effort,
 		}}, "", nil
 	case protocol.Send:
 		e, why := c.toSession(m.Session, protocol.Sent{Command: m.ID, Text: m.Text})
@@ -179,6 +179,9 @@ func (c *core) check(m protocol.Message) (protocol.LogEntry, string, error) {
 	case protocol.Cancel:
 		e, why := c.toSession(m.Session, protocol.CancelRequested{Command: m.ID})
 		return e, why, nil
+	case protocol.NameTask:
+		name, why := cleanName(m.Name)
+		return protocol.LogEntry{At: now(), Session: &m.Task, Body: protocol.TaskNamed{Command: m.ID, Name: name}}, why, nil
 	case protocol.Answer:
 		// An answer names only its question, so its session is the session
 		// that asks that question.
@@ -285,8 +288,12 @@ func unfit(form protocol.QuestionForm, options []int64, text *string) string {
 // at once, as the dispatch found its Servo connected, and never again. A
 // send, a reply or a stop waits in pending until its taken: it goes at once
 // when the Servo is connected and the forwards that waited at its replay have
-// all gone, and else drain sends it. The caller holds c.mu.
+// all gone, and else drain sends it. An entry with no Servo, as the name of a
+// task, goes to none. The caller holds c.mu.
 func (c *core) forward(e protocol.LogEntry) {
+	if e.Servo == nil {
+		return
+	}
 	sc := c.servos[*e.Servo]
 	if _, start := e.Body.(protocol.Dispatched); sc != nil && (start || sc.drained) {
 		sc.send(forwardOf(e))
@@ -300,7 +307,7 @@ func forwardOf(e protocol.LogEntry) protocol.Message {
 	switch b := e.Body.(type) {
 	case protocol.Dispatched:
 		m := protocol.Start{ID: b.Command, Session: s, Harness: b.Harness, Prompt: b.Prompt, Repository: b.Repository,
-			Extensions: b.Extensions, Task: b.Task}
+			Extensions: b.Extensions, Task: b.Task, Model: b.Model, Effort: b.Effort}
 		if b.Repository != nil && b.Connector != nil {
 			if address, ok := builtIn.cloneAddress(*b.Connector, *b.Repository); ok {
 				m.Connector, m.Clone = b.Connector, &address

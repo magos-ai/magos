@@ -49,3 +49,13 @@ func (s *store) ofSessions(sessions []uuid.UUID, in span) ([]protocol.LogEntry, 
 		WHERE session IN (SELECT value FROM json_each(?)) AND seq > ? AND seq <= ?
 		ORDER BY seq LIMIT ?`, string(ids), in.after, in.until, in.limit)
 }
+
+// cancelled reports whether the log holds a cancel of the session.
+func (s *store) cancelled(session uuid.UUID) (bool, error) {
+	var ok bool
+	err := s.db.Get(&ok, `SELECT EXISTS (SELECT 1 FROM log WHERE session = ? AND kind = 'cancelRequested')`, session)
+	if err != nil {
+		return false, fmt.Errorf("read the cancels of session %v: %w", session, err)
+	}
+	return ok, nil
+}

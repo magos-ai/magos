@@ -211,6 +211,8 @@ func commandOf(body protocol.EventBody) (command, question *uuid.UUID) {
 		return &b.Command, nil
 	case protocol.Continued:
 		return &b.Command, nil
+	case protocol.TaskNamed:
+		return &b.Command, nil
 	case protocol.Answered:
 		return &b.Command, &b.Question
 	}

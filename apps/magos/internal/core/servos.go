@@ -176,7 +176,7 @@ func (c *core) refusal(servo uuid.UUID, ev protocol.Event) string {
 	switch b := ev.Body.(type) {
 	case protocol.Dispatched, protocol.Sent, protocol.Answered, protocol.CancelRequested,
 		protocol.TaskPaused, protocol.TaskContinued, protocol.Paused, protocol.Continued,
-		protocol.ServoConnected, protocol.ServoLost, protocol.SessionLost:
+		protocol.TaskNamed, protocol.ServoConnected, protocol.ServoLost, protocol.SessionLost:
 		return "only the core makes a " + protocol.Name(b)
 	case protocol.Ended:
 		// The fold makes the outcome the status of the session, and an app
