@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"log"
+	"strings"
 	"unicode/utf8"
 	"uuid"
 
@@ -135,6 +136,11 @@ func (c *core) ofAgent(agent protocol.Session, m protocol.Message) (protocol.Mes
 	}
 	return m, ""
 }
+
+// oneLine puts each run of white space in s as one space: the name that an
+// agent gives stands in a menu item, a notification and a row, where a line
+// break breaks the line.
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // maxReportText is the most bytes of a step's text that the agent gets. A
 // message that does not fit in one entry of the log would make the core refuse

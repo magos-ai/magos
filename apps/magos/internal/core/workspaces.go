@@ -81,13 +81,9 @@ func cleanText(s string, limit int, what string) (string, string) {
 	return s, ""
 }
 
-// oneLine puts each run of white space in s as one space: a name stands in a
-// menu item, a notification and a row, where a line break breaks the line.
-func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
-
-// cleanName is cleanText for a name, which is one line and may not be empty.
+// cleanName is cleanText for a name, which may not be empty.
 func cleanName(s string) (string, string) {
-	name, why := cleanText(oneLine(s), 100, "name")
+	name, why := cleanText(s, 100, "name")
 	if why == "" && name == "" {
 		why = "the name is empty"
 	}

@@ -8,7 +8,7 @@ struct TalkPane: View {
   /// Why the core gave no talk.
   let refusal: String?
   let works: Bool
-  /// True for a step: its messages are texts of its agent.
+  /// True for a step: its messages come from its agent.
   var fromAgent = false
   /// The steps of the task, for the talk of its agent.
   var steps: [Session] = []
@@ -74,15 +74,14 @@ private struct TalkRow: View {
   var body: some View {
     switch row {
     case .mine(let text):
-      Group {
-        if fromAgent { MarkdownBody(text) } else { Text(text).textSelection(.enabled) }
-      }
-      .padding(.vertical, 8)
-      .padding(.horizontal, 14)
-      .background(.fill.secondary, in: .rect(cornerRadius: 14))
-      .frame(maxWidth: 460, alignment: .trailing)
-      .frame(maxWidth: .infinity, alignment: .trailing)
-      .accessibilityLabel("\(fromAgent ? "The agent" : "You"): \(text)")
+      Text(text)
+        .textSelection(.enabled)
+        .padding(.vertical, 8)
+        .padding(.horizontal, 14)
+        .background(.fill.secondary, in: .rect(cornerRadius: 14))
+        .frame(maxWidth: 460, alignment: .trailing)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .accessibilityLabel("\(fromAgent ? "The agent" : "You"): \(text)")
     case .text(let text):
       MarkdownBody(text)
     case .actions(let actions):

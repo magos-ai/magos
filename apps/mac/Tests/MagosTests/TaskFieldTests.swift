@@ -246,16 +246,19 @@ extension FieldsInWindows {
     #expect(sent.options == [0])
   }
 
+  /// Also when an earlier visit of the page showed the one of the step.
   @Test func theQuestionOfTheAgentComesFirst() async throws {
     let question = choice("Keep", "Drop")
     let task = sampleTask(.waiting, questions: [question])
     let stand = Stand(task)
-    stand.step = sampleStep(of: task, .waiting, questions: [choice("Yes")])
+    let ofStep = choice("Yes")
+    stand.step = sampleStep(of: task, .waiting, questions: [ofStep])
+    stand.store.talk.picks[task.id] = Picks(ofStep, draft: "")
     stand.show()
     let window = window(of: stand.view, height: 300)
     defer { window.close() }
-    #expect(await wait(stand.view) { stand.store.talk.picks[task.id] != nil })
-    #expect(stand.store.talk.picks[task.id]?.question.id == question.id)
+    #expect(
+      await wait(stand.view) { stand.store.talk.picks[task.id]?.question.id == question.id })
   }
 
   /// The agent asks while the person answers its step: the question that shows

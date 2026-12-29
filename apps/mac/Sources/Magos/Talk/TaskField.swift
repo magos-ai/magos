@@ -47,7 +47,7 @@ struct TaskField: View {
   /// The open questions, first the one that shows: a new one of the agent takes
   /// no place of one that the person answers.
   private var questions: [Question] {
-    let shown = (picks ?? store.talk.picks[task.id])?.question.id
+    let shown = picks?.question.id
     let open = task.openQuestions
     return open.filter { $0.id == shown } + open.filter { $0.id != shown }
   }

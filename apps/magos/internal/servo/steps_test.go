@@ -151,6 +151,6 @@ func TestNewServo_theToolsGetAFullPathOfTheCore(t *testing.T) {
 	s, err := newServo(Config{Dir: t.TempDir(), Core: "core/magos.sock"})
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, s.store.Close()) })
-	assert.True(t, filepath.IsAbs(s.cfg.Core), s.cfg.Core)
-	assert.Equal(t, "magos.sock", filepath.Base(s.cfg.Core))
+	assert.True(t, filepath.IsAbs(s.coreSock), s.coreSock)
+	assert.Equal(t, "magos.sock", filepath.Base(s.coreSock))
 }

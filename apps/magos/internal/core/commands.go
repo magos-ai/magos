@@ -180,7 +180,7 @@ func (c *core) check(m protocol.Message) (protocol.LogEntry, string, error) {
 		e, why := c.toSession(m.Session, protocol.CancelRequested{Command: m.ID})
 		return e, why, nil
 	case protocol.NameTask:
-		name, why := cleanName(m.Name)
+		name, why := cleanName(oneLine(m.Name))
 		return protocol.LogEntry{At: now(), Session: &m.Task, Body: protocol.TaskNamed{Command: m.ID, Name: name}}, why, nil
 	case protocol.Answer:
 		// An answer names only its question, so its session is the session
