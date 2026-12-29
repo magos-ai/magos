@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -33,14 +34,18 @@ func recordedModels(t *testing.T, harness string) string {
 
 // fakeModelsMain is a claude or a codex, by the name of the program, that knows
 // its sign-in and its models. Its exit code of the sign-in is
-// MAGOS_FAKE_LOGIN. In the mode broken it
+// MAGOS_FAKE_LOGIN, and it writes its environment and its arguments to
+// MAGOS_FAKE_ENV. In the mode broken it
 // fails after the sign-in. In the mode mute it reads its stdin and answers nothing, and
 // writes its pid to MAGOS_FAKE_PID; else it gives the models of
 // MAGOS_FAKE_<BIN>_MODELS, and claude the account of a person too.
 func fakeModelsMain(mode string) int {
 	bin := filepath.Base(os.Args[0])
-	if file := os.Getenv("MAGOS_FAKE_ENV"); file != "" && os.WriteFile(file, []byte("\n"+strings.Join(os.Environ(), "\n")), 0o600) != nil {
-		return 9
+	if file := os.Getenv("MAGOS_FAKE_ENV"); file != "" {
+		seen := "\n" + strings.Join(slices.Concat(os.Environ(), os.Args), "\n") + "\n"
+		if os.WriteFile(file, []byte(seen), 0o600) != nil {
+			return 9
+		}
 	}
 	if os.Args[1] == "auth" || os.Args[1] == "login" {
 		fmt.Println("Signed in as private@example.com")
@@ -168,6 +173,19 @@ func TestListHarnesses_notSignedIn(t *testing.T) {
 		assert.True(t, h.Installed, h.Harness)
 		assert.False(t, h.SignedIn, h.Harness)
 	}
+}
+
+// The folder of the ask is in the temporary folder, which each user of the
+// computer can write on Linux. Claude Code starts the servers of a .mcp.json in
+// a folder above its own, unless this flag is there.
+func TestListHarnesses_startsNoServerOfAFolderAbove(t *testing.T) {
+	fakeModels(t, "answer", "claude")
+	file := filepath.Join(t.TempDir(), "env")
+	t.Setenv("MAGOS_FAKE_ENV", file)
+	listHarnesses(t.Context(), os.Environ(), waitLimit)
+	b, err := os.ReadFile(file)
+	require.NoError(t, err)
+	assert.Contains(t, string(b), "\n--strict-mcp-config\n")
 }
 
 func TestListHarnesses_failed(t *testing.T) {

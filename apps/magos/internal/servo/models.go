@@ -98,7 +98,9 @@ func (c harnessCLI) info(ctx context.Context, env []string, wait time.Duration) 
 // askClaude gives the models in the answer of Claude Code to initialize. The
 // answer holds the account of the person too, which nothing reads.
 func askClaude(ctx context.Context, dir string, env []string) (jsontext.Value, error) {
-	argv := append(append([]string{"claude"}, claudeArgs...), "--settings", claudeSettings(nil), "--no-session-persistence")
+	// Another user can put a .mcp.json into the temporary folder, above dir.
+	argv := append(append([]string{"claude"}, claudeArgs...), "--settings", claudeSettings(nil),
+		"--no-session-persistence", "--strict-mcp-config")
 	var (
 		list    jsontext.Value
 		refused error

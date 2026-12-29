@@ -62,7 +62,10 @@ message.
   so Magos holds no name of a model. The sign-in is the exit code of the
   status command of the CLI, whose output is dropped. The answer of Claude
   Code holds the account of the person too: only the models are read, and
-  nothing of the rest is kept, logged or given (I-4). Magos checks no model
+  nothing of the rest is kept, logged or given (I-4). The CLI runs in a new
+  temporary folder, and Claude Code gets `--strict-mcp-config`: another user
+  can put a `.mcp.json` above that folder, in a `/tmp` that all can write
+  (ADR 0015). Magos checks no model
   and no effort: the harness says that one is wrong, and the agent gets that
   as the text or the end of the step.
 - **A command** goes on a connection of its own (`mcp_link.go`), after the
