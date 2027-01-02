@@ -384,11 +384,53 @@ func TestConnectsWhenTheCoreComes(t *testing.T) {
 	require.LessOrEqual(t, time.Since(begin), 2500*time.Millisecond, "the hello comes at most 2.5 s after the core listens")
 }
 
+// Each outage logs one line at its first failed dial, with the path and the
+// error, and one when a dial works again.
+func TestLogsEachOutageOnce(t *testing.T) {
+	sock := filepath.Join(shortDir(t), "magos.sock")
+	logs := captureLog(t)
+	down := "[WARN] cannot reach the core: dial unix " + sock + ": connect: no such file or directory"
+	up := "[INFO] connected to the core again: " + sock
+	// failDials waits for the line of the outage n, and then for more dials.
+	failDials := func(n int) {
+		require.Eventually(t, func() bool { return logs.count(down) == n }, waitLimit, time.Millisecond, "the line of outage %d", n)
+		// Not a wait for an event: a later failed dial shows no sign. This
+		// is the time of two more dials, after 100 and 200 ms.
+		time.Sleep(4 * firstWait)
+	}
+	s, _ := startServo(t, Config{Core: sock})
+	failDials(1)
+	f := listenAt(t, sock)
+	p, _ := f.accept()
+	assert.Equal(t, 1, logs.count(up), "connected lines after the first outage")
+	// The welcome sets the wait back to firstWait.
+	p.welcome(s, 0)
+	// The close of the listener removes the socket.
+	require.NoError(t, f.ln.Close())
+	require.NoError(t, p.conn.Close())
+	failDials(2)
+	listenAt(t, sock).accept()
+	assert.Equal(t, 2, logs.count("[WARN] cannot reach the core: "), "failed dial lines")
+	assert.Equal(t, 2, logs.count(up), "connected lines")
+}
+
+// A stop of the Servo cuts its dial: that is no outage, so it logs no line.
+func TestStopIsNoOutage(t *testing.T) {
+	logs := captureLog(t)
+	sock := filepath.Join(shortDir(t), "magos.sock")
+	s := newTestServo(t, Config{Dir: t.TempDir(), Core: sock})
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	require.NoError(t, s.run(ctx))
+	assert.Zero(t, logs.count("[WARN] cannot reach the core"), "failed dial lines")
+}
+
 // A core that closes each connection before its welcome gets dials less and
 // less often, as when dials fail: the pauses are at least 100, 200 and
 // 400 ms, where a pause that stays at firstWait gives about 100 ms each.
 func TestWaitDoublesWithNoWelcome(t *testing.T) {
 	f := listen(t)
+	logs := captureLog(t)
 	startServo(t, Config{Core: f.sock})
 	at := make([]time.Time, 0, 4)
 	for range 4 {
@@ -397,10 +439,11 @@ func TestWaitDoublesWithNoWelcome(t *testing.T) {
 		p.conn.Close()
 	}
 	assert.GreaterOrEqual(t, at[3].Sub(at[2]), 4*firstWait, "the third pause")
+	assert.Zero(t, logs.count("[INFO] connected to the core again"), "connected lines with no failed dial")
 }
 
 // A socket path of the core that macOS cannot take stops the Servo at its
-// start, not in dials that fail with no end and no log.
+// start, not in dials that fail with no end.
 func TestSocketPathTooLong(t *testing.T) {
 	dir := shortDir(t)
 	sock := filepath.Join(dir, strings.Repeat("d", 104-len(dir)-1))

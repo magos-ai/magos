@@ -42,7 +42,9 @@ type conn struct {
 // starts at firstWait and doubles up to maxWait while no welcome comes, as
 // when dials fail, and a welcome sets it back. run returns the error of a
 // versionMismatch, and the error of fail. The sessions end with run, and it
-// waits for them. Then it closes servo.db.
+// waits for them. Then it closes servo.db. The first failed dial of an outage
+// logs why, and the first dial that works after it logs that the Servo is
+// connected again.
 func (s *servo) run(ctx context.Context) error {
 	outer := ctx
 	ctx, cancel := context.WithCancelCause(ctx)
@@ -58,6 +60,8 @@ func (s *servo) run(ctx context.Context) error {
 	}()
 	var d net.Dialer
 	wait := firstWait
+	// down is true from the line of a failed dial to the next dial that works.
+	down := false
 	for {
 		welcomed := false
 		nc, err := d.DialContext(ctx, "unix", s.cfg.Core)
@@ -67,10 +71,18 @@ func (s *servo) run(ctx context.Context) error {
 				nc.Close()
 				return err
 			}
+			if down {
+				log.Printf("[INFO] connected to the core again: %s", s.cfg.Core)
+				down = false
+			}
 			welcomed, err = s.serve(ctx, nc)
 			if err != nil {
 				return err
 			}
+		} else if !down && ctx.Err() == nil {
+			// err names the socket. A dial that the end of ctx cut is no outage.
+			log.Printf("[WARN] cannot reach the core: %v", err)
+			down = true
 		}
 		if welcomed {
 			wait = firstWait
