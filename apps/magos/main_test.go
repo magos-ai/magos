@@ -103,14 +103,18 @@ func TestRoleRunsUntilSignal(t *testing.T) {
 	}
 }
 
-// shortDir makes a folder with a short path, as a socket in it needs. It
-// gives the path with no symbolic link, as a role names its data folder.
+// shortDir makes a folder with a short path, as a socket in it needs. It is
+// in the home folder, as a role refuses a data folder in /tmp, where
+// t.TempDir() is on Linux. It gives the path with no symbolic link, as a role
+// names its data folder.
 func shortDir(t *testing.T) string {
 	t.Helper()
-	dir, err := os.MkdirTemp("/tmp", "mg")
+	home, err := os.UserHomeDir()
+	require.NoError(t, err)
+	dir, err := os.MkdirTemp(home, ".mg")
 	require.NoError(t, err)
 	// A role that the test stops can still hold a file here for a moment, and
-	// a folder left in /tmp fails no test.
+	// a folder left behind fails no test.
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	dir, err = filepath.EvalSymlinks(dir)
 	require.NoError(t, err)
@@ -386,6 +390,7 @@ func TestDataFolderThroughALinkIsTheRealOne(t *testing.T) {
 // A role takes no data folder that another user can open, or replace from a
 // folder above it, as /tmp/magos that another user made first: that user
 // could read core.db, or put a socket of their own in place of the core's.
+// In a folder as /tmp, they could add a .mcp.json that each session reads.
 // The role stops before it makes a file there.
 func TestOpenDataFolderIsRefused(t *testing.T) {
 	for _, tc := range []struct {
