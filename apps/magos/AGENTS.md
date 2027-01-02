@@ -14,8 +14,8 @@ starts it. The commands run from the root of the repository.
 - `go -C apps/magos run . serve --data ~/.magos-dev/core` runs the core, and
   `go -C apps/magos run . servo --data ~/.magos-dev/servo --core ~/.magos-dev/core/magos.sock`
   runs the Servo. Ctrl-C stops each one. A role refuses a data folder
-  that another user can open or replace (ADR 0015), so the folders are
-  not in `/tmp`, which other users can write and macOS cleans.
+  that another user can open, or that is in a folder that another user
+  can write, as `/tmp` (ADR 0015).
 - `go -C apps/magos test -count=1 -timeout 20m -run TestClaudeCases ./internal/servo -record-claude`
   records the Claude Code sessions of `internal/servo/testdata/claude`
   again, with the person's own `claude` on Claude Haiku: 11 sessions on

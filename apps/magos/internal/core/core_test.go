@@ -25,8 +25,8 @@ import (
 )
 
 // shortDir makes a folder with a short path, as a socket in it needs: a
-// socket in t.TempDir() on macOS can pass 103 bytes. It is a copy of the
-// helper of main_test.go.
+// socket in t.TempDir() on macOS can pass 103 bytes. Only main.go checks the
+// data folder, so it can be in /tmp.
 func shortDir(t *testing.T) string {
 	t.Helper()
 	dir, err := os.MkdirTemp("/tmp", "mg")

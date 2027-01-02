@@ -9,6 +9,8 @@
 - 2026-12-18 #14: Decision. Was: "The core gives `core.db`, `core.db-wal` and `core.db-shm` the mode 0600 at each start: SQLite gives the -wal and -shm files the mode of `core.db`."
 - 2026-12-18 #14: Confirmation. Was: no test of the mode of `servo.db`.
 - 2026-12-29 #41: Decision and Confirmation. Added: the same check by `magos mcp`.
+- 2027-01-02 #198: Decision. Was: "Each folder above it must belong to the user or to root, and no other user may write it, but for a folder with the sticky bit, as `/tmp`."
+- 2027-01-02 #198: Context, Options considered and Consequences. Added: the files that a harness reads above its folder, the options for them, and the cost of the refusal of `/tmp`.
 
 ## Context
 
@@ -25,6 +27,12 @@ folder alone does not close this: the Servo dials the path that
 user move it after the check. The default folders, under
 `~/Library/Application Support`, belong to the person and pass.
 
+The sticky bit of `/tmp` stops another user from replacing a folder there,
+but not from adding a file beside it. Claude Code looks for a `.mcp.json`
+in each folder above its own, and starts its servers with no question. So
+with a data folder in `/tmp`, another user who wrote `/tmp/.mcp.json` ran
+a command as the person in each session (#198).
+
 ## Options considered
 
 - A check of the data folder in `main.go`, and in the Servo a check of
@@ -39,6 +47,15 @@ user move it after the check. The default folders, under
   dependency: dropped. Go calls libc on darwin, and a raw system call
   there has no support.
 
+- A data folder under a folder with the sticky bit, as `/tmp`, passes:
+  dropped on 2027-01-02 (#198). The sticky bit guards the entries that are
+  there, not the files that a harness reads above its folder.
+- `--strict-mcp-config` for each session, in place of the refusal: dropped.
+  It also drops the MCP servers of the plugins of a session (ADR 0012),
+  and it covers only `.mcp.json`.
+- The refusal of `/tmp` for the Servo only, as the core runs no harness:
+  dropped. It needs two rules for one check.
+
 ## Decision
 
 We will refuse each folder and each core that another user can reach:
@@ -46,8 +63,8 @@ We will refuse each folder and each core that another user can reach:
 - `main.go`, for both roles, checks the data folder after `MkdirAll`
   (`datafolder.go`). The folder must belong to the user and have no bit
   for the group or for others. Each folder above it must belong to the
-  user or to root, and no other user may write it, but for a folder with
-  the sticky bit, as `/tmp`. A refusal names the owner or the mode, and
+  user or to root, and no other user may write it, also with the sticky
+  bit, as `/tmp`. A refusal names the owner or the mode, and
   the next step: `chmod 700` only when others can open the folder and
   not write it. The role then uses the path with no symbolic link, so
   no link that the check did not read can point elsewhere later.
@@ -77,9 +94,10 @@ flag gives; a refusal tells the person what to change.
 
 Bad: `golang.org/x/sys` becomes a direct dependency, and the Servo has
 a file for each system, `peer_darwin.go` and `peer_linux.go`; the check
-reads the mode bits, not the ACL of a folder; a data folder given
-through a link under `/tmp` or `/var` gets the 8 bytes of `/private` in
-its path, which the limit of the socket path counts; a refusal comes
+reads the mode bits, not the ACL of a folder; no data folder can be in
+`/tmp`, so the tests that start a role make theirs in the home folder; a
+data folder given through a link under `/var` gets the 8 bytes of
+`/private` in its path, which the limit of the socket path counts; a refusal comes
 before the log opens, so under launchd it shows in no log.
 
 ## Invariants

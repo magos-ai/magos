@@ -11,8 +11,8 @@ import (
 )
 
 // privateFolder takes only a data folder that no other user can open, and
-// that no other user can move or replace from a folder above it. A refusal
-// names the owner or the mode, and the next step.
+// that has no folder above it that another user can write. A refusal names
+// the owner or the mode, and the next step.
 func TestPrivateFolder(t *testing.T) {
 	me := os.Getuid()
 	u, err := user.Current()
@@ -30,15 +30,15 @@ func TestPrivateFolder(t *testing.T) {
 		{"a folder that others can write is refused with no chmod", 0o700, 0o777, me, "Other users can write the folder", own},
 		{"a folder of another user is refused with its owner", 0o700, 0o700, me + 1, "belongs to the user " + u.Username, own},
 		{"a folder in a folder that others can write is refused", 0o777, 0o700, me, "Other users can write the folder", own},
-		{"a folder in a folder with the sticky bit, as /tmp, passes", os.ModeSticky | 0o777, 0o700, me, "", ""},
+		{"a folder in a folder with the sticky bit, as /tmp, is refused", os.ModeSticky | 0o777, 0o700, me, "Other users can write the folder", own},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			parent := filepath.Join(t.TempDir(), "parent")
+			parent := filepath.Join(shortDir(t), "parent")
 			dir := filepath.Join(parent, "data")
 			require.NoError(t, os.MkdirAll(dir, 0o700))
 			require.NoError(t, os.Chmod(dir, tc.mode))
 			require.NoError(t, os.Chmod(parent, tc.parent))
-			t.Cleanup(func() { _ = os.Chmod(parent, 0o700) }) // TempDir removes it after.
+			t.Cleanup(func() { _ = os.Chmod(parent, 0o700) }) // shortDir removes it after.
 			got, r := privateFolder(dir, tc.uid)
 			if tc.wantProblem == "" {
 				require.Nil(t, r, "the folder must pass")
@@ -57,7 +57,7 @@ func TestPrivateFolder(t *testing.T) {
 // A link gives the real folder, so no one can point the link at another
 // folder after the check; and the check reads the real folder.
 func TestPrivateFolderFollowsALink(t *testing.T) {
-	base := t.TempDir()
+	base := shortDir(t)
 	target := filepath.Join(base, "target")
 	require.NoError(t, os.Mkdir(target, 0o700))
 	link := filepath.Join(base, "link")

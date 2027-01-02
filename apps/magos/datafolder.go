@@ -16,9 +16,10 @@ type refusal struct{ problem, next string }
 // its path with no symbolic link, which the role then uses: a link that the
 // check did not read cannot point to another folder later. The folder must
 // belong to the user uid, and no other user may open it. Each folder above it
-// must belong to that user or to root, and no other user may write it, but
-// for a folder with the sticky bit, as /tmp: there only the owner of an entry
-// can move or replace it.
+// must belong to that user or to root, and no other user may write it. The
+// sticky bit, as on /tmp, does not help: it stops a user from replacing the
+// entry of another, not from adding a file, and a harness reads files in the
+// folders above its own, as the .mcp.json whose servers Claude Code starts.
 // ponytail: mode bits only; an ACL that lets another user write a folder is
 // not read. Read the ACL when Magos runs in folders that others manage.
 func privateFolder(dir string, uid int) (string, *refusal) {
@@ -49,8 +50,8 @@ func privateFolder(dir string, uid int) (string, *refusal) {
 			}
 		case p != path && owner != uid && owner != 0:
 			problem = fmt.Sprintf("The folder %s belongs to the user %s, who can replace the folder %s in it", p, userName(owner), path)
-		case p != path && mode.Perm()&0o022 != 0 && mode&os.ModeSticky == 0:
-			problem = fmt.Sprintf("Other users can write the folder %s, so they can replace the folder %s in it", p, path)
+		case p != path && mode.Perm()&0o022 != 0:
+			problem = fmt.Sprintf("Other users can write the folder %s, so they can replace the folder %s or put files above it", p, path)
 		}
 		if problem != "" {
 			return "", &refusal{problem, "Give another --data, in a folder of your own."}

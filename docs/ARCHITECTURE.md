@@ -241,9 +241,9 @@ file through `internal/sqlite`.
   not reach the live core by mistake (#13).
 - **The data folders** (ADR 0015). Each role takes only a data folder
   of its user that no other user can open. Each folder above it must
-  belong to the user or to root, and no other user may write it, but
-  for a folder with the sticky bit, as `/tmp`. The role uses the path
-  with no symbolic link. The files that magos makes in a data folder
+  belong to the user or to root, and no other user may write it, so a
+  data folder in `/tmp` is refused. The role uses the path with no
+  symbolic link. The files that magos makes in a data folder
   have the mode 0600, `core.db` and `servo.db` too. The exception is
   `extensions` of the Servo: a file that git marks as executable gets
   0700, and the mirrors keep git's own modes (ADR 0015, ADR 0017).
