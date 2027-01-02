@@ -17,6 +17,7 @@
 - 2026-12-28 #15: Context. Was: "in the centre (112 pt, until #15)" and "The character in a session's thread comes with #15, and themes from outside with #93."
 - 2026-12-28 #15: Decision. Was: "The state of an agent comes from its own sessions, and that of a project's tile from all the sessions of the project, by the map of PDR 0023."
 - 2026-12-29 #41: Decision, *The values*. Was: "A live `done` of a session in the shown workspace".
+- 2027-01-02 the move to rive-ios 6.32.1: Decision. Was: "pins rive-ios at `exact: "6.31.0"`".
 
 ## Context
 
@@ -51,8 +52,8 @@ carries a character. Themes from outside come with #93.
 
 We will play the characters with RiveRuntime of rive-ios, as follows.
 
-- **The pin.** `apps/mac/Package.swift` pins rive-ios at `exact:
-  "6.31.0"`, and `Package.resolved` is committed. `make check-mac` and
+- **The pin.** `apps/mac/Package.swift` pins rive-ios at an exact
+  version, and `Package.resolved` is committed. `make check-mac` and
   `make app` build with `--only-use-versions-from-resolved-file`.
   rive-ios ships a binary target, `RiveRuntime.xcframework`, which
   SwiftPM checks by its checksum.
