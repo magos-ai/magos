@@ -111,8 +111,8 @@ None.
 
 ## Confirmation
 
-Tests: `TestPrivateFolder`, `TestPrivateFolderFollowsALink` and
-`TestOpenDataFolderIsRefused` in `apps/magos`, `TestCoreDBIsPrivate`
-in `internal/core`, and `TestCoreOfAnotherUserStops`,
+Tests: `TestPrivateFolder`, `TestPrivateFolderRefusesTmp`,
+`TestPrivateFolderFollowsALink` and `TestOpenDataFolderIsRefused` in
+`apps/magos`, `TestCoreDBIsPrivate` in `internal/core`, and `TestCoreOfAnotherUserStops`,
 `TestMCP_coreOfAnotherUser` and `TestStoreFilesArePrivate` in
 `internal/servo`.

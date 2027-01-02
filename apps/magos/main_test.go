@@ -400,7 +400,6 @@ func TestOpenDataFolderIsRefused(t *testing.T) {
 	}{
 		{"the core in a folder that others can open", "serve", 0o700, 0o755, "Other users can open the folder "},
 		{"the Servo in a folder that others can write", "servo", 0o777, 0o700, "Other users can write the folder "},
-		{"the Servo in a folder with the sticky bit, as /tmp", "servo", os.ModeSticky | 0o777, 0o700, "Other users can write the folder "},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			parent := filepath.Join(shortDir(t), "parent")

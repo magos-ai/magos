@@ -30,7 +30,8 @@ func TestPrivateFolder(t *testing.T) {
 		{"a folder that others can write is refused with no chmod", 0o700, 0o777, me, "Other users can write the folder", own},
 		{"a folder of another user is refused with its owner", 0o700, 0o700, me + 1, "belongs to the user " + u.Username, own},
 		{"a folder in a folder that others can write is refused", 0o777, 0o700, me, "Other users can write the folder", own},
-		{"a folder in a folder with the sticky bit, as /tmp, is refused", os.ModeSticky | 0o777, 0o700, me, "Other users can write the folder", own},
+		{"a folder in a folder that its group can write is refused", 0o770, 0o700, me, "Other users can write the folder", own},
+		{"a folder in a folder with the sticky bit is refused", os.ModeSticky | 0o777, 0o700, me, "Other users can write the folder", own},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			parent := filepath.Join(shortDir(t), "parent")
@@ -52,6 +53,21 @@ func TestPrivateFolder(t *testing.T) {
 			assert.Contains(t, r.next, tc.wantNext, "the next step")
 		})
 	}
+}
+
+// The real /tmp belongs to root and has the sticky bit. A data folder there is
+// refused also below a private folder: a harness reads a file of /tmp itself.
+func TestPrivateFolderRefusesTmp(t *testing.T) {
+	own, err := os.MkdirTemp("/tmp", "mg")
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, os.RemoveAll(own)) })
+	dir := filepath.Join(own, "data")
+	require.NoError(t, os.Mkdir(dir, 0o700))
+	tmp, err := filepath.EvalSymlinks("/tmp")
+	require.NoError(t, err)
+	_, r := privateFolder(dir, os.Getuid())
+	require.NotNil(t, r, "the folder must be refused")
+	assert.Contains(t, r.problem, "Other users can write the folder "+tmp+",", "the problem")
 }
 
 // A link gives the real folder, so no one can point the link at another
