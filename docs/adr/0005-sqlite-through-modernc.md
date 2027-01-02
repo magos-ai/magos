@@ -11,6 +11,8 @@
 - 2026-12-26 #126: Consequences. Was: no cost of the rules in the schema.
 - 2026-12-26 #167: Decision. Was: "The store of the core runs its plain SQL through `github.com/jmoiron/sqlx`", with no word on the store of the Servo; "The rows of a table go into a struct of its own with `db` tags, and its method `toDomain` gives the type of the protocol."; and no NOT NULL on the ids of `servo.db`.
 - 2026-12-26 #167: Consequences. Was: "`0009_checks.sql` adds a CHECK with `ALTER TABLE`", and only the core named as what an old row stops.
+- 2027-01-02 the move to modernc.org/sqlite v1.64.0: Decision. Was:
+  "through modernc.org/sqlite v1.63.0".
 
 ## Context
 
@@ -35,7 +37,7 @@ build with `modernc.org/sqlite`. The owner chose the driver on
 ## Decision
 
 We will keep the core's data in `<core data folder>/core.db`, in WAL
-mode, through modernc.org/sqlite v1.63.0.
+mode, through modernc.org/sqlite, at the release in `go.mod`.
 
 - The tables change through numbered SQL files, embedded in the binary,
   and `PRAGMA user_version`. A test checks that the numbers run from 1

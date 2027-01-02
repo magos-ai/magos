@@ -1,16 +1,16 @@
 module github.com/magos-ai/magos/apps/magos
 
-go 1.27.4
+go 1.27.5
 
 require (
-	github.com/go-pkgz/lgr v0.14.0
+	github.com/go-pkgz/lgr v0.14.2
 	github.com/jessevdk/go-flags v1.6.1
 	github.com/jmoiron/sqlx v1.4.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/stretchr/testify v1.12.1
-	go.yaml.in/yaml/v3 v3.0.5
+	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/sys v0.51.0
-	modernc.org/sqlite v1.63.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
