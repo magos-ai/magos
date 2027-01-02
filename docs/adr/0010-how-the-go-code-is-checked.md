@@ -35,14 +35,15 @@ gate in #85, and the libraries of the conventions in #86.
 
 ## Decision
 
-We will check the Go module with the release of golangci-lint v2 that the
-Makefile pins and `apps/magos/.golangci.yml`, the config of the
-conventions with the path of the module. `make check-magos` checks that the release on `PATH` is the
-pinned one, runs `golangci-lint fmt --diff` and `golangci-lint run`, and
-gives zero issues. It runs the tests with `-race`, and fails when
-`go generate ./...` changes a Go file. `make lint-install` installs the
-pinned release, and CI runs it before `make check`. `go vet` and
-`gofmt -l` are no steps of their own: golangci-lint runs both.
+We will check the Go module with the release of golangci-lint v2 that
+the Makefile pins and `apps/magos/.golangci.yml`, the config of the
+conventions with the path of the module. `make check-magos` checks that
+the release on `PATH` is the pinned one, runs `golangci-lint fmt --diff`
+and `golangci-lint run`, and gives zero issues. It runs the tests with
+`-race`, and fails when `go generate ./...` changes a Go file. `make
+lint-install` installs the pinned release, and CI runs it before `make
+check`. `go vet` and `gofmt -l` are no steps of their own: golangci-lint
+runs both.
 
 A finding that is false leaves through its narrowest exclusion in
 `.golangci.yml`, by linter and path or text, with its reason in a
