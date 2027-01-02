@@ -37,8 +37,8 @@ func compareTags(a, b string) int {
 
 // lastRelease gives the greatest release tag of mirror that names a commit
 // whose tree holds a plugin or a skill at the folder path, the root for "",
-// or "" for none. One cat-file reads every tag. git's own order of versions
-// puts v1.9.0-rc1 and v1.9.0 above 1.10.0.
+// or "" for none. Each run of git reads every tag. git's own order of
+// versions puts v1.9.0-rc1 and v1.9.0 above 1.10.0.
 func (s *servo) lastRelease(ctx context.Context, mirror, path string) (string, error) {
 	out, err := s.git.output(ctx, mirror, "for-each-ref", "--format=%(refname:strip=2)", "refs/tags")
 	if err != nil {
@@ -55,29 +55,66 @@ func (s *servo) lastRelease(ctx context.Context, mirror, path string) (string, e
 		return "", nil
 	}
 	slices.SortFunc(tags, func(a, b string) int { return compareTags(b, a) })
-	folder := ":"
-	if path != "" {
-		folder = ":" + path + "/"
+	commits := make([]string, len(tags))
+	for i, tag := range tags {
+		commits[i] = "refs/tags/" + tag + "^{commit}"
 	}
-	var in, answer strings.Builder
-	for _, tag := range tags {
-		for _, file := range []string{manifestFile, skillFile} {
-			in.WriteString("refs/tags/" + tag + "^{commit}" + folder + file + "\n")
+	// A plugin has its manifest in a folder of its own. Each file is looked
+	// for in its folder alone: a list that goes into folders has no end for a
+	// tree of a hostile source.
+	manifestDir, manifest, _ := strings.Cut(manifestFile, "/")
+	first := len(tags)
+	for _, item := range []struct{ dir, file string }{{path, skillFile}, {strings.TrimPrefix(path+"/"+manifestDir, "/"), manifest}} {
+		trees, err := s.folderTrees(ctx, mirror, item.dir, commits...)
+		if err != nil {
+			return "", err
+		}
+		has, err := s.treesWith(ctx, mirror, item.file, trees)
+		if err != nil {
+			return "", err
+		}
+		if i := slices.IndexFunc(trees, func(tree string) bool { return has[tree] }); i >= 0 {
+			first = min(first, i)
 		}
 	}
-	// Each line of the answer is the type of the object, or "<object>
-	// missing" for a tag of no commit or a commit with no such file.
-	err = s.git.run(ctx, mirror, gitIO{in: strings.NewReader(in.String()), out: &answer},
-		"cat-file", "--batch-check=%(objecttype)")
+	if first == len(tags) {
+		return "", nil
+	}
+	return tags[first], nil
+}
+
+// treesWith gives the ones of trees, ids of trees in mirror or "", that hold
+// a file or a link of the name file at their root. One diff-tree reads them
+// all, each against the empty tree: it reads no blob, which the mirror can
+// lack.
+func (s *servo) treesWith(ctx context.Context, mirror, file string, trees []string) (map[string]bool, error) {
+	var in, out strings.Builder
+	for _, tree := range trees {
+		switch len(tree) {
+		case len(emptyTree):
+			in.WriteString(emptyTree + " " + tree + "\n")
+		case len(emptyTree256):
+			in.WriteString(emptyTree256 + " " + tree + "\n")
+		}
+	}
+	err := s.git.run(ctx, mirror, gitIO{in: strings.NewReader(in.String()), out: &out}, "diff-tree", "--stdin", "--raw", "--", file)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	for i, line := range strings.Split(answer.String(), "\n") {
-		if i < 2*len(tags) && line == "blob" {
-			return tags[i/2], nil
+	// The answer for each line of in is that line, and then the entry of the
+	// name, if any: ":000000 <mode> <no id> <id> A\t<name>".
+	has := map[string]bool{}
+	tree := ""
+	for line := range strings.Lines(out.String()) {
+		f := strings.Fields(line)
+		switch {
+		case len(f) == 2:
+			tree = f[1]
+		case len(f) > 2 && f[1] != modeFolder && f[1] != modeSubmodule:
+			has[tree] = true
 		}
 	}
-	return "", nil
+	return has, nil
 }
 
 // refName gives the full name of ref in mirror when it is a branch or a

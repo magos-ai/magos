@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -18,11 +19,15 @@ import (
 // emptyTree is the id of the tree with no entry, in a repository of SHA-1.
 const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
+// emptyTree256 is the id of the tree with no entry, in a repository of
+// SHA-256.
+const emptyTree256 = "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"
+
 // gitRunner runs the git of the person, on the PATH of the login shell, with
 // the person's own config and credentials.
 type gitRunner struct {
 	usePath func()        // sets the PATH of the login shell once
-	allow   string        // GIT_ALLOW_PROTOCOL: the transports that git may use, as "https:ssh"
+	allow   string        // GIT_ALLOW_PROTOCOL of the runs that may reach a source: their transports, as "https:ssh"
 	limit   time.Duration // the longest run of one git
 }
 
@@ -54,12 +59,20 @@ func (g *gitRunner) run(ctx context.Context, gitDir string, std gitIO, args ...s
 	}
 	g.usePath()
 	sub := args[0]
+	if sub == "-c" && len(args) > 2 {
+		// A setting of this run comes before the command.
+		sub = args[2]
+	}
 	// No run reads the attributes of a tree of the source: git 2.43 to
 	// 2.45.2 read them from HEAD in a bare repository, and attr.tree of the
 	// person can name a tree. An older git skips the key. A path that git
 	// prints is quoted when it is not ASCII, as the app reads a diff,
 	// whatever core.quotePath of the person says.
-	global := []string{"-c", "attr.tree=" + emptyTree, "-c", "core.quotePath=true"}
+	// No fetch starts the maintenance of git: git 2.54 runs it also with the
+	// gc.auto=0 of a mirror, and it drops a pinned commit with no ref.
+	// The path of an item is the name of a folder, never a pattern of git: a
+	// folder a* is not the folder another too.
+	global := []string{"--literal-pathspecs", "-c", "attr.tree=" + emptyTree, "-c", "core.quotePath=true", "-c", "maintenance.auto=false"}
 	if gitDir != "" {
 		// --git-dir, not the folder of the process: a config with
 		// safe.bareRepository=explicit takes a bare repository only so, and
@@ -70,9 +83,19 @@ func (g *gitRunner) run(ctx context.Context, gitDir string, std gitIO, args ...s
 	ctx, cancel := context.WithTimeoutCause(ctx, g.limit, fmt.Errorf("git ran longer than %v", g.limit))
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", args...)
+	// A mirror can lack blobs, and git fetches each object that it lacks by
+	// itself, one at a time. Only the runs that must reach the source get a
+	// transport; the fetch of diff brings all its blobs at once. In any other
+	// run such a fetch fails at once, with each git: GIT_NO_LAZY_FETCH needs
+	// git 2.45.
+	allow := ""
+	switch sub {
+	case "clone", "ls-remote", "fetch", "diff":
+		allow = g.allow
+	}
 	// GIT_NO_REPLACE_OBJECTS: a refs/replace that the mirror fetched from
 	// the source changes no object of a pinned commit.
-	cmd.Env = append(os.Environ(), "GIT_ALLOW_PROTOCOL="+g.allow, "GIT_TERMINAL_PROMPT=0", "GIT_NO_REPLACE_OBJECTS=1")
+	cmd.Env = append(os.Environ(), "GIT_ALLOW_PROTOCOL="+allow, "GIT_TERMINAL_PROMPT=0", "GIT_NO_REPLACE_OBJECTS=1")
 	cmd.Stdin, cmd.Stdout = std.in, std.out
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -90,6 +113,9 @@ func (g *gitRunner) run(ctx context.Context, gitDir string, std gitIO, args ...s
 			log.Printf("[WARN] end the group of git %s: %v", sub, kerr)
 		}
 	}
+	if gitDir != "" && allow != "" {
+		removePackParts(gitDir)
+	}
 	if err == nil {
 		return nil
 	}
@@ -103,6 +129,25 @@ func (g *gitRunner) run(ctx context.Context, gitDir string, std gitIO, args ...s
 	}
 	line := strings.TrimSpace(stderr.String())
 	return &gitError{sub: sub, line: cmp.Or(line[strings.LastIndexByte(line, '\n')+1:], exit.Error())}
+}
+
+// removePackParts removes the parts of packs in the mirror gitDir: a fetch
+// that stops leaves its part, and no run of git cleans a mirror up. It runs
+// after each run that can fetch, also one that ends well, so it takes what a
+// killed Servo left too. The caller of run holds the lock of the source, and
+// the group of git has ended, so no fetch of this Servo still writes one.
+func removePackParts(gitDir string) {
+	dir := filepath.Join(gitDir, "objects", "pack")
+	entries, err := os.ReadDir(dir)
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "tmp_") {
+			err = errors.Join(err, os.Remove(filepath.Join(dir, e.Name())))
+		}
+	}
+	if err != nil {
+		// The error to give is the one of git: the next fetch tries again.
+		log.Printf("[WARN] remove the parts of packs: %v", err)
+	}
 }
 
 // output runs git as run does, and gives its stdout with no white space at
