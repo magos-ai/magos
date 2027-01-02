@@ -8,7 +8,7 @@ let package = Package(
     .package(path: "../../packages/protocol"),
     // The exact version: a move of the pin reads the release notes from it
     // first, as a read for security too (ADR 0013).
-    .package(url: "https://github.com/rive-app/rive-ios", exact: "6.31.0"),
+    .package(url: "https://github.com/rive-app/rive-ios", exact: "6.32.1"),
     // The trait LaTeX, on by default, would bring SwiftMath (ADR 0021).
     .package(url: "https://github.com/LiYanan2004/MarkdownView", exact: "3.1.0", traits: []),
     .package(url: "https://github.com/swiftlang/swift-markdown", exact: "0.9.0"),
