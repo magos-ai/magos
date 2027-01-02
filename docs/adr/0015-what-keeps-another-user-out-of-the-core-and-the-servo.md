@@ -11,6 +11,7 @@
 - 2026-12-29 #41: Decision and Confirmation. Added: the same check by `magos mcp`.
 - 2027-01-02 #198: Decision. Was: "Each folder above it must belong to the user or to root, and no other user may write it, but for a folder with the sticky bit, as `/tmp`."
 - 2027-01-02 #198: Context, Options considered and Consequences. Added: the files that a harness reads above its folder, the options for them, and the cost of the refusal of `/tmp`.
+- 2027-01-02 #198: Consequences. Was: "a data folder given through a link under `/tmp` or `/var` gets the 8 bytes of `/private` in its path".
 
 ## Context
 
@@ -51,8 +52,9 @@ a command as the person in each session (#198).
   dropped on 2027-01-02 (#198). The sticky bit guards the entries that are
   there, not the files that a harness reads above its folder.
 - `--strict-mcp-config` for each session, in place of the refusal: dropped.
-  It also drops the MCP servers of the plugins of a session (ADR 0012),
-  and it covers only `.mcp.json`.
+  It also drops the MCP servers of the plugins of a session and the
+  `.mcp.json` of the checkout, which both stay on purpose (ADR 0012). It
+  covers no other file, as `CLAUDE.md`, and Codex has no such flag.
 - The refusal of `/tmp` for the Servo only, as the core runs no harness:
   dropped. It needs two rules for one check.
 
@@ -92,13 +94,16 @@ Good: no other user of the computer reads the data of Magos, or starts
 a session as the person, through a folder or a socket, whatever path a
 flag gives; a refusal tells the person what to change.
 
-Bad: `golang.org/x/sys` becomes a direct dependency, and the Servo has
-a file for each system, `peer_darwin.go` and `peer_linux.go`; the check
+Bad: `golang.org/x/sys` becomes a direct dependency, and the Servo has a
+file for each system, `peer_darwin.go` and `peer_linux.go`; the check
 reads the mode bits, not the ACL of a folder; no data folder can be in
 `/tmp`, so the tests that start a role make theirs in the home folder; a
 data folder given through a link under `/var` gets the 8 bytes of
-`/private` in its path, which the limit of the socket path counts; a refusal comes
-before the log opens, so under launchd it shows in no log.
+`/private` in its path, which the limit of the socket path counts; the
+check guards only a harness that runs under the data folder, so the list
+of the models, which runs in the temporary folder, keeps its own guard
+(ADR 0022); a refusal comes before the log opens, so under launchd it
+shows in no log.
 
 ## Invariants
 
