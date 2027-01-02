@@ -22,7 +22,7 @@ endif
 
 # The release of golangci-lint that check-magos needs, the same in CI;
 # lint-install installs it (ADR 0010).
-GOLANGCI_LINT_VERSION := v2.15.0
+GOLANGCI_LINT_VERSION := v2.16.0
 # The folder that lint-install puts golangci-lint in; it must be first on PATH.
 GOLANGCI_LINT_DIR ?= $(shell go env GOPATH)/bin
 # The name and the checksum of each Go file, to see what go generate changes.

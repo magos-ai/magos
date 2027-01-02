@@ -3,6 +3,11 @@
 - Status: accepted
 - Date: 2026-12-04
 
+## Updates
+
+- 2027-01-02 the run of golangci-lint v2.16.0, with 0 issues: Decision.
+  Was: "We will check the Go module with golangci-lint v2.15.0 and".
+
 ## Context
 
 Until #85, `make check-magos` ran `gofmt -l`, `go vet`, `go test` and a
@@ -30,9 +35,9 @@ gate in #85, and the libraries of the conventions in #86.
 
 ## Decision
 
-We will check the Go module with golangci-lint v2.15.0 and
-`apps/magos/.golangci.yml`, the config of the conventions with the path
-of the module. `make check-magos` checks that the release on `PATH` is the
+We will check the Go module with the release of golangci-lint v2 that the
+Makefile pins and `apps/magos/.golangci.yml`, the config of the
+conventions with the path of the module. `make check-magos` checks that the release on `PATH` is the
 pinned one, runs `golangci-lint fmt --diff` and `golangci-lint run`, and
 gives zero issues. It runs the tests with `-race`, and fails when
 `go generate ./...` changes a Go file. `make lint-install` installs the
